@@ -301,6 +301,11 @@ CASES = (
         "GC pause histogram and cycle metrics match offline trace",
         "alloc_stats.Issue6086GcObservabilityTests.test_histogram_and_cycle_metrics_match_offline_trace",
     ),
+    (
+        6087,
+        "concurrent deferred sweep bounded batches and reuse",
+        "alloc_stats.Issue6087DeferredSweepTests.test_concurrent_deferred_sweep_bounded_batches_and_reuse",
+    ),
 )
 
 

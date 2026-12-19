@@ -3139,134 +3139,150 @@ namespace {
     }
 } // namespace
 
-// Issue #5761: take every closure shard lock for the sweep armed by
-// reclaim_tw_unreachable. Called while the epoch still holds, so the map
-// the threads see once released is either swept or locked.
-void Evaluator::tw_closure_sweep_lock(TwSweepDeferred& d) {
-    auto& job = d.closure_sweep;
-    if (!job.armed)
-        return;
-    aura::compiler::lock_order::AuditScope lo_closures(aura::compiler::lock_order::Level::Closures);
-    job.locks.clear();
-    job.held.assign(kClosuresShardCount, 0);
-    job.locks.reserve(kClosuresShardCount);
-    for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
-        job.locks.emplace_back(closures_shards_[cl_i].mu, std::defer_lock);
-    for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i) {
-        if (tw_sweep_shard_try_lock(job.locks[cl_i], "closure", cl_i))
-            job.held[cl_i] = 1;
-    }
-}
+// Issue #6087 (G3): dead closures are unreachable at the mark snapshot and
+// ClosureId is monotonic (newborn ids >= job.hi are skipped), so we do not
+// hold all 16 closure shard locks across tw_stw_release.
+void Evaluator::tw_closure_sweep_lock(TwSweepDeferred& /*d*/) {}
 
-// Issue #5761: the closure sweep, after the parked threads were released.
-// Same verdict as the in-epoch sweep (pins, newborn bound, live sets, arena
-// frames). Shard i is unlocked as soon as it is swept, so a thread that
-// needs only that shard waits for one shard, not for the whole registry;
-// a whole-map walker locks shards in order and waits for the last one.
-// Unlinked nodes are destroyed by the caller after every lock is gone.
+// Issue #5761 / #6087 (G3): bounded-batch closure sweep after tw_stw_release.
+// 1. Pre-build a compact O(1) live bitmap outside any shard lock so scanning
+//    avoids 3 unordered_set hash probes per closure under lock.
+// 2. Scan each shard under shared_lock (non-blocking for concurrent
+//    apply_closure readers) to collect dead ids; skip shards with 0 dead ids.
+// 3. Extract dead nodes in bounded batches of 64 under unique_lock, releasing
+//    between batches so mutators interleave without tail-latency spikes.
 void Evaluator::tw_closure_sweep_run(TwSweepDeferred& d) {
     auto& job = d.closure_sweep;
     if (!job.armed)
         return;
-    if (job.locks.size() != kClosuresShardCount)
-        tw_closure_sweep_lock(d);
     job.armed = false;
-    const auto pinned = [&job](std::uint64_t id) {
-        return id < job.pin_freeze || job.pinned.contains(id);
+
+    constexpr std::uint64_t kMaxBitmapSpan = 1ULL << 22; // 4M ids = 512 KiB
+    const bool use_bitmap =
+        (job.hi > job.pin_freeze) && ((job.hi - job.pin_freeze) <= kMaxBitmapSpan);
+    std::vector<std::uint64_t> live_bits;
+    const std::uint64_t base = job.pin_freeze;
+    if (use_bitmap) {
+        const std::uint64_t span = job.hi - base;
+        live_bits.assign(static_cast<std::size_t>((span + 63ULL) >> 6), 0ULL);
+        auto mark_bit = [&](std::uint64_t id) noexcept {
+            if (id >= base && id < job.hi) {
+                const std::uint64_t rel = id - base;
+                live_bits[static_cast<std::size_t>(rel >> 6)] |= (1ULL << (rel & 63ULL));
+            }
+        };
+        for (const auto id : job.pinned)
+            mark_bit(id);
+        for (const auto id : job.live_tw)
+            mark_bit(id);
+        for (const auto id : job.seen_ir)
+            mark_bit(id);
+    }
+
+    const auto is_live_id = [&](std::uint64_t id) -> bool {
+        if (id < job.pin_freeze || id >= job.hi)
+            return true;
+        if (use_bitmap) {
+            const std::uint64_t rel = id - base;
+            return ((live_bits[static_cast<std::size_t>(rel >> 6)] >> (rel & 63ULL)) & 1ULL) != 0;
+        }
+        return job.pinned.contains(id) || job.live_tw.contains(id) || job.seen_ir.contains(id);
     };
+
+    constexpr std::size_t kClosureExtractBatch = 64;
+    std::size_t total_extracted = 0;
     {
         // Issue #4891: owner stamps of the swept closures are dropped when
         // this goes out of scope — after the shard locks (never nested).
         SweptClosureStamps swept_stamps(*this);
-        aura::compiler::lock_order::AuditScope lo_closures(
-            aura::compiler::lock_order::Level::Closures);
-        bump_closures_apply_epoch();
-        drop_apply_closure_tls();
+        std::vector<ClosureId> dead_ids;
         for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i) {
-            // 2026-12-09: a shard the in-epoch acquisition could not take is
-            // deferred whole; its dead closures are re-judged next collect.
-            if (cl_i >= job.held.size() || job.held[cl_i] == 0)
-                continue;
-            auto& map = closures_shards_[cl_i].map;
-            for (auto it = map.begin(); it != map.end();) {
-                const auto id = it->first;
-                if (pinned(id) || id >= job.hi || job.live_tw.contains(id) ||
-                    job.seen_ir.contains(id) || it->second.arena_frame_id != 0) {
-                    ++it;
-                    continue;
+            dead_ids.clear();
+            {
+                std::shared_lock<std::shared_mutex> rlock(closures_shards_[cl_i].mu);
+                const auto& map = closures_shards_[cl_i].map;
+                for (const auto& kv : map) {
+                    const auto id = kv.first;
+                    if (is_live_id(id) || kv.second.arena_frame_id != 0)
+                        continue;
+                    dead_ids.push_back(id);
                 }
-                invalidate_closure_lifetime(it->second);
-                swept_stamps.note(id);
-                const auto next = std::next(it);
-                d.closures.push_back(map.extract(it));
-                it = next;
             }
-            job.locks[cl_i].unlock();
+            if (dead_ids.empty())
+                continue;
+            for (std::size_t off = 0; off < dead_ids.size(); off += kClosureExtractBatch) {
+                const std::size_t end = std::min(dead_ids.size(), off + kClosureExtractBatch);
+                aura::compiler::lock_order::AuditScope lo_closures(
+                    aura::compiler::lock_order::Level::Closures);
+                std::unique_lock<std::shared_mutex> wlock(closures_shards_[cl_i].mu);
+                auto& map = closures_shards_[cl_i].map;
+                for (std::size_t k = off; k < end; ++k) {
+                    auto it = map.find(dead_ids[k]);
+                    if (it == map.end() || it->second.arena_frame_id != 0)
+                        continue;
+                    invalidate_closure_lifetime(it->second);
+                    swept_stamps.note(dead_ids[k]);
+                    d.closures.push_back(map.extract(it));
+                    ++total_extracted;
+                }
+            }
+        }
+        if (total_extracted > 0) {
+            bump_closures_apply_epoch();
+            drop_apply_closure_tls();
         }
         job.locks.clear();
         job.held.clear();
     }
-    // Issue #5819: the fallback stamp prune takes closure shard locks, so
-    // it runs after the deferred frame sweep has released the env shards;
-    // taking them here would nest env -> closure under the earlier
-    // closure -> env acquisition (TSan lock-order inversion).
     job.pinned.clear();
     job.live_tw.clear();
     job.seen_ir.clear();
 }
 
-// Issue #5761: take every env shard lock for the frame clear armed by
-// reclaim_tw_unreachable. Called while the epoch still holds and after
-// tw_closure_sweep_lock (code order: closure shards -> env shards).
-void Evaluator::tw_frame_sweep_lock(TwSweepDeferred& d) {
-    auto& job = d.frame_sweep;
-    if (!job.armed)
-        return;
-    job.locks.clear();
-    job.held.assign(kEnvFramesShardCount, 0);
-    job.locks.reserve(kEnvFramesShardCount);
-    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-        job.locks.emplace_back(env_frame_shards_[ef_i].mu, std::defer_lock);
-    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i) {
-        if (tw_sweep_shard_try_lock(job.locks[ef_i], "frame", ef_i))
-            job.held[ef_i] = 1;
-    }
-}
+// Issue #6087 (G3): dead frames are withheld from env_frame_reuse_ until
+// cleared by tw_frame_sweep_run, so no mutator can reuse or read them and we
+// do not hold all 16 env shard locks across tw_stw_release.
+void Evaluator::tw_frame_sweep_lock(TwSweepDeferred& /*d*/) {}
 
-// Issue #5761: clear the frames the mark found dead, after the parked
-// threads were released. Shard s is unlocked as soon as its frames are
-// cleared: a reader or a reuse of an id waits for that id's shard only, a
-// walker of the whole arena (truncate, compact, scans) takes every shard in
-// order and so waits for the last one. The ids are below the mark's frame
-// count and every shrink of the arena takes all shards, so they stay valid.
+// Issue #5761 / #6087 (G3): clear dead frames in bounded batches per shard
+// after tw_stw_release, releasing the shard lock between batches, then publish
+// the cleared ids onto env_frame_reuse_ so mutators can allocate them safely.
 void Evaluator::tw_frame_sweep_run(TwSweepDeferred& d) {
     auto& job = d.frame_sweep;
     if (!job.armed)
         return;
-    if (job.locks.size() != kEnvFramesShardCount)
-        tw_frame_sweep_lock(d);
     job.armed = false;
     std::array<std::vector<EnvId>, kEnvFramesShardCount> by_shard;
     for (const EnvId id : job.dead)
         by_shard[env_frame_shard_index(id)].push_back(id);
+    constexpr std::size_t kFrameClearBatch = 64;
     for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i) {
-        // 2026-12-09: a deferred shard keeps its dead frames until the next
-        // collect (their ids are already on the freelist and a reuse
-        // re-initializes the frame).
-        if (ef_i >= job.held.size() || job.held[ef_i] == 0)
+        const auto& shard_dead = by_shard[ef_i];
+        if (shard_dead.empty())
             continue;
-        for (const EnvId id : by_shard[ef_i]) {
-            if (id >= env_frames_.size())
-                continue;
-            EnvFrame& fr = env_frames_[id];
-            fr.bindings_.clear();
-            fr.bindings_symid_.clear();
-            fr.bindings_linear_ownership_state_.clear();
-            fr.pool_ = nullptr;
-            fr.live_safe_top_ = false; // Issue #5059
-            fr.version_ = INVALID_VERSION;
+        for (std::size_t off = 0; off < shard_dead.size(); off += kFrameClearBatch) {
+            const std::size_t end = std::min(shard_dead.size(), off + kFrameClearBatch);
+            std::unique_lock<std::shared_mutex> lk(env_frame_shards_[ef_i].mu);
+            const std::size_t n_frames = env_frames_.size();
+            for (std::size_t k = off; k < end; ++k) {
+                const EnvId id = shard_dead[k];
+                if (id >= n_frames)
+                    continue;
+                EnvFrame& fr = env_frames_[id];
+                fr.bindings_.clear();
+                fr.bindings_symid_.clear();
+                fr.bindings_linear_ownership_state_.clear();
+                fr.pool_ = nullptr;
+                fr.live_safe_top_ = false; // Issue #5059
+                fr.version_ = INVALID_VERSION;
+            }
         }
-        job.locks[ef_i].unlock();
+    }
+    if (!job.dead.empty()) {
+        std::scoped_lock<std::mutex> alloc_lock(env_frame_alloc_mtx_);
+        env_frame_reuse_.reserve(env_frame_reuse_.size() + job.dead.size());
+        for (const EnvId id : job.dead)
+            env_frame_reuse_.push_back(id);
     }
     job.locks.clear();
     job.held.clear();
@@ -4114,14 +4130,16 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 env_frame_on_freelist_[i] = 0;
                 continue;
             }
+            bool withheld_for_deferred_clear = false;
             if (!env_frame_on_freelist_[i]) {
                 if (env_frames_[i].is_tlab_spare()) {
                     env_frames_[i].set_tlab_spare(false);
                 } else {
                     if (deferred != nullptr) {
-                        // Issue #5761: cleared by tw_frame_sweep_run after the
-                        // release, before any reuse can take the id's shard.
+                        // Issue #6087 (G3): keep off env_frame_reuse_ until
+                        // tw_frame_sweep_run clears it in bounded batches.
                         deferred->frame_sweep.dead.push_back(static_cast<EnvId>(i));
+                        withheld_for_deferred_clear = true;
                     } else {
                         EnvFrame& fr = env_frames_[i];
                         fr.bindings_.clear();
@@ -4136,7 +4154,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             }
             env_frame_on_freelist_[i] = 1;
             const auto id = static_cast<EnvId>(i);
-            rebuilt.push_back(id);
+            if (!withheld_for_deferred_clear)
+                rebuilt.push_back(id);
             dead_snaps.push_back(id);
         }
         // Issue #5057 AC4 / #5100: count frames newly handed back, not the
@@ -6729,12 +6748,16 @@ bool Evaluator::reclaim_tw_incremental_step(
                         // it was free at the snapshot. Skipping it here lost the
                         // id permanently (fiber churn grew slots and kept the
                         // dead capture frames allocated).
+                        bool withheld_for_deferred_clear = false;
                         if (!env_frame_on_freelist_[i]) {
                             if (env_frames_[i].is_tlab_spare()) {
                                 env_frames_[i].set_tlab_spare(false);
                             } else {
                                 if (deferred != nullptr) {
+                                    // Issue #6087 (G3): keep off env_frame_reuse_ until
+                                    // tw_frame_sweep_run clears it in bounded batches.
                                     deferred->frame_sweep.dead.push_back(id);
+                                    withheld_for_deferred_clear = true;
                                 } else {
                                     EnvFrame& fr = env_frames_[i];
                                     fr.bindings_.clear();
@@ -6749,7 +6772,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                             env_frame_on_freelist_[i] = 1;
                         }
-                        rebuilt.push_back(id);
+                        if (!withheld_for_deferred_clear)
+                            rebuilt.push_back(id);
                     }
                     env_frame_reuse_ = std::move(rebuilt);
                     env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);

@@ -3537,43 +3537,47 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     const bool owe_deferred_trim = deferred_frees.closure_sweep.armed ||
                                    deferred_frees.frame_sweep.armed ||
                                    !deferred_frees.snap_ids.empty();
+    auto run_stw_malloc_trim = [](const char* origin, bool pressure) {
+        // Issue #6087 (G3) & #4758: keep malloc_trim strictly inside STW,
+        // skip when glibc free bytes are small to avoid pointless arena walks,
+        // and retain a 4 MiB pad under normal load to prevent immediate re-faults.
+        const std::size_t trim_pad = pressure ? 0u : (4u * 1024u * 1024u);
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+        const struct mallinfo2 mi = ::mallinfo2();
+        const std::size_t min_free = pressure ? (2u * 1024u * 1024u) : (16u * 1024u * 1024u);
+        if (mi.fordblks < min_free)
+            return;
+#endif
+        const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
+        ::malloc_trim(trim_pad);
+        aura::gc_trace::record_stw_phase("malloc_trim", origin, trim_t0,
+                                         aura::gc_trace::now_steady_us(), trim_w0,
+                                         aura::gc_trace::now_wall_ms());
+    };
+    const bool trim_pressure =
+        gc_budget_pressure_pending_.load(std::memory_order_relaxed) || aura_gc_pending_reclaim();
     if (stepped && tw_trim_pending_.exchange(false, std::memory_order_relaxed)) {
         // Issue #5761: the trim the previous cycle owed. Skip it when this
         // slice still has deferred frees; those pages are not free yet.
         if (owe_deferred_trim) {
             tw_trim_pending_.store(true, std::memory_order_relaxed);
         } else {
-            const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
-            const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
-            ::malloc_trim(0);
-            aura::gc_trace::record_stw_phase("malloc_trim", "tw_inc_gc", trim_t0,
-                                             aura::gc_trace::now_steady_us(), trim_w0,
-                                             aura::gc_trace::now_wall_ms());
+            run_stw_malloc_trim("tw_inc_gc", trim_pressure);
         }
     } else if (stepped && cycle_done) {
-        // Issue #5733: return glibc free pages. malloc_trim is not safe
-        // against a concurrent malloc, so it stays inside the STW.
-        // Releasing the safepoint first let fiber threads re-enter malloc
-        // and corrupted the heap (#4758).
+        // Issue #5733 / #6087 (G3): return glibc free pages inside STW (#4758).
         const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
         const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
-        const bool trim_pressure = gc_budget_pressure_pending_.load(std::memory_order_relaxed) ||
-                                   aura_gc_pending_reclaim();
         const std::uint64_t trim_min_freed = trim_pressure ? 512ull : 4096ull;
-        const std::uint64_t trim_interval_us = trim_pressure ? 2000000ull : 10000000ull;
+        const std::uint64_t trim_interval_us = trim_pressure ? 2000000ull : 15000000ull;
         if (freed >= trim_min_freed &&
             trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= trim_interval_us) {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
-            if (owe_deferred_trim) {
+            if (owe_deferred_trim)
                 tw_trim_pending_.store(true, std::memory_order_relaxed);
-            } else {
-                const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
-                const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
-                ::malloc_trim(0);
-                aura::gc_trace::record_stw_phase("malloc_trim", "tw_inc_gc", trim_t0,
-                                                 aura::gc_trace::now_steady_us(), trim_w0,
-                                                 aura::gc_trace::now_wall_ms());
-            }
+            else
+                run_stw_malloc_trim("tw_inc_gc", trim_pressure);
         }
     }
     // Issue #5761: lock the shards while the epoch still holds, then let
@@ -3891,27 +3895,39 @@ bool Evaluator::reclaim_tw_unreachable_now() {
     const bool swept = reclaim_tw_unreachable(envs, held, &deferred_frees);
     const std::uint64_t mark_end_us = aura::gc_trace::now_steady_us();
     g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
+    auto run_full_stw_malloc_trim = [](bool pressure) {
+        const std::size_t trim_pad = pressure ? 0u : (4u * 1024u * 1024u);
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+        const struct mallinfo2 mi = ::mallinfo2();
+        const std::size_t min_free = pressure ? (2u * 1024u * 1024u) : (16u * 1024u * 1024u);
+        if (mi.fordblks < min_free)
+            return;
+#endif
+        const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
+        const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
+        ::malloc_trim(trim_pad);
+        aura::gc_trace::record_stw_phase("malloc_trim", "tw_reclaim", trim_t0,
+                                         aura::gc_trace::now_steady_us(), trim_w0,
+                                         aura::gc_trace::now_wall_ms());
+    };
+    const bool full_trim_pressure =
+        gc_budget_pressure_pending_.load(std::memory_order_relaxed) || aura_gc_pending_reclaim();
     if (tw_trim_pending_.exchange(false, std::memory_order_relaxed)) {
         // Issue #5761: the trim an earlier epoch owed; its deferred frees
         // have run since, so this trim returns their pages.
-        ::malloc_trim(0);
+        run_full_stw_malloc_trim(full_trim_pressure);
     } else if (swept) {
-        // Issue #5733: the objects are free, but a long-running server still
-        // pays the glibc high-water in RSS (measured: a 60 s live-core run
-        // returns 28 MB on the first malloc_trim). Trim at most every 2 s and
-        // only after a sweep that freed at least 512 objects, so a small
-        // collection does not pay a full heap walk. Stay inside the STW:
-        // malloc_trim races any thread already back in malloc (#4758).
+        // Issue #5733 / #6087 (G3): stay inside STW (#4758) and trace duration.
         const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
         const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
-        if (freed >= 512 &&
-            trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
+        const std::uint64_t trim_min_freed = full_trim_pressure ? 512ull : 4096ull;
+        const std::uint64_t trim_interval_us = full_trim_pressure ? 2000000ull : 15000000ull;
+        if (freed >= trim_min_freed &&
+            trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= trim_interval_us) {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
-            // Issue #5761: a trim now would run before the deferred frees
-            // below and miss their pages; owe it to the next epoch instead.
             if (deferred_frees.snaps.empty() && deferred_frees.snap_ids.empty() &&
                 !deferred_frees.closure_sweep.armed && !deferred_frees.frame_sweep.armed)
-                ::malloc_trim(0);
+                run_full_stw_malloc_trim(full_trim_pressure);
             else
                 tw_trim_pending_.store(true, std::memory_order_relaxed);
         }

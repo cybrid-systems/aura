@@ -2647,3 +2647,62 @@ class Issue6086GcObservabilityTests(unittest.TestCase):
                     tol,
                     f"{key}: live={lv} vs offline={ov} (tol={tol})",
                 )
+
+
+class Issue6087DeferredSweepTests(unittest.TestCase):
+    """Issue #6087 (G3): bounded-batch post-STW closure/EnvFrame sweep under concurrency."""
+
+    def test_concurrent_deferred_sweep_bounded_batches_and_reuse(self) -> None:
+        prog = r"""
+(define (make-closure-burst n)
+  (let loop ((i 0) (last #f))
+    (if (= i n)
+        last
+        (let* ((a (+ i 1))
+               (b (+ i 2))
+               (f (lambda (x) (+ x a b))))
+          (loop (+ i 1) f)))))
+
+(define workers
+  (map (lambda (wid)
+         (fiber:spawn
+           (lambda ()
+             (let loop ((r 0) (acc 0))
+               (if (= r 30)
+                   acc
+                   (let ((fn (make-closure-burst 300)))
+                     (when (= (modulo r 10) 0)
+                       (gc-heap))
+                     (loop (+ r 1) (+ acc (fn wid)))))))))
+       (list 1 2 3 4)))
+
+(define sums (map (lambda (f) (fiber:join f)) workers))
+(gc-heap)
+(define st (engine:metrics "query:gc-pause-stats"))
+(display "SUMS=") (display sums) (newline)
+(display "AFTER_CL_US=") (display (hash-ref st "gc-after-stw-closures-us" -1)) (newline)
+(display "AFTER_EF_US=") (display (hash-ref st "gc-after-stw-envframes-us" -1)) (newline)
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env["AURA_SANDBOX"] = "off"
+        env["AURA_PIPELINE_STRICT"] = "0"
+        env["AURA_PATH"] = str(ROOT / "lib")
+        try:
+            proc = subprocess.run(
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+        # Each worker runs 30 rounds of (fn wid) where fn captures a=300, b=301 -> 601 + wid
+        self.assertEqual(kv["SUMS"], "(18060 18090 18120 18150)", proc.stdout)
+        self.assertGreaterEqual(int(kv["AFTER_CL_US"]), 0, kv)
+        self.assertGreaterEqual(int(kv["AFTER_EF_US"]), 0, kv)
