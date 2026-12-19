@@ -1,0 +1,261 @@
+// adaptive_jit.hh - Issue #6027 (adaptive compilation P3): compiled units and
+// reverse dependency graph. Also hosts the shared adaptive runtime state used
+// by later epic phases (P4 queue, P5 policy, P9 storm policy, P10 budget,
+// P11 observability, P12 disk cache).
+#ifndef AURA_COMPILER_ADAPTIVE_JIT_HH
+#define AURA_COMPILER_ADAPTIVE_JIT_HH
+
+#include "compiler/hotness.hh"
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace aura::compiler::adaptive {
+
+using UnitId = std::uint32_t;
+inline constexpr UnitId kInvalidUnit = 0xffffffffu;
+
+enum class UnitState : std::uint8_t {
+    Queued = 0,
+    Compiling = 1,
+    Live = 2,
+    Invalidated = 3,
+    Retired = 4,
+    Blacklisted = 5,
+};
+
+enum class InvalidateReason : std::uint8_t {
+    None = 0,
+    Rebind = 1,
+    SetCode = 2,
+    Rollback = 3,
+    Shape = 4,
+    Layout = 5,
+    Deopt = 6,
+    Storm = 7,
+    Evict = 8,
+    Torn = 9,
+    Manual = 10,
+};
+
+const char* state_name(UnitState s) noexcept;
+const char* invalidate_reason_name(InvalidateReason r) noexcept;
+
+// P3 UnitKey: source identity + define symbol + source node + body id, plus
+// tier and specialization hash so tier1/tier2 are distinct units.
+struct UnitKey {
+    std::uint64_t source_id = 0;
+    std::uint64_t spec_hash = 0;
+    std::uint32_t define_sym = kInvalidUnit;
+    std::uint32_t source_node = kInvalidUnit;
+    std::uint32_t body_id = kInvalidUnit;
+    std::uint8_t tier = 1;
+    std::uint8_t reserved[3]{};
+
+    bool operator==(const UnitKey& o) const noexcept = default;
+    auto operator<=>(const UnitKey& o) const noexcept = default;
+};
+
+struct UnitKeyHash {
+    std::size_t operator()(const UnitKey& k) const noexcept {
+        std::uint64_t h = k.source_id * 0x9e3779b97f4a7c15ull;
+        h += k.spec_hash * 0xbf58476d1ce4e5b9ull;
+        h += (static_cast<std::uint64_t>(k.define_sym) << 32) | k.source_node;
+        h += (static_cast<std::uint64_t>(k.body_id) << 8) | k.tier;
+        return static_cast<std::size_t>(h);
+    }
+};
+
+inline UnitKey unit_key_from_hotness(const hotness::UnitKey& k, std::uint8_t tier = 1,
+                                     std::uint64_t spec_hash = 0) noexcept {
+    UnitKey out;
+    out.source_id = k.source_id;
+    out.spec_hash = spec_hash;
+    out.define_sym = k.define_sym;
+    out.source_node = k.source_node;
+    out.body_id = k.body_id;
+    out.tier = tier;
+    return out;
+}
+
+// Dependency key encoding (one 64-bit word keeps the graph compact):
+// kind 0 = DefineVersion atomic pointer, 1 = shape id, 2 = layout id,
+// 3 = global-constant id.
+inline constexpr std::uint64_t kDepKindShift = 62;
+inline constexpr std::uint64_t kDepPayloadMask = (1ull << 62) - 1;
+
+inline std::uint64_t dep_define_key(const std::atomic<std::uint64_t>* cell) noexcept {
+    return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(cell)) & kDepPayloadMask;
+}
+inline std::uint64_t dep_shape_key(std::uint64_t id) noexcept {
+    return (1ull << kDepKindShift) | (id & kDepPayloadMask);
+}
+inline std::uint64_t dep_layout_key(std::uint64_t id) noexcept {
+    return (2ull << kDepKindShift) | (id & kDepPayloadMask);
+}
+inline std::uint64_t dep_global_key(std::uint64_t id) noexcept {
+    return (3ull << kDepKindShift) | (id & kDepPayloadMask);
+}
+inline bool dep_is_define(std::uint64_t key) noexcept {
+    return (key >> kDepKindShift) == 0;
+}
+
+struct DepSpec {
+    std::uint64_t key = 0;
+    std::uint64_t version = 0;
+};
+
+struct DepView {
+    std::uint64_t key = 0;
+    std::uint64_t version = 0;
+};
+
+struct UnitSnapshot {
+    UnitId id = kInvalidUnit;
+    UnitKey key;
+    UnitState state = UnitState::Queued;
+    std::uint8_t tier = 1;
+    std::uint64_t code_ptr = 0;
+    std::uint64_t last_used = 0;
+    std::uint64_t profile_hash = 0;
+    std::uint64_t ast_hash = 0;
+    std::uint32_t code_bytes = 0;
+    std::uint32_t data_bytes = 0;
+    std::uint32_t heat = 0;
+    std::uint32_t invalidations = 0;
+    InvalidateReason last_reason = InvalidateReason::None;
+    std::vector<DepView> deps;
+};
+
+struct UnitStats {
+    std::uint64_t units = 0;
+    std::uint64_t live = 0;
+    std::uint64_t queued = 0;
+    std::uint64_t compiling = 0;
+    std::uint64_t invalidated = 0;
+    std::uint64_t retired = 0;
+    std::uint64_t blacklisted = 0;
+    std::uint64_t published = 0;
+    std::uint64_t publish_failed = 0;
+    std::uint64_t publish_torn = 0;
+    std::uint64_t invalidations = 0;
+    std::uint64_t evictions = 0;
+    std::uint64_t dropped_stale = 0;
+    std::uint64_t compile_attempts = 0;
+    std::uint64_t compile_failures = 0;
+    std::uint64_t code_bytes = 0;
+    std::uint64_t data_bytes = 0;
+    std::uint64_t code_budget_bytes = 0;
+    std::uint64_t graph_memory_bytes = 0;
+};
+
+class UnitGraph {
+public:
+    UnitGraph() = default;
+    ~UnitGraph() = default;
+    UnitGraph(const UnitGraph&) = delete;
+    UnitGraph& operator=(const UnitGraph&) = delete;
+
+    // Issue #6027: stable UnitId for key, creating a Queued unit if absent.
+    UnitId intern(const UnitKey& key);
+    [[nodiscard]] UnitId find(const UnitKey& key) const;
+
+    // Publish compiled code. Validates DefineVersion dependencies against the
+    // current words; a moved version fails closed (publish_torn++). The test
+    // hook runs before validation to model a rebind between snapshot/publish.
+    bool publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> deps,
+                 std::uint64_t profile_hash, std::uint64_t ast_hash, std::uint32_t code_bytes,
+                 std::uint32_t data_bytes);
+    bool publish_new(const UnitKey& key, std::uint64_t code_ptr, std::vector<DepSpec> deps,
+                     std::uint64_t profile_hash, std::uint64_t ast_hash, std::uint32_t code_bytes,
+                     std::uint32_t data_bytes);
+
+    void set_state(UnitId id, UnitState state);
+    void note_heat(UnitId id, std::uint32_t delta = 1) noexcept;
+    void note_compile_attempt(bool ok) noexcept;
+    void note_dropped_stale() noexcept;
+    void retire(UnitId id, InvalidateReason reason = InvalidateReason::Manual);
+
+    // Invalidate all units that declared a dependency on dep_key. Returns the
+    // number of units transitioned to Invalidated.
+    std::size_t invalidate_dep(std::uint64_t dep_key, InvalidateReason reason);
+    std::size_t invalidate_define_cell(const std::atomic<std::uint64_t>* cell,
+                                       InvalidateReason reason);
+    std::size_t invalidate_define_name(std::string_view name, InvalidateReason reason);
+
+    [[nodiscard]] UnitSnapshot snapshot(UnitId id) const;
+    [[nodiscard]] std::vector<UnitSnapshot> snapshot_all(std::size_t max_units) const;
+    [[nodiscard]] std::string render_units(std::size_t max_units = 256) const;
+    [[nodiscard]] UnitStats stats() const;
+    [[nodiscard]] std::size_t memory_bytes() const noexcept;
+    [[nodiscard]] bool code_budget_exceeded() const noexcept;
+    void set_code_budget_for_test(std::uint64_t bytes) noexcept;
+
+    // P3 publish-torn test hook: runs inside publish() before dependency
+    // validation. Production leaves it empty.
+    void set_publish_hook_for_test(std::function<void()> hook);
+    void clear_for_test();
+
+private:
+    struct Unit {
+        explicit Unit(const UnitKey& key_in)
+            : key(key_in) {}
+        Unit(const Unit&) = delete;
+        Unit& operator=(const Unit&) = delete;
+        UnitKey key;                                 // 32
+        std::atomic<std::uint64_t> code_ptr{0};      // 8
+        std::atomic<std::uint64_t> last_used{0};     // 8
+        std::uint64_t profile_hash = 0;              // 8
+        std::uint64_t ast_hash = 0;                  // 8
+        std::uint32_t deps_begin = 0;                // 4
+        std::uint32_t deps_count = 0;                // 4
+        std::uint32_t code_bytes = 0;                // 4
+        std::uint32_t data_bytes = 0;                // 4
+        std::atomic<std::uint32_t> heat{0};          // 4
+        std::atomic<std::uint32_t> invalidations{0}; // 4
+        std::atomic<std::uint8_t> state{static_cast<std::uint8_t>(UnitState::Queued)};
+        std::atomic<std::uint8_t> last_reason{static_cast<std::uint8_t>(InvalidateReason::None)};
+        std::uint16_t pad = 0;
+    };
+    struct Edge {
+        std::uint64_t dep_key = 0;
+        std::uint64_t version = 0;
+        UnitId unit = kInvalidUnit;
+        std::uint32_t next = 0xffffffffu;
+    };
+    mutable std::mutex mu_;
+    std::deque<Unit> units_;
+    std::unordered_map<UnitKey, UnitId, UnitKeyHash> index_;
+    std::vector<Edge> edges_;
+    std::unordered_map<std::uint64_t, std::uint32_t> dep_head_;
+    std::vector<DepSpec> dep_store_;
+    std::uint64_t next_tick_ = 0;
+    std::uint64_t code_budget_bytes_ = 0;
+    std::uint64_t published_ = 0;
+    std::uint64_t publish_failed_ = 0;
+    std::uint64_t publish_torn_ = 0;
+    std::uint64_t invalidations_ = 0;
+    std::uint64_t evictions_ = 0;
+    std::uint64_t dropped_stale_ = 0;
+    std::uint64_t compile_attempts_ = 0;
+    std::uint64_t compile_failures_ = 0;
+    std::function<void()> publish_hook_;
+};
+
+UnitGraph& units();
+
+// P3 integration helpers used by CompilerService and tier worker.
+std::uint64_t define_version_of(const char* name) noexcept;
+void invalidate_define_name(std::string_view name, InvalidateReason reason);
+
+} // namespace aura::compiler::adaptive
+
+#endif // AURA_COMPILER_ADAPTIVE_JIT_HH

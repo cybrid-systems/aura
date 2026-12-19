@@ -24,6 +24,7 @@ module;
 #include "compiler/shape_profiler.h"       // Issue #2683: shape storm isolation counters
 #include "compiler/jit_assumptions.hh"     // Issue #4569: assumption invalidation surface
 #include "compiler/hotness.hh"             // Issue #6025: unified hotness counters
+#include "compiler/adaptive_jit.hh"        // Issue #6027: jit:units stats view
 #include "compiler/hot_update_registry.hh" // Issue #2690: pending recovery drain counters
 #include "core/capability_model.hh"        // Issue #2688: capability hard-fiber / grant epoch
 #include "compiler/value_tags.h"
@@ -179,6 +180,12 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
         if (!ev.get_intrinsic_count_fn_)
             return make_int(0);
         return make_int(static_cast<std::int64_t>(ev.get_intrinsic_count_fn_()));
+    });
+
+    // Issue #6027/P11: compiled-unit table (bounded).
+    ObservabilityPrims::register_stats_impl("jit:units", [&ev](const auto&) -> EvalValue {
+        return make_string(
+            ev.string_heap_.mint(aura::compiler::adaptive::units().render_units(256)));
     });
 
     // Issue #6025: unified adaptive-compilation hotness table counters.

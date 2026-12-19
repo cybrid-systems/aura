@@ -13,6 +13,7 @@ module;
 #include "compiler/typed_mutation_audit.h"   // typed_audit::
 #include "compiler/value_tags.h"             // kSpecial*, AURA_V_*
 #include "compiler/jit_assumptions.hh"       // jit_assume
+#include "compiler/adaptive_jit.hh"          // Issue #6027: compiled units
 #include "core/workspace_epoch.hh"           // current_mutation_epoch
 #include "lock_order_audit.h"                // lock_order
 
@@ -21,6 +22,34 @@ module aura.compiler.service;
 import std;
 
 namespace aura::compiler {
+
+void CompilerService::note_adaptive_jit_unit_(
+    const aura::ir::IRFunction& ir_fn, const aura::jit::FlatFunction& flat_fn,
+    aura::jit::ScalarFn fn_ptr, const std::vector<aura::compiler::jit_assume::Dep>& deps,
+    std::uint64_t fingerprint) {
+    using namespace aura::compiler::adaptive;
+    UnitKey key;
+    key.source_id = ir_fn.hot_source_id != 0
+                        ? ir_fn.hot_source_id
+                        : static_cast<std::uint64_t>(std::hash<std::string_view>{}(ir_fn.name));
+    key.define_sym = ir_fn.hot_define_sym;
+    key.source_node = ir_fn.hot_source_node;
+    key.body_id = ir_fn.hot_body_id;
+    key.tier = flat_fn.shape_map != nullptr ? 2 : 1;
+    key.spec_hash = fingerprint;
+    std::vector<DepSpec> specs;
+    specs.reserve(deps.size());
+    for (const auto& dep : deps) {
+        if (dep.word != nullptr)
+            specs.push_back({dep_define_key(&dep.word->v), dep.version});
+    }
+    const UnitId uid = units().intern(key);
+    const bool published = units().publish(uid, reinterpret_cast<std::uint64_t>(fn_ptr),
+                                           std::move(specs), 0, fingerprint, 256, 0);
+    units().note_compile_attempt(published);
+    if (!published)
+        units().set_state(uid, UnitState::Invalidated);
+}
 
 std::optional<types::EvalValue>
 CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
@@ -320,6 +349,7 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                         it->second.compiled_shape_version_ =
                             shape_profiler_.current_snapshot(fn_key).version;
                     }
+                    note_adaptive_jit_unit_(ir_fn, flat_fn, fn_ptr, it->second.deps_, akey.fp);
                 }
             }
         }

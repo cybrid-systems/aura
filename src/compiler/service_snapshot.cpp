@@ -3,9 +3,11 @@
 
 module;
 
-#include "observability_snapshot.h" // CompilerSnapshot
-#include "shape.h"                  // shape::make_fn_key
-#include "compiler/type_feedback.h" // Issue #6026: carry feedback profile into TierJob
+#include "observability_snapshot.h"    // CompilerSnapshot
+#include "shape.h"                     // shape::make_fn_key
+#include "compiler/type_feedback.h"    // Issue #6026: carry feedback profile into TierJob
+#include "compiler/adaptive_jit.hh"    // Issue #6027: compiled-unit key/deps
+#include "compiler/jit_assumptions.hh" // Issue #6027: DefineVersion dependency snapshot
 
 module aura.compiler.service;
 
@@ -1019,6 +1021,34 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     auto job = std::make_unique<TierJob4682>();
     // Issue #6026: attach the IR/TW feedback profile before promotion.
     job->feedback_profile = feedback::find_row(name);
+    // Issue #6027: compile-unit key + dependency snapshot at the same point
+    // as the tier snapshot (workspace shared lock discipline).
+    job->adaptive_key.source_id =
+        f.hot_source_id != 0 ? f.hot_source_id
+                             : static_cast<std::uint64_t>(std::hash<std::string_view>{}(name));
+    job->adaptive_key.define_sym = f.hot_define_sym;
+    job->adaptive_key.source_node = f.hot_source_node;
+    job->adaptive_key.body_id = f.hot_body_id;
+    job->adaptive_key.tier = 1;
+    job->adaptive_key.spec_hash = 0;
+    auto add_adaptive_dep = [&](std::string_view dep_name) {
+        if (dep_name.empty() || dep_name.starts_with("__"))
+            return;
+        auto* word = aura::compiler::jit_assume::DefineVersions::instance().word(dep_name);
+        if (word == nullptr)
+            return;
+        job->adaptive_deps.push_back({aura::compiler::adaptive::dep_define_key(&word->v),
+                                      word->v.load(std::memory_order_acquire)});
+    };
+    std::string_view own = f.name;
+    if (auto hash = own.find('#'); hash != std::string_view::npos)
+        own = own.substr(0, hash);
+    add_adaptive_dep(own);
+    for (const auto& fv : f.free_vars)
+        add_adaptive_dep(fv);
+    job->adaptive_profile_hash =
+        job->feedback_profile ? std::hash<std::string_view>{}(job->feedback_profile->name) : 0;
+    job->adaptive_ast_hash = std::hash<std::string_view>{}(name);
     static std::atomic<std::uint64_t> seq{0};
     job->name =
         "__tier4682__" + name + "#" + std::to_string(seq.fetch_add(1, std::memory_order_relaxed));

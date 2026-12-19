@@ -104,8 +104,9 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_env.cpp
     src/compiler/evaluator_module_loader.cpp
     src/compiler/evaluator_workspace_tree.cpp
-    src/compiler/evaluator_gc.cpp
-    src/compiler/hotness.cpp
+ src/compiler/evaluator_gc.cpp
+ src/compiler/hotness.cpp
+ src/compiler/adaptive_jit.cpp
     src/compiler/evaluator_typecheck.cpp
     src/compiler/evaluator_primitives_builtins.cpp
     src/compiler/evaluator_fiber_mutation.cpp
@@ -3663,6 +3664,11 @@ add_dependencies(all_test_issue_targets test_hotness_counters)
 aura_add_issue_test(test_feedback_profile)
 aura_issue_test_link_light(test_feedback_profile)
 add_dependencies(all_test_issue_targets test_feedback_profile)
+
+# Issue #6027: adaptive compiled units + reverse dependency graph.
+aura_add_issue_test(test_adaptive_units)
+aura_issue_test_link_light(test_adaptive_units)
+add_dependencies(all_test_issue_targets test_adaptive_units)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)

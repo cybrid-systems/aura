@@ -31,6 +31,7 @@ module;
 #include "compiler/define_source.hh"       // Issue #5438: canonical define source
 #include "compiler/aot_host_abi.h"         // Issue #5561: rebind clears the host slot
 #include "compiler/aura_snapshot_abi.hh"   // Issue #5237: single-source C ABI snapshots
+#include "compiler/adaptive_jit.hh"        // Issue #6027: graph invalidation (global fragment)
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -12011,6 +12012,8 @@ void Evaluator::finalize_define_mutate_invalidation(const aura::ast::FlatAST& fl
     // the Soft mark-dirty path so feedback call-target snapshots can observe
     // staleness (invalidate_function bumps again when the hard path runs).
     aura::compiler::jit_assume::DefineVersions::instance().bump(name);
+    (void)aura::compiler::adaptive::units().invalidate_define_name(
+        name, aura::compiler::adaptive::InvalidateReason::Rebind);
     if (workspace_flat_)
         workspace_flat_->mark_dirty_upward(define_id);
     if (define_impact_scope_fn_)

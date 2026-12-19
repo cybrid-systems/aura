@@ -69,6 +69,7 @@ module;
 #include "shape.h"
 #include "shape_profiler.h"
 #include "compiler/type_feedback.h" // Issue #4568: per-arg feedback, no profiler lock
+#include "compiler/adaptive_jit.hh" // Issue #6027: compiled units + dependency graph
 #include "spec_jit_controller.h"
 #include "hash_meta.h"                     // FNV constants (#901)
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
@@ -6897,6 +6898,11 @@ public:
         // Issue #6026: IR feedback accumulated before promotion travels with
         // the job to the worker (P6 specialization consumes it).
         std::shared_ptr<feedback::Row> feedback_profile;
+        // Issue #6027: compiled-unit key and dependency snapshot.
+        adaptive::UnitKey adaptive_key;
+        std::vector<adaptive::DepSpec> adaptive_deps;
+        std::uint64_t adaptive_profile_hash = 0;
+        std::uint64_t adaptive_ast_hash = 0;
     };
     struct TierStats4682 {
         std::atomic<std::uint64_t> queued{0}, compiled{0}, failed{0}, ineligible{0},
@@ -7015,11 +7021,24 @@ public:
                                  static_cast<unsigned long long>(lowered_n),
                                  static_cast<unsigned long long>(job->self_calls));
                 if (p) {
-                    job->slot->fn.store(p, std::memory_order_release);
-                    job->slot->state.store(2, std::memory_order_release);
-                    if (stats)
-                        stats->compiled.fetch_add(1, std::memory_order_relaxed);
-                } else {
+                    const auto uid = adaptive::units().intern(job->adaptive_key);
+                    const bool pub = adaptive::units().publish(
+                        uid, reinterpret_cast<std::uint64_t>(p), job->adaptive_deps,
+                        job->adaptive_profile_hash, job->adaptive_ast_hash, 512, 0);
+                    adaptive::units().note_compile_attempt(pub);
+                    if (!pub) {
+                        p = nullptr;
+                    } else {
+                        job->slot->fn.store(p, std::memory_order_release);
+                        job->slot->state.store(2, std::memory_order_release);
+                        if (stats)
+                            stats->compiled.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+                if (!p) {
+                    const auto uid = adaptive::units().intern(job->adaptive_key);
+                    adaptive::units().set_state(uid, adaptive::UnitState::Invalidated);
+                    adaptive::units().note_compile_attempt(false);
                     job->slot->state.store(3, std::memory_order_release);
                     if (stats)
                         stats->failed.fetch_add(1, std::memory_order_relaxed);
@@ -9434,6 +9453,7 @@ public:
                                    const std::shared_ptr<IRDefineEnvBinding>& binding) {
         if (!binding || name.empty())
             return;
+        (void)adaptive::units().invalidate_define_name(name, adaptive::InvalidateReason::Rebind);
         const auto retired = binding->closure_id;
         retired_define_closure_owner_[retired] = name;
         auto& order = retired_define_closure_order_[name];
@@ -13749,6 +13769,10 @@ public:
     // Staleness predicate shared by the exec_jit and try_jit_execute probes
     // (replaces the bare global-epoch compare, #166 / #4073). record=true on
     // the unique-lock re-probe only, so one stale entry logs one event.
+    void note_adaptive_jit_unit_(const aura::ir::IRFunction& ir_fn,
+                                 const aura::jit::FlatFunction& flat_fn, aura::jit::ScalarFn fn_ptr,
+                                 const std::vector<aura::compiler::jit_assume::Dep>& deps,
+                                 std::uint64_t fingerprint);
     [[nodiscard]] static bool jit_entry_stale_(const JitCachedFn& e, const JitAssumeKey& k,
                                                std::string_view fn, bool record) {
         namespace ja = aura::compiler::jit_assume;

@@ -1,0 +1,427 @@
+// adaptive_jit.cpp - Issue #6027: compiled-unit registry and reverse graph.
+#include "compiler/adaptive_jit.hh"
+
+#include "compiler/jit_assumptions.hh"
+#include "compiler/lock_order_audit.h"
+
+#include <algorithm>
+#include <format>
+
+namespace aura::compiler::adaptive {
+
+const char* state_name(UnitState state) noexcept {
+    switch (state) {
+        case UnitState::Queued:
+            return "Queued";
+        case UnitState::Compiling:
+            return "Compiling";
+        case UnitState::Live:
+            return "Live";
+        case UnitState::Invalidated:
+            return "Invalidated";
+        case UnitState::Retired:
+            return "Retired";
+        case UnitState::Blacklisted:
+            return "Blacklisted";
+        default:
+            return "Unknown";
+    }
+}
+
+const char* invalidate_reason_name(InvalidateReason reason) noexcept {
+    switch (reason) {
+        case InvalidateReason::None:
+            return "none";
+        case InvalidateReason::Rebind:
+            return "rebind";
+        case InvalidateReason::SetCode:
+            return "set-code";
+        case InvalidateReason::Rollback:
+            return "rollback";
+        case InvalidateReason::Shape:
+            return "shape";
+        case InvalidateReason::Layout:
+            return "layout";
+        case InvalidateReason::Deopt:
+            return "deopt";
+        case InvalidateReason::Storm:
+            return "storm";
+        case InvalidateReason::Evict:
+            return "evict";
+        case InvalidateReason::Torn:
+            return "torn";
+        case InvalidateReason::Manual:
+            return "manual";
+        default:
+            return "unknown";
+    }
+}
+
+namespace {
+    using Lock = ::aura::compiler::lock_order::OrderedUniqueLock<std::mutex>;
+    using ::aura::compiler::lock_order::Level;
+} // namespace
+
+UnitGraph& units() {
+    static UnitGraph graph;
+    return graph;
+}
+
+UnitId UnitGraph::intern(const UnitKey& key) {
+    Lock lock(mu_, Level::DepGraph);
+    if (index_.empty()) {
+        index_.max_load_factor(2.0f);
+        dep_head_.max_load_factor(2.0f);
+    }
+    if (auto it = index_.find(key); it != index_.end())
+        return it->second;
+    const auto id = static_cast<UnitId>(units_.size());
+    units_.emplace_back(key);
+    index_.emplace(key, id);
+    return id;
+}
+
+UnitId UnitGraph::find(const UnitKey& key) const {
+    Lock lock(mu_, Level::DepGraph);
+    auto it = index_.find(key);
+    return it == index_.end() ? kInvalidUnit : it->second;
+}
+
+bool UnitGraph::publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> deps,
+                        std::uint64_t profile_hash, std::uint64_t ast_hash,
+                        std::uint32_t code_bytes, std::uint32_t data_bytes) {
+    Lock lock(mu_, Level::DepGraph);
+    if (id >= units_.size())
+        return false;
+    if (publish_hook_)
+        publish_hook_();
+    bool torn = false;
+    for (const auto& dep : deps) {
+        if (!dep_is_define(dep.key))
+            continue;
+        const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
+            static_cast<std::uintptr_t>(dep.key & kDepPayloadMask));
+        if (cell == nullptr)
+            continue;
+        if (cell->load(std::memory_order_acquire) != dep.version) {
+            torn = true;
+            break;
+        }
+    }
+    Unit& unit = units_[id];
+    if (torn) {
+        ++publish_failed_;
+        ++publish_torn_;
+        unit.state.store(static_cast<std::uint8_t>(UnitState::Invalidated),
+                         std::memory_order_release);
+        unit.last_reason.store(static_cast<std::uint8_t>(InvalidateReason::Torn),
+                               std::memory_order_release);
+        return false;
+    }
+    unit.code_ptr.store(code_ptr, std::memory_order_release);
+    unit.profile_hash = profile_hash;
+    unit.ast_hash = ast_hash;
+    unit.code_bytes = code_bytes;
+    unit.data_bytes = data_bytes;
+    unit.deps_begin = static_cast<std::uint32_t>(edges_.size());
+    unit.deps_count = static_cast<std::uint32_t>(std::min<std::size_t>(deps.size(), 0xffffu));
+    for (std::size_t i = 0; i < unit.deps_count; ++i) {
+        const auto& dep = deps[i];
+        const auto head = dep_head_.find(dep.key);
+        const auto next = head == dep_head_.end() ? 0xffffffffu : head->second;
+        const auto edge_idx = static_cast<std::uint32_t>(edges_.size());
+        edges_.push_back(Edge{dep.key, dep.version, id, next});
+        dep_head_[dep.key] = edge_idx;
+    }
+    unit.last_used.store(++next_tick_, std::memory_order_relaxed);
+    unit.state.store(static_cast<std::uint8_t>(UnitState::Live), std::memory_order_release);
+    unit.last_reason.store(static_cast<std::uint8_t>(InvalidateReason::None),
+                           std::memory_order_release);
+    ++published_;
+    return true;
+}
+
+bool UnitGraph::publish_new(const UnitKey& key, std::uint64_t code_ptr, std::vector<DepSpec> deps,
+                            std::uint64_t profile_hash, std::uint64_t ast_hash,
+                            std::uint32_t code_bytes, std::uint32_t data_bytes) {
+    const UnitId id = intern(key);
+    return publish(id, code_ptr, std::move(deps), profile_hash, ast_hash, code_bytes, data_bytes);
+}
+
+void UnitGraph::set_state(UnitId id, UnitState state) {
+    Lock lock(mu_, Level::DepGraph);
+    if (id < units_.size())
+        units_[id].state.store(static_cast<std::uint8_t>(state), std::memory_order_release);
+}
+
+void UnitGraph::note_heat(UnitId id, std::uint32_t delta) noexcept {
+    // Atomic load via mutex-free id indexing is safe for the deque storage.
+    // Callers use valid ids from intern().
+    Lock lock(mu_, Level::DepGraph);
+    if (id < units_.size())
+        units_[id].heat.fetch_add(delta, std::memory_order_relaxed);
+}
+
+void UnitGraph::note_compile_attempt(bool ok) noexcept {
+    Lock lock(mu_, Level::DepGraph);
+    ++compile_attempts_;
+    if (!ok)
+        ++compile_failures_;
+}
+
+void UnitGraph::note_dropped_stale() noexcept {
+    Lock lock(mu_, Level::DepGraph);
+    ++dropped_stale_;
+}
+
+void UnitGraph::retire(UnitId id, InvalidateReason reason) {
+    Lock lock(mu_, Level::DepGraph);
+    if (id >= units_.size())
+        return;
+    Unit& unit = units_[id];
+    const auto cur = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
+    if (cur != UnitState::Retired) {
+        unit.state.store(static_cast<std::uint8_t>(UnitState::Retired), std::memory_order_release);
+        unit.last_reason.store(static_cast<std::uint8_t>(reason), std::memory_order_release);
+        unit.invalidations.fetch_add(1, std::memory_order_relaxed);
+        ++invalidations_;
+    }
+}
+
+std::size_t UnitGraph::invalidate_dep(std::uint64_t dep_key, InvalidateReason reason) {
+    Lock lock(mu_, Level::DepGraph);
+    std::size_t hit = 0;
+    auto it = dep_head_.find(dep_key);
+    if (it == dep_head_.end())
+        return 0;
+    std::uint32_t edge_idx = it->second;
+    while (edge_idx != 0xffffffffu && edge_idx < edges_.size()) {
+        const Edge& edge = edges_[edge_idx];
+        if (edge.unit < units_.size()) {
+            Unit& unit = units_[edge.unit];
+            const auto state = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
+            if (state == UnitState::Live || state == UnitState::Queued ||
+                state == UnitState::Compiling) {
+                unit.state.store(static_cast<std::uint8_t>(UnitState::Invalidated),
+                                 std::memory_order_release);
+                unit.last_reason.store(static_cast<std::uint8_t>(reason),
+                                       std::memory_order_release);
+                unit.invalidations.fetch_add(1, std::memory_order_relaxed);
+                ++hit;
+                ++invalidations_;
+            }
+        }
+        edge_idx = edge.next;
+    }
+    return hit;
+}
+
+std::size_t UnitGraph::invalidate_define_cell(const std::atomic<std::uint64_t>* cell,
+                                              InvalidateReason reason) {
+    if (cell == nullptr)
+        return 0;
+    return invalidate_dep(dep_define_key(cell), reason);
+}
+
+std::size_t UnitGraph::invalidate_define_name(std::string_view name, InvalidateReason reason) {
+    if (name.empty())
+        return 0;
+    auto* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(name);
+    return invalidate_define_cell(&word->v, reason);
+}
+
+UnitSnapshot UnitGraph::snapshot(UnitId id) const {
+    Lock lock(mu_, Level::DepGraph);
+    UnitSnapshot snap;
+    if (id >= units_.size())
+        return snap;
+    const Unit& unit = units_[id];
+    snap.id = id;
+    snap.key = unit.key;
+    snap.state = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
+    snap.tier = unit.key.tier;
+    snap.code_ptr = unit.code_ptr.load(std::memory_order_acquire);
+    snap.last_used = unit.last_used.load(std::memory_order_relaxed);
+    snap.profile_hash = unit.profile_hash;
+    snap.ast_hash = unit.ast_hash;
+    snap.code_bytes = unit.code_bytes;
+    snap.data_bytes = unit.data_bytes;
+    snap.heat = unit.heat.load(std::memory_order_relaxed);
+    snap.invalidations = unit.invalidations.load(std::memory_order_relaxed);
+    snap.last_reason =
+        static_cast<InvalidateReason>(unit.last_reason.load(std::memory_order_acquire));
+    snap.deps.reserve(unit.deps_count);
+    for (std::uint32_t i = 0; i < unit.deps_count; ++i) {
+        const auto idx = unit.deps_begin + i;
+        if (idx < edges_.size())
+            snap.deps.push_back(DepView{edges_[idx].dep_key, edges_[idx].version});
+    }
+    return snap;
+}
+
+std::vector<UnitSnapshot> UnitGraph::snapshot_all(std::size_t max_units) const {
+    Lock lock(mu_, Level::DepGraph);
+    std::vector<UnitSnapshot> out;
+    const std::size_t n = std::min(max_units, units_.size());
+    out.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const Unit& unit = units_[i];
+        UnitSnapshot snap;
+        snap.id = static_cast<UnitId>(i);
+        snap.key = unit.key;
+        snap.state = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
+        snap.tier = unit.key.tier;
+        snap.code_ptr = unit.code_ptr.load(std::memory_order_acquire);
+        snap.last_used = unit.last_used.load(std::memory_order_relaxed);
+        snap.profile_hash = unit.profile_hash;
+        snap.ast_hash = unit.ast_hash;
+        snap.code_bytes = unit.code_bytes;
+        snap.data_bytes = unit.data_bytes;
+        snap.heat = unit.heat.load(std::memory_order_relaxed);
+        snap.invalidations = unit.invalidations.load(std::memory_order_relaxed);
+        snap.last_reason =
+            static_cast<InvalidateReason>(unit.last_reason.load(std::memory_order_acquire));
+        snap.deps.reserve(unit.deps_count);
+        for (std::uint32_t d = 0; d < unit.deps_count; ++d) {
+            const auto idx = unit.deps_begin + d;
+            if (idx < edges_.size())
+                snap.deps.push_back(DepView{edges_[idx].dep_key, edges_[idx].version});
+        }
+        out.push_back(std::move(snap));
+    }
+    return out;
+}
+
+std::string UnitGraph::render_units(std::size_t max_units) const {
+    const auto all = snapshot_all(max_units);
+    std::string out;
+    out.reserve(all.size() * 128 + 64);
+    out += "units=";
+    out += std::to_string(units_.size());
+    out += " shown=";
+    out += std::to_string(all.size());
+    out += "\n";
+    for (const auto& u : all) {
+        out += std::format(
+            "unit={} src={} def={} node={} body={} tier={} state={} heat={} code={} bytes={} "
+            "deps={} reason={}\n",
+            u.id, u.key.source_id, u.key.define_sym, u.key.source_node, u.key.body_id,
+            static_cast<unsigned>(u.key.tier), state_name(u.state), u.heat, u.code_ptr,
+            u.code_bytes + u.data_bytes, u.deps.size(), invalidate_reason_name(u.last_reason));
+        if (!u.deps.empty()) {
+            out += "  deps=";
+            for (std::size_t i = 0; i < u.deps.size(); ++i) {
+                if (i)
+                    out += ",";
+                out += std::format("{:x}:{}", u.deps[i].key, u.deps[i].version);
+            }
+            out += "\n";
+        }
+    }
+    return out;
+}
+
+UnitStats UnitGraph::stats() const {
+    Lock lock(mu_, Level::DepGraph);
+    UnitStats out;
+    out.units = units_.size();
+    for (const auto& unit : units_) {
+        const auto state = static_cast<UnitState>(unit.state.load(std::memory_order_relaxed));
+        switch (state) {
+            case UnitState::Live:
+                ++out.live;
+                out.code_bytes += unit.code_bytes;
+                out.data_bytes += unit.data_bytes;
+                break;
+            case UnitState::Queued:
+                ++out.queued;
+                break;
+            case UnitState::Compiling:
+                ++out.compiling;
+                break;
+            case UnitState::Invalidated:
+                ++out.invalidated;
+                break;
+            case UnitState::Retired:
+                ++out.retired;
+                break;
+            case UnitState::Blacklisted:
+                ++out.blacklisted;
+                break;
+            default:
+                break;
+        }
+    }
+    out.published = published_;
+    out.publish_failed = publish_failed_;
+    out.publish_torn = publish_torn_;
+    out.invalidations = invalidations_;
+    out.evictions = evictions_;
+    out.dropped_stale = dropped_stale_;
+    out.compile_attempts = compile_attempts_;
+    out.compile_failures = compile_failures_;
+    out.code_budget_bytes = code_budget_bytes_;
+    out.graph_memory_bytes = memory_bytes();
+    return out;
+}
+
+std::size_t UnitGraph::memory_bytes() const noexcept {
+    // Account for the graph-owned containers and their element storage.
+    // Used by the P3 10k-unit <= 2 MB acceptance test and P11 stats.
+    std::size_t bytes = units_.size() * sizeof(Unit);
+    bytes += edges_.size() * sizeof(Edge);
+    bytes += dep_store_.size() * sizeof(DepSpec);
+    bytes += index_.size() * (sizeof(UnitKey) + sizeof(UnitId) + 16);
+    bytes += index_.bucket_count() * sizeof(void*);
+    bytes += dep_head_.size() * (sizeof(std::uint64_t) + sizeof(std::uint32_t) + 16);
+    bytes += dep_head_.bucket_count() * sizeof(void*);
+    return bytes;
+}
+
+bool UnitGraph::code_budget_exceeded() const noexcept {
+    Lock lock(mu_, Level::DepGraph);
+    if (code_budget_bytes_ == 0)
+        return false;
+    std::uint64_t total = 0;
+    for (const auto& unit : units_) {
+        if (static_cast<UnitState>(unit.state.load(std::memory_order_relaxed)) == UnitState::Live)
+            total += static_cast<std::uint64_t>(unit.code_bytes) + unit.data_bytes;
+    }
+    return total >= code_budget_bytes_;
+}
+
+void UnitGraph::set_code_budget_for_test(std::uint64_t bytes) noexcept {
+    Lock lock(mu_, Level::DepGraph);
+    code_budget_bytes_ = bytes;
+}
+
+void UnitGraph::set_publish_hook_for_test(std::function<void()> hook) {
+    Lock lock(mu_, Level::DepGraph);
+    publish_hook_ = std::move(hook);
+}
+
+void UnitGraph::clear_for_test() {
+    Lock lock(mu_, Level::DepGraph);
+    units_.clear();
+    index_.clear();
+    edges_.clear();
+    dep_head_.clear();
+    dep_store_.clear();
+    next_tick_ = 0;
+    published_ = publish_failed_ = publish_torn_ = invalidations_ = evictions_ = 0;
+    dropped_stale_ = compile_attempts_ = compile_failures_ = 0;
+    publish_hook_ = nullptr;
+}
+
+std::uint64_t define_version_of(const char* name) noexcept {
+    if (name == nullptr || name[0] == '\0')
+        return 0;
+    auto* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(name);
+    return word->v.load(std::memory_order_acquire);
+}
+
+void invalidate_define_name(std::string_view name, InvalidateReason reason) {
+    (void)units().invalidate_define_name(name, reason);
+}
+
+} // namespace aura::compiler::adaptive

@@ -24,6 +24,7 @@ module;
 #include "core/arena_auto_policy_stats.h"            // in_render_hotpath
 #include "core/transparent_string_hash.hh"           // TransparentStringHash for ir_cache_index
 #include "compiler/jit_assumptions.hh"               // #4569 DefineVersion bump
+#include "compiler/adaptive_jit.hh"                  // Issue #6027: graph invalidation
 #include "compiler/type_feedback.h"                  // #5147: reset one define's feedback
 #include <algorithm>
 #include <chrono>
@@ -491,6 +492,8 @@ void CompilerService::mark_define_dirty(const std::string& name) {
         for (const auto& n : cone) {
             aura::compiler::feedback::reset_name(n);
             aura::compiler::jit_assume::DefineVersions::instance().bump(n);
+            (void)aura::compiler::adaptive::units().invalidate_define_name(
+                n, aura::compiler::adaptive::InvalidateReason::Rebind);
             aura_aot_mark_peer_jit_name_soft_stale(n.c_str());
             aura_aot_mark_peer_ir_name_soft_stale(n.c_str());
             std::unique_lock cache_write(jit_cache_mtx_);
@@ -1043,6 +1046,8 @@ void CompilerService::invalidate_function(const std::string& name) {
     // (own body or a captured reference) fails its assumption check even
     // if a cache entry survives this call's teardown.
     aura::compiler::jit_assume::DefineVersions::instance().bump(name);
+    (void)aura::compiler::adaptive::units().invalidate_define_name(
+        name, aura::compiler::adaptive::InvalidateReason::Rebind);
     // Issue #59 Iter 3 + #1378: acquire the Mutation Lock FIRST so
     // epoch bump, block-dirty, BFS, and cache/JIT teardown are
     // atomic w.r.t. concurrent invalidate_function / mutate.

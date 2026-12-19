@@ -12,6 +12,7 @@ module;
 #include "compiler/typed_mutation_audit.h" // typed_audit::
 #include "compiler/value_tags.h"           // kSpecial*, AURA_V_*
 #include "compiler/jit_assumptions.hh"     // jit_assume
+#include "compiler/adaptive_jit.hh"        // Issue #6027: compiled units
 #include "core/workspace_epoch.hh"         // current_mutation_epoch
 #include "core/runtime_config.hh"          // #5568 specialization switches
 #include "lock_order_audit.h"              // lock_order
@@ -1154,6 +1155,7 @@ namespace {
                     it->second.compiled_shape_version_ =
                         shape_profiler_.current_snapshot(fn_key).version;
                 }
+                note_adaptive_jit_unit_(ir_fn, builder.flat_fn, fn_ptr, it->second.deps_, akey.fp);
             }
         }
 

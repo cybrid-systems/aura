@@ -12,6 +12,7 @@ module;
 #include "compiler/shape.h"
 #include "compiler/shape_profiler.h"
 #include "compiler/type_feedback.h" // Issue #4568
+#include "compiler/adaptive_jit.hh" // Issue #6027: jit:units query
 #include "compiler/value_tags.h"
 #include "core/gc_hooks.h"
 #include "core/layout_stamp.hh"
@@ -174,6 +175,20 @@ void register_query_tail_feedback_parts(PrimRegistrar add, PairHeap& pairs,
                                         ModulePathResolver resolve_module_path, Evaluator& ev) {
     // Issue #4568: per-arg lattice, call targets, and the warmup budgets.
     // A missing row still prints entries=0, arg0=none, and the budgets.
+    // Issue #6027/P11: bounded compiled-unit table. `(jit:units)` returns
+    // the same textual view as `(stats:get "jit:units")`.
+    ev.primitives().add_hidden(
+        "jit:units", [&string_heap](std::span<const EvalValue> a) -> EvalValue {
+            std::size_t max_units = 256;
+            if (!a.empty() && is_int(a[0])) {
+                const auto n = as_int(a[0]);
+                if (n > 0 && n < 4096)
+                    max_units = static_cast<std::size_t>(n);
+            }
+            const auto sidx =
+                string_heap.mint(aura::compiler::adaptive::units().render_units(max_units));
+            return make_string(sidx);
+        });
     ev.primitives().add_hidden(
         "query:type-feedback", [&string_heap](std::span<const EvalValue> a) -> EvalValue {
             std::string name;
