@@ -2073,7 +2073,9 @@ class Issue5744StickyEvalTests(unittest.TestCase):
         self.assertLessEqual(int(data["old_fraction_pct"]), 100, data)
 
     def test_counters_are_zero_without_switch(self) -> None:
-        data = self._run({})
+        # Issue #6088: sticky minor GC is default-on; AURA_GC_STICKY=0 is the
+        # explicit fallback switch that disables minor cycles and card barriers.
+        data = self._run({"AURA_GC_STICKY": "0"})
         self.assertEqual(int(data["new_live_pairs"]), 0, data)
         self.assertEqual(int(data["old_live_pairs"]), 0, data)
         self.assertEqual(int(data["old_fraction_pct"]), 0, data)
@@ -2870,3 +2872,91 @@ class Issue6089RootScanDedupTests(unittest.TestCase):
                     self.assertGreater(int(kv["SEG_SKIPPED_CLEAN"]), 0, kv)
         finally:
             os.unlink(src_path)
+
+
+class Issue6088StickyDefaultTests(unittest.TestCase):
+    """Issue #6088 (G4): sticky generational GC default-on, fallback, and dedup JIT card barrier."""
+
+    def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            env = dict(os.environ)
+            env.pop("AURA_GC_STICKY", None)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env.update(extra_env)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            out: dict[str, int] = {}
+            for line in r.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    raw_v = v.strip()
+                    if raw_v.lstrip("-").isdigit():
+                        out[k.strip()] = int(raw_v)
+            return out
+        finally:
+            os.unlink(src_path)
+
+    def test_default_on_dedup_jit_cards_and_fallback(self) -> None:
+        prog = """
+(define old-ht (make-hash-table))
+(let ((i 0))
+  (while (< i 128)
+    (hash-set! old-ht i (list i "seed"))
+    (set! i (+ i 1))))
+(define keep
+  (let ((i 0) (acc '()))
+    (while (< i 12000)
+      (set! acc (cons i acc))
+      (set! i (+ i 1)))
+    acc))
+(define hot-cell 0)
+(define ptr-cell '())
+(define (churn n acc)
+  (if (= n 0) acc (churn (- n 1) (cons (cons n n) acc))))
+(define (step i)
+  (let ((k (modulo i 128)))
+    (hash-set! old-ht k (+ i 1))
+    (set! hot-cell (+ hot-cell 1))
+    (let ((p (churn 30 '())))
+      (when (= (modulo i 16) 0)
+        (hash-set! old-ht k (cons i p))
+        (set! ptr-cell p))
+      (length p))))
+(let ((i 0) (s 0))
+  (while (< i 3500)
+    (set! s (+ s (step i)))
+    (set! i (+ i 1)))
+  (let ((m (engine:metrics "query:gc-pause-stats")))
+    (display "STICKY_ON=") (display (hash-ref m "gc-sticky-enabled" 0)) (newline)
+    (display "MINOR=") (display (hash-ref m "gc-sticky-minor-cycles" 0)) (newline)
+    (display "CARDS_SCANNED=") (display (hash-ref m "gc-sticky-cards-scanned" 0)) (newline)
+    (display "KEEP_LEN=") (display (length keep)) (newline)
+    (display "PTR_LEN=") (display (length ptr-cell)) (newline)
+    (display "SUM=") (display s) (newline)))
+"""
+        d_on = self._run_inline(prog, {})
+        self.assertEqual(d_on.get("STICKY_ON"), 1, d_on)
+        self.assertGreater(d_on.get("MINOR", 0), 0, d_on)
+        # Lock-free 1-bit-per-hash dedup keeps cards_scanned bounded far below
+        # the 3500+ hash-set!/cell-set! mutations.
+        self.assertLess(d_on.get("CARDS_SCANNED", 999999), 500, d_on)
+        self.assertEqual(d_on.get("KEEP_LEN"), 12000, d_on)
+        self.assertEqual(d_on.get("PTR_LEN"), 30, d_on)
+        self.assertEqual(d_on.get("SUM"), 3500 * 30, d_on)
+
+        d_off = self._run_inline(prog, {"AURA_GC_STICKY": "0"})
+        self.assertEqual(d_off.get("STICKY_ON"), 0, d_off)
+        self.assertEqual(d_off.get("MINOR"), 0, d_off)
+        self.assertEqual(d_off.get("KEEP_LEN"), 12000, d_off)
+        self.assertEqual(d_off.get("SUM"), 3500 * 30, d_off)

@@ -78,7 +78,7 @@ AURA_CONFIG_ENTRY(AURA_GC_HEAP_RESERVE_MB, "AURA_GC_HEAP_RESERVE_MB", Text, "2",
 AURA_CONFIG_ENTRY(AURA_GC_RECLAIM_OFF, "AURA_GC_RECLAIM_OFF", Flag, "", "Disable arena reclamation.")
 AURA_CONFIG_ENTRY(AURA_GC_SATB_MAX, "AURA_GC_SATB_MAX", Size, "262144", "SATB queue entry cap before degrading concurrent/incremental mark to short STW remark (#5740).")
 AURA_CONFIG_ENTRY(AURA_GC_SLICE_US, "AURA_GC_SLICE_US", Duration, "8000", "Target per-slice STW budget in microseconds for incremental GC (#5715). 8 ms lets a remark/mark slice finish under offload-heavy load (#5923).")
-AURA_CONFIG_ENTRY(AURA_GC_STICKY, "AURA_GC_STICKY", Flag, "", "Enable the non-moving sticky-mark-bit generational minor GC prototype and evaluation counters (#5744). Default off: server-load A/B (#6082) showed lower loadgen throughput and slower cold start than default.")
+AURA_CONFIG_ENTRY(AURA_GC_STICKY, "AURA_GC_STICKY", Flag, "1", "Enable the non-moving sticky-mark-bit generational minor GC (#5744, default on since #6088; set to 0/off/false to disable as fallback).")
 AURA_CONFIG_ENTRY(AURA_GC_TLAB, "AURA_GC_TLAB", Text, "1", "Enable per-thread 256-slot PairTlab lock-free bump allocation over chunked PairHeap (#5740).")
 AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")
 AURA_CONFIG_ENTRY(AURA_GC_VERIFY, "AURA_GC_VERIFY", Flag, "", "Verify GC write paths while marking: report shared -> private (arena-owned) edges that escaped promotion (#5736).")

@@ -2021,7 +2021,8 @@ namespace {
     void collect_tw_root_segment_cached(TwRootSet* set, bool verify_mode,
                                         std::vector<const Env*>& envs,
                                         std::vector<types::EvalValue>& held,
-                                        RootSegCounters& counters) {
+                                        RootSegCounters& counters,
+                                        bool skip_clean_for_minor = false) {
         const bool is_quiescent_seg =
             (set->fiber_owned &&
              set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) ||
@@ -2057,7 +2058,8 @@ namespace {
                     }
                 }
             }
-            if (set->cached_envs.empty() && set->cached_held.empty()) {
+            if ((skip_clean_for_minor && !verify_mode) ||
+                (set->cached_envs.empty() && set->cached_held.empty())) {
                 ++counters.skipped_clean;
             } else {
                 envs.insert(envs.end(), set->cached_envs.begin(), set->cached_envs.end());
@@ -3485,6 +3487,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     }
     if (needs_roots) {
         RootSegCounters seg_counters;
+        const bool skip_clean_for_minor =
+            !verify_roots && inc_gc_should_skip_clean_roots_for_minor();
         TwRootSet* self_cur = t_tw_cur;
         TwRootSet* self_def = t_tw_default.seg;
         if (!in_root_scan && !is_remark) {
@@ -3514,7 +3518,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         continue;
                     if (set->dead.load(std::memory_order_acquire))
                         continue;
-                    collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters);
+                    collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters,
+                                                   skip_clean_for_minor);
                     g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
                 }
                 g_inc_root_scan_cursor = end;
@@ -3530,7 +3535,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         continue;
                     if (set->dead.load(std::memory_order_acquire))
                         continue;
-                    collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters);
+                    collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters,
+                                                   skip_clean_for_minor);
                     g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
                 }
             }
@@ -3555,7 +3561,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     continue;
                 if (set->dead.load(std::memory_order_acquire))
                     continue;
-                collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters);
+                collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters,
+                                               skip_clean_for_minor);
                 g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
             }
             g_inc_root_scan_cursor = end;

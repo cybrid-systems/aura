@@ -16,6 +16,7 @@
 #include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 #include "runtime_shared.h"
+#include "gc_card_table.hh"
 
 #include <cstddef>
 #include <cstdint>
@@ -415,53 +416,82 @@ extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out) {
     g_aura_gc_satb_buf.clear();
 }
 
-// Issue #5744: process-wide remembered-set overflow buffers for JIT/C-ABI
-// mutators (aura_hash_set_checked, aura_cell_set_checked, JIT pairs) when
+// Issue #5744 / #6088: lock-free deduplicated remembered set for JIT/C-ABI
+// hash mutations and sharded value buffers for JIT cell/pair mutations when
 // kAuraGcBarrierCard is armed.
 namespace {
-std::mutex g_aura_gc_card_mtx;
-std::vector<std::size_t> g_aura_gc_card_hashes;
-std::vector<std::int64_t> g_aura_gc_card_vals;
+constexpr std::size_t kCardValShards = 16;
+struct alignas(64) CardValShard {
+    std::mutex mtx;
+    std::vector<std::int64_t> vals;
+};
+aura::compiler::StickyCardTable<0> g_aura_gc_jit_hash_cards;
+std::mutex g_aura_gc_jit_hash_overflow_mtx;
+std::vector<std::size_t> g_aura_gc_jit_hash_overflow;
+std::array<CardValShard, kCardValShards> g_aura_gc_card_val_shards;
+std::atomic<std::size_t> g_aura_gc_card_shard_rr{0};
+
+std::size_t card_val_shard_index() noexcept {
+    thread_local const std::size_t idx =
+        g_aura_gc_card_shard_rr.fetch_add(1, std::memory_order_relaxed) & (kCardValShards - 1);
+    return idx;
+}
 } // namespace
 
 extern "C" void aura_gc_card_record_hash(std::size_t hash_idx) noexcept {
     if (g_aura_gc_card_active.load(std::memory_order_acquire) == 0)
         return;
-    try {
-        std::scoped_lock lock(g_aura_gc_card_mtx);
-        if (g_aura_gc_card_active.load(std::memory_order_relaxed) != 0)
-            g_aura_gc_card_hashes.push_back(hash_idx);
-    } catch (...) {
-        // [SILENCE-PRIM-#5744] noexcept card barrier for C-ABI mutators.
+    // Lock-free 1-bit-per-hash-table dedup (zero mutex, zero atomic RMW once dirty).
+    (void)g_aura_gc_jit_hash_cards.mark_dirty(hash_idx);
+    if (g_aura_gc_jit_hash_cards.overflowed()) [[unlikely]] {
+        try {
+            std::scoped_lock lock(g_aura_gc_jit_hash_overflow_mtx);
+            if (g_aura_gc_card_active.load(std::memory_order_relaxed) != 0)
+                g_aura_gc_jit_hash_overflow.push_back(hash_idx);
+        } catch (...) {
+            // [SILENCE-PRIM-#5744] noexcept card barrier for C-ABI mutators.
+        }
     }
 }
 
 extern "C" void aura_gc_card_record_val(std::int64_t raw_val) noexcept {
+    if (gc_raw_is_no_pointer_imm(raw_val))
+        return;
     if (g_aura_gc_card_active.load(std::memory_order_acquire) == 0)
         return;
     try {
-        std::scoped_lock lock(g_aura_gc_card_mtx);
+        auto& shard = g_aura_gc_card_val_shards.at(card_val_shard_index());
+        std::scoped_lock lock(shard.mtx);
         if (g_aura_gc_card_active.load(std::memory_order_relaxed) != 0)
-            g_aura_gc_card_vals.push_back(raw_val);
+            shard.vals.push_back(raw_val);
     } catch (...) {
         // [SILENCE-PRIM-#5744] noexcept card barrier for C-ABI mutators.
     }
 }
 
 extern "C" void aura_gc_card_drain_hashes(std::vector<std::size_t>& out) {
-    std::scoped_lock lock(g_aura_gc_card_mtx);
-    if (g_aura_gc_card_hashes.empty())
-        return;
-    out.insert(out.end(), g_aura_gc_card_hashes.begin(), g_aura_gc_card_hashes.end());
-    g_aura_gc_card_hashes.clear();
+    if (g_aura_gc_jit_hash_cards.has_dirty()) {
+        g_aura_gc_jit_hash_cards.drain_dirty_cards([&](std::size_t hidx) { out.push_back(hidx); });
+    }
+    if (g_aura_gc_jit_hash_cards.overflowed()) [[unlikely]] {
+        std::scoped_lock lock(g_aura_gc_jit_hash_overflow_mtx);
+        if (!g_aura_gc_jit_hash_overflow.empty()) {
+            out.insert(out.end(), g_aura_gc_jit_hash_overflow.begin(),
+                       g_aura_gc_jit_hash_overflow.end());
+            g_aura_gc_jit_hash_overflow.clear();
+        }
+        g_aura_gc_jit_hash_cards.clear_all();
+    }
 }
 
 extern "C" void aura_gc_card_drain_vals(std::vector<std::int64_t>& out) {
-    std::scoped_lock lock(g_aura_gc_card_mtx);
-    if (g_aura_gc_card_vals.empty())
-        return;
-    out.insert(out.end(), g_aura_gc_card_vals.begin(), g_aura_gc_card_vals.end());
-    g_aura_gc_card_vals.clear();
+    for (auto& shard : g_aura_gc_card_val_shards) {
+        std::scoped_lock lock(shard.mtx);
+        if (shard.vals.empty())
+            continue;
+        out.insert(out.end(), shard.vals.begin(), shard.vals.end());
+        shard.vals.clear();
+    }
 }
 
 // Issue #5739: scheduler-cooperative incremental GC hook (yield & worker-idle).

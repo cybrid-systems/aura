@@ -316,6 +316,11 @@ CASES = (
         "idle parked fibers skip and reuse roots with verify parity",
         "alloc_stats.Issue6089RootScanDedupTests.test_idle_parked_fibers_skip_and_reuse_roots_with_verify_parity",
     ),
+    (
+        6088,
+        "sticky generational gc default-on, dedup jit cards, and fallback",
+        "alloc_stats.Issue6088StickyDefaultTests.test_default_on_dedup_jit_cards_and_fallback",
+    ),
 )
 
 

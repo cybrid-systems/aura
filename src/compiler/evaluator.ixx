@@ -7430,6 +7430,7 @@ public:
         TwSweepDeferred* deferred = nullptr);
     [[nodiscard]] bool inc_gc_needs_roots() const noexcept;
     [[nodiscard]] bool inc_gc_in_root_scan() const noexcept;
+    [[nodiscard]] bool inc_gc_should_skip_clean_roots_for_minor() const noexcept;
     void inc_gc_abort() noexcept;
     [[nodiscard]] bool gc_satb_marking_active() const noexcept {
         return inc_gc_marking_.load(std::memory_order_acquire);
@@ -7622,13 +7623,13 @@ public:
     [[nodiscard]] std::uint64_t gc_heap_budget_exceeded_total() const noexcept {
         return gc_heap_budget_exceeded_total_.load(std::memory_order_relaxed);
     }
-    // Issue #5744: sticky-mark-bit non-moving generational collector & eval split.
-    // Enabled when AURA_GC_STICKY is set to a truthy value (not empty / "0" / "off").
+    // Issue #5744 / #6088: sticky-mark-bit non-moving generational collector.
+    // Default ON (#5965/#6088); set AURA_GC_STICKY=0 / off / false to disable.
     [[nodiscard]] static bool sticky_eval_enabled() noexcept {
         static const bool armed = []() {
             const char* raw_val = ::aura::config::raw(::aura::config::Key::AURA_GC_STICKY);
             if (raw_val == nullptr || raw_val[0] == '\0')
-                return false;
+                return true;
             const std::string_view sv(raw_val);
             return sv != "0" && sv != "off" && sv != "false";
         }();
@@ -12473,9 +12474,9 @@ private:
     std::atomic<std::uint64_t> gc_pacer_ewma_minor_us_{0};
     std::atomic<bool> gc_sticky_last_cycle_minor_{false};
     StickyCardTable<6> sticky_pair_cards_;
-    StickyCardTable<6> sticky_vec_cards_;
+    StickyCardTable<2> sticky_vec_cards_;
     StickyCardTable<6> sticky_cell_cards_;
-    StickyCardTable<4> sticky_hash_cards_;
+    StickyCardTable<0> sticky_hash_cards_;
     StickyCardTable<PairHeap::kBlockShift> sticky_pair_young_blocks_;
     // Review R2: the young-block card must equal one published pair block;
     // the minor sweep derives its slot ranges from that span.

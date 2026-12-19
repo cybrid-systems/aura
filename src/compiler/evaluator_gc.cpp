@@ -4945,6 +4945,30 @@ bool Evaluator::inc_gc_in_root_scan() const noexcept {
     return st != nullptr && st->phase == IncGcState::Phase::RootScan;
 }
 
+bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
+    const IncGcState* st = inc_gc_.get();
+    if (st == nullptr || !sticky_eval_enabled() || gc_verify_enabled())
+        return false;
+    if (st->phase == IncGcState::Phase::RootScan)
+        return st->minor_cycle;
+    if (st->phase != IncGcState::Phase::Idle || !st->sticky_valid)
+        return false;
+    constexpr std::uint32_t kStickyMaxMinorStreak = 8;
+    constexpr std::uint32_t kStickyClosureFullThreshold = 2048;
+    if (st->sticky_minor_streak >= kStickyMaxMinorStreak ||
+        tw_closure_allocs_.load(std::memory_order_relaxed) >= kStickyClosureFullThreshold)
+        return false;
+    if (sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
+        sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed())
+        return false;
+    if (pairs_.size() >= 65536) {
+        const std::size_t total_pair_cards = std::max<std::size_t>(1, pairs_.size() >> 6);
+        if (sticky_pair_cards_.count_dirty_cards() * 4 > total_pair_cards)
+            return false;
+    }
+    return true;
+}
+
 void Evaluator::inc_gc_abort() noexcept {
     inc_gc_marking_.store(false, std::memory_order_release);
     inc_gc_starting_.store(false, std::memory_order_release);
@@ -5375,16 +5399,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.work.push_back(EvalValue{vals[slot]});
                 }
             };
+            for (const std::size_t hidx : jit_dirty_hashes)
+                (void)sticky_hash_cards_.mark_dirty(hidx);
             cards_scanned += sticky_hash_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t hidx = beg; hidx < end; ++hidx)
                         scan_one_hash(hidx);
                 },
                 hash_limit);
-            for (const std::size_t hidx : jit_dirty_hashes) {
-                scan_one_hash(hidx);
-                ++cards_scanned;
-            }
         }
         std::vector<std::int64_t> jit_dirty_vals;
         aura_gc_card_drain_vals(jit_dirty_vals);
@@ -5593,6 +5615,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.seen_string.resize(st.n_strings, 0);
             if (st.seen_float.size() < st.n_floats)
                 st.seen_float.resize(st.n_floats, 0);
+            if (st.seen_jit_string.size() < st.n_jit_strings)
+                st.seen_jit_string.resize(st.n_jit_strings, 0);
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 if (st.minor_sweep_hashes) {
