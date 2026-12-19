@@ -188,9 +188,12 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             ev.string_heap_.mint(aura::compiler::adaptive::units().render_units(256)));
     });
 
-    // Issue #6025: unified adaptive-compilation hotness table counters.
+    // Issue #6025/P11: unified adaptive-compilation hotness + runtime stats.
     ObservabilityPrims::register_stats_impl("jit:adaptive", [&ev](const auto&) -> EvalValue {
         const auto st = aura::compiler::hotness::table().snapshot();
+        const auto ad = aura::compiler::adaptive::adaptive_stats();
+        const auto q = static_cast<std::int64_t>(0);
+        (void)q;
         std::vector<std::pair<std::string, EvalValue>> kv = {
             {"table-size", make_int(static_cast<std::int64_t>(st.table_size))},
             {"table-cap", make_int(static_cast<std::int64_t>(st.table_cap))},
@@ -201,9 +204,38 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             {"tick", make_int(static_cast<std::int64_t>(st.tick))},
             {"enabled", make_int(st.enabled ? 1 : 0)},
             {"schema-6025", make_int(6025)},
+            {"schema-6026", make_int(6026)},
+            {"adaptive-units", make_int(static_cast<std::int64_t>(ad.units_total))},
+            {"adaptive-live", make_int(static_cast<std::int64_t>(ad.units_live))},
+            {"adaptive-tier1", make_int(static_cast<std::int64_t>(ad.units_tier1))},
+            {"adaptive-tier2", make_int(static_cast<std::int64_t>(ad.units_tier2))},
+            {"adaptive-invalidated", make_int(static_cast<std::int64_t>(ad.units_invalidated))},
+            {"adaptive-compiles", make_int(static_cast<std::int64_t>(ad.compiles))},
+            {"adaptive-compile-failures", make_int(static_cast<std::int64_t>(ad.compile_failures))},
+            {"adaptive-dropped-stale", make_int(static_cast<std::int64_t>(ad.dropped_stale))},
+            {"adaptive-publish-torn", make_int(static_cast<std::int64_t>(ad.publish_torn))},
+            {"adaptive-deopts", make_int(static_cast<std::int64_t>(ad.deopts))},
+            {"adaptive-guard-failures", make_int(static_cast<std::int64_t>(ad.guard_failures))},
+            {"adaptive-invalidations", make_int(static_cast<std::int64_t>(ad.invalidations))},
+            {"adaptive-evictions", make_int(static_cast<std::int64_t>(ad.evictions))},
+            {"adaptive-storm-blacklists",
+             make_int(static_cast<std::int64_t>(ad.storm_blacklist_events))},
+            {"adaptive-storm-downgrades", make_int(static_cast<std::int64_t>(ad.storm_downgrades))},
+            {"adaptive-code-bytes", make_int(static_cast<std::int64_t>(ad.code_bytes))},
+            {"adaptive-code-budget", make_int(static_cast<std::int64_t>(ad.code_budget))},
+            {"adaptive-code-evictions", make_int(static_cast<std::int64_t>(ad.code_evictions))},
+            {"adaptive-compile-queue-depth",
+             make_int(static_cast<std::int64_t>(ad.compile_queue_depth))},
+            {"adaptive-compile-workers", make_int(static_cast<std::int64_t>(ad.compile_workers))},
+            {"adaptive-compile-workers-used",
+             make_int(static_cast<std::int64_t>(ad.compile_workers_used))},
+            {"adaptive-trace-events", make_int(static_cast<std::int64_t>(ad.trace_events))},
+            {"adaptive-disk-hits", make_int(static_cast<std::int64_t>(ad.disk_hits))},
+            {"adaptive-disk-misses", make_int(static_cast<std::int64_t>(ad.disk_misses))},
+            {"adaptive-disk-corrupt", make_int(static_cast<std::int64_t>(ad.disk_corrupt))},
         };
         return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                        query_hash_capacity_for(12), kv);
+                                                        query_hash_capacity_for(kv.size()), kv);
     });
 
     // (query :deopt-fn? fn-name threshold) — Issue #193: returns

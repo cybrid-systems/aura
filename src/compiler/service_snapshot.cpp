@@ -9,6 +9,7 @@ module;
 #include "compiler/adaptive_jit.hh"    // Issue #6027: compiled-unit key/deps
 #include "compiler/jit_assumptions.hh" // Issue #6027: DefineVersion dependency snapshot
 #include "compiler/tier_policy.hh"     // Issue #6029: tier promotion policy
+#include "compiler/jit_disk_cache.hh"  // Issue #6036: persistent cache records/seeds
 #include <cstdio>                      // Issue #6030: tier2 spec trace
 #include <ctime>                       // Issue #6029: short-script elapsed CPU
 
@@ -1044,8 +1045,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     tier_inputs.queue_depth = static_cast<std::uint32_t>(
         std::min<std::size_t>(adaptive::compile_queue().queued(), 0xffffffffu));
     const auto tier_decision = tier_policy::decide_tier(tier_inputs);
-    job->adaptive_key.tier = (slot.force_tier2.load(std::memory_order_acquire) ||
-                              (tier_decision.promote && tier_decision.target_tier == 2))
+    job->adaptive_key.tier = (aura::compiler::adaptive::adaptive_enabled() &&
+                              (slot.force_tier2.load(std::memory_order_acquire) ||
+                               (tier_decision.promote && tier_decision.target_tier == 2)))
                                  ? 2
                                  : 1;
     job->adaptive_key.spec_hash = 0;
@@ -1067,6 +1069,50 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->adaptive_profile_hash =
         job->feedback_profile ? std::hash<std::string_view>{}(job->feedback_profile->name) : 0;
     job->adaptive_ast_hash = std::hash<std::string_view>{}(name);
+    // Issue #6036/#6037: persistent cache key uses cross-process content
+    // hashes (never raw DefineVersion numbers) plus target/build/ABI bits.
+    {
+        std::string deps_fp(own);
+        for (const auto& fv : f.free_vars) {
+            deps_fp += '|';
+            deps_fp += fv;
+        }
+        ::aura::compiler::jit_cache::KeyInputs ki;
+        const std::string ast_key = name + "|" + deps_fp;
+        ki.ast_canonical = ast_key;
+        ki.dependency_fingerprint = deps_fp;
+        const std::string profile_desc = std::to_string(job->adaptive_profile_hash) + ":" +
+                                         std::to_string(job->adaptive_ast_hash);
+        ki.profile_summary = profile_desc;
+        ki.tier = job->adaptive_key.tier;
+        ki.target_triple =
+#if defined(__aarch64__)
+            "aarch64-linux-gnu";
+#elif defined(__x86_64__)
+            "x86_64-linux-gnu";
+#else
+            "unknown-linux-gnu";
+#endif
+        ki.cpu_features = "baseline";
+        ki.build_id = "aura-adaptive";
+        ki.llvm_version = "23.1.7";
+        ki.abi_version = 3;
+        ki.config_bits = aura::compiler::adaptive::adaptive_enabled() ? 1u : 0u;
+        const auto cache_key = ::aura::compiler::jit_cache::compute_key(ki);
+        if (::aura::compiler::jit_cache::disk_cache_enabled()) {
+            auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
+            std::string cached;
+            std::string seed;
+            const bool hit = dc.lookup(cache_key, cached);
+            const bool seed_hit = dc.lookup_profile_seed(cache_key, seed);
+            if (hit || seed_hit) {
+                job->adaptive_key.tier = 2;
+            } else {
+                (void)dc.store(cache_key, "unit:" + name);
+                (void)dc.store_profile_seed(cache_key, "profile=" + profile_desc);
+            }
+        }
+    }
     if (job->feedback_profile) {
         const auto& prof = *job->feedback_profile;
         for (std::uint32_t si = 0; si < prof.site_count && prof.sites; ++si) {

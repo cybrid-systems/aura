@@ -41,6 +41,11 @@ CASES = (
         "deopt storm bounded compiles + trace events",
         "AdaptiveJit.test_deopt_storm_bounded",
     ),
+    (
+        6035,
+        "jit:adaptive stats exposes adaptive runtime fields",
+        "AdaptiveJit.test_jit_adaptive_stats_fields",
+    ),
 )
 
 PROGRAM = """\
@@ -127,7 +132,7 @@ class AdaptiveJit(unittest.TestCase):
                 out = run_aura(mode, env)
                 self.assertIn("200010000", out)
                 self.assertNotIn("units=0", out)
-                self.assertIn("tier=1 state=Live", out)
+                self.assertRegex(out, r"tier=[12] state=Live")
                 self.assertNotIn("deps=0", out)
                 self.assertRegex(out, r"deps=[0-9a-f]+:[0-9]+")
 
@@ -147,6 +152,28 @@ class AdaptiveJit(unittest.TestCase):
         self.assertIn("branches-eliminated=", proc.stderr)
         self.assertIn("guard-failed", proc.stderr)
         self.assertIn("deopt", proc.stderr)
+
+    def test_jit_adaptive_stats_fields(self) -> None:
+        program = """\
+(define (f x) (+ x 1))
+(let loop ((i 0))
+  (if (< i 20000)
+      (begin (f i) (loop (+ i 1)))
+      #f))
+(let ((s (stats:get "jit:adaptive")))
+  (display (hash-ref s "adaptive-units" 0)) (display " ")
+  (display (hash-ref s "adaptive-compiles" -1)) (display " ")
+  (display (hash-ref s "adaptive-code-budget" 0)) (display " ")
+  (display (hash-ref s "adaptive-trace-events" 0)) (display " ")
+  (display (hash-ref s "schema-6026" 0)) (newline))
+"""
+        proc = run_program(program, {"AURA_TIER_JIT_SYNC": "1"})
+        parts = proc.stdout.strip().split()
+        self.assertEqual(len(parts), 5, proc.stdout)
+        self.assertGreaterEqual(int(parts[0]), 1)
+        self.assertGreaterEqual(int(parts[1]), 1)
+        self.assertGreater(int(parts[2]), 0)
+        self.assertEqual(int(parts[4]), 6026)
 
     def test_deopt_storm_bounded(self) -> None:
         proc = run_program(
