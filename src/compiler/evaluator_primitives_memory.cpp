@@ -2435,6 +2435,10 @@ void register_memory_primitives(PrimRegistrar add, Evaluator& ev,
             // long-lived; allocate directly in the shared heap without entering arena.
             aura::escape::global_state().record_site_alloc(
                 site_key, "with-request-arena", aura::escape::EscapeTier::Escape, 0, true);
+            if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+                aura::req_arena::current_frame() != nullptr) {
+                ev.arena_promote_value(a[0], "arena-bypass");
+            }
             aura::req_arena::GlobalAllocGuard bypass_guard;
             auto res = ev.apply_closure(cid, {});
             return res ? *res : types::make_void();

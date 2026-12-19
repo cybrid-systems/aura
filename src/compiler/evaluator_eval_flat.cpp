@@ -12542,34 +12542,41 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
         const auto sid = eval_env.pool()
                              ? const_cast<aura::ast::StringPool*>(eval_env.pool())->intern(name)
                              : aura::ast::INVALID_SYM;
-        auto write_frame = [&](EnvFrame& fr) -> bool {
+        // Issue #6079: SoA EnvFrame and top_env bindings can outlive the active
+        // request arena, and arena_promote_value / store_cell_value may acquire
+        // env_frame_shard_mu while walking captured closures. Never hold shard
+        // or top-bindings locks across promotion or cell-store barriers.
+        enum class SoaWriteStatus { NotFound, Done, NeedPromote, NeedCellStore };
+        std::size_t pending_cell_idx = 0;
+        bool promoted_for_soa = false;
+        auto write_frame = [&](EnvFrame& fr) -> SoaWriteStatus {
             for (auto& b : fr.bindings_) {
                 if (b.first != name)
                     continue;
                 if (is_cell(b.second)) {
-                    const auto ci = as_cell_id(b.second);
-                    if (ci < cells_.size())
-                        store_cell_value(ci, *val);
-                } else {
-                    write_binding_slot(b.second);
+                    pending_cell_idx = static_cast<std::size_t>(as_cell_id(b.second));
+                    return SoaWriteStatus::NeedCellStore;
                 }
-                return true;
+                if (active_arena_id != 0 && !promoted_for_soa)
+                    return SoaWriteStatus::NeedPromote;
+                write_binding_slot(b.second);
+                return SoaWriteStatus::Done;
             }
             if (sid != aura::ast::INVALID_SYM) {
                 for (auto it = fr.bindings_symid_.rbegin(); it != fr.bindings_symid_.rend(); ++it) {
                     if (it->first != sid)
                         continue;
                     if (is_cell(it->second)) {
-                        const auto ci = as_cell_id(it->second);
-                        if (ci < cells_.size())
-                            store_cell_value(ci, *val);
-                    } else {
-                        write_binding_slot(it->second);
+                        pending_cell_idx = static_cast<std::size_t>(as_cell_id(it->second));
+                        return SoaWriteStatus::NeedCellStore;
                     }
-                    return true;
+                    if (active_arena_id != 0 && !promoted_for_soa)
+                        return SoaWriteStatus::NeedPromote;
+                    write_binding_slot(it->second);
+                    return SoaWriteStatus::Done;
                 }
             }
-            return false;
+            return SoaWriteStatus::NotFound;
         };
         EnvId cur = eval_env.parent_id();
         for (std::size_t hops = 0; cur != NULL_ENV_ID && hops < 64; ++hops) {
@@ -12582,28 +12589,74 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
             std::unique_lock<std::shared_mutex> wlock(
                 owner->env_frame_shard_mu(Evaluator::env_frame_shard_index(cur)));
             EnvFrame& fr = owner->env_frame_mut(cur);
-            if (write_frame(fr))
+            SoaWriteStatus st = write_frame(fr);
+            if (st == SoaWriteStatus::NeedPromote) {
+                wlock.unlock();
+                arena_promote_value(*val, "env-set");
+                promoted_for_soa = true;
+                if (static_cast<std::size_t>(cur) >= owner->env_frames_size())
+                    break;
+                wlock.lock();
+                EnvFrame& fr_retry = owner->env_frame_mut(cur);
+                st = write_frame(fr_retry);
+            }
+            if (st == SoaWriteStatus::NeedCellStore) {
+                wlock.unlock();
+                if (pending_cell_idx < cells_.size())
+                    store_cell_value(pending_cell_idx, *val);
+                return FlatStep::ret(*val);
+            }
+            if (st == SoaWriteStatus::Done)
                 return FlatStep::ret(*val);
             // Issue #4734: drop the shard lock before the top_
             // consult (shard -> bindings is the inverse of the
             // bindings -> shard order env-frame writers take).
-            const EnvId next_frame = fr.parent_id;
+            const EnvId next_frame = owner->env_frame_mut(cur).parent_id;
             const bool at_root_frame = (cur == 0);
             wlock.unlock();
             if (at_root_frame) {
                 // Issue #4717: shared top env read.
-                auto top_bind_guard = owner->top_env().lock_bindings_shared();
-                for (auto& b : owner->top_env().bindings()) {
-                    if (b.first != name)
-                        continue;
-                    if (is_cell(b.second)) {
-                        const auto ci = as_cell_id(b.second);
-                        if (ci < cells_.size())
-                            store_cell_value(ci, *val);
-                    } else {
-                        write_binding_slot(b.second);
+                bool top_found = false;
+                bool top_is_cell = false;
+                std::size_t top_ci = 0;
+                {
+                    auto top_bind_guard = owner->top_env().lock_bindings_shared();
+                    for (auto& b : owner->top_env().bindings()) {
+                        if (b.first != name)
+                            continue;
+                        top_found = true;
+                        if (is_cell(b.second)) {
+                            top_is_cell = true;
+                            top_ci = static_cast<std::size_t>(as_cell_id(b.second));
+                        } else if (active_arena_id == 0 || promoted_for_soa) {
+                            write_binding_slot(b.second);
+                            return FlatStep::ret(*val);
+                        }
+                        break;
                     }
-                    return FlatStep::ret(*val);
+                }
+                if (top_found) {
+                    if (top_is_cell) {
+                        if (top_ci < cells_.size())
+                            store_cell_value(top_ci, *val);
+                        return FlatStep::ret(*val);
+                    }
+                    arena_promote_value(*val, "env-set");
+                    promoted_for_soa = true;
+                    auto top_bind_guard = owner->top_env().lock_bindings_shared();
+                    for (auto& b : owner->top_env().bindings()) {
+                        if (b.first != name)
+                            continue;
+                        if (is_cell(b.second)) {
+                            const auto ci = static_cast<std::size_t>(as_cell_id(b.second));
+                            top_bind_guard.unlock();
+                            if (ci < cells_.size())
+                                store_cell_value(ci, *val);
+                        } else {
+                            write_binding_slot(b.second);
+                        }
+                        return FlatStep::ret(*val);
+                    }
                 }
             }
             cur = next_frame;

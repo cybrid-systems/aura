@@ -2448,3 +2448,89 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         m_off = {k: int(v) for k, v in (tok.split("=") for tok in r_off.stdout.strip().splitlines()[-1].split())}
         self.assertEqual(m_off["TOTAL"], 72000, m_off)
         self.assertEqual(m_off["PKTS"], 0, m_off)
+
+    def test_request_arena_inc_gc_promote_and_reuse_6079(self) -> None:
+        """Issue #6079: RequestArena release/reuse & promotion during incremental GC."""
+        prog = r"""
+(define keep (make-vector 200 '()))
+(define escaped-box '())
+(define round 0)
+(while (< round 16)
+  ;; Drive incremental GC slices alongside RequestArena churn + promotion.
+  (define j 0)
+  (while (< j 4000)
+    (define trash (cons j (cons (+ j 1) '())))
+    (set! j (+ j 1)))
+  (define i 0)
+  (while (< i 200)
+    (define res
+      (with-request-arena
+        (lambda ()
+          ;; Transient arena-only pairs, vectors, strings, hashes, closures
+          ;; that exit_request_arena releases mid-incremental-GC cycle.
+          (define k 0)
+          (while (< k 12)
+            (define tmp-p (cons k (cons "tmp" '())))
+            (define tmp-v (make-vector 4 k))
+            (define tmp-h (make-hash))
+            (hash-set! tmp-h "k" (string-append "v-" (number->string k)))
+            (set! k (+ k 1)))
+          ;; Escaping objects promoted by arena_promote_value during inc GC:
+          ;; pair, vector, string, hash, closure, and set! on outer binding.
+          (define tag (string-append "r" (number->string round) "-" (number->string i)))
+          (define h (make-hash))
+          (hash-set! h "tag" tag)
+          (hash-set! h "num" (+ (* round 1000) i))
+          (define v (make-vector 2 tag))
+          (vector-set! v 1 h)
+          (define fn (lambda () (hash-ref h "num" -1)))
+          (set! escaped-box (cons tag (cons fn '())))
+          (cons tag (cons v (cons fn '()))))))
+    (vector-set! keep i res)
+    (set! i (+ i 1)))
+  (set! round (+ round 1)))
+
+;; Verify every promoted object survived incremental Mark->Sweep intact.
+(define ok 1)
+(define sum 0)
+(define idx 0)
+(while (< idx 200)
+  (define entry (vector-ref keep idx))
+  (define tag (car entry))
+  (define v (car (cdr entry)))
+  (define fn (car (cdr (cdr entry))))
+  (define h (vector-ref v 1))
+  (define expected-tag (string-append "r15-" (number->string idx)))
+  (define expected-num (+ (* 15 1000) idx))
+  (if (not (equal? tag expected-tag)) (set! ok 0))
+  (if (not (equal? (vector-ref v 0) expected-tag)) (set! ok 0))
+  (if (not (equal? (hash-ref h "tag" "") expected-tag)) (set! ok 0))
+  (if (not (= (hash-ref h "num" -1) expected-num)) (set! ok 0))
+  (if (not (= (fn) expected-num)) (set! ok 0))
+  (set! sum (+ sum (fn)))
+  (set! idx (+ idx 1)))
+(if (not (equal? (car escaped-box) "r15-199")) (set! ok 0))
+(if (not (= ((car (cdr escaped-box))) 15199)) (set! ok 0))
+(define m (engine:metrics 'gc))
+(display (format "OK=~a SUM=~a INC_CYCLES=~a
+"
+  ok sum (hash-ref m "gc-incremental-cycles" 0)))
+"""
+        r = self._run_aura(
+            prog,
+            extra_env={
+                "AURA_REQUEST_ARENA": "1",
+                "AURA_GC_INCREMENTAL": "1",
+                "AURA_GC_SLICE_US": "100",
+                "AURA_GC_PACE": "off",
+                "AURA_ARENA_POISON": "1",
+                "AURA_GC_VERIFY": "1",
+            },
+        )
+        self.assertEqual(r.returncode, 0, r.stderr[-1200:])
+        self.assertNotIn("AURA_GC_VERIFY: missed escape promotion", r.stderr)
+        m = {k: int(v) for k, v in (tok.split("=") for tok in r.stdout.strip().splitlines()[-1].split())}
+        # sum_{i=0..199} (15000 + i) = 200*15000 + 199*200/2 = 3019900
+        self.assertEqual(m["OK"], 1, m)
+        self.assertEqual(m["SUM"], 3019900, m)
+        self.assertGreater(m["INC_CYCLES"], 0, m)

@@ -365,20 +365,24 @@ extern "C" int aura_fiber_bodies_uncertified_probe() noexcept {
 std::atomic<std::uint32_t> g_aura_gc_satb_active{0};
 std::atomic<std::uint32_t> g_aura_gc_barrier_flags{0};
 std::atomic<std::uint32_t> g_aura_gc_card_active{0};
-static std::atomic<std::uint32_t> g_aura_gc_barrier_arena_depth{0};
+namespace {
+std::mutex g_aura_gc_barrier_arena_mtx;
+std::uint32_t g_aura_gc_barrier_arena_depth = 0;
+} // namespace
 
 extern "C" void aura_gc_barrier_note_arena_push() noexcept {
-    if (g_aura_gc_barrier_arena_depth.fetch_add(1, std::memory_order_acq_rel) == 0)
+    std::scoped_lock lock(g_aura_gc_barrier_arena_mtx);
+    if (g_aura_gc_barrier_arena_depth++ == 0)
         g_aura_gc_barrier_flags.fetch_or(kAuraGcBarrierArena, std::memory_order_release);
 }
 
 extern "C" void aura_gc_barrier_note_arena_pop() noexcept {
-    const auto prev = g_aura_gc_barrier_arena_depth.fetch_sub(1, std::memory_order_acq_rel);
-    if (prev == 1) {
+    std::scoped_lock lock(g_aura_gc_barrier_arena_mtx);
+    if (g_aura_gc_barrier_arena_depth == 0)
+        return;
+    if (--g_aura_gc_barrier_arena_depth == 0) {
         g_aura_gc_barrier_flags.fetch_and(static_cast<std::uint32_t>(~kAuraGcBarrierArena),
                                           std::memory_order_release);
-    } else if (prev == 0) {
-        g_aura_gc_barrier_arena_depth.fetch_add(1, std::memory_order_relaxed);
     }
 }
 namespace {

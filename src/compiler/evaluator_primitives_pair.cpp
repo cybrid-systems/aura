@@ -1212,6 +1212,10 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                     ev.gc_card_mark_jit_pair(a[1]);
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
+                if ((barrier & kAuraGcBarrierArena) != 0 &&
+                    aura::req_arena::current_frame() != nullptr) {
+                    seal_on_return.arm_promote(a[1]);
+                }
             }
             return make_void();
         },
@@ -1302,6 +1306,10 @@ void RegSplitParts::register_mutable_pair_ops(PrimRegistrar add, Evaluator& ev, 
                     ev.gc_card_mark_jit_pair(a[1]);
                 if (ev.pair_is_workspace_reachable(idx))
                     seal_on_return.arm(a[1]);
+                if ((barrier & kAuraGcBarrierArena) != 0 &&
+                    aura::req_arena::current_frame() != nullptr) {
+                    seal_on_return.arm_promote(a[1]);
+                }
             }
             return make_void();
         },

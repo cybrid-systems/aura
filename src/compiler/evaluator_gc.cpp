@@ -6192,18 +6192,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 if (mk == 1)
                                     continue; // already old
                                 if (mk == 2) {
+                                    if (pair_on_freelist_.get(i)) {
+                                        st.seen_pair[i] = 0;
+                                        continue;
+                                    }
                                     st.seen_pair[i] = 1; // promote surviving young -> old
-                                    if (pair_on_freelist_.get(i))
-                                        pair_on_freelist_.clear(i);
                                     ++st.sticky_new_live_pairs;
                                     ++st.sticky_old_pairs;
                                     continue;
                                 }
-                                if (pair_arena_owner_.get(i) != 0) {
-                                    if (pair_on_freelist_.get(i))
-                                        pair_on_freelist_.clear(i);
+                                if (pair_arena_owner_.get(i) != 0)
                                     continue;
-                                }
                                 if (pair_on_freelist_.get(i))
                                     continue;
                                 (void)pairs_.store_slot(PairSlotId::from_size(i),
@@ -6255,13 +6254,13 @@ bool Evaluator::reclaim_tw_incremental_step(
                     // small-budget escalation (#5930); the expensive string /
                     // finalize stages below still stop at the slice deadline.
                     for (std::size_t i = start; i < end; ++i) {
+                        if (pair_on_freelist_.get(i)) {
+                            st.seen_pair[i] = 0;
+                            continue;
+                        }
                         if (st.seen_pair[i]) {
                             if (st.seen_pair[i] != 1)
                                 st.seen_pair[i] = 1;
-                            // Live slots are almost never on the freelist; skip the
-                            // locked RMW on the common path (S2 sweep pause).
-                            if (pair_on_freelist_.get(i))
-                                pair_on_freelist_.clear(i);
                             ++st.live_pairs;
                             ++st.sticky_marked_pairs_full;
                             if (sticky_eval_enabled()) {
@@ -6275,8 +6274,6 @@ bool Evaluator::reclaim_tw_incremental_step(
                             continue;
                         }
                         if (pair_arena_owner_.get(i) != 0) {
-                            if (pair_on_freelist_.get(i))
-                                pair_on_freelist_.clear(i);
                             ++st.live_pairs;
                             continue;
                         }
@@ -6372,11 +6369,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
                     for (; i < sub_end; ++i) {
+                        if (vector_on_freelist_[i]) {
+                            st.seen_vec[i] = 0;
+                            continue;
+                        }
                         if (st.seen_vec[i] ||
                             (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                             if (st.seen_vec[i] == 2)
                                 st.seen_vec[i] = 1;
-                            vector_on_freelist_[i] = 0;
                             ++st.live_vecs;
                             st.live_vec_bytes +=
                                 sizeof(std::vector<EvalValue>) +
@@ -6428,11 +6428,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
                     for (; i < sub_end; ++i) {
+                        if (cell_on_freelist_eval_[i]) {
+                            if (i < st.seen_ev_cell.size())
+                                st.seen_ev_cell[i] = 0;
+                            continue;
+                        }
                         if ((i < st.seen_ev_cell.size() && st.seen_ev_cell[i]) ||
                             (i < cell_arena_owner_.size() && cell_arena_owner_[i] != 0)) {
                             if (i < st.seen_ev_cell.size() && st.seen_ev_cell[i] == 2)
                                 st.seen_ev_cell[i] = 1;
-                            cell_on_freelist_eval_[i] = 0;
                             ++st.live_cells;
                             continue;
                         }
@@ -8215,6 +8219,10 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                 bound.push_back(b.second);
             parent = fr.parent_id;
         }
+        if (inc_gc_active_.load(std::memory_order_acquire) && inc_gc_ != nullptr) [[unlikely]] {
+            std::scoped_lock lock(alloc_storage_lock_);
+            inc_gc_note_frame_reuse(eid);
+        }
         for (const auto& b : bound)
             work.push_back(b);
         self(self, parent, hops + 1);
@@ -8232,6 +8240,13 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     sidx < string_heap_.size() ? string_heap_.string_ref_at(sidx).size() : 0;
                 promoted_bytes += sizeof(std::string) + slen;
                 file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
+                    [[unlikely]] {
+                    if (sidx < inc_gc_->seen_string.size())
+                        inc_gc_->seen_string[sidx] = 1;
+                    if (sidx < inc_gc_->free_at_mark.size())
+                        inc_gc_->free_at_mark[sidx] = 1;
+                }
             }
             continue;
         }
@@ -8249,6 +8264,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     ++promoted_objs;
                     promoted_bytes += sizeof(Pair);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                        inc_gc_note_pair_reuse(idx);
                 }
                 if (idx < pairs_.size()) {
                     car = pairs_.load_car(PairSlotId::from_size(idx));
@@ -8282,6 +8299,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     promoted_bytes +=
                         sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                        inc_gc_note_vec_reuse(idx);
                 }
                 if (idx < vector_heap_.size())
                     elems.assign(vector_slot(VectorSlotId::from_size(idx)).begin(),
@@ -8297,7 +8316,7 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                 continue;
             std::vector<types::EvalValue> children;
             {
-                std::scoped_lock hlock(hash_tables_mtx_);
+                std::scoped_lock hlock(hash_tables_mtx_, aura_hash_shard_mutex(hidx));
                 if (hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] != 0) {
                     hash_arena_owner_[hidx] = 0;
                     ++promoted_objs;
@@ -8310,6 +8329,12 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     file_heap_allocs_since_reclaim_.fetch_add(
                         static_cast<std::uint32_t>(units > 0 ? units : 1),
                         std::memory_order_relaxed);
+                    if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
+                        [[unlikely]] {
+                        std::scoped_lock slock(alloc_storage_lock_);
+                        if (hidx < inc_gc_->seen_hash.size())
+                            inc_gc_->seen_hash[hidx] = 1;
+                    }
                 }
                 if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
                     auto* ht = g_hash_tables[hidx];
@@ -8342,6 +8367,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     ++promoted_objs;
                     promoted_bytes += sizeof(types::EvalValue);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                        inc_gc_note_cell_reuse(ci);
                 }
                 if (ci < cells_.size()) {
                     inner = cells_.load_slot(CellSlotId::from_size(ci));
@@ -8390,6 +8417,11 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     }
                     cap_id = it->second.env_id;
                 }
+            }
+            if (found_tw && inc_gc_active_.load(std::memory_order_acquire) && inc_gc_ != nullptr)
+                [[unlikely]] {
+                std::scoped_lock lock(alloc_storage_lock_);
+                inc_gc_->live_tw.insert(cid);
             }
             if (cap_id != NULL_ENV_ID)
                 push_env_frame(push_env_frame, cap_id, 0);
@@ -8455,6 +8487,13 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                             g_pair_slots[id]->car = voidv.val;
                             g_pair_slots[id]->cdr = voidv.val;
                         }
+                        if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
+                            [[unlikely]] {
+                            if (id < inc_gc_->seen_pair.size())
+                                inc_gc_->seen_pair[id] = 0;
+                            if (id < inc_gc_->pair_free_at_mark.size())
+                                inc_gc_->pair_free_at_mark[id] = 1;
+                        }
                         if (!pair_on_freelist_.get(id)) {
                             pair_on_freelist_.set(id);
                             pair_reuse_freelist_.push_back(id);
@@ -8477,6 +8516,13 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         vector_slot(VectorSlotId::from_size(id)).clear();
                         if (vector_on_freelist_.size() <= id)
                             vector_on_freelist_.resize(id + 1, 0);
+                        if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
+                            [[unlikely]] {
+                            if (id < inc_gc_->seen_vec.size())
+                                inc_gc_->seen_vec[id] = 0;
+                            if (id < inc_gc_->vec_free_at_mark.size())
+                                inc_gc_->vec_free_at_mark[id] = 1;
+                        }
                         if (!vector_on_freelist_[id]) {
                             vector_on_freelist_[id] = 1;
                             vector_reuse_freelist_.push_back(id);
@@ -8499,6 +8545,13 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         (void)cells_.store_slot(CellSlotId::from_size(id), voidv);
                         if (cell_on_freelist_eval_.size() <= id)
                             cell_on_freelist_eval_.resize(id + 1, 0);
+                        if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
+                            [[unlikely]] {
+                            if (id < inc_gc_->seen_ev_cell.size())
+                                inc_gc_->seen_ev_cell[id] = 0;
+                            if (id < inc_gc_->cell_free_at_mark.size())
+                                inc_gc_->cell_free_at_mark[id] = 1;
+                        }
                         if (!cell_on_freelist_eval_[id]) {
                             cell_on_freelist_eval_[id] = 1;
                             cell_reuse_eval_.push_back(id);
@@ -8526,6 +8579,8 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr) [[unlikely]] {
             // Protect slots released by arena pop mid-cycle if re-minted before sweep.
             for (const std::size_t sid : dead_strings) {
+                if (sid < inc_gc_->seen_string.size())
+                    inc_gc_->seen_string[sid] = 0;
                 if (sid < inc_gc_->free_at_mark.size())
                     inc_gc_->free_at_mark[sid] = 1;
             }
@@ -8564,6 +8619,13 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         }
                         if (hash_on_freelist_.size() <= hidx)
                             hash_on_freelist_.resize(hidx + 1, 0);
+                        if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
+                            [[unlikely]] {
+                            if (hidx < inc_gc_->seen_hash.size())
+                                inc_gc_->seen_hash[hidx] = 0;
+                            if (hidx < inc_gc_->hash_at_mark.size())
+                                inc_gc_->hash_at_mark[hidx] = nullptr;
+                        }
                         if (!hash_on_freelist_[hidx]) {
                             hash_on_freelist_[hidx] = 1;
                             hash_reuse_freelist_.push_back(hidx);

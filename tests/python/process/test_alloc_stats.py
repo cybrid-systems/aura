@@ -232,6 +232,11 @@ CASES = (
         "alloc_stats.Issue5740TlabAndParallelMarkTests.test_work_packet_parallel_mark_large_heap",
     ),
     (
+        6079,
+        "request arena release/reuse and promotion survive incremental GC",
+        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_request_arena_inc_gc_promote_and_reuse_6079",
+    ),
+    (
         5920,
         "blocked wait uses bounded incremental slices",
         "gc_blocked_wait.GcBlockedWait5920.test_blocked_wait_uses_bounded_incremental_slices",

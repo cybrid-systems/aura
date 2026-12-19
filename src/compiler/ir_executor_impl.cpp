@@ -2372,6 +2372,13 @@ namespace {
                         (pair_tier == aura::escape::EscapeTier::Escape) ||
                         aura::escape::global_state().should_bypass_arena(pair_site_key);
                     if (bypass_arena) {
+                        // Issue #6079: a shared pair allocated under GlobalAllocGuard
+                        // must not point to still-private arena car/cdr values.
+                        if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+                            aura::req_arena::current_frame() != nullptr && st.context.evaluator) {
+                            st.context.evaluator->arena_promote_value(locals[ops[1]], "pair-set");
+                            st.context.evaluator->arena_promote_value(locals[ops[2]], "pair-set");
+                        }
                         aura::req_arena::GlobalAllocGuard direct_shared;
                         locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
                     } else {
@@ -2700,6 +2707,15 @@ namespace {
                             return (*pfn)(pargs);
                         };
                         if (prim_bypass_arena) {
+                            // Issue #6079: promote arena-owned inputs before allocating
+                            // a shared container under GlobalAllocGuard so no
+                            // shared -> private edge is created.
+                            if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+                                aura::req_arena::current_frame() != nullptr &&
+                                st.context.evaluator) {
+                                for (const auto& arg : pargs)
+                                    st.context.evaluator->arena_promote_value(arg, "mutate");
+                            }
                             aura::req_arena::GlobalAllocGuard direct_shared;
                             presult = invoke_prim();
                         } else {
