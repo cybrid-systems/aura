@@ -1379,7 +1379,16 @@ struct LLVMBuilder {
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
     llvm::Function* fn_hotness_backedge = nullptr;
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
-    const FlatFunction* cur_fn = nullptr;
+    llvm::AllocaInst* hotness_pending = nullptr;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint64_t hot_source_id = 0;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_define_sym = 0xffffffffu;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_source_node = 0xffffffffu;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_body_id = 0xffffffffu;
+    static constexpr std::uint32_t kHotnessBackedgeBatch = 1024;
     llvm::Function* fn_new_cell = nullptr;
     llvm::Function* fn_cell_get = nullptr;
     llvm::Function* fn_cell_set = nullptr;
@@ -1608,8 +1617,8 @@ public:
             llvm::FunctionType::get(void_ty, {i64, i32_ty, i32_ty, i32_ty}, false),
             llvm::Function::ExternalLinkage, "aura_hotness_record_call", mod);
         fn_hotness_backedge = llvm::Function::Create(
-            llvm::FunctionType::get(void_ty, {i64, i32_ty, i32_ty, i32_ty}, false),
-            llvm::Function::ExternalLinkage, "aura_hotness_record_backedge", mod);
+            llvm::FunctionType::get(void_ty, {i64, i32_ty, i32_ty, i32_ty, i32_ty}, false),
+            llvm::Function::ExternalLinkage, "aura_hotness_record_backedge_delta", mod);
 
         fn_new_cell = llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                              llvm::Function::ExternalLinkage, "aura_new_cell", mod);
@@ -2111,7 +2120,35 @@ public:
     // Issue #5174: a return after depth_enter must drop the frame count.
     // Before depth_armed this is a plain ret (prologue, shape guard, the
     // depth-refuse edge itself — that edge did not increment).
+    void emit_hotness_backedge_delta(llvm::Value* count) {
+        if (fn_hotness_backedge == nullptr || count == nullptr)
+            return;
+        auto* i32_ty_h = llvm::Type::getInt32Ty(ctx);
+        std::array<llvm::Value*, 5> args = {c64u(hot_source_id),
+                                            llvm::ConstantInt::get(i32_ty_h, hot_define_sym),
+                                            llvm::ConstantInt::get(i32_ty_h, hot_source_node),
+                                            llvm::ConstantInt::get(i32_ty_h, hot_body_id), count};
+        irb->CreateCall(fn_hotness_backedge,
+                        llvm::ArrayRef<llvm::Value*>(args.data(), args.size()));
+    }
+    void flush_hotness_pending() {
+        if (hotness_pending == nullptr || fn_hotness_backedge == nullptr)
+            return;
+        auto* i32_ty_h = llvm::Type::getInt32Ty(ctx);
+        auto* count = irb->CreateLoad(i32_ty_h, hotness_pending, "hotness_pending");
+        auto* zero = llvm::ConstantInt::get(i32_ty_h, 0);
+        auto* any = irb->CreateICmpNE(count, zero);
+        auto* parent = irb->GetInsertBlock()->getParent();
+        auto* bb_flush = llvm::BasicBlock::Create(ctx, "hotness_ret_flush", parent);
+        auto* bb_ret = llvm::BasicBlock::Create(ctx, "hotness_ret", parent);
+        br_likely(irb->CreateNot(any), bb_ret, bb_flush);
+        irb->SetInsertPoint(bb_flush);
+        emit_hotness_backedge_delta(count);
+        irb->CreateBr(bb_ret);
+        irb->SetInsertPoint(bb_ret);
+    }
     void emit_ret(llvm::Value* v) {
+        flush_hotness_pending();
         if (depth_armed && fn_depth_leave)
             irb->CreateCall(llvm::FunctionCallee(fn_depth_leave), {});
         if (pair_root_arr != nullptr && fn_pair_roots_pop != nullptr)
@@ -2335,18 +2372,24 @@ public:
                 irb->CreateCall(llvm::FunctionCallee(fn_poll_hold_budget));
             // Issue #6025: a self tail-call is a named-let / tail loop
             // back-edge, not a fresh call (the prologue call count only
-            // fires on real entries).
-            if (cur_fn != nullptr && fn_hotness_backedge != nullptr &&
-                cur_fn->hotness_source_id != 0 && cur_fn->name != nullptr &&
-                cur_fn->name[0] != '\0' && std::string_view(cur_fn->name) != "__top__") {
+            // fires on real entries). Accumulate locally and flush once per
+            // batch / at return so the native loop pays no per-iteration
+            // hook call.
+            if (hotness_pending != nullptr && fn_hotness_backedge != nullptr) {
                 auto* i32_ty_h = llvm::Type::getInt32Ty(ctx);
-                std::array<llvm::Value*, 4> args = {
-                    c64u(cur_fn->hotness_source_id),
-                    llvm::ConstantInt::get(i32_ty_h, cur_fn->hotness_define_sym),
-                    llvm::ConstantInt::get(i32_ty_h, cur_fn->hotness_source_node),
-                    llvm::ConstantInt::get(i32_ty_h, cur_fn->hotness_body_id)};
-                irb->CreateCall(fn_hotness_backedge,
-                                llvm::ArrayRef<llvm::Value*>(args.data(), args.size()));
+                auto* count = irb->CreateLoad(i32_ty_h, hotness_pending);
+                auto* next = irb->CreateAdd(count, llvm::ConstantInt::get(i32_ty_h, 1));
+                irb->CreateStore(next, hotness_pending);
+                auto* due = irb->CreateICmpEQ(
+                    next, llvm::ConstantInt::get(i32_ty_h, kHotnessBackedgeBatch));
+                auto* bb_flush = llvm::BasicBlock::Create(ctx, "hotness_flush", parent);
+                auto* bb_more = llvm::BasicBlock::Create(ctx, "hotness_more", parent);
+                br_likely(irb->CreateNot(due), bb_more, bb_flush);
+                irb->SetInsertPoint(bb_flush);
+                emit_hotness_backedge_delta(next);
+                irb->CreateStore(llvm::ConstantInt::get(i32_ty_h, 0), hotness_pending);
+                irb->CreateBr(bb_more);
+                irb->SetInsertPoint(bb_more);
             }
             irb->CreateBr(self_loop_bb);
         } else {
@@ -2489,7 +2532,6 @@ public:
     // (< fn.local_count). Violations indicate a corrupted IR module.
     bool lower(const FlatInstruction& inst, uint32_t block_id, const FlatFunction& fn)
         pre(block_id < fn.num_blocks) pre(fn.num_blocks == 0 || fn.blocks != nullptr) {
-        cur_fn = &fn;
         // Issue #1610: MacroIntroduced hygiene at JIT lower entry.
         // Consult counter always; dirty+MacroIntroduced forces deopt
         // (jit_macro_introduced_deopt) so self-evo cannot specialize
@@ -6084,6 +6126,13 @@ struct AuraJIT::Impl {
         if (builder.fn_hotness_call != nullptr && fn.name != nullptr && fn.name[0] != '\0' &&
             std::string_view(fn.name) != "__top__" && fn.hotness_source_id != 0) {
             auto* i32_ty_h = llvm::Type::getInt32Ty(ctx);
+            builder.hot_source_id = fn.hotness_source_id;
+            builder.hot_define_sym = fn.hotness_define_sym;
+            builder.hot_source_node = fn.hotness_source_node;
+            builder.hot_body_id = fn.hotness_body_id;
+            builder.hotness_pending =
+                builder.irb->CreateAlloca(i32_ty_h, nullptr, "hotness_pending");
+            builder.irb->CreateStore(llvm::ConstantInt::get(i32_ty_h, 0), builder.hotness_pending);
             std::array<llvm::Value*, 4> hot_args = {
                 builder.c64u(fn.hotness_source_id),
                 llvm::ConstantInt::get(i32_ty_h, fn.hotness_define_sym),

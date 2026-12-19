@@ -100,16 +100,17 @@ class HotnessCounters(unittest.TestCase):
                 self.assertEqual(result["calls"] - baseline, 3, (mode, result))
 
     def test_named_let_backedges(self) -> None:
-        program = """\
+        for count in (1000, 2500):
+            program = f"""\
 (define (loop n)
   (let loop ((i 0) (s 0))
     (if (< i n) (loop (+ i 1) (+ s 1)) s)))
-(display (loop 1000)) (newline)
+(display (loop {count})) (newline)
 """
-        for mode in ("", "--ir", "--jit"):
-            with self.subTest(mode=mode or "tw"):
-                result = run_stats(program)
-                self.assertEqual(result["backedges"], 1000, (mode, result))
+            for mode in ("", "--ir", "--jit"):
+                with self.subTest(mode=mode or "tw", count=count):
+                    result = run_stats(program)
+                    self.assertEqual(result["backedges"], count, (mode, result))
 
     def test_stats_fields(self) -> None:
         result = run_stats("")

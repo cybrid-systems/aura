@@ -160,5 +160,10 @@ extern "C" void aura_hotness_record_call(std::uint64_t source_id, std::uint32_t 
 extern "C" void aura_hotness_record_backedge(std::uint64_t source_id, std::uint32_t define_sym,
                                              std::uint32_t source_node,
                                              std::uint32_t body_id) noexcept;
+// Issue #6025: batched JIT back-edge updates (one native call per batch).
+extern "C" void aura_hotness_record_backedge_delta(std::uint64_t source_id,
+                                                   std::uint32_t define_sym,
+                                                   std::uint32_t source_node, std::uint32_t body_id,
+                                                   std::uint32_t delta) noexcept;
 
 #endif // AURA_COMPILER_HOTNESS_H

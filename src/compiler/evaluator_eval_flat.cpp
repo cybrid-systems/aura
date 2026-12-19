@@ -3129,16 +3129,17 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 // #6021 reserves cells in 64-slot batches and a snooze advances
                 // the window by kReclaimTriggerFloor allocations, so a partial
                 // cell freelist below that size cannot cover the next window
-                // without allocating fresh pool slots (an untouched empty
-                // freelist is not cell pressure). Any pool growth since the
-                // last mark is likewise cell pressure.
+                // without allocating fresh pool slots. An untouched empty
+                // freelist (cells_.size() == 0) is not cell pressure; once
+                // the pool has slots, an empty freelist is the strongest
+                // pressure signal and must not snooze either. Any pool growth
+                // since the last mark is likewise cell pressure.
                 bool cell_pool_growing = false;
                 if (since_sweep >= kReclaimTriggerFloor && !fiber_busy) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     pair_freelist_empty = pair_reuse_freelist_.empty();
                     const bool cell_freelist_short =
-                        !cell_reuse_eval_.empty() &&
-                        cell_reuse_eval_.size() < kCellFreelistReserve6060;
+                        cells_.size() > 0 && cell_reuse_eval_.size() < kCellFreelistReserve6060;
                     cell_pool_growing =
                         cell_freelist_short ||
                         cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
@@ -3684,8 +3685,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             {
                 std::scoped_lock lock(alloc_storage_lock_);
                 cell_headroom_low =
-                    (!cell_reuse_eval_.empty() &&
-                     cell_reuse_eval_.size() < kCellFreelistReserve6060) ||
+                    (cells_.size() > 0 && cell_reuse_eval_.size() < kCellFreelistReserve6060) ||
                     cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
             }
             const bool eager_slice = sweep_deferred || cell_headroom_low;

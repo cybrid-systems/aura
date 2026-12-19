@@ -285,12 +285,21 @@ extern "C" void aura_hotness_record_call(std::uint64_t source_id, std::uint32_t 
         aura::compiler::hotness::UnitKey{source_id, define_sym, source_node, body_id});
 }
 
-extern "C" void aura_hotness_record_backedge(std::uint64_t source_id, std::uint32_t define_sym,
-                                             std::uint32_t source_node,
-                                             std::uint32_t body_id) noexcept {
+extern "C" void aura_hotness_record_backedge_delta(std::uint64_t source_id,
+                                                   std::uint32_t define_sym,
+                                                   std::uint32_t source_node, std::uint32_t body_id,
+                                                   std::uint32_t delta) noexcept {
+    if (delta == 0)
+        return;
     auto& table = aura::compiler::hotness::table();
     if (!table.enabled())
         return;
     (void)table.record_backedge(
-        aura::compiler::hotness::UnitKey{source_id, define_sym, source_node, body_id});
+        aura::compiler::hotness::UnitKey{source_id, define_sym, source_node, body_id}, delta);
+}
+
+extern "C" void aura_hotness_record_backedge(std::uint64_t source_id, std::uint32_t define_sym,
+                                             std::uint32_t source_node,
+                                             std::uint32_t body_id) noexcept {
+    aura_hotness_record_backedge_delta(source_id, define_sym, source_node, body_id, 1);
 }

@@ -345,8 +345,12 @@ def main():
         details["heartbeat"] = {"connections": 10000, "interval_ms": 20, "max_jitter_ms": jitter}
         return {"io.jitter_fraction": jitter / 20}
 
+    # S1 is a single-threaded workload: leave it unpinned so the scheduler can
+    # dodge a stolen/contended vCPU. Pinned to core 0 on shared runners, a
+    # single host preemption showed up as the run's max pause (a 1.7-12 ms
+    # spike) and failed the max_to_ref gate while p99 stayed flat.
     measurements = [
-        ("S1", lambda: measure_pauses("s1", core, details)),
+        ("S1", lambda: measure_pauses("s1", None, details)),
         (
             "S2",
             lambda: measure_pauses("s2", core, details, extended=args.profile == "nightly"),
@@ -359,7 +363,7 @@ def main():
     if args.profile == "nightly":
         measurements.extend(
             [
-                ("S1 full", lambda: measure_pauses("s1_full", core, details, full=True)),
+                ("S1 full", lambda: measure_pauses("s1_full", None, details, full=True)),
                 ("8 fibers", measure_scaling),
                 ("10000 idle connections", heartbeat),
                 ("2h S3", lambda: {"s3.rss_mib_per_hour": measure_soak(7200, core, details)}),

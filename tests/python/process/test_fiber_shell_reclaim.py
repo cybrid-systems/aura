@@ -71,6 +71,14 @@ def _program(iterations: int, bodies: int, *, shell: bool) -> str:
     if shell:
         text += '(display (shell "sleep 6")) (newline)\n'
     text += "(display (map fiber:join fs)) (newline)\n"
+    # Query the in-process pause counter instead of enabling AURA_GC_TRACE:
+    # tracing every slice writes and flushes JSONL inside the STW window and
+    # made the body wall time drift with runner filesystem latency.
+    text += (
+        '(display "GCCOUNT ") '
+        '(display (hash-ref (engine:metrics "query:gc-pause-stats") "gc-pause-count" 0))\n'
+        "(newline)\n"
+    )
     return text
 
 
@@ -92,12 +100,9 @@ def _run(src: str, timeout: float) -> dict[str, object]:
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
-        env["AURA_GC_TRACE"] = "1"
         env.pop("AURA_FIBER_PRIVATE_HEAP", None)
-        # The GC trace on stderr is larger than a pipe buffer under the
-        # four-body churn. Popen with PIPE and no reader blocks the child in
-        # write(2) until the test times out; write both streams to files
-        # while the peak-RSS loop polls.
+        # Keep both streams on files while the peak-RSS loop polls; a PIPE
+        # with no concurrent reader can block a noisy child in write(2).
         out_path = Path(td) / "stdout.log"
         err_path = Path(td) / "stderr.log"
         started = time.perf_counter()
@@ -128,11 +133,15 @@ def _run(src: str, timeout: float) -> dict[str, object]:
         err = err_path.read_bytes()
     stdout = out.decode(errors="replace")
     stderr = err.decode(errors="replace")
+    gc = 0
+    for line in stdout.splitlines():
+        if line.startswith("GCCOUNT "):
+            gc = int(line.split()[1])
     return {
         "rc": proc.returncode,
         "wall": wall,
         "rss_kb": peak,
-        "gc": stderr.count('"phase":"total"'),
+        "gc": gc,
         "out": stdout,
         "err": stderr,
     }
@@ -143,6 +152,18 @@ class TestFiberShellReclaim(unittest.TestCase):
         got = _run(_FUNC, timeout=30)
         self.assertEqual(got["rc"], 0, str(got["err"])[-800:])
         self.assertEqual(got["out"], "0\n1\nhi\na\nb\n")
+
+    @staticmethod
+    def _timing(join_run: dict[str, object], shell_run: dict[str, object]) -> tuple[bool, str]:
+        body = float(join_run["wall"])
+        limit = max(6.0, body) + 3.0
+        ok = float(shell_run["wall"]) < limit and float(shell_run["wall"]) > 5.5
+        return ok, (f"shell1 wall {shell_run['wall']:.3f}s vs max(6, body {body:.3f}s) + 3.0")
+
+    def _assert_run(self, label: str, run: dict[str, object], expected: str) -> None:
+        self.assertEqual(run["rc"], 0, f"{label} rc={run['rc']} {str(run['err'])[-400:]}")
+        self.assertGreater(int(run["rss_kb"]), 0, label)
+        self.assertIn(expected, str(run["out"]))
 
     def test_bodies_reclaim_during_shell_wait(self) -> None:
         join = _run(_program(50000, 4, shell=False), timeout=60)
@@ -157,14 +178,11 @@ class TestFiberShellReclaim(unittest.TestCase):
             f"shell1 wall={shell1['wall']:.3f}s rss_kb={shell1['rss_kb']} gc={shell1['gc']}",
             flush=True,
         )
-        for label, run in (("join", join), ("shell", shell), ("join1", join1), ("shell1", shell1)):
-            self.assertEqual(run["rc"], 0, f"{label} rc={run['rc']} {str(run['err'])[-400:]}")
-            self.assertGreater(int(run["rss_kb"]), 0, label)
-        self.assertIn("(50000 50000 50000 50000)", str(join["out"]))
-        self.assertIn("(50000 50000 50000 50000)", str(shell["out"]))
+        self._assert_run("join", join, "(50000 50000 50000 50000)")
+        self._assert_run("shell", shell, "(50000 50000 50000 50000)")
+        self._assert_run("join1", join1, "(200000)")
+        self._assert_run("shell1", shell1, "(200000)")
         self.assertIn("\n0\n", f"\n{shell['out']}")
-        self.assertIn("(200000)", str(join1["out"]))
-        self.assertIn("(200000)", str(shell1["out"]))
         # Before: 3 collections and ~640 MB for the whole sleep. After: the
         # join's collection count, and a peak near that same binary's join.
         self.assertGreaterEqual(
@@ -180,15 +198,18 @@ class TestFiberShellReclaim(unittest.TestCase):
         self.assertLess(int(shell["rss_kb"]), 400 * 1024, f"shell VmHWM {shell['rss_kb']} KB")
         # Before: wall was the 6 s sleep plus the body. 200000 steps is
         # multiple seconds here, so the buggy sum still exceeds
-        # max(6, body) + 3 even with loaded-runner wall jitter.
-        body = float(join1["wall"])
-        limit = max(6.0, body) + 3.0
-        self.assertLess(
-            float(shell1["wall"]),
-            limit,
-            f"shell1 wall {shell1['wall']:.3f}s vs max(6, body {body:.3f}s) + 3.0",
-        )
-        self.assertGreater(float(shell1["wall"]), 5.5, "shell1 returned before the 6 s sleep")
+        # max(6, body) + 3 even with loaded-runner wall jitter. Require two
+        # consecutive misses: a loaded shared runner can slow one pass, but
+        # the serialized regression fails both.
+        ok, message = self._timing(join1, shell1)
+        if not ok:
+            print(f"fiber-shell-reclaim retry after {message}", flush=True)
+            join1 = _run(_program(200000, 1, shell=False), timeout=60)
+            shell1 = _run(_program(200000, 1, shell=True), timeout=60)
+            self._assert_run("join1 retry", join1, "(200000)")
+            self._assert_run("shell1 retry", shell1, "(200000)")
+            ok, message = self._timing(join1, shell1)
+        self.assertTrue(ok, message)
 
 
 if __name__ == "__main__":

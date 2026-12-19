@@ -55,7 +55,9 @@ def measure_micro(pin_core, details):
     env = bench_env()
     env["AURA_PIPELINE_STRICT"] = "0"
     prefix = ["taskset", "-c", str(pin_core)] if pin_core is not None else []
-    n = 100_000
+    # 1M iterations keep the 1 ms monotonic clock quantization below 2% for
+    # the native FFI loop (100k made one clock tick a ~17% speedup swing).
+    n = 1_000_000
     aot_n = 2_000_000
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
