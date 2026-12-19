@@ -3371,9 +3371,10 @@ Evaluator::scan_live_closures_for_linear_captures(bool mark_invalid, bool only_i
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->linear_live_closure_scans_total.fetch_add(1, std::memory_order_relaxed);
 
-    // Issue #1664 / #1486: canonical dual-lock order —
-    // closures unique → env_frames shared (same as apply / GC probe).
-    // probe_linear_ownership_at_gc_safepoint must use the same order.
+    // Issue #1664 / #1486 / #6094 (P2): canonical dual-lock order —
+    // closures unique → env_frames shared. Memoize per-EnvId linear status
+    // (0=unvisited, 1=none, 2=linear, 3=linear+moved) so shared module/top
+    // EnvFrames are scanned at most once instead of once per closure.
     std::array<std::unique_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
     for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
         cl_lock[cl_i] = std::unique_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
@@ -3387,6 +3388,8 @@ Evaluator::scan_live_closures_for_linear_captures(bool mark_invalid, bool only_i
     // the unstamped/default stamp, NOT a free. Never gate on JIT
     // g_closure_freed / aura_closure_is_freed (separate heap; OOB → "freed").
     const auto cur_bridge = current_bridge_epoch();
+    const std::size_t n_env_frames = env_frames_.size();
+    std::vector<std::uint8_t> env_lin_cache(n_env_frames, 0u);
     for (auto& cl_sh : closures_shards_)
         for (auto& [id, cl] : cl_sh.map) {
             (void)id;
@@ -3414,15 +3417,24 @@ Evaluator::scan_live_closures_for_linear_captures(bool mark_invalid, bool only_i
             }
             if (filter_env_id != NULL_ENV_ID && cl.env_id != filter_env_id)
                 continue;
-            const EnvFrame& fr = env_frames_[cl.env_id];
-            bool has_linear = false;
-            bool has_moved = false;
-            for (const auto s : fr.bindings_linear_ownership_state_) {
-                if (s != linear_rt::Untracked)
-                    has_linear = true;
-                if (s == linear_rt::Moved)
-                    has_moved = true;
+            std::uint8_t cached = env_lin_cache[cl.env_id];
+            if (cached == 0u) {
+                const EnvFrame& fr = env_frames_[cl.env_id];
+                bool f_lin = false;
+                bool f_mov = false;
+                for (const auto s : fr.bindings_linear_ownership_state_) {
+                    if (s != linear_rt::Untracked)
+                        f_lin = true;
+                    if (s == linear_rt::Moved) {
+                        f_mov = true;
+                        break;
+                    }
+                }
+                cached = f_mov ? 3u : (f_lin ? 2u : 1u);
+                env_lin_cache[cl.env_id] = cached;
             }
+            const bool has_linear = cached >= 2u;
+            const bool has_moved = cached == 3u;
             if (!has_linear)
                 continue;
             ++out.with_linear_capture;

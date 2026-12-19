@@ -306,6 +306,11 @@ CASES = (
         "concurrent deferred sweep bounded batches and reuse",
         "alloc_stats.Issue6087DeferredSweepTests.test_concurrent_deferred_sweep_bounded_batches_and_reuse",
     ),
+    (
+        6094,
+        "spaced light path rebind stays fast under default moving config",
+        "alloc_stats.Issue6094MovingDensifyDecoupleTests.test_spaced_light_path_rebind_stays_fast_under_default_moving_config",
+    ),
 )
 
 

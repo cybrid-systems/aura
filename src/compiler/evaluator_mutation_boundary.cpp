@@ -7022,7 +7022,13 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 // same trial; do not immediately re-walk the restored image.
                 skip_densify_5871 = true;
             } else if (!soft_gate_5871) {
-                if (ev_->arena_group_)
+                // Issue #6094 (P0): interactive single-define rebind_light_path
+                // must not block synchronously on a full Moving densify window
+                // even under default/production presets; maintenance densify
+                // runs on non-light boundaries or explicit compact.
+                if (ev_->rebind_light_path())
+                    skip_densify_5871 = true;
+                else if (ev_->arena_group_)
                     skip_densify_5871 = !ev_->arena_group_->moving_compact_due();
                 else if (ev_->arena_)
                     skip_densify_5871 = !ev_->arena_->moving_compact_due();
@@ -9076,7 +9082,7 @@ std::size_t Evaluator::register_known_moving_densify_root_slots() noexcept {
         return 0;
     using aura::compiler::root_remap_registered_slots_snapshot;
     std::vector<void**> known_slots;
-    known_slots.reserve(16);
+    known_slots.reserve(env_frames_.size() + 256u);
     // Production intermediate buffers (#2889 inventory).
     if (workspace_flat_)
         known_slots.push_back(aura::core::moving_pointer_slot(workspace_flat_));
@@ -9248,15 +9254,20 @@ std::size_t Evaluator::register_known_moving_densify_root_slots() noexcept {
             envframe_pool_slots, std::memory_order_relaxed);
     }
     densify_unstable_append_value_slots(known_slots, densify_fill);
+    std::size_t valid_slot_count = 0;
+    for (void** slot : known_slots) {
+        if (slot)
+            known_slots[valid_slot_count++] = slot;
+    }
+    known_slots.resize(valid_slot_count);
     if (!known_slots.empty()) {
-        for (void** slot : known_slots) {
-            if (arena_group_)
-                arena_group_->register_external_root_slot_for_densify_all(slot);
-            if (arena_)
-                arena_->register_external_root_slot_for_densify(slot);
-            if (temp_arena_ && temp_arena_ != arena_)
-                temp_arena_->register_external_root_slot_for_densify(slot);
-        }
+        const std::span<void** const> slot(known_slots.data(), known_slots.size());
+        if (arena_group_)
+            arena_group_->register_external_root_slot_for_densify_all(slot);
+        if (arena_)
+            arena_->register_external_root_slot_for_densify(slot);
+        if (temp_arena_ && temp_arena_ != arena_)
+            temp_arena_->register_external_root_slot_for_densify(slot);
         // Issue #3368: do NOT note_post_moving_live_ptr_canary_all(`*slot`) as a
         // post-Moving canary here (do NOT dual-note).
         // Lineage: this reverses the Issue #3092 dual-note wiring —

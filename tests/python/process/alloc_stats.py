@@ -2706,3 +2706,54 @@ class Issue6087DeferredSweepTests(unittest.TestCase):
         self.assertEqual(kv["SUMS"], "(18060 18090 18120 18150)", proc.stdout)
         self.assertGreaterEqual(int(kv["AFTER_CL_US"]), 0, kv)
         self.assertGreaterEqual(int(kv["AFTER_EF_US"]), 0, kv)
+
+
+class Issue6094MovingDensifyDecoupleTests(unittest.TestCase):
+    """Issue #6094: spaced light-path mutate:rebind avoids 30-40ms Moving densify spikes."""
+
+    def test_spaced_light_path_rebind_stays_fast_under_default_moving_config(self) -> None:
+        prog = r"""
+(set-code "(define x 1)
+(define (f a) (+ a x))
+#t")
+(eval-current)
+(define keep
+  (let loop ((i 0) (acc '()))
+    (if (= i 2000) acc (loop (+ i 1) (cons (lambda (z) (+ z i)) acc)))))
+(define max-dt 0)
+(define ok-count 0)
+(let loop ((i 0))
+  (when (< i 6)
+    (fiber:sleep 110)
+    (let* ((t0 (monotonic-ms))
+           (r (mutate :rebind "x" (number->string (+ i 10))))
+           (dt (- (monotonic-ms) t0)))
+      (when (> dt max-dt) (set! max-dt dt))
+      (when (eq? r #t) (set! ok-count (+ ok-count 1))))
+    (loop (+ i 1))))
+(display "OK=") (display ok-count) (newline)
+(display "F_VAL=") (display (f 5)) (newline)
+(display "MAX_MS=") (display max-dt) (newline)
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        env = dict(os.environ)
+        env.pop("AURA_ARENA_MOVING_COMPACT", None)
+        env["AURA_PATH"] = str(ROOT / "lib")
+        try:
+            proc = subprocess.run(
+                [str(AURA_BIN), "--preset", "dev", "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
+        finally:
+            os.unlink(src_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
+        kv = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+        self.assertEqual(int(kv["OK"]), 6, proc.stdout)
+        self.assertEqual(int(kv["F_VAL"]), 20, proc.stdout)
+        # Spaced >110ms interactive light-path rebinds must not hit 30-40ms densify spikes.
+        self.assertLessEqual(int(kv["MAX_MS"]), 25, kv)

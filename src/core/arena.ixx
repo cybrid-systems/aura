@@ -2474,6 +2474,27 @@ public:
         register_external_root_for_densify(*slot);
     }
 
+    // Issue #6094 (P1): batch slot registration with upfront hash/vector reserve
+    // to eliminate repeated rehash + malloc/free spikes during Moving densify.
+    void register_external_root_slot_for_densify(std::span<void** const> slots) noexcept {
+        if (slots.empty())
+            return;
+        const std::size_t slot_count = slots.size();
+        external_root_slot_set_for_densify_.reserve(external_root_slot_set_for_densify_.size() +
+                                                    slot_count);
+        external_root_slots_for_densify_.reserve(external_root_slots_for_densify_.size() +
+                                                 slot_count);
+        external_roots_for_densify_.reserve(external_roots_for_densify_.size() + slot_count);
+        for (void** slot : slots) {
+            if (slot == nullptr || *slot == nullptr)
+                continue;
+            if (!external_root_slot_set_for_densify_.insert(slot).second)
+                continue;
+            external_root_slots_for_densify_.push_back(slot);
+            register_external_root_for_densify(*slot);
+        }
+    }
+
     // Issue #4386: drop a void** from the slot list only. The value stays in
     // external_roots_for_densify_ (observability). Used when a stable
     // value-slot vector is about to be cleared while other arenas may still
@@ -3156,9 +3177,29 @@ public:
     // (thousands of closure/EnvFrame slots) then dominated mw:restore /
     // mutate:rebind. Expose the same fragmentation + cooldown decision
     // the arena auto-arm uses, so the boundary can skip the whole window.
+    // Issue #6094 (P0): real densify fragmentation signal. A fresh or lightly
+    // populated arena has (capacity - used) / capacity ≈ 0.99 simply because
+    // its initial monotonic buffer is mostly unused, not because it holds dead
+    // fragmented holes. Require actual recycled holes in small_pool_ or
+    // substantial live/reclaimable volume before auto-triggering Moving compact.
+    [[nodiscard]] double densify_fragmentation_ratio() const noexcept {
+        const std::size_t holes = small_pool_.free_slot_count();
+        const std::size_t used_now =
+            used_bytes_.load(std::memory_order_relaxed) + small_pool_.allocated();
+        if (holes == 0 && used_now < 65536u)
+            return 0.0;
+        if (holes > 0) {
+            const std::size_t pool_cap = small_pool_.capacity();
+            const std::size_t pool_used = small_pool_.allocated();
+            if (pool_cap > 0 && pool_cap >= pool_used)
+                return static_cast<double>(pool_cap - pool_used) / static_cast<double>(pool_cap);
+        }
+        return stats().fragmentation_ratio();
+    }
+
     [[nodiscard]] bool moving_compact_due() const noexcept {
         return moving_compact_enabled() &&
-               should_auto_moving_compact(stats().fragmentation_ratio());
+               should_auto_moving_compact(densify_fragmentation_ratio());
     }
 
     // Issue #1518 + #2004 + #2157 + #2166: live_compact Soft / Force / Moving.
@@ -5887,6 +5928,19 @@ public:
         }
     }
 
+    // Issue #6094 (P1): batch form — acquires arenas_mtx_ once per window
+    // instead of once per registered root slot.
+    void register_external_root_slot_for_densify_all(std::span<void** const> slots) noexcept {
+        if (slots.empty())
+            return;
+        std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        for (auto& [arena_id, arena] : arenas_) {
+            (void)arena_id;
+            if (arena)
+                arena->register_external_root_slot_for_densify(slots);
+        }
+    }
+
     // Issue #4386: erase slot from every arena's rewrite list. Leaves the
     // value-only prep set alone. Shared arenas_mtx_, same as register_all.
     void forget_external_root_slot_all(void** slot) noexcept {
@@ -6470,7 +6524,7 @@ public:
             return false;
         std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
         for (const auto& [_, arena] : arenas_) {
-            if (arena && should_auto_moving_compact(arena->stats().fragmentation_ratio()))
+            if (arena && should_auto_moving_compact(arena->densify_fragmentation_ratio()))
                 return true;
         }
         return false;
