@@ -7049,8 +7049,11 @@ public:
                     jit->metrics().l1_self_call_total.load(std::memory_order_relaxed) - before;
                 raw_ok = p != nullptr;
                 lowered_n = lowered;
-                if (p)
+                if (p) {
+                    if (code_cache.size() >= 256)
+                        code_cache.clear();
                     code_cache.emplace(std::move(key), CachedCode_{p, lowered});
+                }
                 if (p && lowered < job->self_calls)
                     p = nullptr;
             }
@@ -7063,14 +7066,14 @@ public:
                 const auto uid = adaptive::units().intern(job->adaptive_key);
                 const bool pub = adaptive::units().publish(
                     uid, reinterpret_cast<std::uint64_t>(p), job->adaptive_deps,
-                    job->adaptive_profile_hash, job->adaptive_ast_hash, 512, 0);
+                    job->adaptive_profile_hash, job->adaptive_ast_hash, 4096, 0);
                 adaptive::units().note_compile_attempt(pub);
                 if (!pub) {
                     p = nullptr;
-                } else if (!adaptive::code_budget_admit(512)) {
+                } else if (!adaptive::code_budget_admit(4096)) {
                     std::uint64_t freed_bytes = 0;
                     (void)adaptive::code_budget_evict_one(&freed_bytes);
-                    if (!adaptive::code_budget_admit(512)) {
+                    if (!adaptive::code_budget_admit(4096)) {
                         p = nullptr;
                         adaptive::units().set_state(uid, adaptive::UnitState::Retired);
                     }
@@ -7079,6 +7082,8 @@ public:
                     job->slot->adaptive_key = job->adaptive_key;
                     job->slot->spec_const_args = job->spec_const_args;
                     adaptive::trace_event("compile", job->name);
+                    adaptive::trace_event(job->adaptive_key.tier >= 2 ? "tier2" : "tier1",
+                                          job->name);
                     adaptive::storm_note_compile_ok(job->adaptive_key);
                     job->slot->tier.store(static_cast<std::uint8_t>(job->adaptive_key.tier),
                                           std::memory_order_release);
@@ -8718,6 +8723,7 @@ public:
                 return;
             }
             job->slot = sp;
+            adaptive::trace_event("recompile", name);
             tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
             ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
             if (tier_jit_sync_4682_() && tier_worker_4682_)
@@ -9122,6 +9128,7 @@ public:
                 if (!ok) {
                     adaptive::storm_note_guard_failure(slot.adaptive_key,
                                                        adaptive::adaptive_now_ms());
+                    adaptive::trace_event("guard-fail", slot.debug_name);
                     adaptive::trace_event("deopt", slot.debug_name);
                     if (spec_trace) {
                         const long long got =

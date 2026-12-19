@@ -36,6 +36,11 @@ CASES = (
         "rebind invalidates and recompiles caller correctly",
         "AdaptiveJit.test_rebind_invalidation_recompile",
     ),
+    (
+        6033,
+        "deopt storm bounded compiles + trace events",
+        "AdaptiveJit.test_deopt_storm_bounded",
+    ),
 )
 
 PROGRAM = """\
@@ -142,6 +147,24 @@ class AdaptiveJit(unittest.TestCase):
         self.assertIn("branches-eliminated=", proc.stderr)
         self.assertIn("guard-failed", proc.stderr)
         self.assertIn("deopt", proc.stderr)
+
+    def test_deopt_storm_bounded(self) -> None:
+        proc = run_program(
+            PROGRAM_TIER2_SPEC,
+            {
+                "AURA_TIER_JIT_HOT": "300",
+                "AURA_TIER_JIT_SYNC": "1",
+                "AURA_JIT_SPEC_TRACE": "1",
+                "AURA_JIT_ADAPTIVE_TRACE": "1",
+            },
+        )
+        self.assertIn("222", proc.stdout)
+        lines = [line for line in proc.stderr.splitlines() if line.startswith("[adaptive]")]
+        self.assertTrue(any("tier2" in line or "tier1" in line for line in lines), lines[:10])
+        self.assertTrue(any("guard-fail" in line for line in lines), lines[:10])
+        self.assertTrue(any("deopt" in line for line in lines), lines[:10])
+        compiles = [line for line in lines if "tier1" in line or "tier2" in line]
+        self.assertLessEqual(len(compiles), 10, lines)
 
     def test_rebind_invalidation_recompile(self) -> None:
         program = """\

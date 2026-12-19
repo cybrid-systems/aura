@@ -721,6 +721,7 @@ void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept
     st.failures.push_back(now_ms);
     if (st.failures.size() >= 3 && st.failures.size() % 3 == 0) {
         st.level = std::min<std::uint32_t>(st.level + 1, 5);
+        trace_event("storm-downgrade", "guard-failure window");
         const std::uint64_t backoff = 1000ull << (st.level - 1);
         if (st.until_ms <= now_ms)
             g_storm_blacklists.fetch_add(1, std::memory_order_relaxed);
@@ -743,6 +744,7 @@ void storm_note_rebind(const UnitKey& key, std::uint64_t now_ms) noexcept {
     if (st.rebinds.size() >= 3) {
         st.until_ms = std::max(st.until_ms, now_ms + 2000);
         g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
+        trace_event("storm-rebind", "rebind churn backoff");
     }
 }
 
