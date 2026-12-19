@@ -1,5 +1,88 @@
 # Changelog
 
+## 0.3.10
+
+The v0.3.10 runtime/GC and type-system batch on top of v0.3.9. The
+interpreter gets bounded incremental collection with a CPU-budgeted pacer,
+sticky-minor GC, request arenas and fiber-private heaps, per-worker TLABs and
+64-way sharded runtime caches, while the tree-walker and scheduler reclaim
+while fibers run. The type system adds compound annotations and signatures,
+`--strict-types`, cross-module signatures, incremental recheck and explicit
+linear-drop/fiber ownership rules. The HTTP fiber path now carries routing,
+streaming responses, response status and WebSocket upgrades, and `std/webhook`
+uses native keep-alive and static-route dispatch. The API is still not stable.
+The 0.3.9 std forwards remain available through 0.3.10 and expire in 0.3.11.
+
+- GC/Runtime (#5692, #5740, #5744): the tree-walker collector runs bounded
+  incremental slices with a byte/allocation-paced pacer, an 8 ms default slice,
+  remark-once-per-cycle and budget-pressure drain; the sticky-minor collector
+  uses mark bits and a lock-free card table. PairHeap is chunked with
+  per-thread TLABs, sharded counters and work-packet parallel marking;
+  `#5920` limits blocked-wait collection to incremental slices, `#5925` lets
+  the scheduler backend reclaim while fibers run, and `#5930` escalates
+  pending reclaims inside an active cycle.
+- Memory/Arena (#5714, #5738, #5761, #6060, #6083): request-scoped arenas and
+  fiber-private heap frames return short-lived allocations at request/fiber
+  exit; the region heap, ASTArena page reclamation, cell-freelist reserve and
+  pair/cell high-water accounting keep long runs bounded. `#6083` keys
+  per-thread env-frame/cell TLABs, fiber arena caches, closure tags and hygiene
+  memos by evaluator instance/flat identity so sequential `CompilerService`
+  instances cannot reuse stale slots, and keeps fresh cells out of TLAB batch
+  high-water; blocked-wait join collections retain pair slots for the running
+  fiber's exit mark while still reclaiming strings and other objects.
+- Concurrency/Shards (#6042-#6046, #6064, #6065, #6068, #6069, #6073-#6077):
+  64-way hash-table and EnvFrame shard locks, paged lock-free JIT string pool
+  with per-worker TLAB and sharded interning, per-worker EnvFrame/Cell TLABs,
+  64-way `cap_snap_cache_` shards, a global+L1 Tier JIT ineligible cache, and
+  lock-free `StringPool::resolve` snapshots. `#6071` lets scheduler fiber park
+  cooperative slices follow the reclaim trigger and pacer cooldown instead of
+  forcing a new STW cycle at every 128 allocations.
+- Observability/Bench (#5713, #5720, #5721, #5722, #5732, #5739, #5742, #5743):
+  structured GC pause traces (`AURA_GC_TRACE`), pause histograms and allocation
+  statistics via `engine:metrics`, memory/allocation process gates, a 72-hour
+  mixed serve/rebind/evo soak, the 1C2G container profile with a Go-style
+  pacer, and the JVM comparison benchmark suite.
+- Type system (#5933-#5947, #5876-#5880): typed slots and casts no longer
+  invent zero or silently fall back to Dynamic; match/ADT constructors are
+  n-ary and checked; top-level defines generalize and pre-bind recursion;
+  cross-module `.aura-type` signatures propagate; same-file redefine/set!
+  rechecks dependent callers; runtime ownership violations are catchable
+  errors; compound annotations, top-level signatures and a cast registry are
+  parsed; `--strict-types` gates execution with permissiveness modes and
+  blame; explicit `(linear-drop x)` and fiber/channel ownership transfer rules
+  work across plain, `--ir` and `--jit`.
+- Tier JIT/Compiler (#5491, #5951, #5965, #5969, #5988, #6043, #6045, #6046,
+  #6068, #6070, #6076): Tier JIT runs in file mode for top-level globals and
+  named lets, covers `ConstString`, pure primitive calls and string/vector
+  PrimCalls, returns evaluator pairs across the native boundary, names every
+  ineligible reason, and caches negative decisions globally with an L1 thread
+  cache. `#6076` probes the JIT hash layout for primitive-dispatched
+  `hash-ref`/`hash-has-key?`, converts evaluator-pair strings back to the JIT
+  pool, and keeps linear-sweep fast paths within the per-call slice budget.
+- AOT/Heap (#5891, #5902, #5909): AOT-C dispatches primitive calls by
+  compile-time id instead of the runtime name scan; heap slot access is
+  routed through typed pair/cell/vector/string accessors (W1-W9), with
+  fail-closed bounds and typed slot rejected counters.
+- Stdlib/Serve (#5882, #5888, #5919, #6066): `std/websocket` serves RFC 6455
+  text/binary/ping/pong/close and fragmented frames on the same HTTP fiber
+  path, with an upgrade socket that `std/webhook` can adopt; `std/webhook`
+  dispatches methods, captures path segments, streams chunked/SSE responses,
+  and native C++ handles HTTP/1.1 keep-alive and static-route dispatch;
+  `std/http-request` can return `'response` with status/headers and send
+  client headers. `--fiber-backend=scheduler` runs file programs on an M:N
+  worker pool with a bounded thread-fiber fallback cap.
+- Runtime/CLI (#5887, #5904, #5914, #5921, #5950, #5991, #6019, #6048): prod
+  can grant only `mutate:rebind` and `ffi` independently; strict JSON rejects
+  malformed input instead of truncating; timed `channel:recv` parks with a
+  deadline; FFI/ext roots follow fiber slots and lock order; workspace lock
+  ranks prevent guard/reemit deadlocks; fiber-aware mutex/cond, native
+  string-builder and bytes/vector batch primitives, float-pool chunked slots,
+  and a bounded compiled-regex cache cover hot stdlib paths.
+- Fix/CI (#6076, #6083): repaired dist x86_64 parity, cross-mode Tier JIT
+  file-shape expectations, `kir_sched` generated-C strings, issue-farm batch
+  timeouts and allocator/cache cross-service reuse regressions, with the
+  full local gate and clang-tidy baselines kept green.
+
 ## 0.3.9
 
 The v0.3.9 performance batch on top of the subset-c AOT compiler. The
