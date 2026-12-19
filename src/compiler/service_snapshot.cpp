@@ -8,6 +8,8 @@ module;
 #include "compiler/type_feedback.h"    // Issue #6026: carry feedback profile into TierJob
 #include "compiler/adaptive_jit.hh"    // Issue #6027: compiled-unit key/deps
 #include "compiler/jit_assumptions.hh" // Issue #6027: DefineVersion dependency snapshot
+#include "compiler/tier_policy.hh"     // Issue #6029: tier promotion policy
+#include <ctime>                       // Issue #6029: short-script elapsed CPU
 
 module aura.compiler.service;
 
@@ -1029,7 +1031,19 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->adaptive_key.define_sym = f.hot_define_sym;
     job->adaptive_key.source_node = f.hot_source_node;
     job->adaptive_key.body_id = f.hot_body_id;
-    job->adaptive_key.tier = 1;
+    tier_policy::Inputs tier_inputs;
+    tier_inputs.calls = static_cast<std::uint32_t>(
+        std::min<std::uint64_t>(slot.calls.load(std::memory_order_relaxed), 0xffffffffu));
+    tier_inputs.current_tier = 1;
+    tier_inputs.profile_stable = job->feedback_profile && job->feedback_profile->entries.load(
+                                                              std::memory_order_relaxed) >= 16;
+    const double cpu_ms = static_cast<double>(std::clock()) * 1000.0 /
+                          static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC : 1000000);
+    tier_inputs.elapsed_ms = static_cast<std::uint64_t>(cpu_ms);
+    tier_inputs.queue_depth = static_cast<std::uint32_t>(
+        std::min<std::size_t>(adaptive::compile_queue().queued(), 0xffffffffu));
+    const auto tier_decision = tier_policy::decide_tier(tier_inputs);
+    job->adaptive_key.tier = tier_decision.promote && tier_decision.target_tier == 2 ? 2 : 1;
     job->adaptive_key.spec_hash = 0;
     auto add_adaptive_dep = [&](std::string_view dep_name) {
         if (dep_name.empty() || dep_name.starts_with("__"))

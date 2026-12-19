@@ -1,0 +1,12 @@
+; Issue #6029/#6038: adaptive tier micro-benchmark (monomorphic then poly).
+(define (step x add)
+  (+ x add))
+(define n 0)
+(let loop ((i 0))
+  (if (< i 400000)
+      (begin
+        (set! n (+ n (step i 7)))
+        (loop (+ i 1)))
+      #f))
+(display n)
+(newline)

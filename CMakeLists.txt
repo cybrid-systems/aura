@@ -3675,6 +3675,11 @@ aura_add_issue_test(test_adaptive_compile_queue)
 aura_issue_test_link_light(test_adaptive_compile_queue)
 add_dependencies(all_test_issue_targets test_adaptive_compile_queue)
 
+# Issue #6029: tier promotion policy thresholds + cost model.
+aura_add_issue_test(test_tier_policy)
+aura_issue_test_link_light(test_tier_policy)
+add_dependencies(all_test_issue_targets test_tier_policy)
+
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)
 aura_issue_test_link_light(test_mutation_audit_fastpath)

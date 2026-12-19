@@ -1,0 +1,8 @@
+; Issue #6029/#6038: adaptive tier micro-benchmark (float sum loop).
+(define (sumf n)
+  (let loop ((i 0) (acc 0.0))
+    (if (< i n)
+        (loop (+ i 1) (+ acc 1.5))
+        acc)))
+(display (sumf 200000))
+(newline)

@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 999 | Preferred destination suites |
-| **Total scanned** | **999** | |
+| `tests/core/test_*.cpp` | 1000 | Preferred destination suites |
+| **Total scanned** | **1000** | |
 
 ### Related artifacts
 
@@ -43,7 +43,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 91 | 91 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 136 | 136 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 92 | 92 | P3 — review case-by-case |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 93 | 93 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -1125,6 +1125,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_test_strategy.cpp`
 - `tests/compiler/test_tier_dispatch.cpp`
 - `tests/compiler/test_tier_ineligible_cache.cpp`
+- `tests/compiler/test_tier_policy.cpp`
 - `tests/compiler/test_timeout_repair_rich_roots.cpp`
 - `tests/core/test_transaction_guard.cpp`
 - `tests/compiler/test_tree_walker_fallback_strict.cpp`
@@ -2200,13 +2201,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (92)
+### `uncategorized` — Uncategorized / mixed (93)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (92)
+#### domain/ (93)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2290,6 +2291,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/stdlib/test_synthesize_namespace_demotion.cpp` (—) [domain_suite, theme_stdlib] — test_synthesize_namespace_demotion.cpp — Issue #561:
 - `tests/compiler/test_synthesize_set_walks_rhs.cpp` (—) [domain_suite, theme_compiler] — (the intended contract); mirror it in synthesize_flat Set. Soft/Off:
 - `tests/compiler/test_sys_open_path_harden.cpp` (—) [domain_suite, theme_compiler] — AC1: (sys-open "/proc/self/mem") → -1 (path_is_denied)
+- `tests/compiler/test_tier_policy.cpp` (—) [small, domain_suite, theme_compiler] — budget deferral, short-script tier2 refusal, deopt threshold backoff.
 - `tests/compiler/test_truncate_commit_gate.cpp` (—) [domain_suite, theme_compiler] — AC1: Soft Sampled + truncated → observe; commit_ok allows; no reject
 - `tests/compiler/test_try_catch_bind.cpp` (—) [domain_suite, theme_compiler] — AC1: (try (no-such-fn …) (catch (e) (string? e))) → #t; list/cons usable
 - `tests/core/test_try_lock_workspace_lock_order.cpp` (—) [domain_suite, theme_core] — Issue #1768 (#1978 renamed): issue# moved from filename to header.

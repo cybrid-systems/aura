@@ -1,0 +1,5 @@
+; Issue #6029/#6038: adaptive tier micro-benchmark (recursive fixnum fib).
+(define (fib n)
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+(display (fib 24))
+(newline)
