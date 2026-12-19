@@ -2697,11 +2697,12 @@ namespace {
     constexpr std::size_t kCellFreelistReserve6060 = 8192;
     // Under runner contention an incremental mark can advance slowly while
     // the mutator keeps allocating; the free-slot headroom needed to absorb
-    // that cycle scales with the pool. Keeping at least half the pool free
-    // before a cooldown snooze lets the cycle finish without alloc_cell
-    // appending fresh slots (8-way loaded runner grew C by ~2950 cells).
+    // that cycle scales with the pool. Keeping three quarters of the pool
+    // free before a cooldown snooze lets the cycle finish without alloc_cell
+    // appending fresh slots (8-way loaded runner grew C by ~2950 cells with
+    // half free; three quarters covers >40k allocations of headroom).
     [[nodiscard]] std::size_t cell_freelist_reserve_6060(std::size_t pool_slots) noexcept {
-        return std::max(kCellFreelistReserve6060, pool_slots / 2);
+        return std::max(kCellFreelistReserve6060, pool_slots * 3 / 4);
     }
 
     struct GcPaceConfig5739 {
