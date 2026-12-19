@@ -3467,6 +3467,10 @@ struct Evaluator::IncGcState {
     std::uint64_t cycle_id = 0;
     std::uint32_t cycle_slices = 0;
     std::size_t marked_count = 0;
+    // Issue #6089 (G5): sizes captured at Idle so Remark skips unchanged
+    // append-only root tables instead of re-walking them every cycle.
+    std::size_t idle_short_str_cache_n = 0;
+    std::size_t idle_switch_snaps_n = 0;
 
     // Persistent mark & free-at-mark buffers (capacity reused across cycles).
     std::vector<std::uint8_t> seen_pair;
@@ -5222,17 +5226,31 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
         {
             std::scoped_lock lock(alloc_storage_lock_);
-            for (const auto& entry : short_str_cache_)
-                st.work.push_back(entry.second);
-            for_each_string_intern_live([&](const EvalValue& v) { st.work.push_back(v); });
-            for_each_keyword_intern_live([&](const EvalValue& v) { st.work.push_back(v); });
-            for_each_float_intern_live([&](const EvalValue& v) { st.work.push_back(v); });
+            if (initial_snapshot) {
+                st.idle_short_str_cache_n = short_str_cache_.size();
+                for (const auto& entry : short_str_cache_)
+                    st.work.push_back(entry.second);
+                for_each_string_intern_live([&](const EvalValue& val) { st.work.push_back(val); });
+                for_each_keyword_intern_live([&](const EvalValue& val) { st.work.push_back(val); });
+                for_each_float_intern_live([&](const EvalValue& val) { st.work.push_back(val); });
+            } else if (short_str_cache_.size() != st.idle_short_str_cache_n) {
+                for (const auto& entry : short_str_cache_)
+                    st.work.push_back(entry.second);
+            }
             if (last_eval_current_result_)
                 st.work.push_back(*last_eval_current_result_);
         }
-        for (const auto& snap : switch_define_snaps_) {
-            for (const auto& e : snap.entries)
-                st.work.push_back(e.value);
+        if (initial_snapshot) {
+            st.idle_switch_snaps_n = switch_define_snaps_.size();
+            for (const auto& snap : switch_define_snaps_) {
+                for (const auto& entry : snap.entries)
+                    st.work.push_back(entry.value);
+            }
+        } else if (switch_define_snaps_.size() != st.idle_switch_snaps_n) {
+            for (const auto& snap : switch_define_snaps_) {
+                for (const auto& entry : snap.entries)
+                    st.work.push_back(entry.value);
+            }
         }
         absorb_frames(pending);
         seed_pinned_closures_5535(closures_shards_, pending_pins, st.pending_closures);
@@ -5619,9 +5637,12 @@ bool Evaluator::reclaim_tw_incremental_step(
         inc_gc_active_.store(true, std::memory_order_release);
         cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 
-        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0,
-                                         aura::gc_trace::now_steady_us(), roots_w0,
-                                         aura::gc_trace::now_wall_ms());
+        const std::uint64_t roots_init_end_us = aura::gc_trace::now_steady_us();
+        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0, roots_init_end_us,
+                                         roots_w0, aura::gc_trace::now_wall_ms());
+        aura::gc_trace::record_roots_subphase(
+            aura::gc_trace::RootsSubPhase::Init,
+            roots_init_end_us >= roots_t0 ? (roots_init_end_us - roots_t0) : 0);
     } else if (st.phase == IncGcState::Phase::RootScan) {
         // ── Phase 1b: Incremental Fiber Root-Scan Chunk (#5739) ───────────
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
@@ -5672,9 +5693,12 @@ bool Evaluator::reclaim_tw_incremental_step(
         absorb_frames(pending);
         if (!more_root_chunks)
             inc_gc_move_phase(st.phase, IncGcPhase::Marking);
-        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0,
-                                         aura::gc_trace::now_steady_us(), roots_w0,
-                                         aura::gc_trace::now_wall_ms());
+        const std::uint64_t roots_scan_end_us = aura::gc_trace::now_steady_us();
+        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", roots_t0, roots_scan_end_us,
+                                         roots_w0, aura::gc_trace::now_wall_ms());
+        aura::gc_trace::record_roots_subphase(
+            aura::gc_trace::RootsSubPhase::Scan,
+            roots_scan_end_us >= roots_t0 ? (roots_scan_end_us - roots_t0) : 0);
     }
 
     // Issue #5923: a remark root scan can consume the whole slice budget.
@@ -5860,22 +5884,26 @@ bool Evaluator::reclaim_tw_incremental_step(
         const PendingClosurePins remark_pins(*this);
         if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel))
             gc_satb_overflow_fallbacks_total_.fetch_add(1, std::memory_order_relaxed);
-        collect_roots_into(/*initial_snapshot=*/false, remark_pins);
+        // Issue #6089 (G5): take the Remark root snapshot only once per cycle;
+        // continuation slices after a budget break only drain new SATB / cards.
+        if (!st.remark_roots_done) {
+            collect_roots_into(/*initial_snapshot=*/false, remark_pins);
+            aura_pair_roots_scan_all(
+                [](std::int64_t raw, void* ud) {
+                    file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                                *static_cast<FileModeMarkContext*>(ud));
+                },
+                &mark_ctx);
+            aura_host_gc_for_each_snapshot(
+                [](std::int64_t raw, void* ud) {
+                    file_reclaim_mark_child(types::EvalValue{raw},
+                                            *static_cast<FileModeMarkContext*>(ud));
+                },
+                &mark_ctx);
+        }
         drain_satb();
         if (st.minor_cycle)
             scan_sticky_cards_into();
-        aura_pair_roots_scan_all(
-            [](std::int64_t raw, void* ud) {
-                file_reclaim_mark_jit_child(types::EvalValue{raw},
-                                            *static_cast<FileModeMarkContext*>(ud));
-            },
-            &mark_ctx);
-        aura_host_gc_for_each_snapshot(
-            [](std::int64_t raw, void* ud) {
-                file_reclaim_mark_child(types::EvalValue{raw},
-                                        *static_cast<FileModeMarkContext*>(ud));
-            },
-            &mark_ctx);
 
         constexpr std::size_t kRemarkCheckBatch = 1024;
         bool remark_budget_exhausted = false;
@@ -5974,9 +6002,11 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
 
         st.remark_roots_done = true;
-        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0,
-                                         aura::gc_trace::now_steady_us(), rem_w0,
+        const std::uint64_t rem_end_us = aura::gc_trace::now_steady_us();
+        aura::gc_trace::record_stw_phase("roots", "tw_inc_gc", rem_t0, rem_end_us, rem_w0,
                                          aura::gc_trace::now_wall_ms());
+        aura::gc_trace::record_roots_subphase(aura::gc_trace::RootsSubPhase::Remark,
+                                              rem_end_us >= rem_t0 ? (rem_end_us - rem_t0) : 0);
     }
 
     // ── Phase 3: Incremental Bounded-Slice Sweep ───────────────────────────

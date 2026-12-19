@@ -311,6 +311,11 @@ CASES = (
         "spaced light path rebind stays fast under default moving config",
         "alloc_stats.Issue6094MovingDensifyDecoupleTests.test_spaced_light_path_rebind_stays_fast_under_default_moving_config",
     ),
+    (
+        6089,
+        "idle parked fibers skip and reuse roots with verify parity",
+        "alloc_stats.Issue6089RootScanDedupTests.test_idle_parked_fibers_skip_and_reuse_roots_with_verify_parity",
+    ),
 )
 
 

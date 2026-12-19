@@ -207,6 +207,20 @@ struct PauseSummary {
     std::uint64_t roots_us = 0;
     std::uint64_t roots_count = 0;
     std::uint64_t roots_max_us = 0;
+    // Issue #6089 (G5): roots sub-phase breakdown & parked-fiber skip/cache stats.
+    std::uint64_t roots_init_us = 0;
+    std::uint64_t roots_init_count = 0;
+    std::uint64_t roots_init_max_us = 0;
+    std::uint64_t roots_scan_us = 0;
+    std::uint64_t roots_scan_count = 0;
+    std::uint64_t roots_scan_max_us = 0;
+    std::uint64_t roots_remark_us = 0;
+    std::uint64_t roots_remark_count = 0;
+    std::uint64_t roots_remark_max_us = 0;
+    std::uint64_t roots_segments_scanned = 0;
+    std::uint64_t roots_segments_skipped_clean = 0;
+    std::uint64_t roots_segments_cached_reused = 0;
+    std::uint64_t roots_verify_mismatch = 0;
     std::uint64_t mark_us = 0;
     std::uint64_t mark_count = 0;
     std::uint64_t mark_max_us = 0;
@@ -271,6 +285,19 @@ struct State {
     std::atomic<std::uint64_t> roots_us{0};
     std::atomic<std::uint64_t> roots_count{0};
     std::atomic<std::uint64_t> roots_max_us{0};
+    std::atomic<std::uint64_t> roots_init_us{0};
+    std::atomic<std::uint64_t> roots_init_count{0};
+    std::atomic<std::uint64_t> roots_init_max_us{0};
+    std::atomic<std::uint64_t> roots_scan_us{0};
+    std::atomic<std::uint64_t> roots_scan_count{0};
+    std::atomic<std::uint64_t> roots_scan_max_us{0};
+    std::atomic<std::uint64_t> roots_remark_us{0};
+    std::atomic<std::uint64_t> roots_remark_count{0};
+    std::atomic<std::uint64_t> roots_remark_max_us{0};
+    std::atomic<std::uint64_t> roots_segments_scanned{0};
+    std::atomic<std::uint64_t> roots_segments_skipped_clean{0};
+    std::atomic<std::uint64_t> roots_segments_cached_reused{0};
+    std::atomic<std::uint64_t> roots_verify_mismatch{0};
     std::atomic<std::uint64_t> mark_us{0};
     std::atomic<std::uint64_t> mark_count{0};
     std::atomic<std::uint64_t> mark_max_us{0};
@@ -347,6 +374,49 @@ inline void record_cycle_completed(std::uint64_t cycle_id, bool is_minor,
 
 inline void record_after_stw_lock_us(std::uint64_t dur_us) noexcept {
     state().after_stw_lock_us.fetch_add(dur_us, std::memory_order_relaxed);
+}
+
+// Issue #6089 (G5): attribute roots STW time across initial snapshot,
+// chunked RootScan continuation, and Remark, plus segment skip/cache stats.
+enum class RootsSubPhase : std::uint8_t {
+    Init = 0,
+    Scan = 1,
+    Remark = 2,
+};
+
+inline void record_roots_subphase(RootsSubPhase subphase, std::uint64_t dur_us) noexcept {
+    auto& trace_state = state();
+    if (subphase == RootsSubPhase::Init) {
+        trace_state.roots_init_us.fetch_add(dur_us, std::memory_order_relaxed);
+        trace_state.roots_init_count.fetch_add(1, std::memory_order_relaxed);
+        atomic_max_u64(trace_state.roots_init_max_us, dur_us);
+    } else if (subphase == RootsSubPhase::Scan) {
+        trace_state.roots_scan_us.fetch_add(dur_us, std::memory_order_relaxed);
+        trace_state.roots_scan_count.fetch_add(1, std::memory_order_relaxed);
+        atomic_max_u64(trace_state.roots_scan_max_us, dur_us);
+    } else {
+        trace_state.roots_remark_us.fetch_add(dur_us, std::memory_order_relaxed);
+        trace_state.roots_remark_count.fetch_add(1, std::memory_order_relaxed);
+        atomic_max_u64(trace_state.roots_remark_max_us, dur_us);
+    }
+}
+
+inline void record_root_segment_stats(std::uint64_t scanned, std::uint64_t skipped_clean,
+                                      std::uint64_t cached_reused) noexcept {
+    auto& trace_state = state();
+    if (scanned != 0)
+        trace_state.roots_segments_scanned.fetch_add(scanned, std::memory_order_relaxed);
+    if (skipped_clean != 0)
+        trace_state.roots_segments_skipped_clean.fetch_add(skipped_clean,
+                                                           std::memory_order_relaxed);
+    if (cached_reused != 0)
+        trace_state.roots_segments_cached_reused.fetch_add(cached_reused,
+                                                           std::memory_order_relaxed);
+}
+
+inline void record_root_verify_mismatch(std::uint64_t count = 1) noexcept {
+    if (count != 0)
+        state().roots_verify_mismatch.fetch_add(count, std::memory_order_relaxed);
 }
 
 inline bool trace_enabled() noexcept {
@@ -542,6 +612,21 @@ inline PauseSummary snapshot_summary() noexcept {
     out.roots_us = s.roots_us.load(std::memory_order_relaxed);
     out.roots_count = s.roots_count.load(std::memory_order_relaxed);
     out.roots_max_us = s.roots_max_us.load(std::memory_order_relaxed);
+    out.roots_init_us = s.roots_init_us.load(std::memory_order_relaxed);
+    out.roots_init_count = s.roots_init_count.load(std::memory_order_relaxed);
+    out.roots_init_max_us = s.roots_init_max_us.load(std::memory_order_relaxed);
+    out.roots_scan_us = s.roots_scan_us.load(std::memory_order_relaxed);
+    out.roots_scan_count = s.roots_scan_count.load(std::memory_order_relaxed);
+    out.roots_scan_max_us = s.roots_scan_max_us.load(std::memory_order_relaxed);
+    out.roots_remark_us = s.roots_remark_us.load(std::memory_order_relaxed);
+    out.roots_remark_count = s.roots_remark_count.load(std::memory_order_relaxed);
+    out.roots_remark_max_us = s.roots_remark_max_us.load(std::memory_order_relaxed);
+    out.roots_segments_scanned = s.roots_segments_scanned.load(std::memory_order_relaxed);
+    out.roots_segments_skipped_clean =
+        s.roots_segments_skipped_clean.load(std::memory_order_relaxed);
+    out.roots_segments_cached_reused =
+        s.roots_segments_cached_reused.load(std::memory_order_relaxed);
+    out.roots_verify_mismatch = s.roots_verify_mismatch.load(std::memory_order_relaxed);
     out.mark_us = s.mark_us.load(std::memory_order_relaxed);
     out.mark_count = s.mark_count.load(std::memory_order_relaxed);
     out.mark_max_us = s.mark_max_us.load(std::memory_order_relaxed);

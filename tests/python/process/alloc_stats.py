@@ -2757,3 +2757,116 @@ class Issue6094MovingDensifyDecoupleTests(unittest.TestCase):
         self.assertEqual(int(kv["F_VAL"]), 20, proc.stdout)
         # Spaced >110ms interactive light-path rebinds must not hit 30-40ms densify spikes.
         self.assertLessEqual(int(kv["MAX_MS"]), 25, kv)
+
+
+class Issue6089RootScanDedupTests(unittest.TestCase):
+    """Issue #6089 (G5): parked-fiber root cache reuse, clean remark skip, and verify parity."""
+
+    def test_idle_parked_fibers_skip_and_reuse_roots_with_verify_parity(self) -> None:
+        prog = r"""
+(define ch (channel:create 200))
+(define ch-wake-mid (channel:create 32))
+(define done (channel:create 200))
+(define n-idle 140)
+(define n-mid 20)
+
+(define live-graph
+  (let mk ((i 0) (acc '()))
+    (if (< i 20000)
+        (mk (+ i 1) (cons (vector i (+ i 1)) acc))
+        acc)))
+
+(define (spawn-idle i)
+  (when (< i n-idle)
+    (fiber:spawn
+      (lambda ()
+        (let ((live-list (list (vector i (+ i 1) (+ i 2))
+                               (string-append "idle-" (number->string i)))))
+          (channel:recv ch)
+          (channel:send done (+ (length live-list) (vector-ref (car live-list) 0))))))
+    (spawn-idle (+ i 1))))
+
+(define (spawn-mid i)
+  (when (< i n-mid)
+    (fiber:spawn
+      (lambda ()
+        (let ((live-list (list (vector i (+ i 10))
+                               (string-append "mid-" (number->string i)))))
+          (channel:recv ch-wake-mid)
+          (let ((extra (cons (vector i 99) live-list)))
+            (channel:recv ch)
+            (channel:send done (+ (length extra) (vector-ref (car extra) 1)))))))
+    (spawn-mid (+ i 1))))
+
+(spawn-idle 0)
+(spawn-mid 0)
+(fiber:sleep 80)
+
+(let loop ((c 0) (acc 0))
+  (if (< c 20)
+      (begin
+        (when (= c 10)
+          (let wm ((k 0))
+            (when (< k n-mid)
+              (channel:send ch-wake-mid k)
+              (wm (+ k 1))))
+          (fiber:sleep 30))
+        (let ((junk (let mk ((j 0) (xs '()))
+                      (if (< j 6000)
+                          (mk (+ j 1) (cons (vector j (+ j 1)) xs))
+                          xs))))
+          (loop (+ c 1) (+ acc (length junk)))))
+      (let ((m (engine:metrics "query:gc-pause-stats")))
+        (display "ROOTS_INIT_CNT=") (display (hash-ref m "gc-pause-roots-init-count" -1)) (newline)
+        (display "ROOTS_SCAN_CNT=") (display (hash-ref m "gc-pause-roots-scan-count" -1)) (newline)
+        (display "ROOTS_REMARK_CNT=") (display (hash-ref m "gc-pause-roots-remark-count" -1)) (newline)
+        (display "SEG_SCANNED=") (display (hash-ref m "gc-roots-segments-scanned" -1)) (newline)
+        (display "SEG_SKIPPED_CLEAN=") (display (hash-ref m "gc-roots-segments-skipped-clean" -1)) (newline)
+        (display "SEG_CACHED_REUSED=") (display (hash-ref m "gc-roots-segments-cached-reused" -1)) (newline)
+        (display "VERIFY_MISMATCH=") (display (hash-ref m "gc-verify-root-skip-mismatch" -1)) (newline))))
+
+(let w ((i 0))
+  (when (< i (+ n-idle n-mid))
+    (channel:send ch i)
+    (w (+ i 1))))
+
+(let r ((i 0) (sum 0))
+  (if (< i (+ n-idle n-mid))
+      (r (+ i 1) (+ sum (channel:recv done)))
+      (begin
+        (display "LIVE_LEN=") (display (length live-graph)) (newline)
+        (display "VERIFIED_SUM=") (display sum) (newline))))
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            for verify_flag in ("0", "1"):
+                env = dict(os.environ)
+                env["AURA_SANDBOX"] = "off"
+                env["AURA_PIPELINE_STRICT"] = "0"
+                env["AURA_PATH"] = str(ROOT / "lib")
+                env["AURA_GC_SLICE_US"] = "300"
+                if verify_flag == "1":
+                    env["AURA_GC_VERIFY"] = "1"
+                else:
+                    env.pop("AURA_GC_VERIFY", None)
+                proc = subprocess.run(
+                    [str(AURA_BIN), "--quiet", src_path],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=90,
+                )
+                self.assertEqual(proc.returncode, 0, f"verify={verify_flag}: {proc.stderr[-800:]}")
+                kv = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+                self.assertEqual(int(kv["LIVE_LEN"]), 20000, kv)
+                self.assertEqual(int(kv["VERIFIED_SUM"]), 12050, kv)
+                self.assertGreater(int(kv["ROOTS_INIT_CNT"]), 0, kv)
+                self.assertGreater(int(kv["ROOTS_REMARK_CNT"]), 0, kv)
+                self.assertGreater(int(kv["SEG_CACHED_REUSED"]), 0, kv)
+                self.assertEqual(int(kv["VERIFY_MISMATCH"]), 0, kv)
+                if verify_flag == "0":
+                    self.assertGreater(int(kv["SEG_SKIPPED_CLEAN"]), 0, kv)
+        finally:
+            os.unlink(src_path)

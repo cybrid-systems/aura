@@ -1227,6 +1227,13 @@ struct TwRootSet {
     // re-scans fibers that actually ran during the GC cycle (skipping thousands
     // of idle parked fibers).
     std::atomic<bool> dirty_since_mark{true};
+    // Issue #6089 (G5): monotonically bumped on every fiber resume so GC can
+    // prove a parked fiber's root segment has not changed since the last scan.
+    std::atomic<std::uint64_t> resume_epoch{1};
+    // Collector-owned cache (read/written only while g_tw_collect_mu is held).
+    std::uint64_t cached_resume_epoch{0};
+    std::vector<const Env*> cached_envs;
+    std::vector<types::EvalValue> cached_held;
 
     [[nodiscard]] bool empty() const noexcept {
         return frames.empty() && results.empty() && vecs.empty() && spans.empty();
@@ -1978,23 +1985,101 @@ namespace {
                     envs.push_back(p.get());
             }
         }
-        for (const EvalResult* r : results) {
-            if (r && *r)
-                held.push_back(**r);
+        for (const EvalResult* res : results) {
+            if (res && *res && !gc_raw_is_no_pointer_imm((**res).val))
+                held.push_back(**res);
         }
         for (const auto* many : vecs) {
             if (!many)
                 continue;
-            for (const auto& v : *many)
-                held.push_back(v);
+            for (const auto& val : *many) {
+                if (!gc_raw_is_no_pointer_imm(val.val))
+                    held.push_back(val);
+            }
         }
-        for (const auto& sp : spans) {
-            if (!sp.data)
+        for (const auto& span_ref : spans) {
+            if (!span_ref.data)
                 continue;
-            const auto n = sp.count();
-            for (std::size_t i = 0; i < n; ++i)
-                held.push_back(sp.data[i]);
+            const auto count = span_ref.count();
+            for (std::size_t idx = 0; idx < count; ++idx) {
+                const auto val = span_ref.data[idx];
+                if (!gc_raw_is_no_pointer_imm(val.val))
+                    held.push_back(val);
+            }
         }
+    }
+
+    // Issue #6089 (G5): reuse deduplicated root cache for quiescent parked
+    // fibers whose resume_epoch has not advanced since the last scan. Under
+    // AURA_GC_VERIFY=1, cross-check cached roots against a full fresh scan.
+    struct RootSegCounters {
+        std::uint64_t scanned = 0;
+        std::uint64_t skipped_clean = 0;
+        std::uint64_t cached_reused = 0;
+    };
+
+    void collect_tw_root_segment_cached(TwRootSet* set, bool verify_mode,
+                                        std::vector<const Env*>& envs,
+                                        std::vector<types::EvalValue>& held,
+                                        RootSegCounters& counters) {
+        const bool is_quiescent_seg =
+            (set->fiber_owned &&
+             set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) ||
+            (!set->fiber_owned && set->plain_parked.load(std::memory_order_acquire));
+        if (!is_quiescent_seg) {
+            collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs, held);
+            ++counters.scanned;
+            return;
+        }
+        const std::uint64_t cur_resume = set->resume_epoch.load(std::memory_order_acquire);
+        const bool clean_hit = !set->dirty_since_mark.load(std::memory_order_acquire) &&
+                               set->cached_resume_epoch == cur_resume;
+        if (clean_hit) {
+            if (verify_mode) {
+                std::vector<const Env*> fresh_envs;
+                std::vector<types::EvalValue> fresh_held;
+                collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans,
+                                        fresh_envs, fresh_held);
+                for (const Env* env_ptr : fresh_envs) {
+                    if (std::find(set->cached_envs.begin(), set->cached_envs.end(), env_ptr) ==
+                        set->cached_envs.end()) {
+                        aura::gc_trace::record_root_verify_mismatch(1);
+                        break;
+                    }
+                }
+                for (const auto& val : fresh_held) {
+                    const bool found = std::any_of(
+                        set->cached_held.begin(), set->cached_held.end(),
+                        [val](const types::EvalValue& entry) { return entry.val == val.val; });
+                    if (!found) {
+                        aura::gc_trace::record_root_verify_mismatch(1);
+                        break;
+                    }
+                }
+            }
+            if (set->cached_envs.empty() && set->cached_held.empty()) {
+                ++counters.skipped_clean;
+            } else {
+                envs.insert(envs.end(), set->cached_envs.begin(), set->cached_envs.end());
+                held.insert(held.end(), set->cached_held.begin(), set->cached_held.end());
+                ++counters.cached_reused;
+            }
+            return;
+        }
+        set->cached_envs.clear();
+        set->cached_held.clear();
+        collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, set->cached_envs,
+                                set->cached_held);
+        if (set->cached_envs.size() > 1) {
+            std::sort(set->cached_envs.begin(), set->cached_envs.end());
+            set->cached_envs.erase(std::unique(set->cached_envs.begin(), set->cached_envs.end()),
+                                   set->cached_envs.end());
+        }
+        envs.insert(envs.end(), set->cached_envs.begin(), set->cached_envs.end());
+        held.insert(held.end(), set->cached_held.begin(), set->cached_held.end());
+        set->cached_resume_epoch = cur_resume;
+        set->dirty_since_mark.store(false, std::memory_order_release);
+        ++counters.scanned;
     }
 
     // Flattened form for the IR-side sweep (#4481): envs expanded to bindings.
@@ -2122,7 +2207,8 @@ namespace {
                                               std::chrono::steady_clock::now().time_since_epoch())
                                               .count());
     }
-    bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1) {
+    bool tw_stw_begin(TwStwHandle& h, std::chrono::milliseconds budget, int snap_mode = 1,
+                      bool verify_mode = false) {
         // Cooldown/tier-hook skips are not failed STW attempts: leave the
         // allocation window due so the next safepoint after the skip retries
         // instead of forgetting the whole debt.
@@ -2142,39 +2228,69 @@ namespace {
         // Issue #5754: snapshot AFTER the seq_cst epoch bump so any walking
         // plain segment that read an older epoch in tw_plain_walk_handshake is
         // guaranteed to appear in g_tw_registry.
+        std::uint64_t skipped_in_snap = 0;
         {
             std::scoped_lock<std::mutex> lk(g_tw_reg_mu);
-            if (snap_mode == 1) {
-                h.snapshot = g_tw_registry;
-            } else {
-                h.snapshot.clear();
-                for (const auto& sp : g_tw_registry) {
-                    TwRootSet* set = sp.get();
-                    if (set == self_cur || set == self_def)
-                        continue;
-                    if (set->dead.load(std::memory_order_acquire))
-                        continue;
-                    const bool plain_walk =
-                        !set->fiber_owned && set->plain_walking.load(std::memory_order_seq_cst);
-                    if (!tw_segment_markable(set) && !plain_walk)
-                        continue;
-                    const bool active_now =
-                        plain_walk || (set->parked_epoch.load(std::memory_order_acquire) < h.epoch);
-                    if (snap_mode == 0) {
-                        if (active_now)
-                            h.snapshot.push_back(sp);
+            h.snapshot.clear();
+            for (const auto& sp : g_tw_registry) {
+                TwRootSet* set = sp.get();
+                if (set == self_cur || set == self_def)
+                    continue;
+                if (set->dead.load(std::memory_order_acquire))
+                    continue;
+                const bool plain_walk =
+                    !set->fiber_owned && set->plain_walking.load(std::memory_order_seq_cst);
+                if (!tw_segment_markable(set) && !plain_walk)
+                    continue;
+                const std::uint64_t parked = set->parked_epoch.load(std::memory_order_acquire);
+                const bool active_now = plain_walk || (parked < h.epoch);
+                const bool quiescent_seg =
+                    (set->fiber_owned && (parked == kTwQuiescent)) ||
+                    (!set->fiber_owned && set->plain_parked.load(std::memory_order_acquire));
+                if (snap_mode == 0) {
+                    if (active_now)
+                        h.snapshot.push_back(sp);
+                } else if (snap_mode == 1) {
+                    // Issue #6089 (G5): drop empty or cached-empty quiescent
+                    // parked fibers/threads up front so idle fibers do not
+                    // trigger unnecessary chunked RootScan STW slices.
+                    if (!verify_mode && quiescent_seg) {
+                        if (set->empty()) {
+                            ++skipped_in_snap;
+                            continue;
+                        }
+                        if (!set->dirty_since_mark.load(std::memory_order_acquire) &&
+                            set->cached_resume_epoch ==
+                                set->resume_epoch.load(std::memory_order_acquire) &&
+                            set->cached_envs.empty() && set->cached_held.empty()) {
+                            ++skipped_in_snap;
+                            continue;
+                        }
+                    }
+                    h.snapshot.push_back(sp);
+                } else {
+                    // snap_mode == 2 (Remark): include active segments
+                    // (including walking plain segments, #5754) and any parked
+                    // fiber/plain segment that resumed since the initial root
+                    // snapshot. Clean quiescent segments are skipped.
+                    if (active_now && !quiescent_seg) {
+                        h.snapshot.push_back(sp);
+                    } else if (set->dirty_since_mark.load(std::memory_order_acquire)) {
+                        if (!verify_mode && quiescent_seg && set->empty()) {
+                            ++skipped_in_snap;
+                            continue;
+                        }
+                        h.snapshot.push_back(sp);
+                    } else if (verify_mode) {
+                        h.snapshot.push_back(sp);
                     } else {
-                        // snap_mode == 2 (Remark): include active segments
-                        // (including walking plain segments, #5754), plain
-                        // parked segments, and any parked fiber that resumed
-                        // since the initial root snapshot.
-                        if (active_now || !set->fiber_owned ||
-                            set->dirty_since_mark.load(std::memory_order_acquire))
-                            h.snapshot.push_back(sp);
+                        ++skipped_in_snap;
                     }
                 }
             }
         }
+        if (skipped_in_snap != 0)
+            aura::gc_trace::record_root_segment_stats(0, skipped_in_snap, 0);
         if (g_tw_tier_hook_blocking_threads.load(std::memory_order_acquire) != 0) {
             tw_stw_end(h);
             return false;
@@ -2334,6 +2450,7 @@ extern "C" void aura_tw_roots_attach(void* state) noexcept {
         if (!newer)
             break;
     }
+    set->resume_epoch.fetch_add(1, std::memory_order_release);
     set->dirty_since_mark.store(true, std::memory_order_release);
     t_tw_cur = set;
 }
@@ -2492,6 +2609,8 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
                 if (!newer)
                     break;
             }
+            set->resume_epoch.fetch_add(1, std::memory_order_release);
+            set->dirty_since_mark.store(true, std::memory_order_release);
         }
         t_tw_park_outer_code = 0;
         return;
@@ -2510,8 +2629,11 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
     } else {
         aura_gc_sweep_wait_parked_walker();
     }
-    if (t_tw_default.seg != nullptr)
+    if (t_tw_default.seg != nullptr) {
+        t_tw_default.seg->resume_epoch.fetch_add(1, std::memory_order_release);
+        t_tw_default.seg->dirty_since_mark.store(true, std::memory_order_release);
         t_tw_default.seg->plain_parked.store(false, std::memory_order_release);
+    }
     t_tw_plain_parked = false;
     g_tw_plain_parked_now.fetch_sub(1, std::memory_order_relaxed);
 }
@@ -3299,7 +3421,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     }
     TwStwHandle stw;
     const auto stw_wait = (sched_mode >= 0) ? std::chrono::milliseconds(2) : tw_stw_wait_budget();
-    const bool stw_ok = tw_stw_begin(stw, stw_wait, snap_mode);
+    const bool verify_roots = gc_verify_enabled();
+    const bool stw_ok = tw_stw_begin(stw, stw_wait, snap_mode, verify_roots);
     if (stw.timed_out) {
         // Issue #5761 / #6080: every parked thread was stopped for this wait too.
         const std::uint64_t timeout_end_us = aura::gc_trace::now_steady_us();
@@ -3346,22 +3469,30 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // and are safe to skip; a timed-out STW or a still-walking/fiber segment
     // that was not markable leaves roots partial and must abort the cycle.
     bool remark_roots_complete = true;
+    if (!in_root_scan && !g_inc_root_scan_segs.empty()) {
+        g_inc_root_scan_segs.clear();
+        g_inc_root_scan_cursor = 0;
+    }
     if (needs_roots) {
+        RootSegCounters seg_counters;
         TwRootSet* self_cur = t_tw_cur;
         TwRootSet* self_def = t_tw_default.seg;
         if (!in_root_scan && !is_remark) {
             // Phase::Idle — start root scan. If there are > kIncRootScanChunk
-            // segments (e.g. 10k idle fibers), stash the snapshot and scan in
-            // bounded chunks across cooperative slices (#5739).
+            // non-empty segments, stash the snapshot and scan in bounded chunks
+            // across cooperative slices (#5739, #6089).
             g_inc_root_scan_segs.clear();
             g_inc_root_scan_cursor = 0;
             if (self_cur) {
                 collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
                                         self_cur->spans, envs, held);
+                ++seg_counters.scanned;
             }
-            if (self_def && self_def != self_cur)
+            if (self_def && self_def != self_cur) {
                 collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
                                         self_def->spans, envs, held);
+                ++seg_counters.scanned;
+            }
             if (stw.snapshot.size() > kIncRootScanChunk) {
                 g_inc_root_scan_segs = std::move(stw.snapshot);
                 const std::size_t end = std::min(g_inc_root_scan_segs.size(), kIncRootScanChunk);
@@ -3373,12 +3504,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         continue;
                     if (set->dead.load(std::memory_order_acquire))
                         continue;
-                    collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
-                                            held);
-                    if (set->fiber_owned &&
-                        set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) {
-                        set->dirty_since_mark.store(false, std::memory_order_release);
-                    }
+                    collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters);
                     g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
                 }
                 g_inc_root_scan_cursor = end;
@@ -3394,12 +3520,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         continue;
                     if (set->dead.load(std::memory_order_acquire))
                         continue;
-                    collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
-                                            held);
-                    if (set->fiber_owned &&
-                        set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) {
-                        set->dirty_since_mark.store(false, std::memory_order_release);
-                    }
+                    collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters);
                     g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
                 }
             }
@@ -3408,8 +3529,10 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                 (void)ir_inflight::collect_closure_envs(ir_roots);
             if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
                 held.reserve(held.size() + ir_roots.size());
-                for (const auto raw : ir_roots)
-                    held.push_back(types::EvalValue(raw));
+                for (const auto raw : ir_roots) {
+                    if (!gc_raw_is_no_pointer_imm(raw))
+                        held.push_back(types::EvalValue(raw));
+                }
             }
         } else if (in_root_scan) {
             // Phase::RootScan continuation — scan the next chunk of parked fibers.
@@ -3422,12 +3545,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                     continue;
                 if (set->dead.load(std::memory_order_acquire))
                     continue;
-                collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
-                                        held);
-                if (set->fiber_owned &&
-                    set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) {
-                    set->dirty_since_mark.store(false, std::memory_order_release);
-                }
+                collect_tw_root_segment_cached(set, verify_roots, envs, held, seg_counters);
                 g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
             }
             g_inc_root_scan_cursor = end;
@@ -3438,17 +3556,20 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             }
         } else {
             // Phase::Remark — dirty-only snapshot (only fibers that ran since Idle
-            // plus any walking/parked plain segments, #5739/#5754).
+            // plus any walking/parked plain segments, #5739/#5754/#6089).
             if (stw.timed_out)
                 remark_roots_complete = false;
             envs.reserve(stw.snapshot.size() * 2 + 16);
             if (self_cur) {
                 collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
                                         self_cur->spans, envs, held);
+                ++seg_counters.scanned;
             }
-            if (self_def && self_def != self_cur)
+            if (self_def && self_def != self_cur) {
                 collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
                                         self_def->spans, envs, held);
+                ++seg_counters.scanned;
+            }
             for (const auto& sp : stw.snapshot) {
                 TwRootSet* set = sp.get();
                 if (set == self_cur || set == self_def)
@@ -3461,8 +3582,19 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                         remark_roots_complete = false;
                     continue;
                 }
-                collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
-                                        held);
+                const bool is_clean_quiescent =
+                    ((set->fiber_owned &&
+                      set->parked_epoch.load(std::memory_order_acquire) == kTwQuiescent) ||
+                     (!set->fiber_owned && set->plain_parked.load(std::memory_order_acquire))) &&
+                    !set->dirty_since_mark.load(std::memory_order_acquire);
+                if (verify_roots && is_clean_quiescent) {
+                    collect_tw_root_segment_cached(set, /*verify_mode=*/true, envs, held,
+                                                   seg_counters);
+                } else {
+                    collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, envs,
+                                            held);
+                    ++seg_counters.scanned;
+                }
                 g_tw_registry_cross_marks.fetch_add(1, std::memory_order_relaxed);
             }
             std::vector<std::int64_t> ir_roots;
@@ -3470,11 +3602,15 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                 (void)ir_inflight::collect_closure_envs(ir_roots);
             if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
                 held.reserve(held.size() + ir_roots.size());
-                for (const auto raw : ir_roots)
-                    held.push_back(types::EvalValue(raw));
+                for (const auto raw : ir_roots) {
+                    if (!gc_raw_is_no_pointer_imm(raw))
+                        held.push_back(types::EvalValue(raw));
+                }
             }
         }
-    } else if (inc_gc_active_.load(std::memory_order_relaxed)) {
+        aura::gc_trace::record_root_segment_stats(seg_counters.scanned, seg_counters.skipped_clean,
+                                                  seg_counters.cached_reused);
+    } else if (inc_gc_phase_probe() == 4u) {
         // Issue #5784: Marking and Sweeping leave needs_roots false, so the
         // block above does not run. Remark has already disarmed SATB. A
         // string a frame started holding after remark stays unmarked until

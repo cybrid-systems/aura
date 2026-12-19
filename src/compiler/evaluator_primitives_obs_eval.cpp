@@ -3082,6 +3082,30 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-pause-roots-us", static_cast<std::int64_t>(summary.roots_us));
             insert_kv("gc-pause-roots-count", static_cast<std::int64_t>(summary.roots_count));
             insert_kv("gc-pause-roots-max-us", static_cast<std::int64_t>(summary.roots_max_us));
+            insert_kv("gc-pause-roots-init-us", static_cast<std::int64_t>(summary.roots_init_us));
+            insert_kv("gc-pause-roots-init-count",
+                      static_cast<std::int64_t>(summary.roots_init_count));
+            insert_kv("gc-pause-roots-init-max-us",
+                      static_cast<std::int64_t>(summary.roots_init_max_us));
+            insert_kv("gc-pause-roots-scan-us", static_cast<std::int64_t>(summary.roots_scan_us));
+            insert_kv("gc-pause-roots-scan-count",
+                      static_cast<std::int64_t>(summary.roots_scan_count));
+            insert_kv("gc-pause-roots-scan-max-us",
+                      static_cast<std::int64_t>(summary.roots_scan_max_us));
+            insert_kv("gc-pause-roots-remark-us",
+                      static_cast<std::int64_t>(summary.roots_remark_us));
+            insert_kv("gc-pause-roots-remark-count",
+                      static_cast<std::int64_t>(summary.roots_remark_count));
+            insert_kv("gc-pause-roots-remark-max-us",
+                      static_cast<std::int64_t>(summary.roots_remark_max_us));
+            insert_kv("gc-roots-segments-scanned",
+                      static_cast<std::int64_t>(summary.roots_segments_scanned));
+            insert_kv("gc-roots-segments-skipped-clean",
+                      static_cast<std::int64_t>(summary.roots_segments_skipped_clean));
+            insert_kv("gc-roots-segments-cached-reused",
+                      static_cast<std::int64_t>(summary.roots_segments_cached_reused));
+            insert_kv("gc-verify-root-skip-mismatch",
+                      static_cast<std::int64_t>(summary.roots_verify_mismatch));
             insert_kv("gc-pause-mark-us", static_cast<std::int64_t>(summary.mark_us));
             insert_kv("gc-pause-mark-count", static_cast<std::int64_t>(summary.mark_count));
             insert_kv("gc-pause-mark-max-us", static_cast<std::int64_t>(summary.mark_max_us));
