@@ -92,6 +92,7 @@
 (define webhook:response-head webhook:response-head)
 (define webhook:write-response webhook:write-response)
 (define webhook:serve-conn webhook:serve-conn)
+(define webhook:with-request-arena webhook:with-request-arena)
 
 ;; ── small helpers ─────────────────────────────────────────────
 
@@ -1208,7 +1209,7 @@
                        (is-req
                         (begin
                           (hash-remove! got "rest")
-                          (try (wh-dispatch s got)
+                          (try (webhook:with-request-arena (lambda () (wh-dispatch s got)))
                                (catch (e)
                                  ; Issue #5436: a cancelled handler answers nothing.
                                  (if (wh-cancelled? e)

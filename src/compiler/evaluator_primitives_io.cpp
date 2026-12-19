@@ -2967,6 +2967,20 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_int(n1);
         });
 
+    // (webhook:with-request-arena thunk) -> result (#6079)
+    ev.defer_std_host_prim(
+        "webhook:with-request-arena", [&ev](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() != 1 || !types::is_closure(a[0]))
+                return make_bool(false);
+            aura::compiler::Evaluator::RequestArenaScope req_scope(
+                ev, aura::compiler::Evaluator::request_arena_auto_wrap_enabled());
+            const auto r = ev.apply_closure(types::as_closure_id(a[0]), {});
+            if (!r.has_value())
+                return make_void();
+            req_scope.set_result(*r);
+            return *r;
+        });
+
     // (webhook:serve-conn sock cfg static-routes fallback-fn record-fn)
     // Native HTTP/1.1 keep-alive connection loop (#6066).
     ev.defer_std_host_prim(
@@ -3338,6 +3352,13 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const std::string_view upgrade_sv = find_hdr("upgrade");
                 const bool want_upgrade = has_upgrade && !upgrade_sv.empty();
 
+                // Issue #6079: run each non-upgrade HTTP request inside a per-request
+                // RequestArenaScope so request-local hashes/strings/pairs/closures are
+                // bulk-reclaimed at request end without entering the shared GC window.
+                const bool use_req_arena =
+                    !want_upgrade && aura::compiler::Evaluator::request_arena_auto_wrap_enabled();
+                aura::compiler::Evaluator::RequestArenaScope req_scope(ev, use_req_arena);
+
                 // Build req hash
                 std::vector<std::pair<std::string, EvalValue>> hfields;
                 hfields.reserve(headers.size());
@@ -3456,7 +3477,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         call_record(method, path, resp_status, t0, content_length);
                         if (persist && sent >= 0)
                             continue;
-                        return resp_drain ? make_drain_hash() : make_bool(false);
+                        if (resp_drain) {
+                            const EvalValue drain = make_drain_hash();
+                            req_scope.set_result(drain);
+                            return drain;
+                        }
+                        return make_bool(false);
                     }
                     const EvalValue fb_args[] = {req_val, make_int(nth), *res_opt};
                     const auto fb_opt = ev.apply_closure(fallback_cid, fb_args);
@@ -3468,6 +3494,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         return *fb_opt;
                     if (types::is_symbol(*fb_opt) && *fb_opt == sym_cancelled)
                         return make_bool(false);
+                    req_scope.set_result(*fb_opt);
                     return *fb_opt;
                 }
 
@@ -3482,6 +3509,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     return *fb_opt;
                 if (types::is_symbol(*fb_opt) && *fb_opt == sym_cancelled)
                     return make_bool(false);
+                req_scope.set_result(*fb_opt);
                 return *fb_opt;
             }
             return make_bool(false);

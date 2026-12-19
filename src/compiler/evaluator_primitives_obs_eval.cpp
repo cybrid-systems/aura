@@ -3043,8 +3043,9 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
         "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto summary = aura::gc_trace::snapshot_summary();
             const auto rsnap = aura::region_heap::global_heap().snapshot();
+            const auto req_arena = aura::req_arena::snapshot_stats();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(64)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(80)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 5713);
@@ -3103,6 +3104,13 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(ev.gc_sticky_minor_freed()));
             insert_kv("gc-sticky-cards-dirtied",
                       static_cast<std::int64_t>(ev.gc_sticky_cards_dirtied()));
+            // Issue #6079: request-arena counters alongside GC pause stats.
+            insert_kv("arenas-entered", static_cast<std::int64_t>(req_arena.arenas_entered));
+            insert_kv("arenas-exited", static_cast<std::int64_t>(req_arena.arenas_exited));
+            insert_kv("arena-allocs", static_cast<std::int64_t>(req_arena.arena_allocs_total));
+            insert_kv("arena-reclaimed",
+                      static_cast<std::int64_t>(req_arena.arena_reclaimed_total));
+            insert_kv("arena-promoted", static_cast<std::int64_t>(req_arena.arena_promoted_total));
             insert_kv("gc-sticky-cards-scanned",
                       static_cast<std::int64_t>(ev.gc_sticky_cards_scanned()));
             insert_kv("gc-sticky-card-scan-us",
@@ -3358,8 +3366,9 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             // 1. Pause histograms (STW phases + arena promotion + grow summary)
             const auto pauses = aura::perf_obs::snapshot_pauses();
             const auto gc_sum = aura::gc_trace::snapshot_summary();
+            const auto req_arena_stats = aura::req_arena::snapshot_stats();
             std::vector<std::pair<std::string, EvalValue>> pause_kv;
-            pause_kv.reserve(aura::perf_obs::kPausePhaseCount + 6);
+            pause_kv.reserve(aura::perf_obs::kPausePhaseCount + 12);
             for (std::size_t i = 0; i < aura::perf_obs::kPausePhaseCount; ++i) {
                 const auto phase = static_cast<aura::perf_obs::PausePhase>(i);
                 pause_kv.emplace_back(aura::perf_obs::pause_phase_name(phase),
@@ -3369,6 +3378,19 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                                                                pauses.arena_promote_objects)));
             pause_kv.emplace_back("arena-promote-bytes",
                                   make_int(static_cast<std::int64_t>(pauses.arena_promote_bytes)));
+            pause_kv.emplace_back("arenas-entered", make_int(static_cast<std::int64_t>(
+                                                        req_arena_stats.arenas_entered)));
+            pause_kv.emplace_back("arenas-exited", make_int(static_cast<std::int64_t>(
+                                                       req_arena_stats.arenas_exited)));
+            pause_kv.emplace_back("arena-allocs", make_int(static_cast<std::int64_t>(
+                                                      req_arena_stats.arena_allocs_total)));
+            pause_kv.emplace_back(
+                "arena-alloc-bytes",
+                make_int(static_cast<std::int64_t>(req_arena_stats.arena_alloc_bytes_total)));
+            pause_kv.emplace_back("arena-reclaimed", make_int(static_cast<std::int64_t>(
+                                                         req_arena_stats.arena_reclaimed_total)));
+            pause_kv.emplace_back("arena-promoted", make_int(static_cast<std::int64_t>(
+                                                        req_arena_stats.arena_promoted_total)));
             pause_kv.emplace_back("grow-events-over-1ms",
                                   make_int(static_cast<std::int64_t>(gc_sum.grow_events_over_1ms)));
             pause_kv.emplace_back("grow-total-us",
