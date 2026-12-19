@@ -43,6 +43,8 @@ static_assert(jit_fits_fixnum(INT64_MIN >> 1)); // #4482: symmetric
 static_assert(jit_fits_fixnum(-5000000000000000LL));
 } // namespace
 
+#include <llvm/ADT/SmallVector.h>
+#include <llvm/Support/MemoryBuffer.h>
 #include <llvm/IR/MDBuilder.h>
 #include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/Module.h>
@@ -2534,7 +2536,7 @@ public:
     // acquire; a non-Live state exits through the same frame-deopt sentinel
     // protocol as guard exits so the caller re-interprets safely.
     void emit_adaptive_safe_point(const FlatFunction& fn) {
-        if (fn.adaptive_state == nullptr)
+        if (fn.adaptive_state == nullptr || fn.relocatable_code)
             return;
         auto* i32_ty = llvm::Type::getInt32Ty(ctx);
         auto* state_ptr =
@@ -3952,7 +3954,7 @@ public:
                                             llvm::ArrayRef<llvm::Value*>{name_ptr, cur_epoch});
                         irb->CreateCondBr(irb->CreateICmpNE(stale_i, zero32), bb_stale, bb_ok);
                     };
-                    if (word_gate) {
+                    if (word_gate && !fn.relocatable_code) {
                         auto* word =
                             aura::compiler::jit_assume::DefineVersions::instance().word(fn.name);
                         const auto expected = word->v.load(std::memory_order_acquire);
@@ -6374,7 +6376,7 @@ struct AuraJIT::Impl {
                 const bool word_gate =
                     jit_prologue_word_enabled() && !aura::compiler::jit_assume::global_epoch_mode();
                 llvm::Value* stale_i = nullptr;
-                if (word_gate) {
+                if (word_gate && !fn.relocatable_code) {
                     auto* word =
                         aura::compiler::jit_assume::DefineVersions::instance().word(fn.name);
                     const auto expected = word->v.load(std::memory_order_acquire);
@@ -6521,6 +6523,8 @@ struct AuraJIT::Impl {
                 if (s >= fn.local_count)
                     builder.self_call_ok = false;
         }
+        if (builder.self_call_ok && fn.relocatable_code)
+            builder.self_call_ok = false;
         if (builder.self_call_ok) {
             auto* body_bb =
                 builder.entry_body_bb ? builder.entry_body_bb : builder.block_map[fn.entry_block];
@@ -7201,6 +7205,35 @@ std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char* name) {
     return buf;
 }
 
+static bool emit_llvm_module_to_object_buffer(llvm::Module* mod, std::string& out) {
+    if (!mod)
+        return false;
+    static std::once_flag aot_target_init;
+    std::call_once(aot_target_init, []() {
+        llvm::InitializeNativeTarget();
+        llvm::InitializeNativeTargetAsmPrinter();
+    });
+    auto triple_str = llvm::sys::getDefaultTargetTriple();
+    llvm::Triple triple(triple_str);
+    std::string err;
+    const auto* target = llvm::TargetRegistry::lookupTarget(triple, err);
+    if (!target)
+        return false;
+    auto tm = std::unique_ptr<llvm::TargetMachine>(
+        target->createTargetMachine(triple, "generic", {}, {}, {}));
+    if (!tm)
+        return false;
+    mod->setDataLayout(tm->createDataLayout());
+    llvm::SmallVector<char, 0> buffer;
+    llvm::raw_svector_ostream os(buffer);
+    llvm::legacy::PassManager cgpm;
+    if (tm->addPassesToEmitFile(cgpm, os, nullptr, llvm::CodeGenFileType::ObjectFile))
+        return false;
+    cgpm.run(*mod);
+    out.assign(buffer.data(), buffer.size());
+    return true;
+}
+
 bool AuraJIT::compile_function_to_object_by_name(const char* name, const std::string& path) {
     if (!impl_ || !name || !name[0]) {
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
@@ -7218,6 +7251,59 @@ bool AuraJIT::compile_function_to_object_by_name(const char* name, const std::st
     else
         metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
     return ok;
+}
+
+bool AuraJIT::compile_function_to_object_buffer(const char* name, std::string& out_object) {
+    if (!impl_ || !name || !name[0]) {
+        metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+    auto it = impl_->fn_aot_modules_.find(name);
+    if (it == impl_->fn_aot_modules_.end() || !it->second) {
+        metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    const bool ok = emit_llvm_module_to_object_buffer(it->second.get(), out_object);
+    if (ok)
+        metrics_.aot_per_function_object_total.fetch_add(1, std::memory_order_relaxed);
+    else
+        metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
+    return ok;
+}
+
+ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_bytes,
+                                     std::uint8_t source_marker, std::uint32_t provenance) {
+    if (!impl_ || !name || !name[0] || object_bytes.empty())
+        return nullptr;
+    if (!impl_->init())
+        return nullptr;
+    ScalarFn fn_ptr = nullptr;
+    {
+        std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
+        auto buf = llvm::MemoryBuffer::getMemBufferCopy(
+            llvm::StringRef(object_bytes.data(), object_bytes.size()), name);
+        auto rt = impl_->get_or_create_tracker(std::string(name), &metrics_);
+        if (auto err = impl_->jit->addObjectFile(rt, std::move(buf))) {
+            llvm::consumeError(std::move(err));
+            return nullptr;
+        }
+        auto sym = impl_->jit->lookup(std::string(name));
+        if (!sym)
+            return nullptr;
+        fn_ptr = sym->toPtr<ScalarFn>();
+        auto tit = impl_->fn_trackers_.find(std::string(name));
+        if (tit != impl_->fn_trackers_.end()) {
+            tit->second.source_marker = source_marker;
+            if (provenance != 0)
+                tit->second.provenance = provenance;
+        }
+        std::unique_lock<std::shared_mutex> cache_lock(impl_->fn_compile_mtx_);
+        impl_->compile_fns_.insert_or_assign(std::string(name),
+                                             Impl::CachedNative{fn_ptr, source_marker});
+    }
+    capture_fn_epoch(name, aura_aot_func_table_epoch());
+    return fn_ptr;
 }
 
 std::string AuraJIT::compile_function_to_llvm_ir(std::uint32_t func_id) {
@@ -7813,6 +7899,13 @@ std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char*) {
 bool AuraJIT::compile_function_to_object_by_name(const char*, const std::string&) {
     metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
     return false;
+}
+bool AuraJIT::compile_function_to_object_buffer(const char*, std::string&) {
+    metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
+    return false;
+}
+ScalarFn AuraJIT::load_object_buffer(const char*, std::string_view, std::uint8_t, std::uint32_t) {
+    return nullptr;
 }
 std::uint64_t AuraJIT::exception_opcode_coverage_count() const noexcept {
     const auto mask = metrics_.exception_opcode_mask.load(std::memory_order_relaxed);

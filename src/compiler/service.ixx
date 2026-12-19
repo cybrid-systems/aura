@@ -69,8 +69,9 @@ module;
 #include "serve/gc_coordinator.h"
 #include "shape.h"
 #include "shape_profiler.h"
-#include "compiler/type_feedback.h" // Issue #4568: per-arg feedback, no profiler lock
-#include "compiler/adaptive_jit.hh" // Issue #6027: compiled units + dependency graph
+#include "compiler/type_feedback.h"   // Issue #4568: per-arg feedback, no profiler lock
+#include "compiler/adaptive_jit.hh"   // Issue #6027: compiled units + dependency graph
+#include "compiler/jit_disk_cache.hh" // Issue #6037: persistent native object cache
 #include "spec_jit_controller.h"
 #include "hash_meta.h"                     // FNV constants (#901)
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
@@ -6913,6 +6914,9 @@ public:
         std::uint64_t adaptive_ast_hash = 0;
         // Issue #6030: tier2 fixnum constant assumptions (native arg index).
         std::vector<std::pair<std::uint32_t, std::int64_t>> spec_const_args;
+        // Issue #6037: cross-process persistent cache key for this snapshot.
+        std::uint64_t adaptive_cache_key = 0;
+        std::uint8_t adaptive_cache_tier = 1;
     };
     struct TierStats4682 {
         std::atomic<std::uint64_t> queued{0}, compiled{0}, failed{0}, ineligible{0},
@@ -7021,6 +7025,75 @@ public:
             // job and the worker never frees code, so the pointer stays
             // valid.
             std::string key = code_key_(job->fn, job->string_pool);
+            // Issue #6037: persistent object cache key is derived from the
+            // complete codegen key plus stable define/profile identity, so
+            // a body change rebinds to a different cache entry while the
+            // deterministic symbol name survives across processes.
+            const bool disk_env_on = ::aura::compiler::jit_cache::disk_cache_enabled();
+            std::uint64_t obj_cache_key = 0;
+            if (disk_env_on) {
+                std::string base_name = job->name;
+                if (auto hp = base_name.rfind('#'); hp != std::string::npos)
+                    base_name.resize(hp);
+                // Stable cross-process code key: opcode/operands/block
+                // layout/string pool only (exclude volatile type ids and
+                // narrowing metadata that can vary across processes).
+                std::vector<std::uint32_t> stable_words;
+                stable_words.reserve(64);
+                for (std::uint32_t bi = 0; bi < job->blocks.size(); ++bi) {
+                    stable_words.push_back(job->blocks[bi].id);
+                    stable_words.push_back(static_cast<std::uint32_t>(job->instrs[bi].size()));
+                    for (const auto& in : job->instrs[bi]) {
+                        stable_words.push_back(in.opcode);
+                        stable_words.push_back(in.ops[0]);
+                        stable_words.push_back(in.ops[1]);
+                        stable_words.push_back(in.ops[2]);
+                        stable_words.push_back(in.ops[3]);
+                    }
+                }
+                stable_words.push_back(static_cast<std::uint32_t>(job->string_pool.size()));
+                std::string stable_code(reinterpret_cast<const char*>(stable_words.data()),
+                                        stable_words.size() * sizeof(std::uint32_t));
+                for (const auto& entry : job->string_pool) {
+                    const auto len = static_cast<std::uint32_t>(entry.size());
+                    stable_code.append(reinterpret_cast<const char*>(&len), sizeof(len));
+                    stable_code.append(entry);
+                }
+                ::aura::compiler::jit_cache::KeyInputs ki;
+                std::string ast = base_name + "\n" + stable_code;
+                std::string dep_fp = std::to_string(job->adaptive_ast_hash) + ":" +
+                                     std::to_string(job->adaptive_deps.size());
+                std::string prof_summary = std::to_string(job->adaptive_profile_hash);
+                ki.ast_canonical = ast;
+                ki.dependency_fingerprint = dep_fp;
+                ki.profile_summary = prof_summary;
+                ki.tier = job->adaptive_cache_tier;
+#if defined(__aarch64__)
+                ki.target_triple = "aarch64-linux-gnu";
+#elif defined(__x86_64__)
+                ki.target_triple = "x86_64-linux-gnu";
+#else
+                ki.target_triple = "unknown-linux-gnu";
+#endif
+                ki.cpu_features = "baseline";
+                ki.build_id = "aura-adaptive";
+                ki.llvm_version = "23.1.7";
+                ki.abi_version = 3;
+                ki.config_bits = adaptive::adaptive_enabled() ? 1u : 0u;
+                obj_cache_key = ::aura::compiler::jit_cache::compute_key(ki);
+                job->adaptive_cache_key = obj_cache_key;
+            }
+            const bool disk_cache_on = obj_cache_key != 0 && disk_env_on;
+            std::string object_symbol;
+            const bool relocatable =
+                disk_cache_on && job->self_calls == 0 && job->string_pool.empty();
+            if (disk_cache_on) {
+                object_symbol = "__tieraot_" + std::to_string(obj_cache_key);
+                job->fn.name = object_symbol.c_str();
+            }
+            job->fn.relocatable_code = relocatable;
+            if (relocatable)
+                job->fn.adaptive_state = nullptr;
             auto hit = code_cache.find(key);
             if (hit != code_cache.end()) {
                 p = hit->second.fn;
@@ -7031,30 +7104,53 @@ public:
                 if (tier_jit_trace_4682_())
                     std::fprintf(stderr, "[tier4682] %s cache hit\n", job->name.c_str());
             } else {
-                // available() is false until the first compile() runs init().
-                const auto before =
-                    jit->metrics().l1_self_call_total.load(std::memory_order_relaxed);
-                const auto uh0 = jit->metrics().unhandled_opcode_count.load();
-                const auto vf0 = jit->metrics().verify_fail_count.load();
-                jit->set_string_pool(job->string_pool.empty() ? nullptr : &job->string_pool);
-                p = jit->compile(job->fn);
-                jit->set_string_pool(nullptr);
-                if (!p && tier_jit_trace_4682_())
-                    std::fprintf(stderr, "[tier4682] compile fail unhandled+%llu verify+%llu\n",
-                                 static_cast<unsigned long long>(
-                                     jit->metrics().unhandled_opcode_count.load() - uh0),
-                                 static_cast<unsigned long long>(
-                                     jit->metrics().verify_fail_count.load() - vf0));
-                const auto lowered =
-                    jit->metrics().l1_self_call_total.load(std::memory_order_relaxed) - before;
-                raw_ok = p != nullptr;
-                lowered_n = lowered;
-                if (p) {
-                    if (code_cache.size() >= 256)
-                        code_cache.clear();
-                    code_cache.emplace(std::move(key), CachedCode_{p, lowered});
+                if (disk_cache_on) {
+                    std::string object_bytes;
+                    auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
+                    if (dc.lookup(job->adaptive_cache_key, object_bytes)) {
+                        p = jit->load_object_buffer(job->fn.name, object_bytes, 0, 0);
+                        if (p) {
+                            raw_ok = true;
+                            lowered_n = job->self_calls;
+                            if (tier_jit_trace_4682_())
+                                std::fprintf(stderr, "[tier4682] %s object cache hit\n",
+                                             job->name.c_str());
+                        }
+                    }
                 }
-                if (p && lowered < job->self_calls)
+                if (!p) {
+                    // available() is false until the first compile() runs init().
+                    const auto before =
+                        jit->metrics().l1_self_call_total.load(std::memory_order_relaxed);
+                    const auto uh0 = jit->metrics().unhandled_opcode_count.load();
+                    const auto vf0 = jit->metrics().verify_fail_count.load();
+                    jit->set_string_pool(job->string_pool.empty() ? nullptr : &job->string_pool);
+                    p = jit->compile(job->fn);
+                    jit->set_string_pool(nullptr);
+                    if (!p && tier_jit_trace_4682_())
+                        std::fprintf(stderr, "[tier4682] compile fail unhandled+%llu verify+%llu\n",
+                                     static_cast<unsigned long long>(
+                                         jit->metrics().unhandled_opcode_count.load() - uh0),
+                                     static_cast<unsigned long long>(
+                                         jit->metrics().verify_fail_count.load() - vf0));
+                    if (p && relocatable) {
+                        std::string object_bytes;
+                        if (jit->compile_function_to_object_buffer(job->fn.name, object_bytes)) {
+                            auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
+                            (void)dc.store(job->adaptive_cache_key, object_bytes);
+                        }
+                    }
+                    const auto lowered =
+                        jit->metrics().l1_self_call_total.load(std::memory_order_relaxed) - before;
+                    raw_ok = p != nullptr;
+                    lowered_n = lowered;
+                    if (p) {
+                        if (code_cache.size() >= 256)
+                            code_cache.clear();
+                        code_cache.emplace(std::move(key), CachedCode_{p, lowered});
+                    }
+                }
+                if (p && lowered_n < job->self_calls)
                     p = nullptr;
             }
             if (tier_jit_trace_4682_())

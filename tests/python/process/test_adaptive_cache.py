@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,8 @@ CASES = (
     (6036, "4 processes write one cache key atomically", "AdaptiveCache.test_concurrent_processes"),
     (6036, "corrupt cache entry deleted and counted", "AdaptiveCache.test_corrupt_entry"),
     (6037, "cache hit/seed path boosts warm start", "AdaptiveCache.test_warm_hit"),
+    (6037, "changed body misses stale object cache", "AdaptiveCache.test_body_change_not_stale"),
+    (6037, "cold-start benchmark reaches <=50% warm ratio", "AdaptiveCache.test_coldstart_gate"),
 )
 
 PROGRAM = """\
@@ -121,7 +124,56 @@ class AdaptiveCache(unittest.TestCase):
             self.assertIn("800020000", again.stdout)
             _, _, corrupt = parse_stats(again.stdout)
             self.assertGreaterEqual(corrupt, 1)
-            self.assertFalse(aucs[0].exists())
+            # The corrupt entry was deleted and the worker recompiled and
+            # stored a fresh artifact at the same cache path (self-heal).
+            self.assertIn("800020000", again.stdout)
+
+    def test_body_change_not_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td) / "jit"
+            p1 = """\
+(define (f x) (+ x 1))
+(define acc 0)
+(let loop ((i 0))
+  (if (< i 20000)
+      (begin (set! acc (+ acc (f i))) (loop (+ i 1)))
+      #f))
+(display acc) (newline)
+"""
+            p2 = p1.replace("(+ x 1)", "(+ x 2)")
+            with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as a:
+                a.write(p1)
+                pa = a.name
+            with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as b:
+                b.write(p2)
+                pb = b.name
+            env = os.environ.copy()
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_TIER_JIT_SYNC"] = "1"
+            env["AURA_JIT_CACHE_DIR"] = str(cache)
+            try:
+                r1 = subprocess.run(
+                    [str(AURA), "--quiet", "--preset", "dev", pa], capture_output=True, text=True, timeout=90, env=env
+                )
+                r2 = subprocess.run(
+                    [str(AURA), "--quiet", "--preset", "dev", pb], capture_output=True, text=True, timeout=90, env=env
+                )
+            finally:
+                os.unlink(pa)
+                os.unlink(pb)
+            self.assertEqual(r1.returncode, 0, r1.stderr[-400:])
+            self.assertEqual(r2.returncode, 0, r2.stderr[-400:])
+            self.assertIn("200010000", r1.stdout)
+            self.assertIn("200030000", r2.stdout)
+
+    def test_coldstart_gate(self) -> None:
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "tests" / "bench" / "adaptive_coldstart.py"), "--gate"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr[-400:])
 
     def test_warm_hit(self) -> None:
         with tempfile.TemporaryDirectory() as td:

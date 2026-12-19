@@ -1099,19 +1099,16 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         ki.llvm_version = "23.1.7";
         ki.abi_version = 3;
         ki.config_bits = aura::compiler::adaptive::adaptive_enabled() ? 1u : 0u;
+        job->adaptive_cache_tier = job->adaptive_key.tier;
         const auto cache_key = ::aura::compiler::jit_cache::compute_key(ki);
+        job->adaptive_cache_key = cache_key;
         if (::aura::compiler::jit_cache::disk_cache_enabled()) {
             auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
-            std::string cached;
             std::string seed;
-            const bool hit = dc.lookup(cache_key, cached);
             const bool seed_hit = dc.lookup_profile_seed(cache_key, seed);
-            if (hit || seed_hit) {
-                job->adaptive_key.tier = 2;
-            } else {
-                (void)dc.store(cache_key, "unit:" + name);
+            (void)seed_hit;
+            if (!seed_hit)
                 (void)dc.store_profile_seed(cache_key, "profile=" + profile_desc);
-            }
         }
     }
     if (job->feedback_profile) {

@@ -116,6 +116,9 @@ struct FlatFunction {
     // Issue #6031: tier state word (2 = Live). Loop backedges check it and
     // exit through the shared deopt sentinel when invalidated.
     const std::atomic<int>* adaptive_state = nullptr;
+    // Issue #6037: persistent object cache requires relocatable code: no
+    // process-local absolute pointers may be baked into the module.
+    bool relocatable_code = false;
 };
 
 using ScalarFn = int64_t (*)(int64_t*, uint32_t);
@@ -198,6 +201,11 @@ public:
     bool compile_function_to_object(std::uint32_t func_id, const std::string& path);
     std::string compile_function_to_llvm_ir_by_name(const char* name);
     bool compile_function_to_object_by_name(const char* name, const std::string& path);
+    // Issue #6037: emit the per-function relocatable object into memory and
+    // load a previously emitted object through LLJIT (persistent code cache).
+    bool compile_function_to_object_buffer(const char* name, std::string& out_object);
+    ScalarFn load_object_buffer(const char* name, std::string_view object_bytes,
+                                std::uint8_t source_marker = 0, std::uint32_t provenance = 0);
 
     // Register a compiled function with the runtime for closure calls
     void register_function(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,

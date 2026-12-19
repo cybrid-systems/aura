@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 AURA = ROOT / "build" / "aura"
-WORKLOAD = ROOT / "tests" / "bench" / "adaptive_poly.aura"
+WORKLOAD = ROOT / "tests" / "bench" / "adaptive_coldstart.aura"
 
 
 def run_once(cache_dir: Path) -> tuple[float, dict[str, int]]:
@@ -68,7 +68,7 @@ def main() -> int:
         "warm_stats": warm_stats,
     }
     print(json.dumps(report, sort_keys=True))
-    if "--gate" in sys.argv and warm_stats["hits"] <= 0:
+    if "--gate" in sys.argv and not (warm_stats["hits"] > 0 and report["ratio"] <= 0.5):
         return 1
     return 0
 

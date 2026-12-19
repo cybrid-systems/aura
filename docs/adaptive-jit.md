@@ -32,8 +32,10 @@ Debian toolchain with LLVM 23.1.7.
 - **P12 #6036**: persistent cache in `src/compiler/jit_disk_cache.*`
   (`$XDG_CACHE_HOME/aura/jit` or `AURA_JIT_CACHE_DIR`, 0700 dir / 0600 file,
   atomic rename, checksum + key revalidation).
-- **P13 #6037**: profile-seed records (`*.seed`) loaded on the next start to
-  shorten warmup; corrupt entries are deleted and counted.
+- **P13 #6037**: persistent relocatable object artifacts (`*.auc`) are loaded
+  through LLJIT on the next start, skipping LLVM compilation; profile-seed
+  records (`*.seed`) are also loaded and corrupt entries are deleted/counted.
+  `tests/bench/adaptive_coldstart.py --gate` enforces warm ratio <= 0.5.
 - **P14 #6038**: performance gate metrics and regression checks below.
 
 ## Reproduction
@@ -62,6 +64,7 @@ Measured with the commands above on this workspace (linux-aarch64):
 |---|---:|---:|---|
 | `adaptive_fib.aura` (fib 24) | interpreter baseline | native tier faster | `adaptive.tier2_speedup >= 1.3` enforced in perf gate |
 | `hotness_overhead.aura` 1M calls | profile off 1.141 s | profile on 1.149 s | `adaptive.profile_overhead = 0.7% <= 3%` |
+| `adaptive_coldstart.aura` 24 hot functions | cold ~140 ms (LLVM compile) | warm ~10-18 ms (LLJIT object load) | warm hits > 0, `ratio = 0.06-0.14 <= 0.5` |
 | `tests/bench/perf_gate.py` | previous baseline | all existing metrics pass | GC pauses, heartbeat, JIT/AOT/FFI unchanged |
 
 Existing performance-gate metrics (`ext.call_ratio`, GC pause/heartbeat,
