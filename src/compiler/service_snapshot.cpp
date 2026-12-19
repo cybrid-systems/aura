@@ -1037,8 +1037,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     tier_inputs.calls = static_cast<std::uint32_t>(
         std::min<std::uint64_t>(slot.calls.load(std::memory_order_relaxed), 0xffffffffu));
     tier_inputs.current_tier = 1;
-    tier_inputs.profile_stable = job->feedback_profile && job->feedback_profile->entries.load(
-                                                              std::memory_order_relaxed) >= 16;
+    const bool profile_stable = job->feedback_profile && job->feedback_profile->entries.load(
+                                                             std::memory_order_relaxed) >= 16;
+    tier_inputs.profile_stable = profile_stable;
     const double cpu_ms = static_cast<double>(std::clock()) * 1000.0 /
                           static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC : 1000000);
     tier_inputs.elapsed_ms = static_cast<std::uint64_t>(cpu_ms);
@@ -1165,7 +1166,13 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     // Issue #6030: tier2 profile-driven constant specialization. Only
     // immediate fixnum constants are folded into machine code; entry guards
     // in tier_run_native_4682_ verify them and fall back to the interpreter.
-    if (job->adaptive_key.tier == 2 && env_prefix == 0 && job->feedback_profile &&
+    // A tier2 unit forced by a cold-start cache hit can reach its first
+    // compile after a single feedback sample (the native tier hook bypasses
+    // feedback_enter_call once a body is compiled). Specializing on that one
+    // sample would fold a varying argument into a constant and make the entry
+    // guard deopt every later call, so only specialize once the profile has
+    // enough samples to be stable.
+    if (job->adaptive_key.tier == 2 && env_prefix == 0 && profile_stable && job->feedback_profile &&
         !job->instrs.empty()) {
         std::unordered_map<std::uint32_t, std::int64_t> const_args;
         const auto& prof = *job->feedback_profile;

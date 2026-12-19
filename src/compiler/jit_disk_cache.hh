@@ -64,8 +64,8 @@ public:
 private:
     bool store_record(std::uint64_t key, std::string_view payload, std::uint32_t flags,
                       bool cacheable, const char* extension);
-    bool read_record(std::uint64_t key, std::uint32_t flags, std::string& payload,
-                     const char* extension);
+    bool read_record(std::string& payload, std::uint64_t key, const char* extension,
+                     std::uint32_t flags);
     void enforce_limits_locked() noexcept;
 
     std::filesystem::path dir_;

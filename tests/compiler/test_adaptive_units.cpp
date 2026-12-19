@@ -54,10 +54,10 @@ int main() {
     const std::vector<DepSpec> a_deps{{b_dep, b_word->v.load(std::memory_order_acquire)}};
     const std::vector<DepSpec> b_deps{{c_dep, c_word->v.load(std::memory_order_acquire)}};
     const std::vector<DepSpec> d_deps{{d_dep, d_word->v.load(std::memory_order_acquire)}};
-    CHECK(graph.publish(a_id, 0x1001, a_deps, 0, 0, 256, 0), "publish A");
-    CHECK(graph.publish(b_id, 0x2002, b_deps, 0, 0, 256, 0), "publish B");
-    CHECK(graph.publish(c_id, 0x3003, {}, 0, 0, 256, 0), "publish C");
-    CHECK(graph.publish(d_id, 0x4004, d_deps, 0, 0, 512, 0), "publish D");
+    CHECK(graph.publish({a_id, 0x1001, a_deps, 0, 0, 256, 0}), "publish A");
+    CHECK(graph.publish({b_id, 0x2002, b_deps, 0, 0, 256, 0}), "publish B");
+    CHECK(graph.publish({c_id, 0x3003, {}, 0, 0, 256, 0}), "publish C");
+    CHECK(graph.publish({d_id, 0x4004, d_deps, 0, 0, 512, 0}), "publish D");
     auto snap_d_before = graph.snapshot(d_id);
     CHECK(snap_d_before.state == UnitState::Live && snap_d_before.code_ptr == 0x4004,
           "D is live before C rebind");
@@ -77,7 +77,7 @@ int main() {
     const auto e_id = graph.intern(make_key(5, 50, 51, 52));
     const auto d_ver = d_word->v.load(std::memory_order_acquire);
     graph.set_publish_hook_for_test([&] { (void)ja::DefineVersions::instance().bump("ut6027_d"); });
-    const bool torn_pub = graph.publish(e_id, 0x5005, {{d_dep, d_ver}}, 0, 0, 256, 0);
+    const bool torn_pub = graph.publish({e_id, 0x5005, {{d_dep, d_ver}}, 0, 0, 256, 0});
     graph.set_publish_hook_for_test(nullptr);
     CHECK(!torn_pub, "publish rejected when dependency moved");
     CHECK(graph.stats().publish_torn == 1, "publish_torn incremented");
@@ -97,7 +97,7 @@ int main() {
         const auto id = graph.intern(make_key(1000 + i, static_cast<std::uint32_t>(i),
                                               static_cast<std::uint32_t>(i + 1),
                                               static_cast<std::uint32_t>(i + 2)));
-        if (!graph.publish(id, 0x6000 + i, {{bulk_dep, bulk_ver}}, 0, 0, 64, 0)) {
+        if (!graph.publish({id, 0x6000 + i, {{bulk_dep, bulk_ver}}, 0, 0, 64, 0})) {
             CHECK(false, "bulk publish failed");
             break;
         }

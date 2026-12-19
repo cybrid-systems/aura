@@ -6,101 +6,101 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cerrno>
-#include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <fcntl.h>
+#include <format>
+#include <filesystem>
 #include <fstream>
 #include <functional>
+#include <ios>
 #include <iterator>
+#include <mutex>
+#include <span>
+#include <string>
+#include <string_view>
 #include <sys/stat.h>
+#include <system_error>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace aura::compiler::jit_cache {
 
 namespace {
 
-    constexpr unsigned char kMagic[8] = {'A', 'U', 'R', 'A', 'J', 'I', 'T', '1'};
+    constexpr std::string_view kMagic = "AURAJIT1";
     constexpr std::uint32_t kFormatVersion = 1;
     constexpr std::uint32_t kFlagProfileSeed = 2;
     constexpr std::size_t kHeaderSize = 36;
 
-    void put32(std::string& out, std::uint32_t v) {
-        for (int i = 0; i < 4; ++i)
-            out.push_back(static_cast<char>((v >> (i * 8)) & 0xffu));
+    void put32(std::string& out, std::uint32_t value) {
+        for (unsigned shift = 0; shift < 32U; shift += 8U)
+            out.push_back(static_cast<char>((value >> shift) & 0xffu));
     }
 
-    void put64(std::string& out, std::uint64_t v) {
-        for (int i = 0; i < 8; ++i)
-            out.push_back(static_cast<char>((v >> (i * 8)) & 0xffu));
+    void put64(std::string& out, std::uint64_t value) {
+        for (unsigned shift = 0; shift < 64U; shift += 8U)
+            out.push_back(static_cast<char>((value >> shift) & 0xffu));
     }
 
-    std::uint32_t get32(const unsigned char* p) noexcept {
-        return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
-               (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+    std::uint32_t get32(std::span<const unsigned char> bytes, std::size_t offset) noexcept {
+        return static_cast<std::uint32_t>(bytes[offset]) |
+               (static_cast<std::uint32_t>(bytes[offset + 1]) << 8u) |
+               (static_cast<std::uint32_t>(bytes[offset + 2]) << 16u) |
+               (static_cast<std::uint32_t>(bytes[offset + 3]) << 24u);
     }
 
-    std::uint64_t get64(const unsigned char* p) noexcept {
-        std::uint64_t v = 0;
-        for (int i = 0; i < 8; ++i)
-            v |= static_cast<std::uint64_t>(p[i]) << (i * 8);
-        return v;
+    std::uint64_t get64(std::span<const unsigned char> bytes, std::size_t offset) noexcept {
+        std::uint64_t value = 0;
+        for (unsigned shift = 0; shift < 64U; shift += 8U)
+            value |= static_cast<std::uint64_t>(bytes[offset + (shift / 8U)]) << shift;
+        return value;
     }
 
     void mix_bytes(std::uint64_t& hash, std::string_view bytes) noexcept {
-        for (const unsigned char c : bytes) {
-            hash ^= c;
+        for (const unsigned char byte : bytes) {
+            hash ^= byte;
             hash *= ::aura::compiler::hash::kFnvPrime;
         }
     }
 
     std::string hex_key(std::uint64_t key) {
-        char buf[17];
-        std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(key));
-        return std::string(buf);
+        return std::format("{:016x}", key);
     }
 
-    bool write_all(int fd, const char* data, std::size_t size) noexcept {
-        std::size_t off = 0;
-        while (off < size) {
-            const auto n = ::write(fd, data + off, size - off);
-            if (n < 0) {
-                if (errno == EINTR)
-                    continue;
-                return false;
-            }
-            off += static_cast<std::size_t>(n);
-        }
-        return true;
-    }
+    struct HeaderFields {
+        std::uint32_t flags = 0;
+        std::uint64_t key = 0;
+        std::uint32_t payload_len = 0;
+    };
 
-    std::string make_header(std::uint32_t flags, std::uint64_t key, std::uint32_t len,
-                            std::string_view payload) {
+    std::string make_header(const HeaderFields& fields, std::string_view payload) {
         std::uint64_t checksum = ::aura::compiler::hash::kFnvOffsetBasis;
-        mix_bytes(checksum, std::string_view(reinterpret_cast<const char*>(kMagic), 8));
+        mix_bytes(checksum, kMagic);
         std::string meta;
         put32(meta, kFormatVersion);
-        put32(meta, flags);
-        put64(meta, key);
-        put32(meta, len);
+        put32(meta, fields.flags);
+        put64(meta, fields.key);
+        put32(meta, fields.payload_len);
         mix_bytes(checksum, meta);
         mix_bytes(checksum, payload);
-        std::string out(reinterpret_cast<const char*>(kMagic), 8);
+        std::string out(kMagic);
         out += meta;
         put64(out, checksum);
         return out;
     }
 
     std::uint64_t env_size_mb(const char* name, std::uint64_t fallback_mb) {
-        const char* e = std::getenv(name);
-        if (!e || !e[0])
+        const char* raw = std::getenv(name);
+        if (raw == nullptr || *raw == '\0')
             return fallback_mb;
-        const long long v = std::atoll(e);
-        return v <= 0 ? 0 : static_cast<std::uint64_t>(v);
+        char* end = nullptr;
+        const long long megabytes = std::strtoll(raw, &end, 10);
+        if (end == raw || *end != '\0' || megabytes <= 0)
+            return 0;
+        return static_cast<std::uint64_t>(megabytes);
     }
 
 } // namespace
@@ -111,41 +111,41 @@ std::string normalize_ast(std::string_view source) {
     bool in_string = false;
     bool escape = false;
     bool pending_space = false;
-    for (std::size_t i = 0; i < source.size(); ++i) {
-        const char c = source[i];
-        if (!in_string && c == ';') {
-            while (i + 1 < source.size() && source[i + 1] != '\n')
-                ++i;
+    for (std::size_t index = 0; index < source.size(); ++index) {
+        const char character = source[index];
+        if (!in_string && character == ';') {
+            while (index + 1 < source.size() && source[index + 1] != '\n')
+                ++index;
             pending_space = !out.empty();
             continue;
         }
         if (in_string) {
-            out.push_back(c);
+            out.push_back(character);
             if (escape) {
                 escape = false;
-            } else if (c == '\\') {
+            } else if (character == '\\') {
                 escape = true;
-            } else if (c == '"') {
+            } else if (character == '"') {
                 in_string = false;
             }
             continue;
         }
-        if (c == '"') {
+        if (character == '"') {
             if (pending_space && !out.empty())
                 out.push_back(' ');
             pending_space = false;
             in_string = true;
-            out.push_back(c);
+            out.push_back(character);
             continue;
         }
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+        if (character == ' ' || character == '\t' || character == '\r' || character == '\n') {
             pending_space = !out.empty();
             continue;
         }
         if (pending_space && !out.empty())
             out.push_back(' ');
         pending_space = false;
-        out.push_back(c);
+        out.push_back(character);
     }
     return out;
 }
@@ -179,115 +179,118 @@ std::uint64_t compute_key(const KeyInputs& inputs) noexcept {
 DiskCache::DiskCache(std::filesystem::path dir, std::uint64_t max_bytes)
     : dir_(std::move(dir))
     , max_bytes_(max_bytes) {
-    std::error_code ec;
-    std::filesystem::create_directories(dir_, ec);
-    const auto s = dir_.string();
-    if (!s.empty())
-        ::chmod(s.c_str(), 0700);
+    std::error_code error;
+    std::filesystem::create_directories(dir_, error);
+    const auto dir_string = dir_.string();
+    if (!dir_string.empty())
+        (void)::chmod(dir_string.c_str(), 0700);
 }
 
 Stats DiskCache::stats() const noexcept {
-    std::scoped_lock lock(mu_);
+    std::scoped_lock const lock(mu_);
     return stats_;
 }
 
 void DiskCache::reset_stats_for_test() noexcept {
-    std::scoped_lock lock(mu_);
+    std::scoped_lock const lock(mu_);
     stats_ = Stats{};
 }
 
 bool DiskCache::store_record(std::uint64_t key, std::string_view payload, std::uint32_t flags,
                              bool cacheable, const char* extension) {
     if (!cacheable) {
-        std::scoped_lock lock(mu_);
+        std::scoped_lock const lock(mu_);
         ++stats_.not_cacheable;
         return false;
     }
-    std::error_code ec;
-    std::filesystem::create_directories(dir_, ec);
-    if (!std::filesystem::is_directory(dir_, ec))
+    std::error_code error;
+    std::filesystem::create_directories(dir_, error);
+    if (!std::filesystem::is_directory(dir_, error))
         return false;
-    const auto dir_s = dir_.string();
-    ::chmod(dir_s.c_str(), 0700);
+    const auto dir_string = dir_.string();
+    (void)::chmod(dir_string.c_str(), 0700);
     const auto target = dir_ / (hex_key(key) + extension);
     static std::atomic<std::uint64_t> nonce{0};
     const auto temp =
         dir_ / ("." + hex_key(key) + ".tmp." + std::to_string(::getpid()) + "." +
                 std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
                 std::to_string(nonce.fetch_add(1)));
-    const std::string header =
-        make_header(flags, key, static_cast<std::uint32_t>(payload.size()), payload);
-    const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (fd < 0)
+    const HeaderFields fields{flags, key, static_cast<std::uint32_t>(payload.size())};
+    const std::string header = make_header(fields, payload);
+    std::ofstream output(temp, std::ios::binary | std::ios::out | std::ios::trunc);
+    if (!output)
         return false;
-    const bool ok = write_all(fd, header.data(), header.size()) &&
-                    write_all(fd, payload.data(), payload.size());
-    if (ok)
-        (void)::fsync(fd);
-    ::close(fd);
-    if (!ok) {
+    output.write(header.data(), static_cast<std::streamsize>(header.size()));
+    output.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+    output.flush();
+    const bool success = output.good();
+    output.close();
+    (void)::chmod(temp.c_str(), 0600);
+    if (!success) {
         ::unlink(temp.c_str());
         return false;
     }
-    if (::rename(temp.c_str(), target.c_str()) != 0) {
+    if (std::rename(temp.c_str(), target.c_str()) != 0) {
         ::unlink(temp.c_str());
         return false;
     }
-    std::scoped_lock lock(mu_);
+    std::scoped_lock const lock(mu_);
     ++stats_.writes;
     stats_.bytes += header.size() + payload.size();
     enforce_limits_locked();
     return true;
 }
 
-bool DiskCache::read_record(std::uint64_t key, std::uint32_t expected_flags, std::string& payload,
-                            const char* extension) {
+bool DiskCache::read_record(std::string& payload, std::uint64_t key, const char* extension,
+                            std::uint32_t expected_flags) {
     const auto path = dir_ / (hex_key(key) + extension);
-    std::error_code ec;
-    if (!std::filesystem::is_regular_file(path, ec)) {
-        std::scoped_lock lock(mu_);
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error)) {
+        std::scoped_lock const lock(mu_);
         ++stats_.misses;
         ::aura::compiler::adaptive::note_disk_miss();
         return false;
     }
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        std::scoped_lock lock(mu_);
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        std::scoped_lock const lock(mu_);
         ++stats_.misses;
         ::aura::compiler::adaptive::note_disk_miss();
         return false;
     }
-    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    bool corrupt = bytes.size() < kHeaderSize || std::memcmp(bytes.data(), kMagic, 8) != 0;
+    std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    const std::string_view view(bytes);
+    bool corrupt = bytes.size() < kHeaderSize || view.substr(0, kMagic.size()) != kMagic;
     std::uint32_t flags = 0;
-    std::uint32_t len = 0;
+    std::uint32_t payload_len = 0;
     std::uint64_t file_key = 0;
     std::uint64_t checksum = 0;
     std::string_view body;
     if (!corrupt) {
-        const auto* p = reinterpret_cast<const unsigned char*>(bytes.data());
-        const std::uint32_t version = get32(p + 8);
-        flags = get32(p + 12);
-        file_key = get64(p + 16);
-        len = get32(p + 24);
-        checksum = get64(p + 28);
-        const std::size_t body_off = kHeaderSize;
-        if (version != kFormatVersion || file_key != key || len != bytes.size() - body_off) {
+        const std::span<const unsigned char> data(
+            reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size());
+        const std::uint32_t version = get32(data, 8);
+        flags = get32(data, 12);
+        file_key = get64(data, 16);
+        payload_len = get32(data, 24);
+        checksum = get64(data, 28);
+        if (version != kFormatVersion || file_key != key ||
+            payload_len != bytes.size() - kHeaderSize) {
             corrupt = true;
         } else {
-            body = std::string_view(bytes.data() + body_off, len);
+            body = view.substr(kHeaderSize, payload_len);
             std::uint64_t calc = ::aura::compiler::hash::kFnvOffsetBasis;
-            mix_bytes(calc, std::string_view(bytes.data(), 8));
-            mix_bytes(calc, std::string_view(bytes.data() + 8, 20));
+            mix_bytes(calc, view.substr(0, 8));
+            mix_bytes(calc, view.substr(8, 20));
             mix_bytes(calc, body);
             if (calc != checksum)
                 corrupt = true;
         }
     }
     if (corrupt || flags != expected_flags) {
-        std::error_code rm_ec;
-        std::filesystem::remove(path, rm_ec);
-        std::scoped_lock lock(mu_);
+        std::error_code remove_error;
+        std::filesystem::remove(path, remove_error);
+        std::scoped_lock const lock(mu_);
         ++stats_.corrupt;
         ++stats_.misses;
         ::aura::compiler::adaptive::note_disk_corrupt();
@@ -295,14 +298,14 @@ bool DiskCache::read_record(std::uint64_t key, std::uint32_t expected_flags, std
         return false;
     }
     payload.assign(body.data(), body.size());
-    std::scoped_lock lock(mu_);
+    std::scoped_lock const lock(mu_);
     ++stats_.hits;
     ::aura::compiler::adaptive::note_disk_hit();
     return true;
 }
 
 bool DiskCache::lookup(std::uint64_t key, std::string& artifact) {
-    return read_record(key, 0, artifact, ".auc");
+    return read_record(artifact, key, ".auc", 0);
 }
 
 bool DiskCache::store(std::uint64_t key, std::string_view artifact, bool cacheable) {
@@ -310,7 +313,7 @@ bool DiskCache::store(std::uint64_t key, std::string_view artifact, bool cacheab
 }
 
 bool DiskCache::lookup_profile_seed(std::uint64_t key, std::string& profile_seed) {
-    return read_record(key, kFlagProfileSeed, profile_seed, ".seed");
+    return read_record(profile_seed, key, ".seed", kFlagProfileSeed);
 }
 
 bool DiskCache::store_profile_seed(std::uint64_t key, std::string_view profile_seed) {
@@ -320,7 +323,7 @@ bool DiskCache::store_profile_seed(std::uint64_t key, std::string_view profile_s
 void DiskCache::enforce_limits_locked() noexcept {
     if (max_bytes_ == 0)
         return;
-    std::error_code ec;
+    std::error_code error;
     struct Entry {
         std::filesystem::path path;
         std::uintmax_t size = 0;
@@ -328,31 +331,31 @@ void DiskCache::enforce_limits_locked() noexcept {
     };
     std::vector<Entry> entries;
     std::uint64_t total = 0;
-    for (const auto& de : std::filesystem::directory_iterator(dir_, ec)) {
-        if (ec || !de.is_regular_file(ec))
+    for (const auto& directory_entry : std::filesystem::directory_iterator(dir_, error)) {
+        if (error || !directory_entry.is_regular_file(error))
             continue;
-        const auto name = de.path().filename().string();
-        if (name.empty() || name[0] == '.')
+        const auto name = directory_entry.path().filename().string();
+        if (name.empty() || name.starts_with('.'))
             continue;
-        Entry e;
-        e.path = de.path();
-        e.size = de.file_size(ec);
-        e.mtime = de.last_write_time(ec);
-        total += static_cast<std::uint64_t>(e.size);
-        entries.push_back(std::move(e));
+        Entry entry;
+        entry.path = directory_entry.path();
+        entry.size = directory_entry.file_size(error);
+        entry.mtime = directory_entry.last_write_time(error);
+        total += static_cast<std::uint64_t>(entry.size);
+        entries.push_back(std::move(entry));
     }
     if (total <= max_bytes_) {
         stats_.bytes = total;
         return;
     }
     std::sort(entries.begin(), entries.end(),
-              [](const Entry& a, const Entry& b) { return a.mtime < b.mtime; });
-    for (const auto& e : entries) {
+              [](const Entry& lhs, const Entry& rhs) { return lhs.mtime < rhs.mtime; });
+    for (const auto& entry : entries) {
         if (total <= max_bytes_)
             break;
-        std::error_code rm_ec;
-        if (std::filesystem::remove(e.path, rm_ec)) {
-            total -= static_cast<std::uint64_t>(e.size);
+        std::error_code remove_error;
+        if (std::filesystem::remove(entry.path, remove_error)) {
+            total -= static_cast<std::uint64_t>(entry.size);
             ++stats_.evictions;
         }
     }
@@ -360,23 +363,25 @@ void DiskCache::enforce_limits_locked() noexcept {
 }
 
 bool disk_cache_enabled() noexcept {
-    const char* e = std::getenv("AURA_JIT_CACHE");
-    return !(e && e[0] == '0');
+    const char* raw = std::getenv("AURA_JIT_CACHE");
+    return raw == nullptr || *raw != '0';
 }
 
 DiskCache& global_disk_cache() {
     static DiskCache cache = [] {
         std::filesystem::path dir;
-        if (const char* e = std::getenv("AURA_JIT_CACHE_DIR"); e && e[0])
-            dir = e;
-        else if (const char* x = std::getenv("XDG_CACHE_HOME"); x && x[0])
-            dir = std::filesystem::path(x) / "aura" / "jit";
-        else if (const char* h = std::getenv("HOME"); h && h[0])
-            dir = std::filesystem::path(h) / ".cache" / "aura" / "jit";
+        if (const char* cache_dir = std::getenv("AURA_JIT_CACHE_DIR");
+            cache_dir != nullptr && *cache_dir != '\0')
+            dir = std::filesystem::path(cache_dir);
+        else if (const char* cache_home = std::getenv("XDG_CACHE_HOME");
+                 cache_home != nullptr && *cache_home != '\0')
+            dir = std::filesystem::path(cache_home) / "aura" / "jit";
+        else if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
+            dir = std::filesystem::path(home) / ".cache" / "aura" / "jit";
         else
             dir = std::filesystem::temp_directory_path() / "aura-jit";
-        const auto mb = env_size_mb("AURA_JIT_CACHE_MB", 64);
-        return DiskCache(std::move(dir), mb * 1024ull * 1024ull);
+        const auto megabytes = env_size_mb("AURA_JIT_CACHE_MB", 64);
+        return DiskCache(std::move(dir), megabytes * 1024ull * 1024ull);
     }();
     return cache;
 }

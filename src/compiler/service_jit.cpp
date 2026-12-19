@@ -44,8 +44,13 @@ void CompilerService::note_adaptive_jit_unit_(
             specs.push_back({dep_define_key(&dep.word->v), dep.version});
     }
     const UnitId uid = units().intern(key);
-    const bool published = units().publish(uid, reinterpret_cast<std::uint64_t>(fn_ptr),
-                                           std::move(specs), 0, fingerprint, 256, 0);
+    PublishSpec spec;
+    spec.unit_id = uid;
+    spec.code_ptr = reinterpret_cast<std::uint64_t>(fn_ptr);
+    spec.deps = std::move(specs);
+    spec.ast_hash = fingerprint;
+    spec.code_bytes = 256;
+    const bool published = units().publish(spec);
     units().note_compile_attempt(published);
     if (!published)
         units().set_state(uid, UnitState::Invalidated);
@@ -289,9 +294,8 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                 }
             }
             if (aura::compiler::feedback::shape_map_from_feedback(
-                    ir_fn.name, flat_fn.source_marker, ir_fn.local_count,
-                    fb_args.empty() ? nullptr : fb_args.data(),
-                    static_cast<std::uint32_t>(fb_args.size()), feedback_shape)) {
+                    ir_fn.name, std::span<const aura::compiler::feedback::ArgSlot>(fb_args),
+                    {flat_fn.source_marker, ir_fn.local_count}, feedback_shape)) {
                 flat_fn.shape_map = feedback_shape.data();
                 for (auto& block : flat_instrs) {
                     for (auto& fi : block) {

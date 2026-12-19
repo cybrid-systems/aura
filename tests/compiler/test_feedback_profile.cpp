@@ -55,8 +55,8 @@ int main() {
         const auto s1 = tagged_int(1);
         const auto s8 = tagged_int(8);
         for (int i = 0; i < 1000; ++i) {
-            fb::note_arg_profile(row.get(), 0, 0, fb::kFixnum, &s1);
-            fb::note_arg_profile(row.get(), 1, 0, fb::kFixnum, &s8);
+            fb::note_arg_profile(row.get(), {0, 0, fb::kFixnum}, &s1);
+            fb::note_arg_profile(row.get(), {1, 0, fb::kFixnum}, &s8);
         }
         std::vector<RowSnapshot> all;
         auto snap = snap_of("ut_f6026", all);
@@ -73,7 +73,7 @@ int main() {
               "render reports fixnum x and k=8");
 
         const ValueSample flt{};
-        fb::note_arg_profile(row.get(), 0, 0, fb::kFloat, &flt);
+        fb::note_arg_profile(row.get(), {0, 0, fb::kFloat}, &flt);
         snap = snap_of("ut_f6026", all);
         CHECK(snap.arg_lat[0] == fb::kLatTrackedMask, "x widens to {fixnum,float}");
         CHECK(snap.arg_val[0].state == fb::kValStateMulti, "x value widens to multi");
@@ -87,12 +87,12 @@ int main() {
         str.kind = fb::kValKindShortString;
         str.word = 0x1234;
         str.len = 3;
-        fb::note_arg_profile(row.get(), 0, 0, fb::kOther, &str);
+        fb::note_arg_profile(row.get(), {0, 0, fb::kOther}, &str);
         snap = snap_of("ut_f6026", all);
         CHECK(snap.arg_lat[0] == fb::kOther, "string x makes Other");
         CHECK(snap.arg_val[1].state == fb::kValStateSingle && fb::value_word(snap, 1) == "8",
               "k unaffected by x Other");
-        fb::note_arg_profile(row.get(), 0, 0, fb::kFixnum, &s1);
+        fb::note_arg_profile(row.get(), {0, 0, fb::kFixnum}, &s1);
         snap = snap_of("ut_f6026", all);
         CHECK(snap.arg_lat[0] == fb::kOther, "Other is terminal; no downgrade to fixnum");
         const auto text_c = fb::render("ut_f6026");
@@ -114,16 +114,16 @@ int main() {
         str.kind = fb::kValKindShortString;
         str.word = 99;
         str.len = 2;
-        fb::note_arg_profile(rec_v.row, 0, 0, fb::kOther, &bt);
-        fb::note_arg_profile(rec_v.row, 1, 0, fb::kOther, &sym);
-        fb::note_arg_profile(rec_v.row, 2, 0, fb::kOther, &str);
+        fb::note_arg_profile(rec_v.row, {0, 0, fb::kOther}, &bt);
+        fb::note_arg_profile(rec_v.row, {1, 0, fb::kOther}, &sym);
+        fb::note_arg_profile(rec_v.row, {2, 0, fb::kOther}, &str);
         std::vector<RowSnapshot> v_all;
         auto snap = snap_of("ut_v6026", v_all);
         CHECK(fb::value_word(snap, 0) == "#t", "bool value #t");
         CHECK(fb::value_word(snap, 1) == "sym#42", "symbol value rendered");
         CHECK(fb::value_word(snap, 2) == "str#2:99", "short string value rendered");
         // Bool value kind is terminal type-Other; lattice becomes Other, stop.
-        fb::note_arg_profile(rec_v.row, 0, 0, fb::kOther, &str);
+        fb::note_arg_profile(rec_v.row, {0, 0, fb::kOther}, &str);
         snap = snap_of("ut_v6026", v_all);
         CHECK(snap.arg_lat[0] == fb::kOther, "Other stays terminal for bool arg");
     }
@@ -179,11 +179,11 @@ int main() {
                 for (int i = 0; i < 5000; ++i) {
                     const int mode = (i + ti) % 3;
                     if (mode == 0)
-                        fb::note_arg_profile(rec_mt.row, 0, 0, fb::kFixnum, &si);
+                        fb::note_arg_profile(rec_mt.row, {0, 0, fb::kFixnum}, &si);
                     else if (mode == 1)
-                        fb::note_arg_profile(rec_mt.row, 0, 0, fb::kFloat, &flt);
+                        fb::note_arg_profile(rec_mt.row, {0, 0, fb::kFloat}, &flt);
                     else
-                        fb::note_arg_profile(rec_mt.row, 0, 0, fb::kOther, nullptr);
+                        fb::note_arg_profile(rec_mt.row, {0, 0, fb::kOther}, nullptr);
                 }
             });
         }
@@ -192,7 +192,7 @@ int main() {
         auto mt = snap_of("ut_mt6026", all);
         CHECK(mt.arg_lat[0] == fb::kOther, "concurrent profile reaches terminal Other");
         const auto one = tagged_int(1);
-        fb::note_arg_profile(rec_mt.row, 0, 0, fb::kFixnum, &one);
+        fb::note_arg_profile(rec_mt.row, {0, 0, fb::kFixnum}, &one);
         mt = snap_of("ut_mt6026", all);
         CHECK(mt.arg_lat[0] == fb::kOther, "Other never narrows back after contention");
     }

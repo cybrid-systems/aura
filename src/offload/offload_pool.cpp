@@ -26,25 +26,26 @@ namespace {
 
 } // namespace
 
-void OffloadPool::HistogramState::record(std::uint64_t us) noexcept {
+void OffloadPool::HistogramState::record(std::uint64_t micros) noexcept {
     std::size_t bucket = 0;
-    while (bucket + 1 < kLatencyBucketCount && us > kLatencyBucketBoundsUs[bucket])
+    while (bucket + 1 < kLatencyBucketCount && micros > kLatencyBucketBoundsUs[bucket])
         ++bucket;
-    buckets[bucket].fetch_add(1, std::memory_order_relaxed);
-    count.fetch_add(1, std::memory_order_relaxed);
-    sum_us.fetch_add(us, std::memory_order_relaxed);
-    auto cur = max_us.load(std::memory_order_relaxed);
-    while (us > cur && !max_us.compare_exchange_weak(cur, us, std::memory_order_relaxed)) {
+    buckets_[bucket].fetch_add(1, std::memory_order_relaxed);
+    count_.fetch_add(1, std::memory_order_relaxed);
+    sum_us_.fetch_add(micros, std::memory_order_relaxed);
+    auto current = max_us_.load(std::memory_order_relaxed);
+    while (micros > current &&
+           !max_us_.compare_exchange_weak(current, micros, std::memory_order_relaxed)) {
     }
 }
 
 LatencyHistogram OffloadPool::HistogramState::snapshot() const noexcept {
     LatencyHistogram out;
-    for (std::size_t i = 0; i < kLatencyBucketCount; ++i)
-        out.buckets[i] = buckets[i].load(std::memory_order_relaxed);
-    out.count = count.load(std::memory_order_relaxed);
-    out.sum_us = sum_us.load(std::memory_order_relaxed);
-    out.max_us = max_us.load(std::memory_order_relaxed);
+    for (std::size_t index = 0; index < kLatencyBucketCount; ++index)
+        out.buckets[index] = buckets_[index].load(std::memory_order_relaxed);
+    out.count = count_.load(std::memory_order_relaxed);
+    out.sum_us = sum_us_.load(std::memory_order_relaxed);
+    out.max_us = max_us_.load(std::memory_order_relaxed);
     return out;
 }
 
@@ -86,7 +87,7 @@ OffloadPool::OffloadPool(Config cfg)
     if (cfg_.lazy_workers)
         return;
     for (std::size_t i = 0; i < cfg_.threads; ++i) {
-        workers_.emplace_back([this](std::stop_token st) { worker_loop(std::move(st)); });
+        workers_.emplace_back([this](std::stop_token token) { worker_loop(std::move(token)); });
     }
 }
 
@@ -154,7 +155,7 @@ SubmitStatus OffloadPool::try_submit(Job job, std::shared_ptr<const SnapshotInpu
     // so workers_ never grows after it starts joining.
     if (cfg_.lazy_workers && workers_.size() < cfg_.threads &&
         running_ + queued_total_ > workers_.size())
-        workers_.emplace_back([this](std::stop_token st) { worker_loop(std::move(st)); });
+        workers_.emplace_back([this](std::stop_token token) { worker_loop(std::move(token)); });
     cv_.notify_one();
     return SubmitStatus::Accepted;
 }
@@ -285,12 +286,12 @@ bool OffloadPool::pick_task_locked(Task& out) {
     return false;
 }
 
-void OffloadPool::worker_loop(std::stop_token st) {
+void OffloadPool::worker_loop(std::stop_token token) {
     for (;;) {
         Task task;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            cv_.wait(lock, st, [this] { return stopping_ || queued_total_ > 0; });
+            cv_.wait(lock, token, [this] { return stopping_ || queued_total_ > 0; });
             if (queued_total_ == 0) {
                 if (stopping_)
                     return;

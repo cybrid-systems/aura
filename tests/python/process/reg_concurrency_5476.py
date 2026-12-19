@@ -99,14 +99,21 @@ class Concurrency5476(unittest.TestCase):
             "no pre-lock shared pin may precede the dirty snapshot",
         )
 
+        # Issue #6028/#5476: the tier worker now submits jobs to the shared
+        # offload pool. There is no shared mutable stats_ member to race:
+        # enqueue captures this job's stats pointer and passes it to the pool
+        # callback/run_job_ as a parameter. Pin that ownership shape (and the
+        # absence of the old shared member) instead of the deleted run_ loop.
         service_ixx = read("src/compiler/service.ixx")
-        run_pos = service_ixx.find("void run_() {")
-        self.assertGreaterEqual(run_pos, 0)
-        self.assertIn(
-            "stats = stats_;",
-            service_ixx[run_pos : run_pos + 1200],
-            "the tier worker must snapshot stats_ under the queue lock",
-        )
+        self.assertNotIn("TierStats4682* stats_ = nullptr;", service_ixx)
+        enqueue_pos = service_ixx.find("void enqueue(std::unique_ptr<TierJob4682> job, TierStats4682& stats)")
+        self.assertGreaterEqual(enqueue_pos, 0, "TierWorker4682::enqueue present")
+        enqueue_win = service_ixx[enqueue_pos : enqueue_pos + 1600]
+        self.assertIn("TierStats4682* stats_ptr = &stats;", enqueue_win)
+        self.assertIn("run_job_(std::move(job), stats_ptr);", enqueue_win)
+        run_job_pos = service_ixx.find("void run_job_(std::shared_ptr<TierJob4682> job, TierStats4682* stats)")
+        self.assertGreaterEqual(run_job_pos, 0, "TierWorker4682::run_job_ present")
+        self.assertIn("if (stats)", service_ixx[run_job_pos : run_job_pos + 12000])
 
         heap = read("src/compiler/cell_heap.hh")
         self.assertIn("class CellHeap", heap)

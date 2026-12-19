@@ -213,14 +213,16 @@ private:
         OffloadClass klass = OffloadClass::Compile;
     };
 
-    struct HistogramState {
-        std::array<std::atomic<std::uint64_t>, kLatencyBucketCount> buckets{};
-        std::atomic<std::uint64_t> count{0};
-        std::atomic<std::uint64_t> sum_us{0};
-        std::atomic<std::uint64_t> max_us{0};
-
-        void record(std::uint64_t us) noexcept;
+    class HistogramState {
+    public:
+        void record(std::uint64_t micros) noexcept;
         [[nodiscard]] LatencyHistogram snapshot() const noexcept;
+
+    private:
+        std::array<std::atomic<std::uint64_t>, kLatencyBucketCount> buckets_{};
+        std::atomic<std::uint64_t> count_{0};
+        std::atomic<std::uint64_t> sum_us_{0};
+        std::atomic<std::uint64_t> max_us_{0};
     };
 
     struct TenantCounter {
@@ -239,7 +241,7 @@ private:
     void note_tenant_reject_locked(std::uint64_t tenant) noexcept;
     void note_tenant_finish_locked(std::uint64_t tenant, Status status) noexcept;
 
-    void worker_loop(std::stop_token st);
+    void worker_loop(std::stop_token token);
     bool pick_task_locked(Task& out);
     void finish(const Task& task, Status status, std::string error);
     static std::size_t default_threads();

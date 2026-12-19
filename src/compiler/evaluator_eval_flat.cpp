@@ -2695,6 +2695,14 @@ namespace {
     // sweep stage returns dead cells; under runner load a multi-slice cycle
     // needs a few thousand slots of headroom to keep the pool flat.
     constexpr std::size_t kCellFreelistReserve6060 = 8192;
+    // Under runner contention an incremental mark can advance slowly while
+    // the mutator keeps allocating; the free-slot headroom needed to absorb
+    // that cycle scales with the pool. Keeping at least half the pool free
+    // before a cooldown snooze lets the cycle finish without alloc_cell
+    // appending fresh slots (8-way loaded runner grew C by ~2950 cells).
+    [[nodiscard]] std::size_t cell_freelist_reserve_6060(std::size_t pool_slots) noexcept {
+        return std::max(kCellFreelistReserve6060, pool_slots / 2);
+    }
 
     struct GcPaceConfig5739 {
         bool enabled = true;
@@ -3261,7 +3269,8 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                     std::scoped_lock lock(alloc_storage_lock_);
                     pair_freelist_empty = pair_reuse_freelist_.empty();
                     const bool cell_freelist_short =
-                        cells_.size() > 0 && cell_reuse_eval_.size() < kCellFreelistReserve6060;
+                        cells_.size() > 0 &&
+                        cell_reuse_eval_.size() < cell_freelist_reserve_6060(cells_.size());
                     cell_pool_growing =
                         cell_freelist_short ||
                         cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
@@ -3825,7 +3834,8 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             {
                 std::scoped_lock lock(alloc_storage_lock_);
                 cell_headroom_low =
-                    (cells_.size() > 0 && cell_reuse_eval_.size() < kCellFreelistReserve6060) ||
+                    (cells_.size() > 0 &&
+                     cell_reuse_eval_.size() < cell_freelist_reserve_6060(cells_.size())) ||
                     cells_.size() > tw_cell_slots_at_mark_.load(std::memory_order_relaxed);
             }
             const bool eager_slice = sweep_deferred || cell_headroom_low;
@@ -4352,14 +4362,14 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
         else if (is_float(v))
             lat = feedback::kFloat;
         if (!profile_on) {
-            feedback::note_arg(fb.row, 0, i, 0, lat);
+            feedback::note_arg(fb.row, 0, {i, 0, lat});
             continue;
         }
         const auto sample = feedback_value_sample(v, ev);
         if (fb.on && fb.row == arg_row)
-            feedback::note_arg(fb.row, 0, i, 0, lat, &sample);
+            feedback::note_arg(fb.row, 0, {i, 0, lat}, &sample);
         else
-            feedback::note_arg_profile(arg_row, i, 0, lat, &sample);
+            feedback::note_arg_profile(arg_row, {i, 0, lat}, &sample);
     }
 }
 

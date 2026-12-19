@@ -26,15 +26,19 @@ int main() {
     UnitKey b{1, 0, 1, 12, 1, 0};
     UnitKey c{1, 0, 1, 13, 1, 0};
     UnitKey d{1, 0, 1, 14, 1, 0};
-    const auto aid =
-        graph.publish_new(a, 0x1001, {}, 0, 0, 512, 0) ? graph.find(a) : ae::kInvalidUnit;
+    const auto aid = graph.publish_new(a, {ae::kInvalidUnit, 0x1001, {}, 0, 0, 512, 0})
+                         ? graph.find(a)
+                         : ae::kInvalidUnit;
     const auto bid = graph.intern(b);
-    CHECK(graph.publish(bid, 0x1002, {{ae::dep_define_key(&wb->v), wb->v.load()}}, 0, 0, 512, 0),
+    CHECK(graph.publish({bid, 0x1002, {{ae::dep_define_key(&wb->v), wb->v.load()}}, 0, 0, 512, 0}),
           "publish B");
     (void)aid;
-    const auto cid = graph.publish_new(c, 0x1003, {}, 0, 0, 512, 0) ? graph.find(c) : 0;
+    const auto cid =
+        graph.publish_new(c, {ae::kInvalidUnit, 0x1003, {}, 0, 0, 512, 0}) ? graph.find(c) : 0;
     const auto did =
-        graph.publish_new(d, 0x1004, {{ae::dep_define_key(&wc->v), wc->v.load()}}, 0, 0, 512, 0)
+        graph.publish_new(
+            d,
+            {ae::kInvalidUnit, 0x1004, {{ae::dep_define_key(&wc->v), wc->v.load()}}, 0, 0, 512, 0})
             ? graph.find(d)
             : ae::kInvalidUnit;
     (void)cid;
@@ -83,7 +87,8 @@ int main() {
             (void)ae::code_budget_evict_one(&freed);
         }
         UnitKey key{3 + i, 0, 3, static_cast<std::uint32_t>(100 + i), 1, 0};
-        CHECK(graph.publish_new(key, 0x2000 + i, {}, 0, 0, 4096, 0), "publish budget unit");
+        CHECK(graph.publish_new(key, {ae::kInvalidUnit, 0x2000 + i, {}, 0, 0, 4096, 0}),
+              "publish budget unit");
     }
     const auto used = ae::code_budget_used();
     CHECK(used <= ae::code_budget_limit() * 11 / 10, "budget bounds live code bytes");

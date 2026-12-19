@@ -4,17 +4,30 @@
 #include "compiler/jit_assumptions.hh"
 #include "compiler/lock_order_audit.h"
 #include "compiler/type_feedback.h"
+#include "core/address_bits.hh"
+#include "core/runtime_config.hh"
 #include "offload/offload_pool.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <format>
+#include <mutex>
+#include <string>
+#include <functional>
+#include <memory>
+#include <stop_token>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 #include <unistd.h>
+#include <vector>
+#include <utility>
 
 namespace aura::compiler::adaptive {
 
@@ -77,39 +90,38 @@ UnitGraph& units() {
 }
 
 UnitId UnitGraph::intern(const UnitKey& key) {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     if (index_.empty()) {
         index_.max_load_factor(2.0f);
         dep_head_.max_load_factor(2.0f);
     }
-    if (auto it = index_.find(key); it != index_.end())
-        return it->second;
-    const auto id = static_cast<UnitId>(units_.size());
+    if (auto const entry = index_.find(key); entry != index_.end())
+        return entry->second;
+    const auto unit_id = static_cast<UnitId>(units_.size());
     units_.emplace_back(key);
-    index_.emplace(key, id);
-    return id;
+    index_.emplace(key, unit_id);
+    return unit_id;
 }
 
 UnitId UnitGraph::find(const UnitKey& key) const {
-    Lock lock(mu_, Level::DepGraph);
-    auto it = index_.find(key);
-    return it == index_.end() ? kInvalidUnit : it->second;
+    Lock const lock(mu_, Level::DepGraph);
+    auto const entry = index_.find(key);
+    return entry == index_.end() ? kInvalidUnit : entry->second;
 }
 
-bool UnitGraph::publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> deps,
-                        std::uint64_t profile_hash, std::uint64_t ast_hash,
-                        std::uint32_t code_bytes, std::uint32_t data_bytes) {
-    Lock lock(mu_, Level::DepGraph);
-    if (id >= units_.size())
+bool UnitGraph::publish(const PublishSpec& spec) {
+    Lock const lock(mu_, Level::DepGraph);
+    if (spec.unit_id >= units_.size())
         return false;
     if (publish_hook_)
         publish_hook_();
     bool torn = false;
-    for (const auto& dep : deps) {
+    for (const auto& dep : spec.deps) {
         if (!dep_is_define(dep.key))
             continue;
-        const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
-            static_cast<std::uintptr_t>(dep.key & kDepPayloadMask));
+        const auto* cell =
+            ::aura::core::pointer_from_address_bits<const std::atomic<std::uint64_t>*>(
+                dep.key & kDepPayloadMask);
         if (cell == nullptr)
             continue;
         if (cell->load(std::memory_order_acquire) != dep.version) {
@@ -117,7 +129,7 @@ bool UnitGraph::publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> 
             break;
         }
     }
-    Unit& unit = units_[id];
+    Unit& unit = units_[spec.unit_id];
     if (torn) {
         ++publish_failed_;
         ++publish_torn_;
@@ -127,19 +139,19 @@ bool UnitGraph::publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> 
                                std::memory_order_release);
         return false;
     }
-    unit.code_ptr.store(code_ptr, std::memory_order_release);
-    unit.profile_hash = profile_hash;
-    unit.ast_hash = ast_hash;
-    unit.code_bytes = code_bytes;
-    unit.data_bytes = data_bytes;
+    unit.code_ptr.store(spec.code_ptr, std::memory_order_release);
+    unit.profile_hash = spec.profile_hash;
+    unit.ast_hash = spec.ast_hash;
+    unit.code_bytes = spec.code_bytes;
+    unit.data_bytes = spec.data_bytes;
     unit.deps_begin = static_cast<std::uint32_t>(edges_.size());
-    unit.deps_count = static_cast<std::uint32_t>(std::min<std::size_t>(deps.size(), 0xffffu));
-    for (std::size_t i = 0; i < unit.deps_count; ++i) {
-        const auto& dep = deps[i];
+    unit.deps_count = static_cast<std::uint32_t>(std::min<std::size_t>(spec.deps.size(), 0xffffu));
+    for (std::size_t index = 0; index < unit.deps_count; ++index) {
+        const auto& dep = spec.deps[index];
         const auto head = dep_head_.find(dep.key);
         const auto next = head == dep_head_.end() ? 0xffffffffu : head->second;
         const auto edge_idx = static_cast<std::uint32_t>(edges_.size());
-        edges_.push_back(Edge{dep.key, dep.version, id, next});
+        edges_.push_back(Edge{dep.key, dep.version, spec.unit_id, next});
         dep_head_[dep.key] = edge_idx;
     }
     unit.last_used.store(++next_tick_, std::memory_order_relaxed);
@@ -150,44 +162,42 @@ bool UnitGraph::publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> 
     return true;
 }
 
-bool UnitGraph::publish_new(const UnitKey& key, std::uint64_t code_ptr, std::vector<DepSpec> deps,
-                            std::uint64_t profile_hash, std::uint64_t ast_hash,
-                            std::uint32_t code_bytes, std::uint32_t data_bytes) {
-    const UnitId id = intern(key);
-    return publish(id, code_ptr, std::move(deps), profile_hash, ast_hash, code_bytes, data_bytes);
+bool UnitGraph::publish_new(const UnitKey& key, PublishSpec spec) {
+    spec.unit_id = intern(key);
+    return publish(spec);
 }
 
-void UnitGraph::set_state(UnitId id, UnitState state) {
-    Lock lock(mu_, Level::DepGraph);
-    if (id < units_.size())
-        units_[id].state.store(static_cast<std::uint8_t>(state), std::memory_order_release);
+void UnitGraph::set_state(UnitId unit_id, UnitState state) {
+    Lock const lock(mu_, Level::DepGraph);
+    if (unit_id < units_.size())
+        units_[unit_id].state.store(static_cast<std::uint8_t>(state), std::memory_order_release);
 }
 
-void UnitGraph::note_heat(UnitId id, std::uint32_t delta) noexcept {
+void UnitGraph::note_heat(UnitId unit_id, std::uint32_t delta) noexcept {
     // Atomic load via mutex-free id indexing is safe for the deque storage.
     // Callers use valid ids from intern().
-    Lock lock(mu_, Level::DepGraph);
-    if (id < units_.size())
-        units_[id].heat.fetch_add(delta, std::memory_order_relaxed);
+    Lock const lock(mu_, Level::DepGraph);
+    if (unit_id < units_.size())
+        units_[unit_id].heat.fetch_add(delta, std::memory_order_relaxed);
 }
 
-void UnitGraph::note_compile_attempt(bool ok) noexcept {
-    Lock lock(mu_, Level::DepGraph);
+void UnitGraph::note_compile_attempt(bool success) noexcept {
+    Lock const lock(mu_, Level::DepGraph);
     ++compile_attempts_;
-    if (!ok)
+    if (!success)
         ++compile_failures_;
 }
 
 void UnitGraph::note_dropped_stale() noexcept {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     ++dropped_stale_;
 }
 
-void UnitGraph::retire(UnitId id, InvalidateReason reason) {
-    Lock lock(mu_, Level::DepGraph);
-    if (id >= units_.size())
+void UnitGraph::retire(UnitId unit_id, InvalidateReason reason) {
+    Lock const lock(mu_, Level::DepGraph);
+    if (unit_id >= units_.size())
         return;
-    Unit& unit = units_[id];
+    Unit& unit = units_[unit_id];
     const auto cur = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
     if (cur != UnitState::Retired) {
         unit.state.store(static_cast<std::uint8_t>(UnitState::Retired), std::memory_order_release);
@@ -198,12 +208,12 @@ void UnitGraph::retire(UnitId id, InvalidateReason reason) {
 }
 
 std::size_t UnitGraph::invalidate_dep(std::uint64_t dep_key, InvalidateReason reason) {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     std::size_t hit = 0;
-    auto it = dep_head_.find(dep_key);
-    if (it == dep_head_.end())
+    auto const entry = dep_head_.find(dep_key);
+    if (entry == dep_head_.end())
         return 0;
-    std::uint32_t edge_idx = it->second;
+    std::uint32_t edge_idx = entry->second;
     while (edge_idx != 0xffffffffu && edge_idx < edges_.size()) {
         const Edge& edge = edges_[edge_idx];
         if (edge.unit < units_.size()) {
@@ -240,17 +250,17 @@ std::size_t UnitGraph::invalidate_define_cell(const std::atomic<std::uint64_t>* 
 std::size_t UnitGraph::invalidate_define_name(std::string_view name, InvalidateReason reason) {
     if (name.empty())
         return 0;
-    auto* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(name);
+    auto const* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(name);
     return invalidate_define_cell(&word->v, reason);
 }
 
-UnitSnapshot UnitGraph::snapshot(UnitId id) const {
-    Lock lock(mu_, Level::DepGraph);
+UnitSnapshot UnitGraph::snapshot(UnitId unit_id) const {
+    Lock const lock(mu_, Level::DepGraph);
     UnitSnapshot snap;
-    if (id >= units_.size())
+    if (unit_id >= units_.size())
         return snap;
-    const Unit& unit = units_[id];
-    snap.id = id;
+    const Unit& unit = units_[unit_id];
+    snap.id = unit_id;
     snap.key = unit.key;
     snap.state = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
     snap.tier = unit.key.tier;
@@ -265,8 +275,8 @@ UnitSnapshot UnitGraph::snapshot(UnitId id) const {
     snap.last_reason =
         static_cast<InvalidateReason>(unit.last_reason.load(std::memory_order_acquire));
     snap.deps.reserve(unit.deps_count);
-    for (std::uint32_t i = 0; i < unit.deps_count; ++i) {
-        const auto idx = unit.deps_begin + i;
+    for (std::uint32_t index = 0; index < unit.deps_count; ++index) {
+        const auto idx = unit.deps_begin + index;
         if (idx < edges_.size())
             snap.deps.push_back(DepView{edges_[idx].dep_key, edges_[idx].version});
     }
@@ -274,14 +284,14 @@ UnitSnapshot UnitGraph::snapshot(UnitId id) const {
 }
 
 std::vector<UnitSnapshot> UnitGraph::snapshot_all(std::size_t max_units) const {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     std::vector<UnitSnapshot> out;
-    const std::size_t n = std::min(max_units, units_.size());
-    out.reserve(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        const Unit& unit = units_[i];
+    const std::size_t count = std::min(max_units, units_.size());
+    out.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        const Unit& unit = units_[index];
         UnitSnapshot snap;
-        snap.id = static_cast<UnitId>(i);
+        snap.id = static_cast<UnitId>(index);
         snap.key = unit.key;
         snap.state = static_cast<UnitState>(unit.state.load(std::memory_order_acquire));
         snap.tier = unit.key.tier;
@@ -296,8 +306,8 @@ std::vector<UnitSnapshot> UnitGraph::snapshot_all(std::size_t max_units) const {
         snap.last_reason =
             static_cast<InvalidateReason>(unit.last_reason.load(std::memory_order_acquire));
         snap.deps.reserve(unit.deps_count);
-        for (std::uint32_t d = 0; d < unit.deps_count; ++d) {
-            const auto idx = unit.deps_begin + d;
+        for (std::uint32_t dep_index = 0; dep_index < unit.deps_count; ++dep_index) {
+            const auto idx = unit.deps_begin + dep_index;
             if (idx < edges_.size())
                 snap.deps.push_back(DepView{edges_[idx].dep_key, edges_[idx].version});
         }
@@ -314,29 +324,32 @@ std::string UnitGraph::render_units(std::size_t max_units) const {
     out += std::to_string(units_.size());
     out += " shown=";
     out += std::to_string(all.size());
-    out += "\n";
-    for (const auto& u : all) {
+    out += '\n';
+    for (const auto& snapshot : all) {
         out += std::format(
             "unit={} src={} def={} node={} body={} tier={} state={} heat={} code={} bytes={} "
             "deps={} reason={}\n",
-            u.id, u.key.source_id, u.key.define_sym, u.key.source_node, u.key.body_id,
-            static_cast<unsigned>(u.key.tier), state_name(u.state), u.heat, u.code_ptr,
-            u.code_bytes + u.data_bytes, u.deps.size(), invalidate_reason_name(u.last_reason));
-        if (!u.deps.empty()) {
+            snapshot.id, snapshot.key.source_id, snapshot.key.define_sym, snapshot.key.source_node,
+            snapshot.key.body_id, static_cast<unsigned>(snapshot.key.tier),
+            state_name(snapshot.state), snapshot.heat, snapshot.code_ptr,
+            snapshot.code_bytes + snapshot.data_bytes, snapshot.deps.size(),
+            invalidate_reason_name(snapshot.last_reason));
+        if (!snapshot.deps.empty()) {
             out += "  deps=";
-            for (std::size_t i = 0; i < u.deps.size(); ++i) {
-                if (i)
-                    out += ",";
-                out += std::format("{:x}:{}", u.deps[i].key, u.deps[i].version);
+            for (std::size_t index = 0; index < snapshot.deps.size(); ++index) {
+                if (index != 0)
+                    out += ',';
+                out +=
+                    std::format("{:x}:{}", snapshot.deps[index].key, snapshot.deps[index].version);
             }
-            out += "\n";
+            out += '\n';
         }
     }
     return out;
 }
 
 UnitStats UnitGraph::stats() const {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     UnitStats out;
     out.units = units_.size();
     for (const auto& unit : units_) {
@@ -393,7 +406,7 @@ std::size_t UnitGraph::memory_bytes() const noexcept {
 }
 
 bool UnitGraph::code_budget_exceeded() const noexcept {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     if (code_budget_bytes_ == 0)
         return false;
     std::uint64_t total = 0;
@@ -405,17 +418,17 @@ bool UnitGraph::code_budget_exceeded() const noexcept {
 }
 
 void UnitGraph::set_code_budget_for_test(std::uint64_t bytes) noexcept {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     code_budget_bytes_ = bytes;
 }
 
 void UnitGraph::set_publish_hook_for_test(std::function<void()> hook) {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     publish_hook_ = std::move(hook);
 }
 
 void UnitGraph::clear_for_test() {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     units_.clear();
     index_.clear();
     edges_.clear();
@@ -428,9 +441,9 @@ void UnitGraph::clear_for_test() {
 }
 
 std::uint64_t define_version_of(const char* name) noexcept {
-    if (name == nullptr || name[0] == '\0')
+    if (name == nullptr || *name == '\0')
         return 0;
-    auto* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(name);
+    auto const* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(name);
     return word->v.load(std::memory_order_acquire);
 }
 
@@ -442,7 +455,7 @@ void invalidate_define_name(std::string_view name, InvalidateReason reason) {
 
 std::size_t invalidate_units_for(const InvalidateChanges& changes, InvalidateReason reason) {
     std::size_t hit = 0;
-    for (std::string_view name : changes.define_names) {
+    for (std::string_view const name : changes.define_names) {
         if (name.empty())
             continue;
         hit += units().invalidate_define_name(name, reason);
@@ -478,46 +491,49 @@ namespace {
 
 } // namespace
 
-struct CompileQueue::Impl final : offload::CompletionSink {
-    std::shared_ptr<const offload::SnapshotInput> input;
-    std::unique_ptr<offload::OffloadPool> pool;
-    mutable std::mutex mu;
-    std::condition_variable cv;
-    std::uint64_t in_flight = 0;
-    std::unordered_set<std::thread::id> seen_threads;
-    std::atomic<std::uint64_t> submitted{0};
-    std::atomic<std::uint64_t> completed{0};
-    std::atomic<std::uint64_t> failed{0};
-    std::atomic<std::uint64_t> rejected{0};
-    std::atomic<std::uint64_t> queued_now{0};
-    std::atomic<std::uint64_t> queue_peak{0};
-    std::atomic<std::uint64_t> enqueue_peak_ns{0};
-    std::uint32_t threads_configured = 2;
-
+class CompileQueue::Impl final : public offload::CompletionSink {
+public:
     Impl() {
-        input = std::make_shared<offload::SnapshotInput>();
+        input_ = std::make_shared<offload::SnapshotInput>();
         offload::OffloadPool::Config cfg;
-        threads_configured = static_cast<std::uint32_t>(adaptive_compile_threads());
-        cfg.threads = threads_configured;
+        threads_configured_ = static_cast<std::uint32_t>(adaptive_compile_threads());
+        cfg.threads = threads_configured_;
         cfg.queue_cap = 512;
         cfg.class_queue_cap = 512;
-        pool = std::make_unique<offload::OffloadPool>(cfg);
+        pool_ = std::make_unique<offload::OffloadPool>(cfg);
     }
     ~Impl() override {
-        if (pool)
-            pool->shutdown();
+        if (pool_)
+            pool_->shutdown();
     }
     void on_complete(std::shared_ptr<offload::Ticket> ticket) noexcept override {
-        completed.fetch_add(1, std::memory_order_relaxed);
+        completed_.fetch_add(1, std::memory_order_relaxed);
         if (ticket && ticket->status.load(std::memory_order_acquire) == offload::Status::Failed)
-            failed.fetch_add(1, std::memory_order_relaxed);
+            failed_.fetch_add(1, std::memory_order_relaxed);
         {
-            std::scoped_lock lock(mu);
-            if (in_flight > 0)
-                --in_flight;
+            std::scoped_lock const lock(mu_);
+            if (in_flight_ > 0)
+                --in_flight_;
         }
-        cv.notify_all();
+        cv_.notify_all();
     }
+
+private:
+    friend class CompileQueue;
+    std::shared_ptr<const offload::SnapshotInput> input_;
+    std::unique_ptr<offload::OffloadPool> pool_;
+    mutable std::mutex mu_;
+    std::condition_variable cv_;
+    std::uint64_t in_flight_ = 0;
+    std::unordered_set<std::thread::id> seen_threads_;
+    std::atomic<std::uint64_t> submitted_{0};
+    std::atomic<std::uint64_t> completed_{0};
+    std::atomic<std::uint64_t> failed_{0};
+    std::atomic<std::uint64_t> rejected_{0};
+    std::atomic<std::uint64_t> queued_now_{0};
+    std::atomic<std::uint64_t> queue_peak_{0};
+    std::atomic<std::uint64_t> enqueue_peak_ns_{0};
+    std::uint32_t threads_configured_ = 2;
 };
 
 CompileQueue::CompileQueue()
@@ -528,87 +544,87 @@ bool CompileQueue::submit(std::function<void()> task, int priority) noexcept {
     (void)priority;
     if (!task || !impl_)
         return false;
-    const auto t0 = std::chrono::steady_clock::now();
+    const auto start_time = std::chrono::steady_clock::now();
     try {
-        impl_->submitted.fetch_add(1, std::memory_order_relaxed);
+        impl_->submitted_.fetch_add(1, std::memory_order_relaxed);
         {
-            std::scoped_lock lock(impl_->mu);
-            ++impl_->in_flight;
+            std::scoped_lock const lock(impl_->mu_);
+            ++impl_->in_flight_;
         }
-        const auto qnow = impl_->queued_now.fetch_add(1, std::memory_order_relaxed) + 1;
-        auto peak = impl_->queue_peak.load(std::memory_order_relaxed);
+        const auto qnow = impl_->queued_now_.fetch_add(1, std::memory_order_relaxed) + 1;
+        auto peak = impl_->queue_peak_.load(std::memory_order_relaxed);
         while (qnow > peak &&
-               !impl_->queue_peak.compare_exchange_weak(peak, qnow, std::memory_order_relaxed)) {
+               !impl_->queue_peak_.compare_exchange_weak(peak, qnow, std::memory_order_relaxed)) {
         }
-        auto ticket = std::make_shared<offload::Ticket>();
+        auto const ticket = std::make_shared<offload::Ticket>();
         auto* self = impl_.get();
         offload::Job job = [self, task = std::move(task)](const offload::SnapshotInput&,
-                                                          std::stop_token stop) mutable {
+                                                          const std::stop_token& stop) mutable {
             {
-                std::scoped_lock lock(self->mu);
-                self->seen_threads.insert(std::this_thread::get_id());
+                std::scoped_lock const lock(self->mu_);
+                self->seen_threads_.insert(std::this_thread::get_id());
             }
             if (stop.stop_requested())
                 return offload::Result{};
             task();
             return offload::Result{};
         };
-        const auto status = impl_->pool->try_submit(std::move(job), impl_->input, ticket,
-                                                    impl_.get(), offload::OffloadClass::Compile);
-        impl_->queued_now.fetch_sub(1, std::memory_order_relaxed);
+        const auto status = impl_->pool_->try_submit(std::move(job), impl_->input_, ticket,
+                                                     impl_.get(), offload::OffloadClass::Compile);
+        impl_->queued_now_.fetch_sub(1, std::memory_order_relaxed);
         if (status != offload::SubmitStatus::Accepted) {
-            impl_->rejected.fetch_add(1, std::memory_order_relaxed);
+            impl_->rejected_.fetch_add(1, std::memory_order_relaxed);
             {
-                std::scoped_lock lock(impl_->mu);
-                if (impl_->in_flight > 0)
-                    --impl_->in_flight;
+                std::scoped_lock const lock(impl_->mu_);
+                if (impl_->in_flight_ > 0)
+                    --impl_->in_flight_;
             }
-            impl_->cv.notify_all();
+            impl_->cv_.notify_all();
             return false;
         }
-        const auto ns =
+        const auto elapsed_ns =
             static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                           std::chrono::steady_clock::now() - t0)
+                                           std::chrono::steady_clock::now() - start_time)
                                            .count());
-        auto old = impl_->enqueue_peak_ns.load(std::memory_order_relaxed);
-        while (ns > old &&
-               !impl_->enqueue_peak_ns.compare_exchange_weak(old, ns, std::memory_order_relaxed)) {
+        auto old = impl_->enqueue_peak_ns_.load(std::memory_order_relaxed);
+        while (elapsed_ns > old && !impl_->enqueue_peak_ns_.compare_exchange_weak(
+                                       old, elapsed_ns, std::memory_order_relaxed)) {
         }
         return true;
     } catch (...) {
         // [SILENCE-PRIM-#6028] allocation failure while enqueueing a
         // compile task is reported to the caller as rejection (fail-closed).
-        impl_->rejected.fetch_add(1, std::memory_order_relaxed);
+        impl_->rejected_.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
 }
 
 std::size_t CompileQueue::queued() const noexcept {
-    return impl_ ? static_cast<std::size_t>(impl_->queued_now.load(std::memory_order_relaxed)) : 0;
+    return impl_ ? static_cast<std::size_t>(impl_->queued_now_.load(std::memory_order_relaxed)) : 0;
 }
 
 void CompileQueue::wait_idle() {
     if (!impl_)
         return;
-    std::unique_lock lock(impl_->mu);
-    impl_->cv.wait(lock, [this] { return impl_->in_flight == 0; });
+    std::unique_lock lock(impl_->mu_);
+    impl_->cv_.wait(lock, [this] { return impl_->in_flight_ == 0; });
 }
 
 CompileQueueStats CompileQueue::stats() const noexcept {
     CompileQueueStats out;
     if (!impl_)
         return out;
-    out.submitted = impl_->submitted.load(std::memory_order_relaxed);
-    out.completed = impl_->completed.load(std::memory_order_relaxed);
-    out.failed = impl_->failed.load(std::memory_order_relaxed);
-    out.rejected = impl_->rejected.load(std::memory_order_relaxed);
+    out.submitted = impl_->submitted_.load(std::memory_order_relaxed);
+    out.completed = impl_->completed_.load(std::memory_order_relaxed);
+    out.failed = impl_->failed_.load(std::memory_order_relaxed);
+    out.rejected = impl_->rejected_.load(std::memory_order_relaxed);
     out.max_queue_depth =
-        static_cast<std::uint32_t>(impl_->queue_peak.load(std::memory_order_relaxed));
-    out.worker_threads = impl_->threads_configured;
-    out.max_scheduler_enqueue_ns = impl_->enqueue_peak_ns.load(std::memory_order_relaxed);
+        static_cast<std::uint32_t>(impl_->queue_peak_.load(std::memory_order_relaxed));
+    out.worker_threads = impl_->threads_configured_;
+    out.max_scheduler_enqueue_ns = impl_->enqueue_peak_ns_.load(std::memory_order_relaxed);
     {
-        std::scoped_lock lock(impl_->mu);
-        out.worker_threads_used = static_cast<std::uint32_t>(impl_->seen_threads.size());
+        std::scoped_lock const lock(impl_->mu_);
+        out.worker_threads_used = static_cast<std::uint32_t>(impl_->seen_threads_.size());
     }
     return out;
 }
@@ -642,7 +658,10 @@ namespace {
     std::unordered_map<UnitKey, StormState, UnitKeyHash> g_storm;
 
     std::mutex g_trace_mu;
-    std::deque<std::string> g_trace_ring;
+    std::deque<std::string>& trace_ring() {
+        static std::deque<std::string> ring;
+        return ring;
+    }
     constexpr std::size_t kTraceRingCap = 256;
 
 } // namespace
@@ -654,19 +673,19 @@ std::uint64_t adaptive_now_ms() noexcept {
 }
 
 bool adaptive_enabled() noexcept {
-    static const bool on = [] {
+    static const bool enabled = [] {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_JIT_ADAPTIVE);
-        return !(raw && raw[0] == '0');
+        return raw == nullptr || *raw != '0';
     }();
-    return on;
+    return enabled;
 }
 
 bool trace_enabled() noexcept {
-    static const bool on = [] {
+    static const bool enabled = [] {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_JIT_ADAPTIVE_TRACE);
-        return raw && raw[0] != '\0' && raw[0] != '0';
+        return raw != nullptr && *raw != '\0' && *raw != '0';
     }();
-    return on;
+    return enabled;
 }
 
 void trace_event(std::string_view event, std::string_view detail) noexcept {
@@ -682,50 +701,52 @@ void trace_event(std::string_view event, std::string_view detail) noexcept {
             line += ' ';
             line.append(detail);
         }
-        std::scoped_lock lock(g_trace_mu);
-        std::fputs(line.c_str(), stderr);
-        std::fputc('\n', stderr);
-        if (g_trace_ring.size() >= kTraceRingCap)
-            g_trace_ring.pop_front();
-        g_trace_ring.push_back(std::move(line));
+        std::scoped_lock const lock(g_trace_mu);
+        (void)std::fputs(line.c_str(), stderr);
+        (void)std::fputc('\n', stderr);
+        auto& ring = trace_ring();
+        if (ring.size() >= kTraceRingCap)
+            ring.pop_front();
+        ring.push_back(std::move(line));
     } catch (...) {
         // [SILENCE-PRIM-#6035] trace is best-effort observability only.
     }
 }
 
 std::vector<std::string> trace_recent(std::size_t max_events) noexcept {
-    std::scoped_lock lock(g_trace_mu);
+    std::scoped_lock const lock(g_trace_mu);
     std::vector<std::string> out;
-    const std::size_t n = std::min(max_events, g_trace_ring.size());
-    out.reserve(n);
-    const auto begin = g_trace_ring.size() - n;
-    for (std::size_t i = begin; i < g_trace_ring.size(); ++i)
-        out.push_back(g_trace_ring[i]);
+    const auto& ring = trace_ring();
+    const std::size_t count = std::min(max_events, ring.size());
+    out.reserve(count);
+    const auto begin = ring.size() - count;
+    for (std::size_t index = begin; index < ring.size(); ++index)
+        out.push_back(ring[index]);
     return out;
 }
 
 void trace_reset_for_test() noexcept {
-    std::scoped_lock lock(g_trace_mu);
-    g_trace_ring.clear();
+    std::scoped_lock const lock(g_trace_mu);
+    trace_ring().clear();
     g_trace_events.store(0, std::memory_order_relaxed);
 }
 
 void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept {
     g_deopts.fetch_add(1, std::memory_order_relaxed);
     g_guard_failures.fetch_add(1, std::memory_order_relaxed);
-    std::scoped_lock lock(g_storm_mu);
-    auto& st = g_storm[key];
+    std::scoped_lock const lock(g_storm_mu);
+    auto& state = g_storm[key];
     constexpr std::uint64_t kWindowMs = 5000;
-    while (!st.failures.empty() && now_ms > st.failures.front() + kWindowMs)
-        st.failures.pop_front();
-    st.failures.push_back(now_ms);
-    if (st.failures.size() >= 3 && st.failures.size() % 3 == 0) {
-        st.level = std::min<std::uint32_t>(st.level + 1, 5);
+    while (!state.failures.empty() && now_ms > state.failures.front() + kWindowMs)
+        state.failures.pop_front();
+    state.failures.push_back(now_ms);
+    if (state.failures.size() >= 3 && state.failures.size() % 3 == 0) {
+        state.level = std::min<std::uint32_t>(state.level + 1, 5);
         trace_event("storm-downgrade", "guard-failure window");
-        const std::uint64_t backoff = 1000ull << (st.level - 1);
-        if (st.until_ms <= now_ms)
+        const std::uint64_t backoff = 1000ull << (state.level - 1);
+        if (state.until_ms <= now_ms)
             g_storm_blacklists.fetch_add(1, std::memory_order_relaxed);
-        st.until_ms = now_ms + backoff;
+        state.until_ms = now_ms + backoff;
         g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
     }
     if (g_storm.size() > 4096) {
@@ -735,45 +756,45 @@ void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept
 }
 
 void storm_note_rebind(const UnitKey& key, std::uint64_t now_ms) noexcept {
-    std::scoped_lock lock(g_storm_mu);
-    auto& st = g_storm[key];
+    std::scoped_lock const lock(g_storm_mu);
+    auto& state = g_storm[key];
     constexpr std::uint64_t kWindowMs = 5000;
-    while (!st.rebinds.empty() && now_ms > st.rebinds.front() + kWindowMs)
-        st.rebinds.pop_front();
-    st.rebinds.push_back(now_ms);
-    if (st.rebinds.size() >= 3) {
-        st.until_ms = std::max(st.until_ms, now_ms + 2000);
+    while (!state.rebinds.empty() && now_ms > state.rebinds.front() + kWindowMs)
+        state.rebinds.pop_front();
+    state.rebinds.push_back(now_ms);
+    if (state.rebinds.size() >= 3) {
+        state.until_ms = std::max(state.until_ms, now_ms + 2000);
         g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
         trace_event("storm-rebind", "rebind churn backoff");
     }
 }
 
 void storm_note_compile_ok(const UnitKey& key) noexcept {
-    std::scoped_lock lock(g_storm_mu);
-    auto it = g_storm.find(key);
-    if (it == g_storm.end())
+    std::scoped_lock const lock(g_storm_mu);
+    auto const entry = g_storm.find(key);
+    if (entry == g_storm.end())
         return;
-    it->second.failures.clear();
-    it->second.level = 0;
-    it->second.until_ms = 0;
+    entry->second.failures.clear();
+    entry->second.level = 0;
+    entry->second.until_ms = 0;
 }
 
 StormDecision storm_check(const UnitKey& key, std::uint64_t now_ms) noexcept {
     StormDecision decision;
-    std::scoped_lock lock(g_storm_mu);
-    auto it = g_storm.find(key);
-    if (it == g_storm.end())
+    std::scoped_lock const lock(g_storm_mu);
+    auto const entry = g_storm.find(key);
+    if (entry == g_storm.end())
         return decision;
-    decision.recent_failures = static_cast<std::uint32_t>(it->second.failures.size());
-    if (it->second.until_ms > now_ms) {
+    decision.recent_failures = static_cast<std::uint32_t>(entry->second.failures.size());
+    if (entry->second.until_ms > now_ms) {
         decision.allow = false;
-        decision.retry_after_ms = it->second.until_ms - now_ms;
+        decision.retry_after_ms = entry->second.until_ms - now_ms;
     }
     return decision;
 }
 
 void storm_reset_for_test() noexcept {
-    std::scoped_lock lock(g_storm_mu);
+    std::scoped_lock const lock(g_storm_mu);
     g_storm.clear();
     g_deopts.store(0, std::memory_order_relaxed);
     g_guard_failures.store(0, std::memory_order_relaxed);
@@ -787,10 +808,11 @@ std::uint64_t code_budget_limit() noexcept {
         return override;
     static const std::uint64_t limit = [] {
         const char* raw_mb = ::aura::config::raw(::aura::config::Key::AURA_JIT_CODE_CACHE_MB);
-        if (raw_mb && raw_mb[0]) {
-            const long long mb = std::atoll(raw_mb);
-            if (mb > 0)
-                return static_cast<std::uint64_t>(static_cast<std::uint64_t>(mb) * 1024ull *
+        if (raw_mb != nullptr && *raw_mb != '\0') {
+            char* end = nullptr;
+            const long long megabytes = std::strtoll(raw_mb, &end, 10);
+            if (end != raw_mb && *end == '\0' && megabytes > 0)
+                return static_cast<std::uint64_t>(static_cast<std::uint64_t>(megabytes) * 1024ull *
                                                   1024ull);
         }
         const long pages = ::sysconf(_SC_PHYS_PAGES);
@@ -799,8 +821,8 @@ std::uint64_t code_budget_limit() noexcept {
         if (pages > 0 && page_bytes > 0)
             mem = static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(page_bytes);
         const std::uint64_t two_pct = mem / 50;
-        const std::uint64_t cap = static_cast<std::uint64_t>(256ull * 1024ull * 1024ull);
-        return std::min<std::uint64_t>(two_pct, cap);
+        const auto max_bytes = static_cast<std::uint64_t>(256ull * 1024ull * 1024ull);
+        return std::min<std::uint64_t>(two_pct, max_bytes);
     }();
     return limit;
 }
@@ -819,14 +841,14 @@ bool code_budget_admit(std::uint64_t bytes) noexcept {
 
 bool code_budget_evict_one(std::uint64_t* freed_bytes) noexcept {
     UnitId evicted = kInvalidUnit;
-    const bool ok = units().evict_coldest(&evicted);
-    if (ok) {
+    const bool success = units().evict_coldest(&evicted);
+    if (success) {
         g_code_evictions.fetch_add(1, std::memory_order_relaxed);
-        if (freed_bytes)
+        if (freed_bytes != nullptr)
             *freed_bytes = evicted == kInvalidUnit ? 0 : 512;
         trace_event("evict", "coldest live unit");
     }
-    return ok;
+    return success;
 }
 
 void set_code_budget_for_test(std::uint64_t bytes) noexcept {
@@ -845,10 +867,10 @@ void note_disk_corrupt() noexcept {
 
 AdaptiveStats adaptive_stats() noexcept {
     AdaptiveStats out;
-    const auto u = units().stats();
-    out.units_total = u.units;
-    out.units_live = u.live;
-    out.units_invalidated = u.invalidated;
+    const auto unit_stats = units().stats();
+    out.units_total = unit_stats.units;
+    out.units_live = unit_stats.live;
+    out.units_invalidated = unit_stats.invalidated;
     const auto snaps = units().snapshot_all(1'000'000);
     for (const auto& snap : snaps) {
         if (snap.state != UnitState::Live)
@@ -858,24 +880,24 @@ AdaptiveStats adaptive_stats() noexcept {
         else
             ++out.units_tier1;
     }
-    out.compiles = u.compile_attempts;
-    out.compile_failures = u.compile_failures;
-    out.dropped_stale = u.dropped_stale;
-    out.publish_torn = u.publish_torn;
-    out.invalidations = u.invalidations;
-    out.evictions = u.evictions;
+    out.compiles = unit_stats.compile_attempts;
+    out.compile_failures = unit_stats.compile_failures;
+    out.dropped_stale = unit_stats.dropped_stale;
+    out.publish_torn = unit_stats.publish_torn;
+    out.invalidations = unit_stats.invalidations;
+    out.evictions = unit_stats.evictions;
     out.deopts = g_deopts.load(std::memory_order_relaxed);
     out.guard_failures = g_guard_failures.load(std::memory_order_relaxed);
     out.storm_blacklist_events = g_storm_blacklists.load(std::memory_order_relaxed);
     out.storm_downgrades = g_storm_downgrades.load(std::memory_order_relaxed);
-    out.code_bytes = u.code_bytes;
+    out.code_bytes = unit_stats.code_bytes;
     out.code_budget = code_budget_limit();
     out.code_evictions = g_code_evictions.load(std::memory_order_relaxed);
-    const auto cq = compile_queue().stats();
+    const auto queue_stats = compile_queue().stats();
     out.compile_queue_depth = compile_queue().queued();
-    out.compile_workers = cq.worker_threads;
-    out.compile_workers_used = cq.worker_threads_used;
-    out.compile_max_enqueue_ns = cq.max_scheduler_enqueue_ns;
+    out.compile_workers = queue_stats.worker_threads;
+    out.compile_workers_used = queue_stats.worker_threads_used;
+    out.compile_max_enqueue_ns = queue_stats.max_scheduler_enqueue_ns;
     out.trace_events = g_trace_events.load(std::memory_order_relaxed);
     out.disk_hits = g_disk_hits.load(std::memory_order_relaxed);
     out.disk_misses = g_disk_misses.load(std::memory_order_relaxed);
@@ -884,30 +906,30 @@ AdaptiveStats adaptive_stats() noexcept {
 }
 
 bool UnitGraph::evict_coldest(UnitId* evicted) noexcept {
-    Lock lock(mu_, Level::DepGraph);
+    Lock const lock(mu_, Level::DepGraph);
     UnitId best = kInvalidUnit;
     std::uint64_t best_score = UINT64_MAX;
-    for (std::size_t i = 0; i < units_.size(); ++i) {
-        Unit& u = units_[i];
-        if (static_cast<UnitState>(u.state.load(std::memory_order_acquire)) != UnitState::Live)
+    for (std::size_t index = 0; index < units_.size(); ++index) {
+        Unit const& unit = units_[index];
+        if (static_cast<UnitState>(unit.state.load(std::memory_order_acquire)) != UnitState::Live)
             continue;
-        const auto heat = u.heat.load(std::memory_order_relaxed);
+        const auto heat = unit.heat.load(std::memory_order_relaxed);
         const auto score = heat == 0 ? 0
                                      : static_cast<std::uint64_t>(heat) * 1024 /
-                                           std::max<std::uint32_t>(u.code_bytes, 1);
+                                           std::max<std::uint32_t>(unit.code_bytes, 1);
         if (score < best_score) {
             best_score = score;
-            best = static_cast<UnitId>(i);
+            best = static_cast<UnitId>(index);
         }
     }
     if (best == kInvalidUnit)
         return false;
-    Unit& u = units_[best];
-    u.state.store(static_cast<std::uint8_t>(UnitState::Retired), std::memory_order_release);
-    u.last_reason.store(static_cast<std::uint8_t>(InvalidateReason::Evict),
-                        std::memory_order_release);
+    Unit& unit = units_[best];
+    unit.state.store(static_cast<std::uint8_t>(UnitState::Retired), std::memory_order_release);
+    unit.last_reason.store(static_cast<std::uint8_t>(InvalidateReason::Evict),
+                           std::memory_order_release);
     ++evictions_;
-    if (evicted)
+    if (evicted != nullptr)
         *evicted = best;
     return true;
 }

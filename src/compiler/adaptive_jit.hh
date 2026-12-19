@@ -7,6 +7,7 @@
 
 #include "compiler/hotness.hh"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -47,8 +49,8 @@ enum class InvalidateReason : std::uint8_t {
     Manual = 10,
 };
 
-const char* state_name(UnitState s) noexcept;
-const char* invalidate_reason_name(InvalidateReason r) noexcept;
+const char* state_name(UnitState state) noexcept;
+const char* invalidate_reason_name(InvalidateReason reason) noexcept;
 
 // P3 UnitKey: source identity + define symbol + source node + body id, plus
 // tier and specialization hash so tier1/tier2 are distinct units.
@@ -59,51 +61,52 @@ struct UnitKey {
     std::uint32_t source_node = kInvalidUnit;
     std::uint32_t body_id = kInvalidUnit;
     std::uint8_t tier = 1;
-    std::uint8_t reserved[3]{};
-
-    bool operator==(const UnitKey& o) const noexcept = default;
-    auto operator<=>(const UnitKey& o) const noexcept = default;
+    std::array<std::uint8_t, 3> reserved{};
 };
+
+inline bool operator==(const UnitKey& lhs, const UnitKey& rhs) noexcept {
+    return std::tie(lhs.source_id, lhs.spec_hash, lhs.define_sym, lhs.source_node, lhs.body_id,
+                    lhs.tier, lhs.reserved) == std::tie(rhs.source_id, rhs.spec_hash,
+                                                        rhs.define_sym, rhs.source_node,
+                                                        rhs.body_id, rhs.tier, rhs.reserved);
+}
+
+inline auto operator<=>(const UnitKey& lhs, const UnitKey& rhs) noexcept {
+    return std::tie(lhs.source_id, lhs.spec_hash, lhs.define_sym, lhs.source_node, lhs.body_id,
+                    lhs.tier, lhs.reserved) <=> std::tie(rhs.source_id, rhs.spec_hash,
+                                                         rhs.define_sym, rhs.source_node,
+                                                         rhs.body_id, rhs.tier, rhs.reserved);
+}
 
 struct UnitKeyHash {
-    std::size_t operator()(const UnitKey& k) const noexcept {
-        std::uint64_t h = k.source_id * 0x9e3779b97f4a7c15ull;
-        h += k.spec_hash * 0xbf58476d1ce4e5b9ull;
-        h += (static_cast<std::uint64_t>(k.define_sym) << 32) | k.source_node;
-        h += (static_cast<std::uint64_t>(k.body_id) << 8) | k.tier;
-        return static_cast<std::size_t>(h);
+    std::size_t operator()(const UnitKey& key) const noexcept {
+        std::uint64_t hash = key.source_id * 0x9e3779b97f4a7c15ull;
+        hash += key.spec_hash * 0xbf58476d1ce4e5b9ull;
+        hash += (static_cast<std::uint64_t>(key.define_sym) << 32u) |
+                static_cast<std::uint64_t>(key.source_node);
+        hash +=
+            (static_cast<std::uint64_t>(key.body_id) << 8u) | static_cast<std::uint64_t>(key.tier);
+        return static_cast<std::size_t>(hash);
     }
 };
-
-inline UnitKey unit_key_from_hotness(const hotness::UnitKey& k, std::uint8_t tier = 1,
-                                     std::uint64_t spec_hash = 0) noexcept {
-    UnitKey out;
-    out.source_id = k.source_id;
-    out.spec_hash = spec_hash;
-    out.define_sym = k.define_sym;
-    out.source_node = k.source_node;
-    out.body_id = k.body_id;
-    out.tier = tier;
-    return out;
-}
 
 // Dependency key encoding (one 64-bit word keeps the graph compact):
 // kind 0 = DefineVersion atomic pointer, 1 = shape id, 2 = layout id,
 // 3 = global-constant id.
 inline constexpr std::uint64_t kDepKindShift = 62;
-inline constexpr std::uint64_t kDepPayloadMask = (1ull << 62) - 1;
+inline constexpr std::uint64_t kDepPayloadMask = 0x3fffffffffffffffull;
 
 inline std::uint64_t dep_define_key(const std::atomic<std::uint64_t>* cell) noexcept {
     return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(cell)) & kDepPayloadMask;
 }
-inline std::uint64_t dep_shape_key(std::uint64_t id) noexcept {
-    return (1ull << kDepKindShift) | (id & kDepPayloadMask);
+inline std::uint64_t dep_shape_key(std::uint64_t dep_id) noexcept {
+    return (1ull << kDepKindShift) | (dep_id & kDepPayloadMask);
 }
-inline std::uint64_t dep_layout_key(std::uint64_t id) noexcept {
-    return (2ull << kDepKindShift) | (id & kDepPayloadMask);
+inline std::uint64_t dep_layout_key(std::uint64_t dep_id) noexcept {
+    return (2ull << kDepKindShift) | (dep_id & kDepPayloadMask);
 }
-inline std::uint64_t dep_global_key(std::uint64_t id) noexcept {
-    return (3ull << kDepKindShift) | (id & kDepPayloadMask);
+inline std::uint64_t dep_global_key(std::uint64_t dep_id) noexcept {
+    return (3ull << kDepKindShift) | (dep_id & kDepPayloadMask);
 }
 inline bool dep_is_define(std::uint64_t key) noexcept {
     return (key >> kDepKindShift) == 0;
@@ -112,6 +115,16 @@ inline bool dep_is_define(std::uint64_t key) noexcept {
 struct DepSpec {
     std::uint64_t key = 0;
     std::uint64_t version = 0;
+};
+
+struct PublishSpec {
+    UnitId unit_id = kInvalidUnit;
+    std::uint64_t code_ptr = 0;
+    std::vector<DepSpec> deps;
+    std::uint64_t profile_hash = 0;
+    std::uint64_t ast_hash = 0;
+    std::uint32_t code_bytes = 0;
+    std::uint32_t data_bytes = 0;
 };
 
 struct DepView {
@@ -172,18 +185,14 @@ public:
     // Publish compiled code. Validates DefineVersion dependencies against the
     // current words; a moved version fails closed (publish_torn++). The test
     // hook runs before validation to model a rebind between snapshot/publish.
-    bool publish(UnitId id, std::uint64_t code_ptr, std::vector<DepSpec> deps,
-                 std::uint64_t profile_hash, std::uint64_t ast_hash, std::uint32_t code_bytes,
-                 std::uint32_t data_bytes);
-    bool publish_new(const UnitKey& key, std::uint64_t code_ptr, std::vector<DepSpec> deps,
-                     std::uint64_t profile_hash, std::uint64_t ast_hash, std::uint32_t code_bytes,
-                     std::uint32_t data_bytes);
+    bool publish(const PublishSpec& spec);
+    bool publish_new(const UnitKey& key, PublishSpec spec);
 
-    void set_state(UnitId id, UnitState state);
-    void note_heat(UnitId id, std::uint32_t delta = 1) noexcept;
-    void note_compile_attempt(bool ok) noexcept;
+    void set_state(UnitId unit_id, UnitState state);
+    void note_heat(UnitId unit_id, std::uint32_t delta = 1) noexcept;
+    void note_compile_attempt(bool success) noexcept;
     void note_dropped_stale() noexcept;
-    void retire(UnitId id, InvalidateReason reason = InvalidateReason::Manual);
+    void retire(UnitId unit_id, InvalidateReason reason = InvalidateReason::Manual);
 
     // Invalidate all units that declared a dependency on dep_key. Returns the
     // number of units transitioned to Invalidated.
@@ -192,7 +201,7 @@ public:
                                        InvalidateReason reason);
     std::size_t invalidate_define_name(std::string_view name, InvalidateReason reason);
 
-    [[nodiscard]] UnitSnapshot snapshot(UnitId id) const;
+    [[nodiscard]] UnitSnapshot snapshot(UnitId unit_id) const;
     [[nodiscard]] std::vector<UnitSnapshot> snapshot_all(std::size_t max_units) const;
     [[nodiscard]] std::string render_units(std::size_t max_units = 256) const;
     [[nodiscard]] UnitStats stats() const;
@@ -208,11 +217,16 @@ public:
     void clear_for_test();
 
 private:
-    struct Unit {
+    class Unit {
+    public:
         explicit Unit(const UnitKey& key_in)
             : key(key_in) {}
         Unit(const Unit&) = delete;
         Unit& operator=(const Unit&) = delete;
+        ~Unit() = default;
+
+    private:
+        friend class UnitGraph;
         UnitKey key;                                 // 32
         std::atomic<std::uint64_t> code_ptr{0};      // 8
         std::atomic<std::uint64_t> last_used{0};     // 8

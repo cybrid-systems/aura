@@ -1853,8 +1853,9 @@ namespace {
         if (fb.on) {
             const bool ov =
                 operand_is_number(a) && operand_is_number(b) && is_error(locals[ops[0]]);
-            feedback::note_arith(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                 fb_lat(a), fb_lat(b), ov);
+            feedback::note_arith(fb.row,
+                                 feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                                 {fb_lat(a), fb_lat(b)}, ov);
         }
         return IrFlow::cont(); // next instruction
     }
@@ -1993,10 +1994,11 @@ namespace {
                 const auto lat = fb_lat(av);
                 const auto sample = fb_value_sample(av, st.context.evaluator);
                 if (fb.on)
-                    feedback::note_arg(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                       ops[1], fb.free_count, lat, &sample);
+                    feedback::note_arg(
+                        fb.row, feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                        {ops[1], fb.free_count, lat}, &sample);
                 else if (fb.arg_row)
-                    feedback::note_arg_profile(fb.arg_row, ops[1], fb.free_count, lat, &sample);
+                    feedback::note_arg_profile(fb.arg_row, {ops[1], fb.free_count, lat}, &sample);
                 // Issue #4439: bind the caller value unchanged. A negative
                 // fixnum is that integer. Define and let emit NewCell, and
                 // st.next_cell_id starts at 1, so one cell makes
@@ -2023,8 +2025,9 @@ namespace {
         switch (instr.opcode) {
             case IROpcode::Eq: {
                 if (fb.on)
-                    feedback::note_cmp(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                       fb_lat(locals[ops[1]]), fb_lat(locals[ops[2]]));
+                    feedback::note_cmp(
+                        fb.row, feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                        {fb_lat(locals[ops[1]]), fb_lat(locals[ops[2]])});
                 // Content-aware equality (not just raw pointer comparison).
                 // ops[3] == 1 is numeric `=` (Issue #4463). eq?/eqv? keep
                 // ops[3] == 0 and stay identity.
@@ -2081,8 +2084,9 @@ namespace {
             case IROpcode::Le:
             case IROpcode::Ge: {
                 if (fb.on)
-                    feedback::note_cmp(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                       fb_lat(locals[ops[1]]), fb_lat(locals[ops[2]]));
+                    feedback::note_cmp(
+                        fb.row, feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                        {fb_lat(locals[ops[1]]), fb_lat(locals[ops[2]])});
                 auto& a = locals[ops[1]];
                 auto& b = locals[ops[2]];
                 if (!operand_is_number(a) || !operand_is_number(b)) {
@@ -2319,7 +2323,9 @@ namespace {
                         ir_hot_record_backedge(func); // Issue #6025
                     if (fb.on) {
                         feedback::note_branch(
-                            fb.row, fb.site(current, static_cast<std::uint32_t>(ii)), taken);
+                            fb.row,
+                            feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                            taken);
                         if (dest <= current)
                             feedback::note_back(fb);
                     }
@@ -2547,10 +2553,10 @@ namespace {
             }
             case IROpcode::Car: {
                 if (fb.on)
-                    feedback::note_recv(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                        feedback::kKindCar,
-                                        is_pair(locals[ops[1]]) ? feedback::kRecvPair
-                                                                : feedback::kRecvOther);
+                    feedback::note_recv(
+                        fb.row, feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                        {feedback::kKindCar,
+                         is_pair(locals[ops[1]]) ? feedback::kRecvPair : feedback::kRecvOther});
                 auto pfn = st.context.primitives.lookup("car");
                 if (pfn) {
                     locals[ops[0]] = (*pfn)({locals[ops[1]]});
@@ -2562,10 +2568,10 @@ namespace {
             }
             case IROpcode::Cdr: {
                 if (fb.on)
-                    feedback::note_recv(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                        feedback::kKindCdr,
-                                        is_pair(locals[ops[1]]) ? feedback::kRecvPair
-                                                                : feedback::kRecvOther);
+                    feedback::note_recv(
+                        fb.row, feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                        {feedback::kKindCdr,
+                         is_pair(locals[ops[1]]) ? feedback::kRecvPair : feedback::kRecvOther});
                 auto pfn = st.context.primitives.lookup("cdr");
                 if (pfn) {
                     locals[ops[0]] = (*pfn)({locals[ops[1]]});
@@ -2640,8 +2646,9 @@ namespace {
                 // Create an error value by calling the raise primitive
             case IROpcode::HashRef: {
                 if (fb.on)
-                    feedback::note_recv(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                        feedback::kKindHash, feedback::kRecvHash);
+                    feedback::note_recv(
+                        fb.row, feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
+                        {feedback::kKindHash, feedback::kRecvHash});
                 auto pfn = st.context.primitives.lookup("hash-ref");
                 if (pfn) {
                     auto& hash_val = locals[ops[1]];
@@ -2965,7 +2972,8 @@ namespace {
                     }
                     if (fb.on)
                         feedback::note_call_target(
-                            fb.row, fb.site(current, ii),
+                            fb.row,
+                            feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
                             ir_feedback_call_target(closure.func_id, callee_func));
                     if (tail && &callee_func == &func)
                         ir_hot_record_backedge(callee_func);
@@ -3278,7 +3286,8 @@ namespace {
                     }
                     if (fb.on)
                         feedback::note_call_target(
-                            fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
+                            fb.row,
+                            feedback::site_of(fb, {current, static_cast<std::uint32_t>(ii)}),
                             ir_feedback_call_target(closure.func_id, callee_func));
                     if (tail && &callee_func == &func)
                         ir_hot_record_backedge(callee_func);

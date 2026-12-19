@@ -27,10 +27,11 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -96,35 +97,17 @@ struct Site {
     std::atomic<std::uint8_t> overflow{0};
     std::atomic<std::uint8_t> taken{0};
     std::atomic<std::uint8_t> not_taken{0};
-    std::atomic<std::uint32_t> target[4];
+    std::array<std::atomic<std::uint32_t>, 4> target{};
     // Issue #6026: call-target UnitKey + DefineVersion snapshot per slot.
-    std::atomic<std::uint64_t> target_source_id[4]{};
-    std::atomic<std::uint32_t> target_define_sym[4]{};
-    std::atomic<std::uint32_t> target_source_node[4]{};
-    std::atomic<std::uint32_t> target_body_id[4]{};
-    std::atomic<std::uint64_t> target_define_version[4]{};
-    std::atomic<std::uintptr_t> target_version_cell[4]{};
+    std::array<std::atomic<std::uint64_t>, 4> target_source_id{};
+    std::array<std::atomic<std::uint32_t>, 4> target_define_sym{};
+    std::array<std::atomic<std::uint32_t>, 4> target_source_node{};
+    std::array<std::atomic<std::uint32_t>, 4> target_body_id{};
+    std::array<std::atomic<std::uint64_t>, 4> target_define_version{};
+    std::array<std::atomic<std::uintptr_t>, 4> target_version_cell{};
     std::atomic<std::uint8_t> ntargets{0};
     std::atomic<std::uint8_t> mega{0};
     std::atomic<std::uint8_t> kind{kKindNone};
-
-    Site() noexcept {
-        for (auto& t : target)
-            t.store(kEmptyTarget, std::memory_order_relaxed);
-        for (std::size_t i = 0; i < 4; ++i) {
-            target_source_id[i].store(0, std::memory_order_relaxed);
-            target_define_sym[i].store(0, std::memory_order_relaxed);
-            target_source_node[i].store(0, std::memory_order_relaxed);
-            target_body_id[i].store(0, std::memory_order_relaxed);
-            target_define_version[i].store(0, std::memory_order_relaxed);
-            target_version_cell[i].store(0, std::memory_order_relaxed);
-        }
-    }
-    Site(const Site&) = delete;
-    Site& operator=(const Site&) = delete;
-    Site(Site&&) = delete;
-    Site& operator=(Site&&) = delete;
-    ~Site() = default;
 };
 
 struct Row {
@@ -134,15 +117,20 @@ struct Row {
     std::uint32_t site_count = 0;
     std::uint64_t fingerprint = 0;
     std::unique_ptr<Site[]> sites;
-    std::atomic<std::uint8_t> arg_lat[kMaxUserArgs]{};
+    std::array<std::atomic<std::uint8_t>, kMaxUserArgs> arg_lat{};
     // Issue #6026: per-argument value profile: none -> single -> multi.
-    std::atomic<std::uint8_t> arg_val_state[kMaxUserArgs]{};
-    std::atomic<std::uint8_t> arg_val_kind[kMaxUserArgs]{};
-    std::atomic<std::uint64_t> arg_val_word[kMaxUserArgs]{};
-    std::atomic<std::uint16_t> arg_val_len[kMaxUserArgs]{};
+    std::array<std::atomic<std::uint8_t>, kMaxUserArgs> arg_val_state{};
+    std::array<std::atomic<std::uint8_t>, kMaxUserArgs> arg_val_kind{};
+    std::array<std::atomic<std::uint64_t>, kMaxUserArgs> arg_val_word{};
+    std::array<std::atomic<std::uint16_t>, kMaxUserArgs> arg_val_len{};
     std::atomic<std::uint32_t> entries{0};
     std::atomic<std::uint32_t> back_edges{0};
     std::atomic<std::uint8_t> cooled{0};
+};
+
+struct BlockSite {
+    std::uint32_t block = 0;
+    std::uint32_t instruction = 0;
 };
 
 struct Recorder {
@@ -153,15 +141,15 @@ struct Recorder {
     bool on = false;
     std::uint32_t backs = 0;
     std::uint32_t free_count = 0;
-    std::uint32_t base[kMaxBlocks]{};
+    std::array<std::uint32_t, kMaxBlocks> base{};
     std::uint32_t nblocks = 0;
-
-    [[nodiscard]] std::uint32_t site(std::uint32_t block, std::uint32_t ii) const noexcept {
-        if (!on || block >= nblocks)
-            return kEmptyTarget;
-        return base[block] + ii;
-    }
 };
+
+[[nodiscard]] inline std::uint32_t site_of(const Recorder& recorder, BlockSite position) noexcept {
+    if (!recorder.on || position.block >= recorder.nblocks)
+        return kEmptyTarget;
+    return recorder.base.at(position.block) + position.instruction;
+}
 
 struct EnterInfo {
     const void* key = nullptr;
@@ -172,7 +160,7 @@ struct EnterInfo {
     std::uint32_t site_count = 0;
     std::uint64_t fingerprint = 0;
     std::uint32_t nblocks = 0;
-    std::uint32_t bases[kMaxBlocks]{};
+    std::array<std::uint32_t, kMaxBlocks> bases{};
 };
 
 struct ArgSlot {
@@ -211,7 +199,7 @@ namespace detail {
     struct TlsEntry {
         const void* key = nullptr;
         std::shared_ptr<Row> row;
-        std::uint32_t bases[kMaxBlocks]{};
+        std::array<std::uint32_t, kMaxBlocks> bases{};
         std::uint32_t nblocks = 0;
         std::uint32_t free_count = 0;
         bool known_off = false;
@@ -223,7 +211,7 @@ namespace detail {
         // function, exactly as with the old single slot.
         TlsEntry* cur = nullptr;
         std::uint64_t epoch = 0;
-        TlsEntry entries[kEnterCacheSize];
+        std::array<TlsEntry, kEnterCacheSize> entries{};
         std::uint32_t next = 0;
         std::uint32_t used = 0;
     };
@@ -251,45 +239,45 @@ namespace detail {
 #endif
 
     inline Tls& tls_slot() noexcept {
-        static thread_local Tls t;
-        return t;
+        static thread_local Tls tls;
+        return tls;
     }
 
     inline std::uint32_t read_budget(::aura::config::Key env, std::uint32_t fallback) noexcept {
-        const char* v = ::aura::config::raw(env);
-        if (!v || !*v)
+        const char* raw = ::aura::config::raw(env);
+        if (raw == nullptr || *raw == '\0')
             return fallback;
         char* end = nullptr;
-        long n = std::strtol(v, &end, 10);
-        if (end == v || n <= 0 || n > 1000000)
+        const long parsed = std::strtol(raw, &end, 10);
+        if (end == raw || *end != '\0' || parsed <= 0 || parsed > 1000000)
             return fallback;
-        return static_cast<std::uint32_t>(n);
+        return static_cast<std::uint32_t>(parsed);
     }
 
     // Issue #6026: P2 profile dimension switch (value state + target
     // metadata). Existing #4568 lattices remain as before when disabled.
     inline bool profile_enabled() noexcept {
-        static const bool on = [] {
+        static const bool enabled = [] {
             const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FEEDBACK_PROFILE);
-            return !(raw != nullptr && raw[0] == '0');
+            return raw == nullptr || *raw != '0';
         }();
-        return on;
+        return enabled;
     }
 
     inline std::uint32_t back_edge_budget() noexcept {
-        static const std::uint32_t v =
+        static const std::uint32_t value =
             read_budget(::aura::config::Key::AURA_FEEDBACK_BACK_EDGES, kDefaultBackEdges);
-        return v;
+        return value;
     }
 
     inline std::uint32_t enter_cache_size() noexcept {
-        static const std::uint32_t v = [] {
+        static const std::uint32_t value = [] {
             const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FEEDBACK_TLS_CACHE);
-            if (raw && raw[0] == '0')
+            if (raw != nullptr && *raw == '0')
                 return 1u;
             return kEnterCacheSize;
         }();
-        return v;
+        return value;
     }
 
     // The cached entry for key, or nullptr. Epoch-checked: a stale
@@ -299,44 +287,42 @@ namespace detail {
         auto& tls = tls_slot();
         if (tls.epoch != table().epoch.load(std::memory_order_acquire))
             return nullptr;
-        for (std::uint32_t i = 0; i < tls.used; ++i) {
-            TlsEntry& e = tls.entries[i];
-            if (e.key == key && e.row)
-                return &e;
+        for (std::uint32_t index = 0; index < tls.used; ++index) {
+            TlsEntry& entry = tls.entries.at(index);
+            if (entry.key == key && entry.row != nullptr)
+                return &entry;
         }
         return nullptr;
     }
 
     inline std::uint32_t entry_budget() noexcept {
-        static const std::uint32_t v =
+        static const std::uint32_t value =
             read_budget(::aura::config::Key::AURA_FEEDBACK_ENTRIES, kDefaultEntries);
-        return v;
+        return value;
     }
 
-    inline bool public_name(std::string_view n) noexcept {
-        if (n.empty() || n == "__lambda__" || n == "__self_placeholder__" || n == "__top__")
+    inline bool public_name(std::string_view name) noexcept {
+        if (name.empty() || name == "__lambda__" || name == "__self_placeholder__" ||
+            name == "__top__")
             return false;
-        if (n.starts_with("__lambda__"))
+        if (name.starts_with("__lambda__"))
             return false;
         return true;
     }
 
-    inline bool name_matches(std::string_view row, std::string_view q) noexcept {
-        if (q.empty())
+    inline bool name_matches(std::string_view row, std::string_view query) noexcept {
+        if (query.empty())
             return false;
-        if (row == q)
+        if (row == query)
             return true;
-        return row.size() > q.size() && row.starts_with(q) && row[q.size()] == '#';
+        return row.size() > query.size() && row.starts_with(query) && row[query.size()] == '#';
     }
 
-    inline std::string map_key(const EnterInfo& in) {
-        std::string_view n(in.name ? in.name : "", in.name_len);
-        if (public_name(n))
-            return std::string(n);
-        std::array<char, 32> buf;
-        std::snprintf(buf.data(), buf.size(), "#%lx",
-                      static_cast<unsigned long>(aura::core::address_bits(in.key)));
-        return std::string(buf.data());
+    inline std::string map_key(const EnterInfo& info) {
+        std::string_view const name_view(info.name != nullptr ? info.name : "", info.name_len);
+        if (public_name(name_view))
+            return std::string(name_view);
+        return std::format("#{:x}", aura::core::address_bits(info.key));
     }
 
     inline constexpr bool lat_terminal(std::uint8_t lat) noexcept {
@@ -350,7 +336,7 @@ namespace detail {
             return obs;
         if (lat_terminal(cur) || lat_terminal(obs))
             return kOther;
-        const std::uint8_t next = static_cast<std::uint8_t>(cur | obs);
+        const auto next = static_cast<std::uint8_t>(cur | obs);
         return (next == kFixnum || next == kFloat || next == kLatTrackedMask) ? next : kOther;
     }
 
@@ -367,9 +353,9 @@ namespace detail {
     }
 
     inline void bump_sat(std::atomic<std::uint8_t>& cell) noexcept {
-        std::uint8_t v = cell.load(std::memory_order_relaxed);
-        while (v < 255 &&
-               !cell.compare_exchange_weak(v, static_cast<std::uint8_t>(v + 1),
+        std::uint8_t current = cell.load(std::memory_order_relaxed);
+        while (current < 255 &&
+               !cell.compare_exchange_weak(current, static_cast<std::uint8_t>(current + 1),
                                            std::memory_order_relaxed, std::memory_order_relaxed)) {
         }
     }
@@ -389,90 +375,94 @@ namespace detail {
         }
     }
 
-    inline std::shared_ptr<Row> make_row(const EnterInfo& in, const std::string& key) {
+    inline std::shared_ptr<Row> make_row(const EnterInfo& info, const std::string& key) {
         auto row = std::make_shared<Row>();
-        std::string_view n(in.name ? in.name : "", in.name_len);
-        row->name = public_name(n) ? std::string(n) : key;
-        row->free_count = in.free_count;
-        row->arg_count = in.arg_count;
-        row->fingerprint = in.fingerprint;
-        row->site_count = in.site_count > kMaxSites ? kMaxSites : in.site_count;
-        if (row->site_count)
+        std::string_view const name_view(info.name != nullptr ? info.name : "", info.name_len);
+        row->name = public_name(name_view) ? std::string(name_view) : key;
+        row->free_count = info.free_count;
+        row->arg_count = info.arg_count;
+        row->fingerprint = info.fingerprint;
+        row->site_count = info.site_count > kMaxSites ? kMaxSites : info.site_count;
+        if (row->site_count != 0) {
             row->sites = std::make_unique<Site[]>(row->site_count);
+            for (std::uint32_t index = 0; index < row->site_count; ++index)
+                for (auto& target : row->sites[index].target)
+                    target.store(kEmptyTarget, std::memory_order_relaxed);
+        }
         return row;
     }
 
-    inline void fill_rec(Recorder& r, TlsEntry& e) noexcept {
-        r.hold = e.row;
-        r.row = e.row.get();
-        r.arg_row = r.row;
-        r.free_count = e.free_count;
-        r.nblocks = e.nblocks;
-        for (std::uint32_t i = 0; i < e.nblocks && i < kMaxBlocks; ++i)
-            r.base[i] = e.bases[i];
-        const auto n = e.row->entries.fetch_add(1, std::memory_order_relaxed);
-        const bool cooled = e.row->cooled.load(std::memory_order_relaxed) != 0;
-        r.on = !cooled && n < entry_budget();
-        if (!r.on)
-            e.known_off = true;
+    inline void fill_rec(Recorder& recorder, TlsEntry& entry) noexcept {
+        recorder.hold = entry.row;
+        recorder.row = entry.row.get();
+        recorder.arg_row = recorder.row;
+        recorder.free_count = entry.free_count;
+        recorder.nblocks = entry.nblocks;
+        for (std::uint32_t index = 0; index < entry.nblocks && index < kMaxBlocks; ++index)
+            recorder.base.at(index) = entry.bases.at(index);
+        const auto entries = entry.row->entries.fetch_add(1, std::memory_order_relaxed);
+        const bool cooled = entry.row->cooled.load(std::memory_order_relaxed) != 0;
+        recorder.on = !cooled && entries < entry_budget();
+        if (!recorder.on)
+            entry.known_off = true;
     }
 
-    inline void publish_tls(const EnterInfo& in, const std::shared_ptr<Row>& row) {
+    inline void publish_tls(const EnterInfo& info, const std::shared_ptr<Row>& row) {
         auto& tls = tls_slot();
-        const std::uint64_t ep = table().epoch.load(std::memory_order_acquire);
-        // ep is read AFTER enter_slow released the table mutex, so it is
+        const std::uint64_t epoch = table().epoch.load(std::memory_order_acquire);
+        // epoch is read AFTER enter_slow released the table mutex, so it is
         // >= the epoch of the row just looked up. If it is newer than
         // this thread's cached epoch, every cached row (possibly this
         // one) predates a table change: drop them all and re-enter.
-        TlsEntry* e = nullptr;
-        if (tls.epoch == ep) {
-            for (std::uint32_t i = 0; i < tls.used; ++i) {
-                if (tls.entries[i].key == in.key) {
-                    e = &tls.entries[i];
+        TlsEntry* entry = nullptr;
+        if (tls.epoch == epoch) {
+            for (std::uint32_t index = 0; index < tls.used; ++index) {
+                if (tls.entries.at(index).key == info.key) {
+                    entry = &tls.entries.at(index);
                     break;
                 }
             }
         } else {
             // Table changed: every cached row may be stale. Drop them all.
-            for (std::uint32_t i = 0; i < tls.used; ++i)
-                tls.entries[i] = TlsEntry{};
+            for (std::uint32_t index = 0; index < tls.used; ++index)
+                tls.entries.at(index) = TlsEntry{};
             tls.used = 0;
             tls.next = 0;
-            tls.epoch = ep;
+            tls.epoch = epoch;
         }
-        if (!e) {
-            const std::uint32_t cap = enter_cache_size();
-            e = &tls.entries[tls.next];
-            tls.next = (tls.next + 1) % cap;
-            if (tls.used < cap)
+        if (entry == nullptr) {
+            const std::uint32_t capacity = enter_cache_size();
+            entry = &tls.entries.at(tls.next);
+            tls.next = (tls.next + 1) % capacity;
+            if (tls.used < capacity)
                 ++tls.used;
         }
-        e->key = in.key;
-        e->row = row;
-        e->nblocks = in.nblocks;
-        e->free_count = in.free_count;
-        e->known_off = false;
-        for (std::uint32_t i = 0; i < in.nblocks && i < kMaxBlocks; ++i)
-            e->bases[i] = in.bases[i];
-        tls.cur = e;
+        entry->key = info.key;
+        entry->row = row;
+        entry->nblocks = info.nblocks;
+        entry->free_count = info.free_count;
+        entry->known_off = false;
+        for (std::uint32_t index = 0; index < info.nblocks && index < kMaxBlocks; ++index)
+            entry->bases.at(index) = info.bases.at(index);
+        tls.cur = entry;
     }
 
-    inline void drop_anonymous_over_cap(Table& t) {
-        if (t.rows.size() <= 256)
+    inline void drop_anonymous_over_cap(Table& table) {
+        if (table.rows.size() <= 256)
             return;
-        for (auto it = t.rows.begin(); it != t.rows.end();) {
-            if (!it->first.empty() && it->first[0] == '#')
-                it = t.rows.erase(it);
+        for (auto iterator = table.rows.begin(); iterator != table.rows.end();) {
+            if (iterator->first.starts_with('#'))
+                iterator = table.rows.erase(iterator);
             else
-                ++it;
+                ++iterator;
         }
     }
 
 } // namespace detail
 
 inline bool known_off(const void* key) noexcept {
-    detail::TlsEntry* e = detail::cache_find(key);
-    return e && e->known_off;
+    detail::TlsEntry const* entry = detail::cache_find(key);
+    return entry != nullptr && entry->known_off;
 }
 
 inline bool fast_hit(const void* key) noexcept {
@@ -480,40 +470,41 @@ inline bool fast_hit(const void* key) noexcept {
 }
 
 inline Recorder enter_fast(const void* key) noexcept {
-    Recorder r;
-    detail::TlsEntry* e = detail::cache_find(key);
-    if (!e)
-        return r;
-    detail::fill_rec(r, *e);
-    if (!r.on)
-        r.nblocks = 0;
-    detail::tls_slot().cur = e;
-    return r;
+    Recorder recorder;
+    detail::TlsEntry* entry = detail::cache_find(key);
+    if (entry == nullptr)
+        return recorder;
+    detail::fill_rec(recorder, *entry);
+    if (!recorder.on)
+        recorder.nblocks = 0;
+    detail::tls_slot().cur = entry;
+    return recorder;
 }
 
-inline Recorder enter_slow(const EnterInfo& in) {
-    Recorder r;
-    auto& t = detail::table();
+inline Recorder enter_slow(const EnterInfo& info) {
+    Recorder recorder;
+    auto& table = detail::table();
     std::shared_ptr<Row> row;
     {
-        std::scoped_lock lock(t.mu);
-        detail::drop_anonymous_over_cap(t);
-        const std::string key = detail::map_key(in);
-        auto it = t.rows.find(key);
-        if (it == t.rows.end() || it->second->fingerprint != in.fingerprint ||
-            it->second->site_count != (in.site_count > kMaxSites ? kMaxSites : in.site_count)) {
-            row = detail::make_row(in, key);
-            t.rows[key] = row;
-            t.epoch.fetch_add(1, std::memory_order_release);
+        std::scoped_lock const lock(table.mu);
+        detail::drop_anonymous_over_cap(table);
+        const std::string key = detail::map_key(info);
+        auto const entry = table.rows.find(key);
+        if (entry == table.rows.end() || entry->second->fingerprint != info.fingerprint ||
+            entry->second->site_count !=
+                (info.site_count > kMaxSites ? kMaxSites : info.site_count)) {
+            row = detail::make_row(info, key);
+            table.rows[key] = row;
+            table.epoch.fetch_add(1, std::memory_order_release);
         } else {
-            row = it->second;
+            row = entry->second;
         }
     }
-    detail::publish_tls(in, row);
-    detail::fill_rec(r, *detail::tls_slot().cur);
-    if (!r.on)
-        r.nblocks = 0;
-    return r;
+    detail::publish_tls(info, row);
+    detail::fill_rec(recorder, *detail::tls_slot().cur);
+    if (!recorder.on)
+        recorder.nblocks = 0;
+    return recorder;
 }
 
 // Tree walker: one synthetic site per named closure. The key is the
@@ -521,19 +512,20 @@ inline Recorder enter_slow(const EnterInfo& in) {
 // id, so a cooled TLS slot does not hide the new body. Empty and
 // anonymous names are not rows — query: looks them up by define name.
 inline Recorder enter_named(const void* key, std::string_view name, std::uint32_t argc) {
-    Recorder r;
-    if (!key || !detail::public_name(name))
-        return r;
-    if (detail::TlsEntry* e = detail::cache_find(key); e != nullptr && e->known_off) {
+    Recorder recorder;
+    if (key == nullptr || !detail::public_name(name))
+        return recorder;
+    if (detail::TlsEntry const* entry = detail::cache_find(key);
+        entry != nullptr && entry->known_off) {
         // Issue #6026: cooled rows still serve the cheap argument/value
         // profile without a second TLS cache scan in feedback_enter_call.
-        r.arg_row = e->row.get();
-        return r;
+        recorder.arg_row = entry->row.get();
+        return recorder;
     }
     if (fast_hit(key)) {
-        r = enter_fast(key);
-        if (r.row)
-            return r;
+        recorder = enter_fast(key);
+        if (recorder.row != nullptr)
+            return recorder;
     }
     EnterInfo info;
     info.key = key;
@@ -543,17 +535,17 @@ inline Recorder enter_named(const void* key, std::string_view name, std::uint32_
     info.site_count = 1;
     info.fingerprint = 1;
     info.nblocks = 1;
-    info.bases[0] = 0;
+    info.bases.at(0) = 0;
     return enter_slow(info);
 }
 
 // Issue #6026: argument/value profile survives entry-budget cooling so a
 // cold function's parameter lattice still widens on a late type change.
 inline Row* args_row(const void* key, std::string_view name, std::uint32_t argc) noexcept {
-    if (!key || !detail::public_name(name))
+    if (key == nullptr || !detail::public_name(name))
         return nullptr;
-    if (detail::TlsEntry* e = detail::cache_find(key))
-        return e->row.get();
+    if (detail::TlsEntry const* entry = detail::cache_find(key))
+        return entry->row.get();
     EnterInfo info;
     info.key = key;
     info.name = name.data();
@@ -562,39 +554,55 @@ inline Row* args_row(const void* key, std::string_view name, std::uint32_t argc)
     info.site_count = 1;
     info.fingerprint = 1;
     info.nblocks = 1;
-    info.bases[0] = 0;
-    Recorder r = enter_slow(info);
-    return r.row;
+    info.bases.at(0) = 0;
+    Recorder const recorder = enter_slow(info);
+    return recorder.row;
 }
 
+struct ArgPosition {
+    std::uint32_t arg_index = 0;
+    std::uint32_t free_count = 0;
+    std::uint8_t lattice = kNone;
+};
+
+struct LatticePair {
+    std::uint8_t lhs = kNone;
+    std::uint8_t rhs = kNone;
+};
+
+struct RecvInfo {
+    std::uint8_t kind = kKindNone;
+    std::uint8_t recv = kRecvOther;
+};
+
 inline void note_arg_value(Row* row, std::uint32_t user, const ValueSample& sample) noexcept {
-    if (!row || user >= kMaxUserArgs)
+    if (row == nullptr || user >= kMaxUserArgs)
         return;
     for (;;) {
-        std::uint8_t state = row->arg_val_state[user].load(std::memory_order_acquire);
+        std::uint8_t state = row->arg_val_state.at(user).load(std::memory_order_acquire);
         if (state == kValStateMulti)
             return;
         if (state == kValStateNone) {
             if (sample.kind == kValKindNone) {
-                if (row->arg_val_state[user].compare_exchange_strong(state, kValStateMulti,
-                                                                     std::memory_order_acq_rel,
-                                                                     std::memory_order_acquire))
+                if (row->arg_val_state.at(user).compare_exchange_strong(state, kValStateMulti,
+                                                                        std::memory_order_acq_rel,
+                                                                        std::memory_order_acquire))
                     return;
                 continue;
             }
-            row->arg_val_kind[user].store(sample.kind, std::memory_order_relaxed);
-            row->arg_val_word[user].store(sample.word, std::memory_order_relaxed);
-            row->arg_val_len[user].store(sample.len, std::memory_order_relaxed);
-            if (row->arg_val_state[user].compare_exchange_strong(
+            row->arg_val_kind.at(user).store(sample.kind, std::memory_order_relaxed);
+            row->arg_val_word.at(user).store(sample.word, std::memory_order_relaxed);
+            row->arg_val_len.at(user).store(sample.len, std::memory_order_relaxed);
+            if (row->arg_val_state.at(user).compare_exchange_strong(
                     state, kValStateSingle, std::memory_order_release, std::memory_order_acquire))
                 return;
             continue;
         }
         if (sample.kind == kValKindNone ||
-            row->arg_val_kind[user].load(std::memory_order_acquire) != sample.kind ||
-            row->arg_val_word[user].load(std::memory_order_acquire) != sample.word ||
-            row->arg_val_len[user].load(std::memory_order_acquire) != sample.len) {
-            if (row->arg_val_state[user].compare_exchange_strong(
+            row->arg_val_kind.at(user).load(std::memory_order_acquire) != sample.kind ||
+            row->arg_val_word.at(user).load(std::memory_order_acquire) != sample.word ||
+            row->arg_val_len.at(user).load(std::memory_order_acquire) != sample.len) {
+            if (row->arg_val_state.at(user).compare_exchange_strong(
                     state, kValStateMulti, std::memory_order_acq_rel, std::memory_order_acquire))
                 return;
             continue;
@@ -603,105 +611,111 @@ inline void note_arg_value(Row* row, std::uint32_t user, const ValueSample& samp
     }
 }
 
-inline void note_user_arg(Row* row, std::uint32_t arg_index, std::uint32_t free_count,
-                          std::uint8_t lat, const ValueSample* sample) noexcept {
-    if (!row || arg_index < free_count)
+inline void note_user_arg(Row* row, const ArgPosition& position,
+                          const ValueSample* sample) noexcept {
+    if (row == nullptr || position.arg_index < position.free_count)
         return;
-    const std::uint32_t user = arg_index - free_count;
+    const std::uint32_t user = position.arg_index - position.free_count;
     if (user >= kMaxUserArgs)
         return;
-    const std::uint8_t cur = row->arg_lat[user].load(std::memory_order_relaxed);
-    if (!detail::lat_terminal(cur) && lat != kNone)
-        detail::join_atomic(row->arg_lat[user], lat);
-    if (!sample)
+    const std::uint8_t current = row->arg_lat.at(user).load(std::memory_order_relaxed);
+    if (!detail::lat_terminal(current) && position.lattice != kNone)
+        detail::join_atomic(row->arg_lat.at(user), position.lattice);
+    if (sample == nullptr)
         return;
     // Value state is an independent monotone machine: bool/symbol/short-string
     // samples arrive with lat=kOther and must still be observable.
     note_arg_value(row, user, *sample);
 }
 
-inline void note_arg_profile(Row* row, std::uint32_t arg_index, std::uint32_t free_count,
-                             std::uint8_t lat, const ValueSample* sample = nullptr) noexcept {
-    note_user_arg(row, arg_index, free_count, lat, sample);
+inline void note_arg_profile(Row* row, const ArgPosition& position,
+                             const ValueSample* sample = nullptr) noexcept {
+    note_user_arg(row, position, sample);
 }
 
-inline void note_arg(Row* row, std::uint32_t site, std::uint32_t arg_index,
-                     std::uint32_t free_count, std::uint8_t lat,
+inline void note_arg(Row* row, std::uint32_t site, const ArgPosition& position,
                      const ValueSample* sample = nullptr) noexcept {
-    if (!row)
+    if (row == nullptr)
         return;
-    if (site < row->site_count && row->sites &&
+    if (site < row->site_count && row->sites != nullptr &&
         !detail::lat_terminal(row->sites[site].lattice.load(std::memory_order_relaxed))) {
-        Site& s = row->sites[site];
-        s.kind.store(kKindArg, std::memory_order_relaxed);
-        detail::join_atomic(s.lattice, lat);
+        Site& site_state = row->sites[site];
+        site_state.kind.store(kKindArg, std::memory_order_relaxed);
+        detail::join_atomic(site_state.lattice, position.lattice);
     }
-    note_user_arg(row, arg_index, free_count, lat, sample);
+    note_user_arg(row, position, sample);
 }
 
-inline void note_arith(Row* row, std::uint32_t site, std::uint8_t la, std::uint8_t lb,
+inline void note_arith(Row const* row, std::uint32_t site, LatticePair lattice,
                        bool overflow) noexcept {
-    if (!row || site >= row->site_count || !row->sites)
+    if (row == nullptr || site >= row->site_count || row->sites == nullptr)
         return;
-    Site& s = row->sites[site];
+    Site& site_state = row->sites[site];
     if (overflow)
-        s.overflow.store(1, std::memory_order_relaxed);
-    if (detail::lat_terminal(s.lattice.load(std::memory_order_relaxed)))
+        site_state.overflow.store(1, std::memory_order_relaxed);
+    if (detail::lat_terminal(site_state.lattice.load(std::memory_order_relaxed)))
         return;
-    s.kind.store(kKindArith, std::memory_order_relaxed);
-    detail::join_atomic(s.lattice, detail::joined(la, lb));
+    site_state.kind.store(kKindArith, std::memory_order_relaxed);
+    detail::join_atomic(site_state.lattice, detail::joined(lattice.lhs, lattice.rhs));
 }
 
-inline void note_cmp(Row* row, std::uint32_t site, std::uint8_t la, std::uint8_t lb) noexcept {
-    note_arith(row, site, la, lb, false);
-    if (row && site < row->site_count && row->sites &&
+inline void note_cmp(Row const* row, std::uint32_t site, LatticePair lattice) noexcept {
+    note_arith(row, site, lattice, false);
+    if (row != nullptr && site < row->site_count && row->sites != nullptr &&
         !detail::lat_terminal(row->sites[site].lattice.load(std::memory_order_relaxed)))
         row->sites[site].kind.store(kKindCmp, std::memory_order_relaxed);
 }
 
-inline void note_branch(Row* row, std::uint32_t site, bool taken) noexcept {
-    if (!row || site >= row->site_count || !row->sites)
+inline void note_branch(Row const* row, std::uint32_t site, bool taken) noexcept {
+    if (row == nullptr || site >= row->site_count || row->sites == nullptr)
         return;
-    Site& s = row->sites[site];
-    s.kind.store(kKindBranch, std::memory_order_relaxed);
-    detail::bump_sat(taken ? s.taken : s.not_taken);
+    Site& site_state = row->sites[site];
+    site_state.kind.store(kKindBranch, std::memory_order_relaxed);
+    detail::bump_sat(taken ? site_state.taken : site_state.not_taken);
 }
 
-inline void note_back(Recorder& fb) noexcept {
-    if (!fb.on || !fb.row)
+inline void note_back(Recorder& recorder) noexcept {
+    if (!recorder.on || recorder.row == nullptr)
         return;
-    fb.row->back_edges.fetch_add(1, std::memory_order_relaxed);
-    if (++fb.backs >= detail::back_edge_budget()) {
-        fb.on = false;
-        fb.row->cooled.store(1, std::memory_order_relaxed);
+    recorder.row->back_edges.fetch_add(1, std::memory_order_relaxed);
+    if (++recorder.backs >= detail::back_edge_budget()) {
+        recorder.on = false;
+        recorder.row->cooled.store(1, std::memory_order_relaxed);
     }
 }
 
-inline void note_call_target(Row* row, std::uint32_t site, const CallTarget& target) noexcept {
-    if (!row || site >= row->site_count || !row->sites || target.id == kEmptyTarget)
+inline void note_call_target(Row const* row, std::uint32_t site,
+                             const CallTarget& target) noexcept {
+    if (row == nullptr || site >= row->site_count || row->sites == nullptr ||
+        target.id == kEmptyTarget)
         return;
-    Site& s = row->sites[site];
-    if (s.mega.load(std::memory_order_relaxed))
+    Site& site_state = row->sites[site];
+    if (site_state.mega.load(std::memory_order_relaxed) != 0)
         return;
-    s.kind.store(kKindCall, std::memory_order_relaxed);
-    for (int spin = 0; spin < 8; ++spin) {
+    site_state.kind.store(kKindCall, std::memory_order_relaxed);
+    for (std::uint32_t spin = 0; spin < 8; ++spin) {
         bool placed = false;
-        for (int i = 0; i < 4; ++i) {
-            std::uint32_t cur = s.target[i].load(std::memory_order_relaxed);
-            if (cur == target.id)
+        for (std::uint32_t slot = 0; slot < 4; ++slot) {
+            std::uint32_t current = site_state.target.at(slot).load(std::memory_order_relaxed);
+            if (current == target.id)
                 return;
-            if (cur != kEmptyTarget)
+            if (current != kEmptyTarget)
                 continue;
-            s.target_source_id[i].store(target.unit.source_id, std::memory_order_relaxed);
-            s.target_define_sym[i].store(target.unit.define_sym, std::memory_order_relaxed);
-            s.target_source_node[i].store(target.unit.source_node, std::memory_order_relaxed);
-            s.target_body_id[i].store(target.unit.body_id, std::memory_order_relaxed);
-            s.target_define_version[i].store(target.define_version, std::memory_order_relaxed);
-            s.target_version_cell[i].store(reinterpret_cast<std::uintptr_t>(target.version_cell),
-                                           std::memory_order_relaxed);
-            if (s.target[i].compare_exchange_weak(cur, target.id, std::memory_order_release,
-                                                  std::memory_order_relaxed)) {
-                s.ntargets.fetch_add(1, std::memory_order_relaxed);
+            site_state.target_source_id.at(slot).store(target.unit.source_id,
+                                                       std::memory_order_relaxed);
+            site_state.target_define_sym.at(slot).store(target.unit.define_sym,
+                                                        std::memory_order_relaxed);
+            site_state.target_source_node.at(slot).store(target.unit.source_node,
+                                                         std::memory_order_relaxed);
+            site_state.target_body_id.at(slot).store(target.unit.body_id,
+                                                     std::memory_order_relaxed);
+            site_state.target_define_version.at(slot).store(target.define_version,
+                                                            std::memory_order_relaxed);
+            site_state.target_version_cell.at(slot).store(
+                reinterpret_cast<std::uintptr_t>(target.version_cell), std::memory_order_relaxed);
+            if (site_state.target.at(slot).compare_exchange_weak(
+                    current, target.id, std::memory_order_release, std::memory_order_relaxed)) {
+                site_state.ntargets.fetch_add(1, std::memory_order_relaxed);
                 placed = true;
                 break;
             }
@@ -709,50 +723,44 @@ inline void note_call_target(Row* row, std::uint32_t site, const CallTarget& tar
         if (placed)
             return;
         bool full = true;
-        for (int i = 0; i < 4; ++i) {
-            const std::uint32_t cur = s.target[i].load(std::memory_order_acquire);
-            if (cur == target.id)
+        for (const auto& target_cell : site_state.target) {
+            const std::uint32_t current = target_cell.load(std::memory_order_acquire);
+            if (current == target.id)
                 return;
-            if (cur == kEmptyTarget)
+            if (current == kEmptyTarget)
                 full = false;
         }
         if (full) {
-            s.mega.store(1, std::memory_order_relaxed);
+            site_state.mega.store(1, std::memory_order_relaxed);
             return;
         }
     }
 }
 
-inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noexcept {
-    CallTarget target;
-    target.id = target_id;
-    note_call_target(row, site, target);
-}
-
 // Caller row, before enter_named overwrites TLS. One site is enough
 // for the polymorphic query (two targets, or the megamorphic bit).
 inline bool caller_recording() noexcept {
-    auto& tls = detail::tls_slot();
-    detail::TlsEntry* e = tls.cur;
-    if (!e || !e->row || e->known_off)
+    auto const& tls = detail::tls_slot();
+    detail::TlsEntry const* entry = tls.cur;
+    if (entry == nullptr || entry->row == nullptr || entry->known_off)
         return false;
     if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
         return false;
-    return !e->row->cooled.load(std::memory_order_relaxed);
+    return entry->row->cooled.load(std::memory_order_relaxed) == 0;
 }
 
 inline void note_call_current(const CallTarget& target) noexcept {
-    auto& tls = detail::tls_slot();
-    detail::TlsEntry* e = tls.cur;
-    if (!e || !e->row || e->known_off)
+    auto const& tls = detail::tls_slot();
+    detail::TlsEntry* entry = tls.cur;
+    if (entry == nullptr || entry->row == nullptr || entry->known_off)
         return;
     if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
         return;
-    if (e->row->cooled.load(std::memory_order_relaxed)) {
-        e->known_off = true;
+    if (entry->row->cooled.load(std::memory_order_relaxed) != 0) {
+        entry->known_off = true;
         return;
     }
-    note_call_target(e->row.get(), 0, target);
+    note_call_target(entry->row.get(), 0, target);
 }
 
 inline void note_call_current(std::uint32_t target_id) noexcept {
@@ -765,54 +773,55 @@ inline void note_call_current(std::uint32_t target_id) noexcept {
 // IR Jump/Branch, so the back-edge budget lives here. After the budget
 // this is a TLS flag check.
 inline void note_loop_edge() noexcept {
-    auto& tls = detail::tls_slot();
-    detail::TlsEntry* e = tls.cur;
-    if (!e || !e->row || e->known_off)
+    auto const& tls = detail::tls_slot();
+    detail::TlsEntry* entry = tls.cur;
+    if (entry == nullptr || entry->row == nullptr || entry->known_off)
         return;
     if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
         return;
-    if (e->row->cooled.load(std::memory_order_relaxed)) {
-        e->known_off = true;
+    if (entry->row->cooled.load(std::memory_order_relaxed) != 0) {
+        entry->known_off = true;
         return;
     }
-    const auto n = e->row->back_edges.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (n >= detail::back_edge_budget()) {
-        e->row->cooled.store(1, std::memory_order_relaxed);
-        e->known_off = true;
+    const auto edges = entry->row->back_edges.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (edges >= detail::back_edge_budget()) {
+        entry->row->cooled.store(1, std::memory_order_relaxed);
+        entry->known_off = true;
     }
 }
 
-inline void note_recv(Row* row, std::uint32_t site, std::uint8_t kind, std::uint8_t recv) noexcept {
-    if (!row || site >= row->site_count || !row->sites)
+inline void note_recv(Row const* row, std::uint32_t site, RecvInfo info) noexcept {
+    if (row == nullptr || site >= row->site_count || row->sites == nullptr)
         return;
-    Site& s = row->sites[site];
-    s.kind.store(kind, std::memory_order_relaxed);
-    std::uint8_t cur = s.overflow.load(std::memory_order_relaxed);
-    if (cur == 0) {
-        s.overflow.compare_exchange_strong(cur, recv, std::memory_order_relaxed,
-                                           std::memory_order_relaxed);
+    Site& site_state = row->sites[site];
+    site_state.kind.store(info.kind, std::memory_order_relaxed);
+    std::uint8_t current = site_state.overflow.load(std::memory_order_relaxed);
+    if (current == 0) {
+        site_state.overflow.compare_exchange_strong(current, info.recv, std::memory_order_relaxed,
+                                                    std::memory_order_relaxed);
         return;
     }
-    if (cur != recv)
-        s.overflow.store(kRecvOther, std::memory_order_relaxed);
+    if (current != info.recv)
+        site_state.overflow.store(kRecvOther, std::memory_order_relaxed);
 }
 
 inline void reset_name(std::string_view name) {
     if (name.empty())
         return;
-    auto& t = detail::table();
-    std::scoped_lock lock(t.mu);
+    auto& table = detail::table();
+    std::scoped_lock const lock(table.mu);
     bool dropped = false;
-    for (auto it = t.rows.begin(); it != t.rows.end();) {
-        if (detail::name_matches(it->first, name) || detail::name_matches(it->second->name, name)) {
-            it = t.rows.erase(it);
+    for (auto iterator = table.rows.begin(); iterator != table.rows.end();) {
+        if (detail::name_matches(iterator->first, name) ||
+            detail::name_matches(iterator->second->name, name)) {
+            iterator = table.rows.erase(iterator);
             dropped = true;
         } else {
-            ++it;
+            ++iterator;
         }
     }
     if (dropped)
-        t.epoch.fetch_add(1, std::memory_order_release);
+        table.epoch.fetch_add(1, std::memory_order_release);
 }
 
 // Issue #5570: copy every published row into a plain snapshot. Used by
@@ -837,8 +846,8 @@ struct RowSnapshot {
     std::string name;
     std::uint32_t free_count = 0;
     std::uint32_t arg_count = 0;
-    std::uint8_t arg_lat[kMaxUserArgs]{};
-    ArgValueSnapshot arg_val[kMaxUserArgs]{};
+    std::array<std::uint8_t, kMaxUserArgs> arg_lat{};
+    std::array<ArgValueSnapshot, kMaxUserArgs> arg_val{};
     std::uint32_t entries = 0;
     std::uint32_t back_edges = 0;
     std::uint32_t site_count = 0;
@@ -846,16 +855,22 @@ struct RowSnapshot {
     std::vector<TargetSnapshot> targets;
 };
 
+struct ShapeQuery {
+    std::uint8_t source_marker = 0;
+    std::uint32_t local_count = 0;
+};
+
 inline std::shared_ptr<Row> find_row(std::string_view name) {
     if (name.empty())
         return nullptr;
-    auto& t = detail::table();
-    std::scoped_lock lock(t.mu);
-    auto it = t.rows.find(std::string(name));
-    if (it != t.rows.end())
-        return it->second;
-    for (auto& [k, row] : t.rows) {
-        if (detail::name_matches(k, name) || (row && detail::name_matches(row->name, name)))
+    auto& table = detail::table();
+    std::scoped_lock const lock(table.mu);
+    auto const entry = table.rows.find(std::string(name));
+    if (entry != table.rows.end())
+        return entry->second;
+    for (auto& [row_name, row] : table.rows) {
+        if (detail::name_matches(row_name, name) ||
+            (row != nullptr && detail::name_matches(row->name, name)))
             return row;
     }
     return nullptr;
@@ -864,12 +879,12 @@ inline std::shared_ptr<Row> find_row(std::string_view name) {
 inline std::vector<RowSnapshot> snapshot_all() {
     std::vector<std::shared_ptr<Row>> rows;
     {
-        auto& t = detail::table();
-        std::scoped_lock lock(t.mu);
-        rows.reserve(t.rows.size());
-        for (auto& [k, row] : t.rows) {
-            (void)k;
-            if (row)
+        auto& table = detail::table();
+        std::scoped_lock const lock(table.mu);
+        rows.reserve(table.rows.size());
+        for (auto& [row_name, row] : table.rows) {
+            (void)row_name;
+            if (row != nullptr)
                 rows.push_back(row);
         }
     }
@@ -884,103 +899,115 @@ inline std::vector<RowSnapshot> snapshot_all() {
         snap.back_edges = row->back_edges.load(std::memory_order_relaxed);
         snap.site_count = row->site_count;
         snap.cooled = row->cooled.load(std::memory_order_relaxed);
-        for (std::uint32_t i = 0; i < kMaxUserArgs; ++i) {
-            snap.arg_lat[i] = row->arg_lat[i].load(std::memory_order_relaxed);
-            snap.arg_val[i].state = row->arg_val_state[i].load(std::memory_order_acquire);
-            snap.arg_val[i].kind = row->arg_val_kind[i].load(std::memory_order_acquire);
-            snap.arg_val[i].word = row->arg_val_word[i].load(std::memory_order_acquire);
-            snap.arg_val[i].len = row->arg_val_len[i].load(std::memory_order_acquire);
+        for (std::uint32_t index = 0; index < kMaxUserArgs; ++index) {
+            snap.arg_lat.at(index) = row->arg_lat.at(index).load(std::memory_order_relaxed);
+            snap.arg_val.at(index).state =
+                row->arg_val_state.at(index).load(std::memory_order_acquire);
+            snap.arg_val.at(index).kind =
+                row->arg_val_kind.at(index).load(std::memory_order_acquire);
+            snap.arg_val.at(index).word =
+                row->arg_val_word.at(index).load(std::memory_order_acquire);
+            snap.arg_val.at(index).len = row->arg_val_len.at(index).load(std::memory_order_acquire);
         }
         if (row->sites) {
-            for (std::uint32_t si = 0; si < row->site_count; ++si) {
-                Site& site = row->sites[si];
-                for (int i = 0; i < 4; ++i) {
-                    const std::uint32_t id = site.target[i].load(std::memory_order_acquire);
-                    if (id == kEmptyTarget)
+            for (std::uint32_t site_index = 0; site_index < row->site_count; ++site_index) {
+                Site const& site = row->sites[site_index];
+                for (std::uint32_t slot = 0; slot < 4; ++slot) {
+                    const std::uint32_t target_id =
+                        site.target.at(slot).load(std::memory_order_acquire);
+                    if (target_id == kEmptyTarget)
                         continue;
-                    TargetSnapshot t;
-                    t.id = id;
-                    t.unit.source_id = site.target_source_id[i].load(std::memory_order_acquire);
-                    t.unit.define_sym = site.target_define_sym[i].load(std::memory_order_acquire);
-                    t.unit.source_node = site.target_source_node[i].load(std::memory_order_acquire);
-                    t.unit.body_id = site.target_body_id[i].load(std::memory_order_acquire);
-                    t.define_version =
-                        site.target_define_version[i].load(std::memory_order_acquire);
-                    const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
-                        site.target_version_cell[i].load(std::memory_order_acquire));
+                    TargetSnapshot target_snap;
+                    target_snap.id = target_id;
+                    target_snap.unit.source_id =
+                        site.target_source_id.at(slot).load(std::memory_order_acquire);
+                    target_snap.unit.define_sym =
+                        site.target_define_sym.at(slot).load(std::memory_order_acquire);
+                    target_snap.unit.source_node =
+                        site.target_source_node.at(slot).load(std::memory_order_acquire);
+                    target_snap.unit.body_id =
+                        site.target_body_id.at(slot).load(std::memory_order_acquire);
+                    target_snap.define_version =
+                        site.target_define_version.at(slot).load(std::memory_order_acquire);
+                    const auto* cell =
+                        ::aura::core::pointer_from_address_bits<const std::atomic<std::uint64_t>*>(
+                            site.target_version_cell.at(slot).load(std::memory_order_acquire));
                     if (cell != nullptr) {
-                        t.current_version = cell->load(std::memory_order_acquire);
-                        t.stale = t.current_version != t.define_version;
+                        target_snap.current_version = cell->load(std::memory_order_acquire);
+                        target_snap.stale =
+                            target_snap.current_version != target_snap.define_version;
                     }
-                    snap.targets.push_back(t);
+                    snap.targets.push_back(target_snap);
                 }
             }
         }
         out.push_back(std::move(snap));
     }
     std::sort(out.begin(), out.end(),
-              [](const RowSnapshot& a, const RowSnapshot& b) { return a.name < b.name; });
+              [](const RowSnapshot& lhs, const RowSnapshot& rhs) { return lhs.name < rhs.name; });
     return out;
 }
 
-inline std::string value_word(const RowSnapshot& row, std::uint32_t i) {
-    const auto& v = row.arg_val[i];
-    if (v.state == kValStateNone)
+inline std::string value_word(const RowSnapshot& row, std::uint32_t index) {
+    const auto& value = row.arg_val.at(index);
+    if (value.state == kValStateNone)
         return "none";
-    if (v.state == kValStateMulti)
+    if (value.state == kValStateMulti)
         return "multi";
-    switch (v.kind) {
+    switch (value.kind) {
         case kValKindFixnum: {
-            const auto n = static_cast<std::int64_t>(v.word) >> aura::compiler::types::kFixnumShift;
-            return std::to_string(n);
+            static_assert(aura::compiler::types::kFixnumShift == 1,
+                          "fixnum decode expects a one-bit tag");
+            const auto number = static_cast<std::int64_t>(value.word) / 2;
+            return std::to_string(number);
         }
         case kValKindBool:
-            if (v.word == static_cast<std::uint64_t>(aura::compiler::types::kSpecialTrue))
+            if (value.word == static_cast<std::uint64_t>(aura::compiler::types::kSpecialTrue))
                 return "#t";
-            if (v.word == static_cast<std::uint64_t>(aura::compiler::types::kSpecialFalse))
+            if (value.word == static_cast<std::uint64_t>(aura::compiler::types::kSpecialFalse))
                 return "#f";
             return "bool";
         case kValKindSymbol:
-            return "sym#" + std::to_string(v.word);
+            return "sym#" + std::to_string(value.word);
         case kValKindShortString:
-            return "str#" + std::to_string(v.len) + ":" + std::to_string(v.word);
+            return "str#" + std::to_string(value.len) + ":" + std::to_string(value.word);
         default:
             return "none";
     }
 }
 
-inline std::string value_word(const Row& row, std::uint32_t i) {
+inline std::string value_word(const Row& row, std::uint32_t index) {
     RowSnapshot snap;
-    snap.arg_val[i].state = row.arg_val_state[i].load(std::memory_order_acquire);
-    snap.arg_val[i].kind = row.arg_val_kind[i].load(std::memory_order_acquire);
-    snap.arg_val[i].word = row.arg_val_word[i].load(std::memory_order_acquire);
-    snap.arg_val[i].len = row.arg_val_len[i].load(std::memory_order_acquire);
-    return value_word(snap, i);
+    snap.arg_val.at(index).state = row.arg_val_state.at(index).load(std::memory_order_acquire);
+    snap.arg_val.at(index).kind = row.arg_val_kind.at(index).load(std::memory_order_acquire);
+    snap.arg_val.at(index).word = row.arg_val_word.at(index).load(std::memory_order_acquire);
+    snap.arg_val.at(index).len = row.arg_val_len.at(index).load(std::memory_order_acquire);
+    return value_word(snap, index);
 }
 
 inline std::string render(std::string_view name) {
     std::vector<std::shared_ptr<Row>> hits;
     {
-        auto& t = detail::table();
-        std::scoped_lock lock(t.mu);
-        for (auto& [k, row] : t.rows) {
-            if (!row)
+        auto& table = detail::table();
+        std::scoped_lock const lock(table.mu);
+        for (auto& [row_name, row] : table.rows) {
+            if (row == nullptr)
                 continue;
-            if (detail::name_matches(k, name) || detail::name_matches(row->name, name))
+            if (detail::name_matches(row_name, name) || detail::name_matches(row->name, name))
                 hits.push_back(row);
         }
     }
     std::string out;
     out.reserve(256);
-    const auto bb = detail::back_edge_budget();
-    const auto eb = detail::entry_budget();
+    const auto back_budget = detail::back_edge_budget();
+    const auto entry_budget_value = detail::entry_budget();
     if (hits.empty()) {
         out += "fn=";
         out.append(name);
         out += " entries=0 back-edges=0 cooled=0 budget-back=";
-        out += std::to_string(bb);
+        out += std::to_string(back_budget);
         out += " budget-entry=";
-        out += std::to_string(eb);
+        out += std::to_string(entry_budget_value);
         out += "\narg0=none\ncall-targets=\nmegamorphic=0\n";
         return out;
     }
@@ -992,73 +1019,76 @@ inline std::string render(std::string_view name) {
         out += " back-edges=";
         out += std::to_string(row->back_edges.load(std::memory_order_relaxed));
         out += " cooled=";
-        out += row->cooled.load(std::memory_order_relaxed) ? "1" : "0";
+        out += row->cooled.load(std::memory_order_relaxed) != 0 ? "1" : "0";
         out += " budget-back=";
-        out += std::to_string(bb);
+        out += std::to_string(back_budget);
         out += " budget-entry=";
-        out += std::to_string(eb);
+        out += std::to_string(entry_budget_value);
         out += " sites=";
         out += std::to_string(row->site_count);
-        out += "\n";
+        out += '\n';
         const std::uint32_t nargs = row->arg_count == 0 ? 1 : row->arg_count;
         const std::uint32_t shown = nargs < kMaxUserArgs ? nargs : kMaxUserArgs;
-        for (std::uint32_t i = 0; i < shown; ++i) {
+        for (std::uint32_t index = 0; index < shown; ++index) {
             out += "arg";
-            out += std::to_string(i);
-            out += "=";
-            out += detail::lat_word(row->arg_lat[i].load(std::memory_order_relaxed));
+            out += std::to_string(index);
+            out += '=';
+            out += detail::lat_word(row->arg_lat.at(index).load(std::memory_order_relaxed));
             out += "\narg";
-            out += std::to_string(i);
+            out += std::to_string(index);
             out += "-value=";
-            out += value_word(*row, i);
-            out += "\n";
+            out += value_word(*row, index);
+            out += '\n';
         }
         std::vector<std::uint32_t> targets;
         bool mega = false;
         if (row->sites) {
-            for (std::uint32_t s = 0; s < row->site_count; ++s) {
-                Site& site = row->sites[s];
+            for (std::uint32_t site_index = 0; site_index < row->site_count; ++site_index) {
+                Site const& site = row->sites[site_index];
                 if (site.kind.load(std::memory_order_relaxed) != kKindCall)
                     continue;
-                if (site.mega.load(std::memory_order_relaxed))
+                if (site.mega.load(std::memory_order_relaxed) != 0)
                     mega = true;
-                for (int i = 0; i < 4; ++i) {
-                    const auto id = site.target[i].load(std::memory_order_relaxed);
-                    if (id != kEmptyTarget)
-                        targets.push_back(id);
+                for (const auto& target_cell : site.target) {
+                    const auto target_id = target_cell.load(std::memory_order_relaxed);
+                    if (target_id != kEmptyTarget)
+                        targets.push_back(target_id);
                 }
             }
         }
         std::sort(targets.begin(), targets.end());
         targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
         out += "call-targets=";
-        for (std::size_t i = 0; i < targets.size(); ++i) {
-            if (i)
-                out += ",";
-            out += std::to_string(targets[i]);
+        for (std::size_t index = 0; index < targets.size(); ++index) {
+            if (index != 0)
+                out += ',';
+            out += std::to_string(targets[index]);
         }
         out += "\nmegamorphic=";
         out += mega ? "1" : "0";
         bool any_stale = false;
         std::string versions;
         if (row->sites) {
-            for (std::uint32_t s = 0; s < row->site_count; ++s) {
-                Site& site = row->sites[s];
+            for (std::uint32_t site_index = 0; site_index < row->site_count; ++site_index) {
+                Site const& site = row->sites[site_index];
                 if (site.kind.load(std::memory_order_relaxed) != kKindCall)
                     continue;
-                for (int i = 0; i < 4; ++i) {
-                    const auto id = site.target[i].load(std::memory_order_acquire);
-                    if (id == kEmptyTarget)
+                for (std::uint32_t slot = 0; slot < 4; ++slot) {
+                    const auto target_id = site.target.at(slot).load(std::memory_order_acquire);
+                    if (target_id == kEmptyTarget)
                         continue;
-                    const auto ver = site.target_define_version[i].load(std::memory_order_acquire);
-                    const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
-                        site.target_version_cell[i].load(std::memory_order_acquire));
+                    const auto version =
+                        site.target_define_version.at(slot).load(std::memory_order_acquire);
+                    const auto* cell =
+                        ::aura::core::pointer_from_address_bits<const std::atomic<std::uint64_t>*>(
+                            site.target_version_cell.at(slot).load(std::memory_order_acquire));
                     const bool stale =
-                        cell != nullptr && cell->load(std::memory_order_acquire) != ver;
+                        cell != nullptr && cell->load(std::memory_order_acquire) != version;
                     any_stale = any_stale || stale;
                     if (!versions.empty())
-                        versions += ",";
-                    versions += std::to_string(id) + ":" + std::to_string(ver) + (stale ? "!" : "");
+                        versions += ',';
+                    versions += std::to_string(target_id) + ":" + std::to_string(version) +
+                                (stale ? "!" : "");
                 }
             }
         }
@@ -1066,7 +1096,7 @@ inline std::string render(std::string_view name) {
         out += versions;
         out += "\ncall-target-stale=";
         out += any_stale ? "1" : "0";
-        out += "\n";
+        out += '\n';
     }
     return out;
 }
@@ -1076,13 +1106,13 @@ inline std::string render(std::string_view name) {
 inline std::string serialize_all() {
     const auto rows = snapshot_all();
     std::string out;
-    auto put32 = [&](std::uint32_t v) {
-        for (int i = 0; i < 4; ++i)
-            out.push_back(static_cast<char>((v >> (i * 8)) & 0xFFu));
+    auto const put32 = [&](std::uint32_t value) {
+        for (unsigned shift = 0; shift < 32U; shift += 8U)
+            out.push_back(static_cast<char>((value >> shift) & 0xFFu));
     };
-    auto put64 = [&](std::uint64_t v) {
-        for (int i = 0; i < 8; ++i)
-            out.push_back(static_cast<char>((v >> (i * 8)) & 0xFFu));
+    auto const put64 = [&](std::uint64_t value) {
+        for (unsigned shift = 0; shift < 64U; shift += 8U)
+            out.push_back(static_cast<char>((value >> shift) & 0xFFu));
     };
     put32(static_cast<std::uint32_t>(rows.size()));
     for (const auto& row : rows) {
@@ -1094,22 +1124,23 @@ inline std::string serialize_all() {
         put32(row.back_edges);
         put32(row.site_count);
         out.push_back(static_cast<char>(row.cooled));
-        for (std::uint32_t i = 0; i < kMaxUserArgs; ++i) {
-            out.push_back(static_cast<char>(row.arg_lat[i]));
-            out.push_back(static_cast<char>(row.arg_val[i].state));
-            out.push_back(static_cast<char>(row.arg_val[i].kind));
-            put64(row.arg_val[i].word);
-            out.push_back(static_cast<char>(row.arg_val[i].len & 0xFFu));
-            out.push_back(static_cast<char>((row.arg_val[i].len >> 8) & 0xFFu));
+        for (std::uint32_t index = 0; index < kMaxUserArgs; ++index) {
+            out.push_back(static_cast<char>(row.arg_lat.at(index)));
+            out.push_back(static_cast<char>(row.arg_val.at(index).state));
+            out.push_back(static_cast<char>(row.arg_val.at(index).kind));
+            put64(row.arg_val.at(index).word);
+            const auto length = static_cast<unsigned>(row.arg_val.at(index).len);
+            out.push_back(static_cast<char>(length & 0xFFU));
+            out.push_back(static_cast<char>((length >> 8U) & 0xFFU));
         }
         put32(static_cast<std::uint32_t>(row.targets.size()));
-        for (const auto& t : row.targets) {
-            put32(t.id);
-            put64(t.unit.source_id);
-            put32(t.unit.define_sym);
-            put32(t.unit.source_node);
-            put32(t.unit.body_id);
-            put64(t.define_version);
+        for (const auto& target_snap : row.targets) {
+            put32(target_snap.id);
+            put64(target_snap.unit.source_id);
+            put32(target_snap.unit.define_sym);
+            put32(target_snap.unit.source_node);
+            put32(target_snap.unit.body_id);
+            put64(target_snap.define_version);
         }
     }
     return out;
@@ -1118,50 +1149,49 @@ inline std::string serialize_all() {
 // Fills JIT shape codes for monomorphic user arguments. Macro-origin
 // functions stay generic (#1610). An Other arg refuses the map.
 // Empty feedback returns false (no synthetic kJitShapeInt seed).
-inline bool shape_map_from_feedback(std::string_view fn_name, std::uint8_t source_marker,
-                                    std::uint32_t local_count, const ArgSlot* args,
-                                    std::uint32_t nargs, std::vector<std::uint8_t>& storage) {
+inline bool shape_map_from_feedback(std::string_view fn_name, std::span<const ArgSlot> args,
+                                    ShapeQuery query, std::vector<std::uint8_t>& storage) {
     storage.clear();
-    if (source_marker == 1 || fn_name.empty() || !args || nargs == 0)
+    if (query.source_marker == 1 || fn_name.empty() || args.empty())
         return false;
     std::shared_ptr<Row> row;
     {
-        auto& t = detail::table();
-        std::scoped_lock lock(t.mu);
-        auto it = t.rows.find(std::string(fn_name));
-        if (it == t.rows.end()) {
-            for (auto& [k, cand] : t.rows) {
-                if (detail::name_matches(k, fn_name) ||
-                    (cand && detail::name_matches(cand->name, fn_name))) {
-                    row = cand;
+        auto& table = detail::table();
+        std::scoped_lock const lock(table.mu);
+        auto const entry = table.rows.find(std::string(fn_name));
+        if (entry == table.rows.end()) {
+            for (auto& [row_name, candidate] : table.rows) {
+                if (detail::name_matches(row_name, fn_name) ||
+                    (candidate != nullptr && detail::name_matches(candidate->name, fn_name))) {
+                    row = candidate;
                     break;
                 }
             }
         } else {
-            row = it->second;
+            row = entry->second;
         }
     }
-    if (!row)
+    if (row == nullptr)
         return false;
-    storage.assign(local_count, 0);
+    storage.assign(query.local_count, 0);
     bool any = false;
-    for (std::uint32_t i = 0; i < nargs; ++i) {
-        const auto idx = args[i].arg_index;
-        if (idx < row->free_count)
+    for (const auto& arg : args) {
+        const auto index = arg.arg_index;
+        if (index < row->free_count)
             continue;
-        const std::uint32_t user = idx - row->free_count;
+        const std::uint32_t user = index - row->free_count;
         if (user >= kMaxUserArgs)
             continue;
-        const auto lat = row->arg_lat[user].load(std::memory_order_relaxed);
-        if (detail::lat_terminal(lat)) {
+        const auto lattice = row->arg_lat.at(user).load(std::memory_order_relaxed);
+        if (detail::lat_terminal(lattice)) {
             storage.clear();
             return false;
         }
-        if (lat != kFixnum && lat != kFloat)
+        if (lattice != kFixnum && lattice != kFloat)
             continue;
-        if (args[i].dest >= local_count)
+        if (arg.dest >= query.local_count)
             continue;
-        storage[args[i].dest] = lat == kFixnum ? kJitInt : kJitFloat;
+        storage[arg.dest] = lattice == kFixnum ? kJitInt : kJitFloat;
         any = true;
     }
     if (!any)

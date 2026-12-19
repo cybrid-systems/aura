@@ -802,9 +802,8 @@ namespace {
                 }
             }
             const bool have_feedback = aura::compiler::feedback::shape_map_from_feedback(
-                fn_name, flat_fn.source_marker, flat_fn.local_count,
-                args.empty() ? nullptr : args.data(), static_cast<std::uint32_t>(args.size()),
-                shape_map_storage);
+                fn_name, std::span<const aura::compiler::feedback::ArgSlot>(args),
+                {flat_fn.source_marker, flat_fn.local_count}, shape_map_storage);
             // Issue #5174 regression guard: a closure entry receives its
             // captured environment before the user parameters, so slot 0
             // is not the first declared parameter. The static column is

@@ -7064,9 +7064,14 @@ public:
                              static_cast<unsigned long long>(job->self_calls));
             if (p) {
                 const auto uid = adaptive::units().intern(job->adaptive_key);
-                const bool pub = adaptive::units().publish(
-                    uid, reinterpret_cast<std::uint64_t>(p), job->adaptive_deps,
-                    job->adaptive_profile_hash, job->adaptive_ast_hash, 4096, 0);
+                adaptive::PublishSpec spec;
+                spec.unit_id = uid;
+                spec.code_ptr = reinterpret_cast<std::uint64_t>(p);
+                spec.deps = job->adaptive_deps;
+                spec.profile_hash = job->adaptive_profile_hash;
+                spec.ast_hash = job->adaptive_ast_hash;
+                spec.code_bytes = 4096;
+                const bool pub = adaptive::units().publish(spec);
                 adaptive::units().note_compile_attempt(pub);
                 if (!pub) {
                     p = nullptr;
