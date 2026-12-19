@@ -107,6 +107,8 @@ set(AURA_EVALUATOR_SOURCE_FILES
  src/compiler/evaluator_gc.cpp
  src/compiler/hotness.cpp
  src/compiler/adaptive_jit.cpp
+ src/offload/offload_pool.cpp # Issue #6028: compile queue uses offload pool
+ src/offload/offload_quota.cpp # Issue #4885: offload ResourceQuota adapter
     src/compiler/evaluator_typecheck.cpp
     src/compiler/evaluator_primitives_builtins.cpp
     src/compiler/evaluator_fiber_mutation.cpp
@@ -394,9 +396,7 @@ target_sources(aura PRIVATE
     src/serve/worker.cpp
     src/serve/steal_safety.cpp
     src/serve/runtime_production_abi.cpp # Issue #2955 production ABI self-check
-    src/offload/offload_pool.cpp # Issue #4881/#4882: ownership-safe offload pool
     src/offload/offload_service.cpp # Issue #4883: scheduler completion bridge
-    src/offload/offload_quota.cpp # Issue #4885: offload ResourceQuota adapter
     # Issue #4887/#4888: private-compiler job bodies + offload:* bridge.
     src/offload/offload_job.cpp
     src/offload/offload_eval_bridge.cpp # Issue #4887: eval:async adapter (aura only)
@@ -3669,6 +3669,11 @@ add_dependencies(all_test_issue_targets test_feedback_profile)
 aura_add_issue_test(test_adaptive_units)
 aura_issue_test_link_light(test_adaptive_units)
 add_dependencies(all_test_issue_targets test_adaptive_units)
+
+# Issue #6028: offload-backed adaptive compile queue.
+aura_add_issue_test(test_adaptive_compile_queue)
+aura_issue_test_link_light(test_adaptive_compile_queue)
+add_dependencies(all_test_issue_targets test_adaptive_compile_queue)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)

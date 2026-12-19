@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -251,6 +252,41 @@ private:
 };
 
 UnitGraph& units();
+
+// P4: background compile queue backed by the offload pool (Compile class).
+// The scheduler thread never waits on a compile; worker threads each hold a
+// private AuraJIT context. AURA_TIER_JIT_SYNC=1 keeps the explicit drain hook.
+struct CompileQueueStats {
+    std::uint64_t submitted = 0;
+    std::uint64_t completed = 0;
+    std::uint64_t failed = 0;
+    std::uint64_t rejected = 0;
+    std::uint32_t max_queue_depth = 0;
+    std::uint32_t worker_threads = 0;
+    std::uint32_t worker_threads_used = 0;
+    std::uint64_t max_scheduler_enqueue_ns = 0;
+};
+
+class CompileQueue {
+public:
+    CompileQueue();
+    ~CompileQueue();
+    CompileQueue(const CompileQueue&) = delete;
+    CompileQueue& operator=(const CompileQueue&) = delete;
+
+    // Enqueue a compile task; returns false when the queue is saturated or
+    // shutting down. Never blocks on compilation.
+    bool submit(std::function<void()> task, int priority = 0) noexcept;
+    [[nodiscard]] std::size_t queued() const noexcept;
+    void wait_idle();
+    [[nodiscard]] CompileQueueStats stats() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+CompileQueue& compile_queue();
 
 // P3 integration helpers used by CompilerService and tier worker.
 std::uint64_t define_version_of(const char* name) noexcept;

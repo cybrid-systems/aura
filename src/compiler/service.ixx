@@ -6916,146 +6916,161 @@ public:
         TierWorker4682(TierWorker4682&&) = delete;
         TierWorker4682& operator=(TierWorker4682&&) = delete;
         ~TierWorker4682() { stop_and_join(); }
-        // Issue #4705: stop the worker AND join it. join() waits for an
-        // in-flight compile to finish, so once this returns no background
-        // thread is still inside LLVM.
+        // Issue #4705/#6028: wait for this worker's pending compiles; the
+        // shared offload pool keeps its own idle threads (never inside LLVM).
         void stop_and_join() noexcept {
             {
                 std::scoped_lock<std::mutex> lk(mu_);
                 stop_ = true;
             }
-            cv_.notify_all();
-            if (th_.joinable())
-                th_.join();
+            std::unique_lock<std::mutex> lk(mu_);
+            idle_cv_.wait(lk, [this] { return pending_ == 0; });
         }
         void enqueue(std::unique_ptr<TierJob4682> job, TierStats4682& stats) {
-            std::scoped_lock<std::mutex> lk(mu_);
-            if (stop_)
+            if (!job)
                 return;
-            stats_ = &stats;
-            q_.push_back(std::move(job));
-            if (!th_.joinable())
-                th_ = std::thread([this] { run_(); });
-            cv_.notify_one();
+            std::shared_ptr<TierJob4682> shared_job(std::move(job));
+            auto slot = shared_job->slot;
+            TierStats4682* stats_ptr = &stats;
+            {
+                std::scoped_lock<std::mutex> lk(mu_);
+                if (stop_)
+                    return;
+                ++pending_;
+            }
+            const bool accepted =
+                adaptive::compile_queue().submit([this, job = std::move(shared_job), stats_ptr]() {
+                    run_job_(std::move(job), stats_ptr);
+                    {
+                        std::scoped_lock<std::mutex> lk(mu_);
+                        if (pending_ > 0)
+                            --pending_;
+                    }
+                    idle_cv_.notify_all();
+                });
+            if (!accepted) {
+                if (slot)
+                    slot->state.store(3, std::memory_order_release);
+                adaptive::units().note_compile_attempt(false);
+                if (stats_ptr)
+                    stats_ptr->failed.fetch_add(1, std::memory_order_relaxed);
+                {
+                    std::scoped_lock<std::mutex> lk(mu_);
+                    if (pending_ > 0)
+                        --pending_;
+                }
+                idle_cv_.notify_all();
+            }
         }
-        // Test / bench hook: wait until the queue is drained.
+        // Test / bench hook: wait until this worker's queue is drained.
         void drain() {
             std::unique_lock<std::mutex> lk(mu_);
-            idle_cv_.wait(lk, [this] { return q_.empty() && !busy_; });
+            idle_cv_.wait(lk, [this] { return pending_ == 0; });
         }
 
     private:
-        void run_() {
-            // A private JIT must not reset the live process runtime (its
-            // init() clears every hash table / string pool otherwise).
-            aura_jit_suppress_runtime_reset_this_thread(1);
-            std::unique_ptr<aura::jit::AuraJIT> jit;
-            for (;;) {
-                std::unique_ptr<TierJob4682> job;
-                TierStats4682* stats = nullptr;
-                {
-                    std::unique_lock<std::mutex> lk(mu_);
-                    cv_.wait(lk, [this] { return stop_ || !q_.empty(); });
-                    if (stop_)
-                        break;
-                    job = std::move(q_.front());
-                    q_.pop_front();
-                    // Issue #5476: enqueue writes stats_ under mu_; read it
-                    // under the same lock instead of racing the worker.
-                    stats = stats_;
-                    busy_ = true;
-                }
-                if (!jit)
-                    jit = std::make_unique<aura::jit::AuraJIT>();
-                for (std::size_t i = 0; i < job->blocks.size(); ++i)
-                    job->blocks[i].instructions = job->instrs[i].data();
-                job->fn.name = job->name.c_str();
-                job->fn.blocks = job->blocks.data();
-                job->fn.num_blocks = static_cast<std::uint32_t>(job->blocks.size());
-                aura::jit::ScalarFn p = nullptr;
-                bool raw_ok = false;
-                std::uint64_t lowered_n = 0;
-                // Content-addressed reuse: a body whose flat form was already
-                // compiled by this worker (rebind back to an earlier body,
-                // set-code reload) reuses that native code. The key is the
-                // full codegen input, so a hit is exact; names differ per
-                // job and the worker never frees code, so the pointer stays
-                // valid.
-                std::string key = code_key_(job->fn, job->string_pool);
-                auto hit = code_cache_.find(key);
-                if (hit != code_cache_.end()) {
-                    p = hit->second.fn;
-                    raw_ok = true;
-                    lowered_n = hit->second.self_lowered;
-                    if (lowered_n < job->self_calls)
-                        p = nullptr;
-                    if (tier_jit_trace_4682_())
-                        std::fprintf(stderr, "[tier4682] %s cache hit\n", job->name.c_str());
-                } else {
-                    // available() is false until the first compile() runs init().
-                    const auto before =
-                        jit->metrics().l1_self_call_total.load(std::memory_order_relaxed);
-                    const auto uh0 = jit->metrics().unhandled_opcode_count.load();
-                    const auto vf0 = jit->metrics().verify_fail_count.load();
-                    jit->set_string_pool(job->string_pool.empty() ? nullptr : &job->string_pool);
-                    p = jit->compile(job->fn);
-                    jit->set_string_pool(nullptr);
-                    if (!p && tier_jit_trace_4682_())
-                        std::fprintf(stderr, "[tier4682] compile fail unhandled+%llu verify+%llu\n",
-                                     static_cast<unsigned long long>(
-                                         jit->metrics().unhandled_opcode_count.load() - uh0),
-                                     static_cast<unsigned long long>(
-                                         jit->metrics().verify_fail_count.load() - vf0));
-                    const auto lowered =
-                        jit->metrics().l1_self_call_total.load(std::memory_order_relaxed) - before;
-                    raw_ok = p != nullptr;
-                    lowered_n = lowered;
-                    if (p)
-                        code_cache_.emplace(std::move(key), CachedCode_{p, lowered});
-                    if (p && lowered < job->self_calls)
-                        p = nullptr;
-                }
-                if (tier_jit_trace_4682_())
-                    std::fprintf(stderr, "[tier4682] %s %s (raw=%d self_lowered=%llu/%llu)\n",
-                                 job->name.c_str(), p ? "compiled" : "refused", int(raw_ok),
-                                 static_cast<unsigned long long>(lowered_n),
-                                 static_cast<unsigned long long>(job->self_calls));
-                if (p) {
-                    const auto uid = adaptive::units().intern(job->adaptive_key);
-                    const bool pub = adaptive::units().publish(
-                        uid, reinterpret_cast<std::uint64_t>(p), job->adaptive_deps,
-                        job->adaptive_profile_hash, job->adaptive_ast_hash, 512, 0);
-                    adaptive::units().note_compile_attempt(pub);
-                    if (!pub) {
-                        p = nullptr;
-                    } else {
-                        job->slot->fn.store(p, std::memory_order_release);
-                        job->slot->state.store(2, std::memory_order_release);
-                        if (stats)
-                            stats->compiled.fetch_add(1, std::memory_order_relaxed);
-                    }
-                }
-                if (!p) {
-                    const auto uid = adaptive::units().intern(job->adaptive_key);
-                    adaptive::units().set_state(uid, adaptive::UnitState::Invalidated);
+        void run_job_(std::shared_ptr<TierJob4682> job, TierStats4682* stats) {
+            // Issue #6028: offload pool worker thread-local JIT + code cache.
+            // A private JIT must not reset the live process runtime.
+            thread_local const bool reset_suppressed = [] {
+                aura_jit_suppress_runtime_reset_this_thread(1);
+                return true;
+            }();
+            (void)reset_suppressed;
+            thread_local std::unique_ptr<aura::jit::AuraJIT> jit;
+            thread_local std::unordered_map<std::string, CachedCode_> code_cache;
+            if (!jit)
+                jit = std::make_unique<aura::jit::AuraJIT>();
+            for (const auto& dep : job->adaptive_deps) {
+                if (!adaptive::dep_is_define(dep.key))
+                    continue;
+                const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
+                    dep.key & adaptive::kDepPayloadMask);
+                if (!cell || cell->load(std::memory_order_acquire) != dep.version) {
+                    adaptive::units().note_dropped_stale();
                     adaptive::units().note_compile_attempt(false);
                     job->slot->state.store(3, std::memory_order_release);
                     if (stats)
                         stats->failed.fetch_add(1, std::memory_order_relaxed);
+                    return;
                 }
-                {
-                    std::scoped_lock<std::mutex> lk(mu_);
-                    busy_ = false;
+            }
+            for (std::size_t i = 0; i < job->blocks.size(); ++i)
+                job->blocks[i].instructions = job->instrs[i].data();
+            job->fn.name = job->name.c_str();
+            job->fn.blocks = job->blocks.data();
+            job->fn.num_blocks = static_cast<std::uint32_t>(job->blocks.size());
+            aura::jit::ScalarFn p = nullptr;
+            bool raw_ok = false;
+            std::uint64_t lowered_n = 0;
+            // Content-addressed reuse: a body whose flat form was already
+            // compiled by this worker (rebind back to an earlier body,
+            // set-code reload) reuses that native code. The key is the
+            // full codegen input, so a hit is exact; names differ per
+            // job and the worker never frees code, so the pointer stays
+            // valid.
+            std::string key = code_key_(job->fn, job->string_pool);
+            auto hit = code_cache.find(key);
+            if (hit != code_cache.end()) {
+                p = hit->second.fn;
+                raw_ok = true;
+                lowered_n = hit->second.self_lowered;
+                if (lowered_n < job->self_calls)
+                    p = nullptr;
+                if (tier_jit_trace_4682_())
+                    std::fprintf(stderr, "[tier4682] %s cache hit\n", job->name.c_str());
+            } else {
+                // available() is false until the first compile() runs init().
+                const auto before =
+                    jit->metrics().l1_self_call_total.load(std::memory_order_relaxed);
+                const auto uh0 = jit->metrics().unhandled_opcode_count.load();
+                const auto vf0 = jit->metrics().verify_fail_count.load();
+                jit->set_string_pool(job->string_pool.empty() ? nullptr : &job->string_pool);
+                p = jit->compile(job->fn);
+                jit->set_string_pool(nullptr);
+                if (!p && tier_jit_trace_4682_())
+                    std::fprintf(stderr, "[tier4682] compile fail unhandled+%llu verify+%llu\n",
+                                 static_cast<unsigned long long>(
+                                     jit->metrics().unhandled_opcode_count.load() - uh0),
+                                 static_cast<unsigned long long>(
+                                     jit->metrics().verify_fail_count.load() - vf0));
+                const auto lowered =
+                    jit->metrics().l1_self_call_total.load(std::memory_order_relaxed) - before;
+                raw_ok = p != nullptr;
+                lowered_n = lowered;
+                if (p)
+                    code_cache.emplace(std::move(key), CachedCode_{p, lowered});
+                if (p && lowered < job->self_calls)
+                    p = nullptr;
+            }
+            if (tier_jit_trace_4682_())
+                std::fprintf(stderr, "[tier4682] %s %s (raw=%d self_lowered=%llu/%llu)\n",
+                             job->name.c_str(), p ? "compiled" : "refused", int(raw_ok),
+                             static_cast<unsigned long long>(lowered_n),
+                             static_cast<unsigned long long>(job->self_calls));
+            if (p) {
+                const auto uid = adaptive::units().intern(job->adaptive_key);
+                const bool pub = adaptive::units().publish(
+                    uid, reinterpret_cast<std::uint64_t>(p), job->adaptive_deps,
+                    job->adaptive_profile_hash, job->adaptive_ast_hash, 512, 0);
+                adaptive::units().note_compile_attempt(pub);
+                if (!pub) {
+                    p = nullptr;
+                } else {
+                    job->slot->fn.store(p, std::memory_order_release);
+                    job->slot->state.store(2, std::memory_order_release);
+                    if (stats)
+                        stats->compiled.fetch_add(1, std::memory_order_relaxed);
                 }
-                idle_cv_.notify_all();
             }
-            // Code owned by `jit` is unmapped here, after the loop: the
-            // worker only stops when the service is being destroyed.
-            {
-                std::scoped_lock<std::mutex> lk(mu_);
-                busy_ = false;
+            if (!p) {
+                const auto uid = adaptive::units().intern(job->adaptive_key);
+                adaptive::units().set_state(uid, adaptive::UnitState::Invalidated);
+                adaptive::units().note_compile_attempt(false);
+                job->slot->state.store(3, std::memory_order_release);
+                if (stats)
+                    stats->failed.fetch_add(1, std::memory_order_relaxed);
             }
-            idle_cv_.notify_all();
         }
         struct CachedCode_ {
             aura::jit::ScalarFn fn;
@@ -7104,15 +7119,10 @@ public:
             }
             return out;
         }
-        std::unordered_map<std::string, CachedCode_> code_cache_; // worker thread only
         std::mutex mu_;
-        std::condition_variable cv_;
         std::condition_variable idle_cv_;
-        std::deque<std::unique_ptr<TierJob4682>> q_;
+        std::size_t pending_ = 0;
         bool stop_ = false;
-        bool busy_ = false;
-        TierStats4682* stats_ = nullptr;
-        std::thread th_;
     };
     static bool tier_jit_enabled_4682_() noexcept {
         static const bool on = [] {

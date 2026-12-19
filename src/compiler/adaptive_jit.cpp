@@ -3,9 +3,15 @@
 
 #include "compiler/jit_assumptions.hh"
 #include "compiler/lock_order_audit.h"
+#include "offload/offload_pool.h"
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <format>
+#include <thread>
+#include <unordered_set>
+#include <unistd.h>
 
 namespace aura::compiler::adaptive {
 
@@ -422,6 +428,171 @@ std::uint64_t define_version_of(const char* name) noexcept {
 
 void invalidate_define_name(std::string_view name, InvalidateReason reason) {
     (void)units().invalidate_define_name(name, reason);
+}
+
+// ---- P4: offload-backed compile queue -------------------------------------
+namespace {
+
+    std::size_t adaptive_compile_threads() noexcept {
+        std::size_t hardware = std::thread::hardware_concurrency();
+        if (hardware == 0)
+            hardware = 2;
+        std::size_t threads = std::max<std::size_t>(2, hardware / 4);
+        const long pages = ::sysconf(_SC_AVPHYS_PAGES);
+        const long page_bytes = ::sysconf(_SC_PAGESIZE);
+        if (pages > 0 && page_bytes > 0) {
+            const std::uint64_t avail_gib = static_cast<std::uint64_t>(pages) *
+                                            static_cast<std::uint64_t>(page_bytes) /
+                                            (1024ull * 1024ull * 1024ull);
+            // One compile job peaks ~hundreds of MB in LLVM; keep at least 1 GiB
+            // of headroom per pool thread.
+            const std::size_t mem_threads =
+                static_cast<std::size_t>(std::max<std::uint64_t>(2, avail_gib));
+            threads = std::min(threads, mem_threads);
+        }
+        return std::clamp<std::size_t>(threads, 2, 8);
+    }
+
+} // namespace
+
+struct CompileQueue::Impl final : offload::CompletionSink {
+    std::shared_ptr<const offload::SnapshotInput> input;
+    std::unique_ptr<offload::OffloadPool> pool;
+    mutable std::mutex mu;
+    std::condition_variable cv;
+    std::uint64_t in_flight = 0;
+    std::unordered_set<std::thread::id> seen_threads;
+    std::atomic<std::uint64_t> submitted{0};
+    std::atomic<std::uint64_t> completed{0};
+    std::atomic<std::uint64_t> failed{0};
+    std::atomic<std::uint64_t> rejected{0};
+    std::atomic<std::uint64_t> queued_now{0};
+    std::atomic<std::uint64_t> queue_peak{0};
+    std::atomic<std::uint64_t> enqueue_peak_ns{0};
+    std::uint32_t threads_configured = 2;
+
+    Impl() {
+        input = std::make_shared<offload::SnapshotInput>();
+        offload::OffloadPool::Config cfg;
+        threads_configured = static_cast<std::uint32_t>(adaptive_compile_threads());
+        cfg.threads = threads_configured;
+        cfg.queue_cap = 512;
+        cfg.class_queue_cap = 512;
+        pool = std::make_unique<offload::OffloadPool>(cfg);
+    }
+    ~Impl() override {
+        if (pool)
+            pool->shutdown();
+    }
+    void on_complete(std::shared_ptr<offload::Ticket> ticket) noexcept override {
+        completed.fetch_add(1, std::memory_order_relaxed);
+        if (ticket && ticket->status.load(std::memory_order_acquire) == offload::Status::Failed)
+            failed.fetch_add(1, std::memory_order_relaxed);
+        {
+            std::scoped_lock lock(mu);
+            if (in_flight > 0)
+                --in_flight;
+        }
+        cv.notify_all();
+    }
+};
+
+CompileQueue::CompileQueue()
+    : impl_(std::make_unique<Impl>()) {}
+CompileQueue::~CompileQueue() = default;
+
+bool CompileQueue::submit(std::function<void()> task, int priority) noexcept {
+    (void)priority;
+    if (!task || !impl_)
+        return false;
+    const auto t0 = std::chrono::steady_clock::now();
+    try {
+        impl_->submitted.fetch_add(1, std::memory_order_relaxed);
+        {
+            std::scoped_lock lock(impl_->mu);
+            ++impl_->in_flight;
+        }
+        const auto qnow = impl_->queued_now.fetch_add(1, std::memory_order_relaxed) + 1;
+        auto peak = impl_->queue_peak.load(std::memory_order_relaxed);
+        while (qnow > peak &&
+               !impl_->queue_peak.compare_exchange_weak(peak, qnow, std::memory_order_relaxed)) {
+        }
+        auto ticket = std::make_shared<offload::Ticket>();
+        auto* self = impl_.get();
+        offload::Job job = [self, task = std::move(task)](const offload::SnapshotInput&,
+                                                          std::stop_token stop) mutable {
+            {
+                std::scoped_lock lock(self->mu);
+                self->seen_threads.insert(std::this_thread::get_id());
+            }
+            if (stop.stop_requested())
+                return offload::Result{};
+            task();
+            return offload::Result{};
+        };
+        const auto status = impl_->pool->try_submit(std::move(job), impl_->input, ticket,
+                                                    impl_.get(), offload::OffloadClass::Compile);
+        impl_->queued_now.fetch_sub(1, std::memory_order_relaxed);
+        if (status != offload::SubmitStatus::Accepted) {
+            impl_->rejected.fetch_add(1, std::memory_order_relaxed);
+            {
+                std::scoped_lock lock(impl_->mu);
+                if (impl_->in_flight > 0)
+                    --impl_->in_flight;
+            }
+            impl_->cv.notify_all();
+            return false;
+        }
+        const auto ns =
+            static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                           std::chrono::steady_clock::now() - t0)
+                                           .count());
+        auto old = impl_->enqueue_peak_ns.load(std::memory_order_relaxed);
+        while (ns > old &&
+               !impl_->enqueue_peak_ns.compare_exchange_weak(old, ns, std::memory_order_relaxed)) {
+        }
+        return true;
+    } catch (...) {
+        // [SILENCE-PRIM-#6028] allocation failure while enqueueing a
+        // compile task is reported to the caller as rejection (fail-closed).
+        impl_->rejected.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+}
+
+std::size_t CompileQueue::queued() const noexcept {
+    return impl_ ? static_cast<std::size_t>(impl_->queued_now.load(std::memory_order_relaxed)) : 0;
+}
+
+void CompileQueue::wait_idle() {
+    if (!impl_)
+        return;
+    std::unique_lock lock(impl_->mu);
+    impl_->cv.wait(lock, [this] { return impl_->in_flight == 0; });
+}
+
+CompileQueueStats CompileQueue::stats() const noexcept {
+    CompileQueueStats out;
+    if (!impl_)
+        return out;
+    out.submitted = impl_->submitted.load(std::memory_order_relaxed);
+    out.completed = impl_->completed.load(std::memory_order_relaxed);
+    out.failed = impl_->failed.load(std::memory_order_relaxed);
+    out.rejected = impl_->rejected.load(std::memory_order_relaxed);
+    out.max_queue_depth =
+        static_cast<std::uint32_t>(impl_->queue_peak.load(std::memory_order_relaxed));
+    out.worker_threads = impl_->threads_configured;
+    out.max_scheduler_enqueue_ns = impl_->enqueue_peak_ns.load(std::memory_order_relaxed);
+    {
+        std::scoped_lock lock(impl_->mu);
+        out.worker_threads_used = static_cast<std::uint32_t>(impl_->seen_threads.size());
+    }
+    return out;
+}
+
+CompileQueue& compile_queue() {
+    static CompileQueue queue;
+    return queue;
 }
 
 } // namespace aura::compiler::adaptive
