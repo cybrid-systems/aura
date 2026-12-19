@@ -54,6 +54,7 @@ static_assert(jit_fits_fixnum(-5000000000000000LL));
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Verifier.h>
+#include <llvm/ExecutionEngine/Orc/JITTargetMachineBuilder.h>
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
 #include <llvm/ExecutionEngine/Orc/ThreadSafeModule.h>
 #include <llvm/ExecutionEngine/Orc/Shared/ExecutorSymbolDef.h>
@@ -78,6 +79,16 @@ static_assert(jit_fits_fixnum(-5000000000000000LL));
 #include <string>
 #include "hash_meta.h"                     // #908
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
+
+namespace {
+void ensure_native_target_initialized() {
+    static std::once_flag once;
+    std::call_once(once, []() {
+        llvm::InitializeNativeTarget();
+        llvm::InitializeNativeTargetAsmPrinter();
+    });
+}
+} // namespace
 
 // Issue #1610: declared in aura_jit_runtime.cpp — compile-time consults
 // during FlatInstruction lower (not ORC-registered LLVM symbols).
@@ -5874,8 +5885,7 @@ struct AuraJIT::Impl {
     bool init() {
         if (initialized)
             return true;
-        llvm::InitializeNativeTarget();
-        llvm::InitializeNativeTargetAsmPrinter();
+        ensure_native_target_initialized();
         auto jit_or_err = llvm::orc::LLJITBuilder().create();
         if (!jit_or_err) {
             fprintf(stderr, "JIT: LLJIT create failed\n");
@@ -7018,9 +7028,12 @@ ScalarFn AuraJIT::compile(const FlatFunction& fn) {
     // Issue #5409: publish the native Lisp name to the standard perf map.
     // The lookup address is stable for this compiled body; redefine/hot-swap
     // appends a new entry at its new address.
-    if (result)
+    if (result) {
+        const char* perf =
+            (fn.perf_name != nullptr && fn.perf_name[0] != '\0') ? fn.perf_name : fn.name;
         observability::perf_map_note_jit(reinterpret_cast<const void*>(result), 4096,
-                                         fn.name ? fn.name : "anonymous");
+                                         perf ? perf : "anonymous");
+    }
     return result;
 }
 
@@ -7137,24 +7150,19 @@ std::string AuraJIT::compile_to_llvm_ir() {
 static bool emit_llvm_module_to_object(llvm::Module* mod, const std::string& path) {
     if (!mod)
         return false;
-    static std::once_flag aot_target_init;
-    std::call_once(aot_target_init, []() {
-        llvm::InitializeNativeTarget();
-        llvm::InitializeNativeTargetAsmPrinter();
-    });
+    ensure_native_target_initialized();
 
-    auto triple_str = llvm::sys::getDefaultTargetTriple();
-    llvm::Triple triple(triple_str);
-    std::string err;
-    // LLVM 22 deprecation fix: lookupTarget(StringRef) → lookupTarget(Triple)
-    const auto* target = llvm::TargetRegistry::lookupTarget(triple, err);
-    if (!target)
+    auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
+    if (!jtmb) {
+        llvm::consumeError(jtmb.takeError());
         return false;
-
-    auto tm = std::unique_ptr<llvm::TargetMachine>(
-        target->createTargetMachine(triple, "generic", {}, {}, {}));
-    if (!tm)
+    }
+    auto tm_or_err = jtmb->createTargetMachine();
+    if (!tm_or_err) {
+        llvm::consumeError(tm_or_err.takeError());
         return false;
+    }
+    std::unique_ptr<llvm::TargetMachine> tm = std::move(*tm_or_err);
 
     mod->setDataLayout(tm->createDataLayout());
 
@@ -7208,21 +7216,18 @@ std::string AuraJIT::compile_function_to_llvm_ir_by_name(const char* name) {
 static bool emit_llvm_module_to_object_buffer(llvm::Module* mod, std::string& out) {
     if (!mod)
         return false;
-    static std::once_flag aot_target_init;
-    std::call_once(aot_target_init, []() {
-        llvm::InitializeNativeTarget();
-        llvm::InitializeNativeTargetAsmPrinter();
-    });
-    auto triple_str = llvm::sys::getDefaultTargetTriple();
-    llvm::Triple triple(triple_str);
-    std::string err;
-    const auto* target = llvm::TargetRegistry::lookupTarget(triple, err);
-    if (!target)
+    ensure_native_target_initialized();
+    auto jtmb = llvm::orc::JITTargetMachineBuilder::detectHost();
+    if (!jtmb) {
+        llvm::consumeError(jtmb.takeError());
         return false;
-    auto tm = std::unique_ptr<llvm::TargetMachine>(
-        target->createTargetMachine(triple, "generic", {}, {}, {}));
-    if (!tm)
+    }
+    auto tm_or_err = jtmb->createTargetMachine();
+    if (!tm_or_err) {
+        llvm::consumeError(tm_or_err.takeError());
         return false;
+    }
+    std::unique_ptr<llvm::TargetMachine> tm = std::move(*tm_or_err);
     mod->setDataLayout(tm->createDataLayout());
     llvm::SmallVector<char, 0> buffer;
     llvm::raw_svector_ostream os(buffer);
@@ -7273,7 +7278,8 @@ bool AuraJIT::compile_function_to_object_buffer(const char* name, std::string& o
 }
 
 ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_bytes,
-                                     std::uint8_t source_marker, std::uint32_t provenance) {
+                                     std::uint8_t source_marker, std::uint32_t provenance,
+                                     const char* perf_name) {
     if (!impl_ || !name || !name[0] || object_bytes.empty())
         return nullptr;
     if (!impl_->init())
@@ -7281,28 +7287,51 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
     ScalarFn fn_ptr = nullptr;
     {
         std::scoped_lock<std::mutex> lock(impl_->compile_mtx_);
-        auto buf = llvm::MemoryBuffer::getMemBufferCopy(
-            llvm::StringRef(object_bytes.data(), object_bytes.size()), name);
-        auto rt = impl_->get_or_create_tracker(std::string(name), &metrics_);
-        if (auto err = impl_->jit->addObjectFile(rt, std::move(buf))) {
-            llvm::consumeError(std::move(err));
-            return nullptr;
+        // A deterministic cache symbol may be requested again after the
+        // tier worker's bounded code_cache evicts its key. Never route that
+        // through get_or_create_tracker: it removes the existing module and
+        // unmaps code that live slots may still call.
+        {
+            std::shared_lock<std::shared_mutex> cache_lock(impl_->fn_compile_mtx_);
+            auto cached = impl_->compile_fns_.find(std::string_view(name));
+            if (cached != impl_->compile_fns_.end() && cached->second.fn != nullptr)
+                fn_ptr = cached->second.fn;
         }
-        auto sym = impl_->jit->lookup(std::string(name));
-        if (!sym)
-            return nullptr;
-        fn_ptr = sym->toPtr<ScalarFn>();
-        auto tit = impl_->fn_trackers_.find(std::string(name));
-        if (tit != impl_->fn_trackers_.end()) {
-            tit->second.source_marker = source_marker;
-            if (provenance != 0)
-                tit->second.provenance = provenance;
+        if (fn_ptr != nullptr) {
+            auto tit = impl_->fn_trackers_.find(std::string(name));
+            if (tit != impl_->fn_trackers_.end()) {
+                tit->second.source_marker = source_marker;
+                if (provenance != 0)
+                    tit->second.provenance = provenance;
+            }
+        } else {
+            auto buf = llvm::MemoryBuffer::getMemBufferCopy(
+                llvm::StringRef(object_bytes.data(), object_bytes.size()), name);
+            auto rt = impl_->get_or_create_tracker(std::string(name), &metrics_);
+            if (auto err = impl_->jit->addObjectFile(rt, std::move(buf))) {
+                llvm::consumeError(std::move(err));
+                return nullptr;
+            }
+            auto sym = impl_->jit->lookup(std::string(name));
+            if (!sym)
+                return nullptr;
+            fn_ptr = sym->toPtr<ScalarFn>();
+            auto tit = impl_->fn_trackers_.find(std::string(name));
+            if (tit != impl_->fn_trackers_.end()) {
+                tit->second.source_marker = source_marker;
+                if (provenance != 0)
+                    tit->second.provenance = provenance;
+            }
+            std::unique_lock<std::shared_mutex> cache_lock(impl_->fn_compile_mtx_);
+            impl_->compile_fns_.insert_or_assign(std::string(name),
+                                                 Impl::CachedNative{fn_ptr, source_marker});
         }
-        std::unique_lock<std::shared_mutex> cache_lock(impl_->fn_compile_mtx_);
-        impl_->compile_fns_.insert_or_assign(std::string(name),
-                                             Impl::CachedNative{fn_ptr, source_marker});
     }
     capture_fn_epoch(name, aura_aot_func_table_epoch());
+    if (fn_ptr) {
+        const char* perf = (perf_name != nullptr && perf_name[0] != '\0') ? perf_name : name;
+        observability::perf_map_note_jit(reinterpret_cast<const void*>(fn_ptr), 4096, perf);
+    }
     return fn_ptr;
 }
 
@@ -7904,7 +7933,8 @@ bool AuraJIT::compile_function_to_object_buffer(const char*, std::string&) {
     metrics_.aot_per_function_miss_total.fetch_add(1, std::memory_order_relaxed);
     return false;
 }
-ScalarFn AuraJIT::load_object_buffer(const char*, std::string_view, std::uint8_t, std::uint32_t) {
+ScalarFn AuraJIT::load_object_buffer(const char*, std::string_view, std::uint8_t, std::uint32_t,
+                                     const char*) {
     return nullptr;
 }
 std::uint64_t AuraJIT::exception_opcode_coverage_count() const noexcept {

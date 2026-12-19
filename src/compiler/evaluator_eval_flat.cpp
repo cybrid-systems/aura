@@ -15501,8 +15501,17 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 if (auto tr = tw_tier_hook_4682_(
                         tw_tier_ctx, *fn, tw_tier_name, cl.flat, cl.pool, cl.body_id,
                         cl.lifetime_version, cl.env_id,
-                        std::span<const EvalValue>(provided.data(), provided.size())))
+                        std::span<const EvalValue>(provided.data(), provided.size()))) {
+                    // A native tier hit bypasses the normal feedback call below;
+                    // record the argument/value profile here so late type
+                    // changes stay observable after promotion (#6026).
+                    const auto nnote =
+                        std::min(provided.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
+                    feedback_enter_call(cid, feedback_name, provided.data(),
+                                        static_cast<std::uint32_t>(nnote), this, tw_hot_key_(cl),
+                                        feedback_name);
                     return FlatStep::ret(*tr);
+                }
             }
             // Issue #5561: a reloaded host slot runs before this path inlines
             // the body. A file define's closure name is often empty (#3681);

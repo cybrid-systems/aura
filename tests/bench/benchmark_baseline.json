@@ -3407,8 +3407,8 @@
               "max": 0.0
             },
             "s2.collections_per_request": {
-              "median": 0.00625,
-              "max": 0.0071875
+              "median": 0.0125,
+              "max": 0.014375
             },
             "s2.metered_p99_ms": {
               "median": 7.0,
@@ -3517,8 +3517,8 @@
               "max": 0.0
             },
             "s2.collections_per_request": {
-              "median": 0.00625,
-              "max": 0.0071875
+              "median": 0.0125,
+              "max": 0.014375
             },
             "s2.metered_p99_ms": {
               "median": 2.0,

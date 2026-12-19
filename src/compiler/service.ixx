@@ -7035,32 +7035,12 @@ public:
                 std::string base_name = job->name;
                 if (auto hp = base_name.rfind('#'); hp != std::string::npos)
                     base_name.resize(hp);
-                // Stable cross-process code key: opcode/operands/block
-                // layout/string pool only (exclude volatile type ids and
-                // narrowing metadata that can vary across processes).
-                std::vector<std::uint32_t> stable_words;
-                stable_words.reserve(64);
-                for (std::uint32_t bi = 0; bi < job->blocks.size(); ++bi) {
-                    stable_words.push_back(job->blocks[bi].id);
-                    stable_words.push_back(static_cast<std::uint32_t>(job->instrs[bi].size()));
-                    for (const auto& in : job->instrs[bi]) {
-                        stable_words.push_back(in.opcode);
-                        stable_words.push_back(in.ops[0]);
-                        stable_words.push_back(in.ops[1]);
-                        stable_words.push_back(in.ops[2]);
-                        stable_words.push_back(in.ops[3]);
-                    }
-                }
-                stable_words.push_back(static_cast<std::uint32_t>(job->string_pool.size()));
-                std::string stable_code(reinterpret_cast<const char*>(stable_words.data()),
-                                        stable_words.size() * sizeof(std::uint32_t));
-                for (const auto& entry : job->string_pool) {
-                    const auto len = static_cast<std::uint32_t>(entry.size());
-                    stable_code.append(reinterpret_cast<const char*>(&len), sizeof(len));
-                    stable_code.append(entry);
-                }
+                // The object cache key mirrors the full codegen key: two
+                // snapshots with the same stable subset can still differ in
+                // shape/type metadata that reaches codegen, and sharing one
+                // deterministic symbol name for them collides inside a JIT.
                 ::aura::compiler::jit_cache::KeyInputs ki;
-                std::string ast = base_name + "\n" + stable_code;
+                std::string ast = base_name + "\n" + key;
                 std::string dep_fp = std::to_string(job->adaptive_ast_hash) + ":" +
                                      std::to_string(job->adaptive_deps.size());
                 std::string prof_summary = std::to_string(job->adaptive_profile_hash);
@@ -7090,6 +7070,7 @@ public:
             if (disk_cache_on) {
                 object_symbol = "__tieraot_" + std::to_string(obj_cache_key);
                 job->fn.name = object_symbol.c_str();
+                job->fn.perf_name = job->name.c_str();
             }
             job->fn.relocatable_code = relocatable;
             if (relocatable)
@@ -7108,7 +7089,8 @@ public:
                     std::string object_bytes;
                     auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
                     if (dc.lookup(job->adaptive_cache_key, object_bytes)) {
-                        p = jit->load_object_buffer(job->fn.name, object_bytes, 0, 0);
+                        p = jit->load_object_buffer(job->fn.name, object_bytes, 0, 0,
+                                                    job->name.c_str());
                         if (p) {
                             raw_ok = true;
                             lowered_n = job->self_calls;
@@ -7210,18 +7192,32 @@ public:
             std::uint64_t self_lowered;
         };
         // Every FlatFunction / FlatInstruction field that reaches codegen,
-        // except the per-job symbol name and provenance.
+        // except the per-job symbol name, perf name, and provenance.
         static std::string code_key_(const aura::jit::FlatFunction& fn,
                                      const std::vector<std::string>& string_pool) {
             std::vector<std::uint32_t> k;
-            k.reserve(16);
-            k.insert(k.end(),
-                     {fn.entry_block, fn.local_count, fn.arg_count, fn.num_blocks, fn.num_callees,
-                      fn.region, fn.linear_ownership_state, fn.source_marker, fn.env_count,
-                      static_cast<std::uint32_t>(fn.func_id_map != nullptr),
-                      static_cast<std::uint32_t>(fn.const_tags != nullptr),
-                      static_cast<std::uint32_t>(fn.shape_map != nullptr),
-                      static_cast<std::uint32_t>(fn.escape_map != nullptr)});
+            k.reserve(32);
+            k.insert(k.end(), {fn.entry_block,
+                               fn.local_count,
+                               fn.arg_count,
+                               fn.num_blocks,
+                               fn.num_callees,
+                               fn.region,
+                               fn.linear_ownership_state,
+                               fn.source_marker,
+                               fn.env_count,
+                               static_cast<std::uint32_t>(fn.func_id_map != nullptr),
+                               static_cast<std::uint32_t>(fn.const_tags != nullptr),
+                               static_cast<std::uint32_t>(fn.shape_map != nullptr),
+                               static_cast<std::uint32_t>(fn.escape_map != nullptr),
+                               static_cast<std::uint32_t>(fn.variadic),
+                               static_cast<std::uint32_t>(fn.relocatable_code),
+                               static_cast<std::uint32_t>(fn.adaptive_state != nullptr),
+                               static_cast<std::uint32_t>(fn.hotness_source_id & 0xffffffffu),
+                               static_cast<std::uint32_t>(fn.hotness_source_id >> 32u),
+                               fn.hotness_define_sym,
+                               fn.hotness_source_node,
+                               fn.hotness_body_id});
             for (std::uint32_t i = 0; fn.func_id_map && i < fn.num_callees; ++i)
                 k.push_back(fn.func_id_map[i]);
             for (std::uint32_t i = 0; i < fn.local_count; ++i) {

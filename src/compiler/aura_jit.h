@@ -119,6 +119,9 @@ struct FlatFunction {
     // Issue #6037: persistent object cache requires relocatable code: no
     // process-local absolute pointers may be baked into the module.
     bool relocatable_code = false;
+    // Human-readable name for the perf map when name is a deterministic
+    // persistent-cache symbol (__tieraot_<key>).
+    const char* perf_name = nullptr;
 };
 
 using ScalarFn = int64_t (*)(int64_t*, uint32_t);
@@ -205,7 +208,8 @@ public:
     // load a previously emitted object through LLJIT (persistent code cache).
     bool compile_function_to_object_buffer(const char* name, std::string& out_object);
     ScalarFn load_object_buffer(const char* name, std::string_view object_bytes,
-                                std::uint8_t source_marker = 0, std::uint32_t provenance = 0);
+                                std::uint8_t source_marker = 0, std::uint32_t provenance = 0,
+                                const char* perf_name = nullptr);
 
     // Register a compiled function with the runtime for closure calls
     void register_function(int64_t func_id, ScalarFn fn_ptr, uint32_t local_count,
