@@ -56,6 +56,13 @@ python3 tests/bench/perf_gate.py --calibrate qualification/*.json
 
 阈值理由：#5803 表中健康基线（2c6b09396）k0/k1 p90 约 6 ms、PING 约 2700 ops/s，退化时 p90 到 110–170 ms（约 17–27 倍）、PING 约 240 ops/s（约 0.09 倍）。健康构建之间 p90 本身在 6–19 ms 波动（1055b8f15 的 k1 p90 为 18.8 ms），所以停顿取「2 倍且不超过 +10 ms」：正常抖动不误报，数量级的回退一定越线。PING 在健康构建之间波动约 5%，0.7 倍留出足够余量，0.09 倍的回退会明确失败。
 
+## 自适应编译门禁（#6038）
+
+- `adaptive.tier2_speedup`: `adaptive_fib.aura` 上 tier JIT 关闭 / 默认自适应的中位墙钟比，阈值 ≥1.3（`tests/bench/perf_gate.py` 内强制）。
+- `adaptive.profile_overhead`: `hotness_overhead.aura` 上 `AURA_FEEDBACK_PROFILE=0/1` 中位开销比，阈值 ≤3%。
+- `adaptive.warmup_ms`: 同一 fib 负载的默认自适应中位耗时（毫秒），用于记录冷启动/编译开销趋势。
+- 复现：`python3 tests/bench/perf_gate.py --output /tmp/perf-report.json`；冷启动持久化缓存：`python3 tests/bench/adaptive_coldstart.py`；文档：`docs/adaptive-jit.md`。
+
 ## 后续依赖
 
 - `aura_ext` 注册原语的同进程调用开销已接入（#5699 的 ABI 已落地）：`ext.call_ratio` 在同一个 JIT 进程内比较注册的 `id` 与等价内建原语循环，按上限判定。

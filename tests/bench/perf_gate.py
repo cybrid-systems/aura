@@ -10,6 +10,7 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import alloc_bench
@@ -179,6 +180,57 @@ def measure_scaling():
     if scaling["exit"] or not scaling["totals_ok"] or min(scaling["walls_ms"].values()) <= 0:
         raise ValueError("incomplete #5637 allocation scaling workload")
     return {"alloc.speedup_8": scaling["speedup"]["8"]}
+
+
+def measure_adaptive():
+    """Issue #6038: adaptive-JIT micro metrics (recorded + enforced).
+
+    Keeps the new gate cheap: recursive fib measures tier/native gain and
+    hotness_overhead measures the profile switch at the 1M-call scale.
+    """
+    bench_dir = Path(__file__).resolve().parent
+    env_base = os.environ.copy()
+    env_base["AURA_SANDBOX"] = "off"
+
+    def timed(script: str, extra: dict[str, str]) -> float:
+        env = env_base.copy()
+        env.update(extra)
+        t0 = time.perf_counter()
+        proc = subprocess.run(
+            [pause.AURA, "--quiet", "--preset", "dev", str(bench_dir / script)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+        )
+        if proc.returncode != 0:
+            raise ValueError(f"adaptive bench {script} failed: {proc.stderr[-240:]}")
+        return time.perf_counter() - t0
+
+    def median(values: list[float]) -> float:
+        s = sorted(values)
+        return s[len(s) // 2]
+
+    tier_off = median([timed("adaptive_tier_math.aura", {"AURA_TIER_JIT": "0"}) for _ in range(3)])
+    tier_on = median([timed("adaptive_tier_math.aura", {}) for _ in range(3)])
+    speedup = tier_off / tier_on if tier_on > 0 else 0.0
+    p_off_samples = []
+    p_on_samples = []
+    for _ in range(5):
+        p_off_samples.append(timed("hotness_overhead.aura", {"AURA_FEEDBACK_PROFILE": "0", "AURA_TIER_JIT": "0"}))
+        p_on_samples.append(timed("hotness_overhead.aura", {"AURA_FEEDBACK_PROFILE": "1", "AURA_TIER_JIT": "0"}))
+    p_off = median(p_off_samples)
+    p_on = median(p_on_samples)
+    overhead = p_on / p_off - 1.0 if p_off > 0 else 1.0
+    if speedup < 1.3:
+        raise ValueError(f"adaptive.tier2_speedup {speedup:.3f} < 1.3")
+    if overhead > 0.03:
+        raise ValueError(f"adaptive.profile_overhead {overhead:.4f} > 3%")
+    return {
+        "adaptive.tier2_speedup": speedup,
+        "adaptive.profile_overhead": overhead,
+        "adaptive.warmup_ms": tier_on * 1000.0,
+    }
 
 
 def compare(values, limits):
@@ -359,6 +411,7 @@ def main():
         ("S2 LBO", lambda: measure_lbo(core, details)),
         ("request arena", lambda: measure_arena(core)),
         ("JIT/AOT/FFI", lambda: measure_micro(core, details)),
+        ("adaptive", measure_adaptive),
     ]
     if args.profile == "nightly":
         measurements.extend(

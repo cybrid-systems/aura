@@ -4191,8 +4191,10 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
     // The caller row must be observed before enter_named replaces TLS cur
     // with the callee row.
     if (profile_on) {
-        feedback::note_call_current(
-            feedback_call_target(static_cast<std::uint32_t>(cid), callee_unit, define_name));
+        if (feedback::caller_recording()) {
+            feedback::note_call_current(
+                feedback_call_target(static_cast<std::uint32_t>(cid), callee_unit, define_name));
+        }
     } else {
         feedback::note_call_current(static_cast<std::uint32_t>(cid));
     }
@@ -4201,7 +4203,9 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
         return;
     if (!profile_on && (!fb.on || !fb.row))
         return;
-    feedback::Row* arg_row = fb.row != nullptr ? fb.row : feedback::args_row(key, name, argc);
+    feedback::Row* arg_row = fb.row;
+    if (arg_row == nullptr)
+        arg_row = fb.arg_row != nullptr ? fb.arg_row : feedback::args_row(key, name, argc);
     if (arg_row == nullptr)
         return;
     for (std::uint32_t i = 0; i < argc; ++i) {

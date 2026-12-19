@@ -1,0 +1,46 @@
+; Issue #6038: tier JIT arithmetic throughput benchmark.
+(define (f x)
+  (+
+    (+
+      (+
+        (+
+          (+
+            (+
+              (+
+                (+
+                  (+
+                    (+
+                      (+
+                        (+
+                          (+
+                            (+
+                              (+
+                                (+
+                                  (+
+                                    (+
+                                      (+ (+ x 1) 2)
+                                      3)
+                                    4)
+                                  5)
+                                6)
+                              7)
+                            8)
+                          9)
+                        10)
+                      11)
+                    12)
+                  13)
+                14)
+              15)
+            16)
+          17)
+        18)
+      19)
+    20))
+(define acc 0)
+(let loop ((i 0))
+  (if (< i 100000)
+      (begin (set! acc (+ acc (f i))) (loop (+ i 1)))
+      #f))
+(display acc)
+(newline)

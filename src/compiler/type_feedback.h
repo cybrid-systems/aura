@@ -524,8 +524,12 @@ inline Recorder enter_named(const void* key, std::string_view name, std::uint32_
     Recorder r;
     if (!key || !detail::public_name(name))
         return r;
-    if (known_off(key))
+    if (detail::TlsEntry* e = detail::cache_find(key); e != nullptr && e->known_off) {
+        // Issue #6026: cooled rows still serve the cheap argument/value
+        // profile without a second TLS cache scan in feedback_enter_call.
+        r.arg_row = e->row.get();
         return r;
+    }
     if (fast_hit(key)) {
         r = enter_fast(key);
         if (r.row)
@@ -727,6 +731,16 @@ inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noe
 
 // Caller row, before enter_named overwrites TLS. One site is enough
 // for the polymorphic query (two targets, or the megamorphic bit).
+inline bool caller_recording() noexcept {
+    auto& tls = detail::tls_slot();
+    detail::TlsEntry* e = tls.cur;
+    if (!e || !e->row || e->known_off)
+        return false;
+    if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
+        return false;
+    return !e->row->cooled.load(std::memory_order_relaxed);
+}
+
 inline void note_call_current(const CallTarget& target) noexcept {
     auto& tls = detail::tls_slot();
     detail::TlsEntry* e = tls.cur;
