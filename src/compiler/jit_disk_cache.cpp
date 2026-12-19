@@ -12,13 +12,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
 
-// NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic,cppcoreguidelines-pro-type-vararg,cppcoreguidelines-owning-memory,cppcoreguidelines-pro-bounds-array-to-pointer-decay,cert-err33-c,readability-identifier-length,readability-implicit-bool-conversion,bugprone-unchecked-string-to-number-conversion,bugprone-easily-swappable-parameters)
 namespace aura::compiler::jit_cache {
 
 namespace {
@@ -249,23 +250,14 @@ bool DiskCache::read_record(std::uint64_t key, std::uint32_t expected_flags, std
         ::aura::compiler::adaptive::note_disk_miss();
         return false;
     }
-    std::FILE* f = std::fopen(path.c_str(), "rb");
-    if (f == nullptr) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
         std::scoped_lock lock(mu_);
         ++stats_.misses;
         ::aura::compiler::adaptive::note_disk_miss();
         return false;
     }
-    std::string bytes;
-    char buf[4096];
-    while (true) {
-        const auto n = std::fread(buf, 1, sizeof(buf), f);
-        if (n > 0)
-            bytes.append(buf, n);
-        if (n < sizeof(buf))
-            break;
-    }
-    std::fclose(f);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     bool corrupt = bytes.size() < kHeaderSize || std::memcmp(bytes.data(), kMagic, 8) != 0;
     std::uint32_t flags = 0;
     std::uint32_t len = 0;
@@ -389,5 +381,4 @@ DiskCache& global_disk_cache() {
     return cache;
 }
 
-// NOLINTEND
 } // namespace aura::compiler::jit_cache
