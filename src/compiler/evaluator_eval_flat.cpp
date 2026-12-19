@@ -20,6 +20,7 @@ module;
 #include "observability_metrics.h"
 #include "core/heap_budget.hh"         // Issue #5742: small-machine heap budget
 #include "core/request_arena.hh"       // Issue #5761: fiber-private frame status
+#include "core/gc_slo_pacer.hh"        // Issue #6091: SLO-driven adaptive GC pacer
 #include "reflect/hygiene_validate.hh" // Issue #1611: MutationReflectHealth
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "compiler/value_tags.h"       // Issue #2259: pure tag hot path + metrics
@@ -2776,7 +2777,11 @@ namespace {
     }
 
     [[nodiscard]] std::uint64_t inc_gc_slice_budget_us_5715() noexcept {
-        return gc_pace_config_5739().target_pause_us;
+        const auto base_us = gc_pace_config_5739().target_pause_us;
+        const char* explicit_slice = ::aura::config::raw(::aura::config::Key::AURA_GC_SLICE_US);
+        if (explicit_slice != nullptr && explicit_slice[0] != '\0')
+            return base_us;
+        return aura::gc_slo::global_pacer().effective_slice_budget_us(base_us);
     }
 } // namespace
 

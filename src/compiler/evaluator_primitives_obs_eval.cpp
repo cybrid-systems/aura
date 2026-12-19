@@ -20,6 +20,7 @@ module;
 #include "compiler/value_tags.h"
 #include "core/cpp26_contract_stats.h"
 #include "core/escape_analysis.hh"     // Issue #5735: (engine:metrics 'alloc) stats
+#include "core/gc_slo_pacer.hh"        // Issue #6091: SLO-driven adaptive GC pacer
 #include "core/workspace_isolation.hh" // Issue #3630: undeclared MT posture keys
 #include "core/provenance_tracker.hh"  // Issue #3630: autodetect posture flag
 #include "core/arena_auto_policy_stats.h"
@@ -3181,6 +3182,15 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             // Issue #5744: sticky-mark-bit generational collector metrics &
             // per-cycle new/old live pair split.
             insert_kv("gc-sticky-enabled", ev.sticky_eval_enabled() ? 1 : 0);
+            const auto slo = aura::gc_slo::global_pacer().snapshot();
+            insert_kv("gc-slo-pace-enabled", slo.enabled ? 1 : 0);
+            insert_kv("gc-slo-pace-steps", static_cast<std::int64_t>(slo.steps));
+            insert_kv("gc-slo-window-mult-pct", static_cast<std::int64_t>(slo.window_mult_pct));
+            insert_kv("gc-slo-slice-budget-us", static_cast<std::int64_t>(slo.slice_budget_us));
+            insert_kv("gc-slo-regime", static_cast<std::int64_t>(slo.regime));
+            insert_kv("gc-slo-pressure-events", static_cast<std::int64_t>(slo.pressure_events));
+            insert_kv("gc-slo-burst-events", static_cast<std::int64_t>(slo.burst_events));
+            insert_kv("gc-slo-tighten-events", static_cast<std::int64_t>(slo.tighten_events));
             insert_kv("gc-sticky-cycles", static_cast<std::int64_t>(ev.gc_sticky_cycles()));
             insert_kv("gc-sticky-minor-cycles",
                       static_cast<std::int64_t>(ev.gc_sticky_minor_cycles()));

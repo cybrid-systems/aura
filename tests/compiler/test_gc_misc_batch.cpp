@@ -16,13 +16,14 @@ extern int run_test_gc_card_table_sticky();
 extern int run_test_gc_phase_contracts();
 extern int run_test_atomic_mark_bitvector();
 extern int run_test_gc_mark_size_inject();
+extern int run_test_gc_slo_pacer();
 
 int main() {
     using aura::test::g_failed;
     using aura::test::g_passed;
     int members_failed = 0;
     int members_passed = 0;
-    std::println("=== test_gc_misc_batch (8 members) ===");
+    std::println("=== test_gc_misc_batch (9 members) ===");
 
     std::println("\n──── test_gc_closures_mtx_flush_sweep ────");
     g_passed = 0;
@@ -110,6 +111,17 @@ int main() {
     } else {
         ++members_passed;
         std::println("OK member test_gc_mark_size_inject ({} checks)", g_passed);
+    }
+
+    std::println("\n──── test_gc_slo_pacer ────");
+    g_passed = 0;
+    g_failed = 0;
+    if (run_test_gc_slo_pacer() != 0 || g_failed != 0) {
+        ++members_failed;
+        std::println("FAIL member test_gc_slo_pacer ({}/{})", g_passed, g_failed);
+    } else {
+        ++members_passed;
+        std::println("OK member test_gc_slo_pacer ({} checks)", g_passed);
     }
 
     std::println("\n=== {} members: {} ok, {} failed ===", members_passed + members_failed,

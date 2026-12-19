@@ -5062,6 +5062,7 @@ add_executable(test_gc_misc_batch
     tests/compiler/test_gc_pin_cell.cpp
     tests/compiler/test_gc_card_table_sticky.cpp
     tests/compiler/test_gc_phase_contracts.cpp
+    tests/compiler/test_gc_slo_pacer.cpp
     tests/serve/test_atomic_mark_bitvector.cpp
     tests/serve/test_gc_mark_size_inject.cpp
 )

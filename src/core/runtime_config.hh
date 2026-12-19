@@ -46,7 +46,7 @@ enum class Kind : unsigned char {
     Duration // milliseconds unless the name says otherwise
 };
 
-enum class Key : std::uint8_t {
+enum class Key : std::uint16_t {
 #define AURA_CONFIG_ENTRY(key, name, kind, dflt, doc) key,
 #include "runtime_config_table.inc"
 #undef AURA_CONFIG_ENTRY

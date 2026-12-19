@@ -326,6 +326,11 @@ CASES = (
         "sampled allocation-site lifetime profile and arena/shared routing",
         "alloc_stats.Issue6090AllocSiteProfileTests.test_site_profile_routes_short_to_arena_and_long_to_shared_heap",
     ),
+    (
+        6091,
+        "SLO-driven adaptive GC pacer default-on metrics and fallback switch",
+        "alloc_stats.Issue6091SloAdaptivePacerTests.test_slo_pacer_default_on_and_fallback_switch",
+    ),
 )
 
 

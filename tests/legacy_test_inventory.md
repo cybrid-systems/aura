@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-19 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-20 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1002 | Preferred destination suites |
-| **Total scanned** | **1002** | |
+| `tests/core/test_*.cpp` | 1003 | Preferred destination suites |
+| **Total scanned** | **1003** | |
 
 ### Related artifacts
 
@@ -35,7 +35,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
-| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 110 | 110 | P0 — well-contained, batch drivers already exist |
+| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 111 | 111 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 295 | 295 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
@@ -551,6 +551,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_gc_pending_escalation.cpp`
 - `tests/compiler/test_gc_phase_contracts.cpp`
 - `tests/compiler/test_gc_pin_cell.cpp`
+- `tests/compiler/test_gc_slo_pacer.cpp`
 - `tests/compiler/test_gc_tlab_cycle_start.cpp`
 - `tests/compiler/test_gc_watermark_atomic.cpp`
 - `tests/core/test_general_object_pin.cpp`
@@ -1224,13 +1225,13 @@ Suggested order starts with well-contained groups (per #1957) and leverages exis
 
 Files listed as ``location/name`` with issue id and one-line summary.
 
-### `arena_compaction` — Arena / compaction / GC (110)
+### `arena_compaction` — Arena / compaction / GC (111)
 
 **Target:** tests/core/ (extend compact/gc family; see test_arena_batch / test_hotpath_matrix_batch)
 
 **Priority:** P0 — well-contained, batch drivers already exist
 
-#### domain/ (110)
+#### domain/ (111)
 
 - `tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp` (—) [domain_suite, theme_compiler] — test_adt_match_exhaust_post_mutate_reliability.cpp — Issue #612:
 - `tests/orch/test_agent_name_table_isolation.cpp` (—) [large, domain_suite, theme_orch] — AC1: source cites #2078; no process-static OrchAgentNameTable;
@@ -1293,6 +1294,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_gc_pending_escalation.cpp` (—) [domain_suite, theme_compiler] — AC1: consecutive pending attempts past the threshold run a bounded burst
 - `tests/compiler/test_gc_phase_contracts.cpp` (—) [phase_slice, domain_suite, theme_compiler] — AC1: try_push fills exactly kCapacity, then reports false (no overrun)
 - `tests/compiler/test_gc_pin_cell.cpp` (—) [domain_suite, theme_compiler] — AC1: a pinned cell keeps its value across reclaim_tw_unreachable_now
+- `tests/compiler/test_gc_slo_pacer.cpp` (—) [domain_suite, theme_compiler] — AC1: Steady / idle keeps baseline window (100%) and relaxes smoothly without overshoot
 - `tests/compiler/test_gc_tlab_cycle_start.cpp` (—) [domain_suite, theme_compiler] — AC1: while the new inc_gc_starting_ window is open, mint_pair does not
 - `tests/compiler/test_gc_watermark_atomic.cpp` (—) [domain_suite, theme_compiler] — AC1: the watermark field is atomic and every access goes through the
 - `tests/core/test_general_object_pin.cpp` (—) [domain_suite, theme_core] — AC1: Non-render buffer pin-or-remap; validate succeeds after densify.

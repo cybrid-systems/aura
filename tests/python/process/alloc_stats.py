@@ -3041,3 +3041,67 @@ class Issue6090AllocSiteProfileTests(unittest.TestCase):
         self.assertEqual(d_on.get("KEPT"), 12, d_on)
         self.assertEqual(d_off.get("PROF_ON"), 0, d_off)
         self.assertEqual(d_off.get("PROF_AGG"), 0, d_off)
+
+
+class Issue6091SloAdaptivePacerTests(unittest.TestCase):
+    """Issue #6091 (G7): SLO-driven adaptive GC pacer default-on metrics and fallback switch."""
+
+    def _run_inline(self, prog: str, extra_env: dict[str, str]) -> dict[str, int]:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            env = dict(os.environ)
+            env.pop("AURA_GC_SLO_PACE", None)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env.update(extra_env)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=120,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            out: dict[str, int] = {}
+            for line in r.stdout.splitlines():
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    raw_v = v.strip()
+                    if raw_v.lstrip("-").isdigit():
+                        out[k.strip()] = int(raw_v)
+            return out
+        finally:
+            os.unlink(src_path)
+
+    def test_slo_pacer_default_on_and_fallback_switch(self) -> None:
+        prog = """
+(define (burst-alloc n acc)
+  (if (= n 0) acc (burst-alloc (- n 1) (cons (cons n n) acc))))
+(let ((r 0) (total 0))
+  (while (< r 60)
+    (let ((xs (burst-alloc 1500 '())))
+      (set! total (+ total (length xs))))
+    (set! r (+ r 1)))
+  (let ((m (engine:metrics "query:gc-pause-stats")))
+    (display "SLO_ON=") (display (hash-ref m "gc-slo-pace-enabled" -1)) (newline)
+    (display "SLO_STEPS=") (display (hash-ref m "gc-slo-pace-steps" -1)) (newline)
+    (display "SLO_MULT=") (display (hash-ref m "gc-slo-window-mult-pct" -1)) (newline)
+    (display "SLO_SLICE=") (display (hash-ref m "gc-slo-slice-budget-us" -1)) (newline)
+    (display "TOTAL=") (display total) (newline)))
+"""
+        d_on = self._run_inline(prog, {})
+        self.assertEqual(d_on.get("SLO_ON"), 1, d_on)
+        self.assertGreater(d_on.get("SLO_STEPS", 0), 0, d_on)
+        self.assertGreaterEqual(d_on.get("SLO_MULT", 0), 75, d_on)
+        self.assertLessEqual(d_on.get("SLO_MULT", 999), 175, d_on)
+        self.assertGreaterEqual(d_on.get("SLO_SLICE", 0), 1000, d_on)
+        self.assertEqual(d_on.get("TOTAL"), 60 * 1500, d_on)
+
+        d_off = self._run_inline(prog, {"AURA_GC_SLO_PACE": "0"})
+        self.assertEqual(d_off.get("SLO_ON"), 0, d_off)
+        self.assertEqual(d_off.get("SLO_STEPS"), 0, d_off)
+        self.assertEqual(d_off.get("SLO_MULT"), 100, d_off)
+        self.assertEqual(d_off.get("TOTAL"), 60 * 1500, d_off)

@@ -17,6 +17,8 @@ module;
 #include "serve/fiber.h" // Issue #3438: scoped linear drain (g_current_fiber)
 #include "core/gc_hooks.h"
 #include "core/gc_pause_trace.hh"        // Issue #5713: runtime STW & >1 ms grow pause trace
+#include "core/gc_slo_pacer.hh"          // Issue #6091: SLO-driven adaptive GC pacer
+#include "core/heap_budget.hh"           // Issue #6091: RSS/heap-budget watermark
 #include "core/request_arena.hh"         // Issue #5714: request-level bump arena
 #include "compiler/gc_work_packet.hh"    // Issue #5740: work-packet parallel mark
 #include "compiler/gc_mark_table.hh"     // Review R1: MarkTable concept / ByteMarkTable
@@ -3068,6 +3070,26 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     if (live_objects >= 16384 && (incremental_churn || (dead_high_water * 8 < live_objects &&
                                                         aura_fiber_bodies_running_other() > 0))) {
         next = std::max(next, static_cast<std::uint64_t>(live_objects) / 4);
+    }
+    if (aura::gc_slo::slo_pace_enabled()) {
+        const auto psum = aura::gc_trace::snapshot_summary();
+        const auto hb = aura::heap_budget::snapshot();
+        aura::gc_slo::SloPacerInput slo_in;
+        slo_in.live_objects = live_objects;
+        slo_in.dead_objects = dead_high_water;
+        slo_in.mints_since_mark = mints_since_mark;
+        slo_in.stw_p50_us = psum.stw_p50_us;
+        slo_in.stw_p95_us = psum.stw_p95_us;
+        slo_in.stw_ratio_bp = psum.stw_ratio_bps;
+        slo_in.base_slice_us = gc_pacer_target_pause_us();
+        slo_in.rss_utilization_pct = hb.utilization_pct;
+        slo_in.closure_churn = closure_churn;
+        slo_in.mem_pressure =
+            gc_defer_backpressure_.load(std::memory_order_relaxed) || hb.pressure || hb.exceeded;
+        const auto slo_out =
+            aura::gc_slo::global_pacer().step_with_clock(slo_in, aura::gc_trace::now_steady_us());
+        next =
+            std::max<std::uint64_t>(kReclaimTriggerFloor, (next * slo_out.window_mult_pct) / 100);
     }
     const auto ceiling = reclaim_trigger_ceiling_for(live_objects);
     const auto clamped = static_cast<std::uint32_t>(std::min<std::uint64_t>(next, ceiling));
