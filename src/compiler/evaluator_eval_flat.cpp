@@ -2621,6 +2621,10 @@ struct BlockedWaitCollectGuard {
     BlockedWaitCollectGuard& operator=(const BlockedWaitCollectGuard&) = delete;
 };
 
+extern "C" int aura_tw_blocked_wait_collect_active() noexcept {
+    return t_tw_blocked_wait_collect ? 1 : 0;
+}
+
 // Issue #5761: the collection a plain thread takes while it waits in a
 // blocking primitive (script-mode tcp-accept between poll slices): a full
 // cycle when the shared window is due or a stood-down body left it pending. Only a
@@ -4817,17 +4821,30 @@ static const char* annotation_tag_name(std::uint8_t tag) {
 
 // Issue #5933: per-closure parameter annotation tags. Kept outside
 // Closure/Evaluator so the GC-visible footprint is unchanged.
-thread_local std::unordered_map<std::uint64_t, std::vector<std::uint8_t>> tls_closure_tags_5933;
-static void set_closure_tags_5933(std::uint64_t cid, std::vector<std::uint8_t> tags) {
+struct ClosureTagsTls5933 {
+    std::uint64_t instance = 0;
+    std::unordered_map<std::uint64_t, std::vector<std::uint8_t>> tags;
+};
+thread_local ClosureTagsTls5933 tls_closure_tags_5933{};
+static void set_closure_tags_5933(std::uint64_t instance, std::uint64_t cid,
+                                  std::vector<std::uint8_t> tags) {
+    auto& tls = tls_closure_tags_5933;
+    if (tls.instance != instance) {
+        tls.instance = instance;
+        tls.tags.clear();
+    }
     if (tags.empty())
         return;
-    if (tls_closure_tags_5933.size() > 4096)
-        tls_closure_tags_5933.clear();
-    tls_closure_tags_5933[cid] = std::move(tags);
+    if (tls.tags.size() > 4096)
+        tls.tags.clear();
+    tls.tags[cid] = std::move(tags);
 }
-static std::vector<std::uint8_t> closure_tags_5933(std::uint64_t cid) {
-    auto it = tls_closure_tags_5933.find(cid);
-    return it == tls_closure_tags_5933.end() ? std::vector<std::uint8_t>{} : it->second;
+static std::vector<std::uint8_t> closure_tags_5933(std::uint64_t instance, std::uint64_t cid) {
+    const auto& tls = tls_closure_tags_5933;
+    if (tls.instance != instance)
+        return {};
+    auto it = tls.tags.find(cid);
+    return it == tls.tags.end() ? std::vector<std::uint8_t>{} : it->second;
 }
 
 // Issue #5935: runtime borrow scopes. A borrow is active while the
@@ -5024,7 +5041,7 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
     // blame, never a silent coercion. Float accepts an Int (widening).
     std::vector<EvalValue> converted_args;
     std::span<const EvalValue> bind_args = args;
-    const auto tag_contract = closure_tags_5933(cid);
+    const auto tag_contract = closure_tags_5933(instance_id_, cid);
     if (!tag_contract.empty()) {
         const auto check_count = std::min(tag_contract.size(), args.size());
         for (std::size_t i = 0; i < check_count; ++i) {
@@ -10210,6 +10227,7 @@ namespace {
     // is thread-local, so a scheduler fiber runs the same loop.
     struct AccelLatch5066 {
         const aura::ast::FlatAST* flat = nullptr;
+        std::uint64_t flat_uid = 0;
         aura::ast::NodeId body = aura::ast::NULL_NODE;
         std::uint64_t top_gen = 0;
         bool fail = false;
@@ -10264,13 +10282,15 @@ namespace {
             return std::nullopt;
         const auto tg = top_gen.load(std::memory_order_acquire);
         auto& latch = tls_accel_latch_5066;
-        if (latch.fail && latch.flat == &flat && latch.body == body && latch.top_gen == tg)
+        if (latch.fail && latch.flat == &flat && latch.flat_uid == flat.name_res_uid() &&
+            latch.body == body && latch.top_gen == tg)
             return std::nullopt;
         const auto kids = flat.children(body);
         if (kids.size() < 3 || kids[2] == aura::ast::NULL_NODE)
             return std::nullopt;
         auto reject = [&]() -> std::optional<EvalValue> {
             latch.flat = &flat;
+            latch.flat_uid = flat.name_res_uid();
             latch.body = body;
             latch.top_gen = tg;
             latch.fail = true;
@@ -11788,6 +11808,8 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
     if (c_stack_depth == 0) {
         tls_fast_i_clear_5066();
         tls_call_closure_clear_5838();
+        if (!tls_linear_borrows_5935.empty())
+            tls_linear_borrows_5935.clear();
         // Closure ids and the apply epoch restart per CompilerService. A
         // thread-local meta hit would run another service's body.
         // Issue #5532: clear every slot. The hit/lookup burst stays — the
@@ -13526,7 +13548,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
             tag_contract.push_back(code);
         }
         if (std::ranges::any_of(tag_contract, [](std::uint8_t c) { return c != kNoAnnotationTag; }))
-            set_closure_tags_5933(cid, std::move(tag_contract));
+            set_closure_tags_5933(instance_id_, cid, std::move(tag_contract));
         // Issue #1365: stamp bridge_epoch at construction
         stamp_closure_bridge_epoch(cl);
         // Issue #5532: a fresh cid is not in any TLS cache.
@@ -14687,7 +14709,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                         ErrorKind::InvalidClosure, "eval_flat: freed/tombstoned closure"}));
                 }
                 tw_meta_store_5066(tw_instance, cid, closure_epoch, it->second,
-                                   closure_tags_5933(cid));
+                                   closure_tags_5933(instance_id_, cid));
                 if (auto* stored = tw_meta_lookup_5066(tw_instance, cid, closure_epoch))
                     copy_tw_meta_5066(cl, stored->cl);
                 tw_closure = true;
@@ -16457,6 +16479,7 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
         // stale entry, or a different site still takes the mutex.
         struct HygMemoTls5532 {
             const aura::ast::FlatAST* flat = nullptr;
+            std::uint64_t flat_uid = 0;
             aura::ast::NodeId site = aura::ast::NULL_NODE;
             std::uint64_t epoch = 0;
             const void* md_flat = nullptr;
@@ -16470,6 +16493,7 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
         auto remember_hyg_tls_5532 = [&](aura::ast::NodeId expanded, std::size_t flat_size) {
             auto& t = tls_hyg_memo_5532;
             t.flat = f;
+            t.flat_uid = f->name_res_uid();
             t.site = current_id;
             t.epoch = memo_epoch_4894;
             t.md_flat = md.flat;
@@ -16482,12 +16506,13 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
         if (memo_ok_4894) {
             aura::ast::NodeId memo_hit = aura::ast::NULL_NODE;
             auto& tls = tls_hyg_memo_5532;
-            const bool tls_hit =
-                tls.ok && tls.flat == f && tls.site == current_id && tls.epoch == memo_epoch_4894 &&
-                tls.md_flat == md.flat && tls.body_id == md.body_id && f->size() >= tls.flat_size &&
-                f->is_live_node(tls.expanded) && f->is_macro_introduced(tls.expanded) &&
-                std::equal(tls.children.begin(), tls.children.end(), v.children.begin(),
-                           v.children.end());
+            const bool tls_hit = tls.ok && tls.flat == f && tls.flat_uid == f->name_res_uid() &&
+                                 tls.site == current_id && tls.epoch == memo_epoch_4894 &&
+                                 tls.md_flat == md.flat && tls.body_id == md.body_id &&
+                                 f->size() >= tls.flat_size && f->is_live_node(tls.expanded) &&
+                                 f->is_macro_introduced(tls.expanded) &&
+                                 std::equal(tls.children.begin(), tls.children.end(),
+                                            v.children.begin(), v.children.end());
             if (tls_hit) {
                 memo_hit = tls.expanded;
             } else {
@@ -16514,7 +16539,8 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
                 }
                 if (memo_hit != aura::ast::NULL_NODE)
                     remember_hyg_tls_5532(memo_hit, hit_flat_size);
-                else if (tls.flat == f && tls.site == current_id)
+                else if (tls.flat == f && tls.flat_uid == f->name_res_uid() &&
+                         tls.site == current_id)
                     tls.ok = false;
             }
             if (memo_hit != aura::ast::NULL_NODE) {

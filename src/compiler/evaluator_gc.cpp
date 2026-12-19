@@ -58,6 +58,7 @@ extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" std::uint32_t aura_pair_roots_depth();
 extern "C" std::uint64_t aura_pair_jit_base();
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+extern "C" int aura_tw_blocked_wait_collect_active() noexcept;
 extern "C" std::uint64_t aura_pair_jit_high_water();
 // Issue #5561: host-frame snapshot. begin returns false when this thread is
 // already collecting or another collector holds the pause.
@@ -4164,30 +4165,47 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             cell_on_freelist_eval_[i] = 1;
             cell_reuse_eval_.push_back(i);
         }
-        pair_reuse_freelist_.clear();
+        // A plain parent waiting in fiber:join takes a blocked-wait
+        // collection while the body keeps allocating (#5761). Keep pair
+        // slots in place for that mid-body sweep so the running body's pair
+        // high-water survives until its exit mark (#4758/#5292); other
+        // object classes still reclaim.
+        const bool defer_pair_sweep =
+            aura_tw_blocked_wait_collect_active() != 0 && aura_fiber_bodies_running_other() > 0;
         const auto pair_n = std::min(n_pairs, pairs_.size());
-        for (std::size_t i = 0; i < pair_n; ++i) {
-            if (seen_pair[i] || pair_arena_owner_.get(i) != 0) {
-                seen_pair[i] = 1;
-                pair_on_freelist_.clear(i);
-                ++live_pairs;
-                continue;
-            }
-            if (!pair_on_freelist_.get(i)) {
-                (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
-                if (i < g_pair_slots.size() && g_pair_slots[i]) {
-                    static const bool trace_void_5518 =
-                        std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
-                    if (trace_void_5518)
-                        std::fprintf(stderr, "[5518] pairs-void id=%zu\n", i);
-                    g_pair_slots[i]->car = voidv.val;
-                    g_pair_slots[i]->cdr = voidv.val;
+        if (defer_pair_sweep) {
+            live_pairs = pair_n;
+            for (std::size_t i = 0; i < pair_n; ++i) {
+                if (seen_pair[i] || pair_arena_owner_.get(i) != 0) {
+                    seen_pair[i] = 1;
+                    pair_on_freelist_.clear(i);
                 }
             }
-            pair_on_freelist_.set(i);
-            pair_reuse_freelist_.push_back(i);
+        } else {
+            pair_reuse_freelist_.clear();
+            for (std::size_t i = 0; i < pair_n; ++i) {
+                if (seen_pair[i] || pair_arena_owner_.get(i) != 0) {
+                    seen_pair[i] = 1;
+                    pair_on_freelist_.clear(i);
+                    ++live_pairs;
+                    continue;
+                }
+                if (!pair_on_freelist_.get(i)) {
+                    (void)pairs_.store_slot(PairSlotId::from_size(i), Pair{voidv, voidv});
+                    if (i < g_pair_slots.size() && g_pair_slots[i]) {
+                        static const bool trace_void_5518 =
+                            std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
+                        if (trace_void_5518)
+                            std::fprintf(stderr, "[5518] pairs-void id=%zu\n", i);
+                        g_pair_slots[i]->car = voidv.val;
+                        g_pair_slots[i]->cdr = voidv.val;
+                    }
+                }
+                pair_on_freelist_.set(i);
+                pair_reuse_freelist_.push_back(i);
+            }
+            trim_pair_tail_after_reclaim(seen_pair, n_pairs);
         }
-        trim_pair_tail_after_reclaim(seen_pair, n_pairs);
         // Issue #5518 phase 2: reclaim JIT heap pairs. Armed only in root
         // mode, and only when every active native frame is rooted in THIS
         // thread (global count == this thread's root depth); another
@@ -6078,6 +6096,20 @@ bool Evaluator::reclaim_tw_incremental_step(
                 // Stage 0: pairs_
                 std::scoped_lock lock(alloc_storage_lock_);
                 const std::size_t pair_n = std::min(st.n_pairs, pairs_.size());
+                if (aura_tw_blocked_wait_collect_active() != 0 &&
+                    aura_fiber_bodies_running_other() > 0) {
+                    // Mid-body join-wait collection (#5761): retain pair slots
+                    // for the running body's exit mark (#4758/#5292).
+                    st.live_pairs = pair_n;
+                    st.sticky_old_pairs = pair_n;
+                    st.sticky_new_live_pairs = 0;
+                    st.sticky_old_live_pairs = pair_n;
+                    st.sticky_prev_pair_hi = pair_n;
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                    st.sweep_cursor = 0;
+                    did_sweep_work = true;
+                    continue;
+                }
                 if (st.minor_cycle) {
                     // Issue #5744: Sticky Minor Sweep visits ONLY 4096-pair blocks
                     // that received allocations since the previous cycle, skipping

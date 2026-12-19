@@ -1969,6 +1969,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
     static constexpr std::size_t kEnvFrameTlabBatch = 32;
     struct EnvFrameTlab {
         const Evaluator* owner = nullptr;
+        std::uint64_t instance = 0;
         std::uint64_t epoch = 0;
         std::array<EnvId, kEnvFrameTlabBatch> ids{};
         std::size_t count = 0;
@@ -2018,7 +2019,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
     const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
     const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
     if (!ephemeral_thread_body && !inc_active_fast && tlab.owner == this &&
-        tlab.epoch == cur_epoch && tlab.count > 0) {
+        tlab.instance == instance_id_ && tlab.epoch == cur_epoch && tlab.count > 0) {
         const EnvId id = tlab.ids.at(--tlab.count);
         if (id < env_frames_.size())
             return restamp_reused(id);
@@ -2033,8 +2034,9 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         const std::uint64_t locked_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
         const bool inc_active = inc_gc_active_.load(std::memory_order_acquire);
         const std::size_t n_frames = env_frames_.size();
-        if (tlab.owner != this || tlab.epoch != locked_epoch) {
+        if (tlab.owner != this || tlab.instance != instance_id_ || tlab.epoch != locked_epoch) {
             tlab.owner = this;
+            tlab.instance = instance_id_;
             tlab.epoch = locked_epoch;
             tlab.count = 0;
         }
@@ -2256,6 +2258,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
     static constexpr std::size_t kEnvFrameTlabBatch = 32;
     struct EnvFrameTlab {
         const Evaluator* owner = nullptr;
+        std::uint64_t instance = 0;
         std::uint64_t epoch = 0;
         std::array<EnvId, kEnvFrameTlabBatch> ids{};
         std::size_t count = 0;
@@ -2267,7 +2270,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
     const std::uint64_t cur_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
     const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
     if (!ephemeral_thread_body && !inc_active_fast && tlab.owner == this &&
-        tlab.epoch == cur_epoch && tlab.count > 0) {
+        tlab.instance == instance_id_ && tlab.epoch == cur_epoch && tlab.count > 0) {
         const EnvId id = tlab.ids.at(--tlab.count);
         if (id < env_frames_.size()) {
             is_reused = true;
@@ -2284,8 +2287,9 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_slot_raw(EnvId parent_id,
         const std::uint64_t locked_epoch = env_frame_tlab_epoch_.load(std::memory_order_acquire);
         const bool inc_active = inc_gc_active_.load(std::memory_order_acquire);
         const std::size_t n_frames = env_frames_.size();
-        if (tlab.owner != this || tlab.epoch != locked_epoch) {
+        if (tlab.owner != this || tlab.instance != instance_id_ || tlab.epoch != locked_epoch) {
             tlab.owner = this;
+            tlab.instance = instance_id_;
             tlab.epoch = locked_epoch;
             tlab.count = 0;
         }

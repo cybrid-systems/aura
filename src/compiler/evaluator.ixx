@@ -8874,6 +8874,7 @@ private:
         static constexpr std::size_t kWorkerCellTlabBatch = 64;
         struct WorkerCellTlab {
             const Evaluator* owner = nullptr;
+            std::uint64_t instance = 0;
             std::uint64_t epoch = 0;
             std::array<std::size_t, kWorkerCellTlabBatch> ids{};
             std::size_t count = 0;
@@ -8883,7 +8884,8 @@ private:
         const std::uint64_t cur_epoch = cell_tlab_epoch_.load(std::memory_order_acquire);
         const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
         if (req_frame == nullptr && !ephemeral_thread_body && !inc_active_fast &&
-            wtlab.owner == this && wtlab.epoch == cur_epoch && wtlab.count > 0) {
+            wtlab.owner == this && wtlab.instance == instance_id_ && wtlab.epoch == cur_epoch &&
+            wtlab.count > 0) {
             const auto cell_id = wtlab.ids.at(--wtlab.count);
             if (cell_id < cells_.size())
                 return publish_cell(cell_id);
@@ -8940,8 +8942,10 @@ private:
         const std::uint64_t locked_epoch = cell_tlab_epoch_.load(std::memory_order_acquire);
         const bool inc_active_locked = inc_gc_active_.load(std::memory_order_acquire);
         if (req_frame == nullptr && !ephemeral_thread_body && !inc_active_locked) {
-            if (wtlab.owner != this || wtlab.epoch != locked_epoch) {
+            if (wtlab.owner != this || wtlab.instance != instance_id_ ||
+                wtlab.epoch != locked_epoch) {
                 wtlab.owner = this;
+                wtlab.instance = instance_id_;
                 wtlab.epoch = locked_epoch;
                 wtlab.count = 0;
             }
@@ -8961,26 +8965,6 @@ private:
                     cell_arena_owner_.resize(cell_id + 1, 0);
                 cell_arena_owner_[cell_id] = 0;
                 wtlab.ids.at(wtlab.count++) = cell_id;
-            }
-            if (wtlab.count < kWorkerCellTlabBatch) {
-                const auto start = cells_.size();
-                const auto want = kWorkerCellTlabBatch - wtlab.count;
-                cells_.resize(start + want);
-                if (cell_on_freelist_eval_.size() < start + want)
-                    cell_on_freelist_eval_.resize(start + want, 0);
-                if (cell_arena_owner_.size() < start + want)
-                    cell_arena_owner_.resize(start + want, 0);
-                for (std::size_t offset = 0; offset < want; ++offset) {
-                    const auto cell_id = start + offset;
-                    (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
-                    cell_on_freelist_eval_[cell_id] = 0;
-                    cell_nil_assigned_.clear(cell_id);
-                    cell_linear_tracked_.clear(cell_id);
-                    cell_linear_moved_.clear(cell_id);
-                    clear_workspace_cell_bit(cell_id);
-                    cell_arena_owner_[cell_id] = 0;
-                    wtlab.ids.at(wtlab.count++) = cell_id;
-                }
             }
             if (wtlab.count > 0) {
                 const auto cell_id = wtlab.ids.at(--wtlab.count);
@@ -15595,15 +15579,18 @@ public:
     std::uint64_t fiber_arena_mint(std::uint64_t fiber_id, std::string s) {
         struct TlsArena {
             const Evaluator* owner = nullptr;
+            std::uint64_t instance = 0;
             std::uint64_t fiber_id = 0;
             std::uint64_t epoch = 0;
             ::aura::compiler::FiberStringArena* arena = nullptr;
         };
         static thread_local TlsArena tls;
         const auto epoch = fiber_string_arenas_.epoch();
-        if (tls.owner != this || tls.fiber_id != fiber_id || tls.epoch != epoch) {
+        if (tls.owner != this || tls.instance != instance_id_ || tls.fiber_id != fiber_id ||
+            tls.epoch != epoch) {
             fiber_arena_stats::table_locks().fetch_add(1, std::memory_order_relaxed);
             tls.owner = this;
+            tls.instance = instance_id_;
             tls.fiber_id = fiber_id;
             tls.epoch = epoch;
             tls.arena = &fiber_string_arenas_.get_or_create(fiber_id);
@@ -15702,15 +15689,18 @@ public:
     std::uint64_t fiber_slab_mint(std::uint64_t fiber_id, std::string& s) {
         struct TlsSlab {
             const Evaluator* owner = nullptr;
+            std::uint64_t instance = 0;
             std::uint64_t fiber_id = 0;
             std::uint64_t epoch = 0;
             ::aura::compiler::FiberSlabArena* arena = nullptr;
         };
         static thread_local TlsSlab tls;
         const auto epoch = fiber_slab_arenas_.epoch();
-        if (tls.owner != this || tls.fiber_id != fiber_id || tls.epoch != epoch) [[unlikely]] {
+        if (tls.owner != this || tls.instance != instance_id_ || tls.fiber_id != fiber_id ||
+            tls.epoch != epoch) [[unlikely]] {
             fiber_arena_stats::slab_table_locks().fetch_add(1, std::memory_order_relaxed);
             tls.owner = this;
+            tls.instance = instance_id_;
             tls.fiber_id = fiber_id;
             tls.epoch = epoch;
             bool created = false;
