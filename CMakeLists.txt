@@ -106,8 +106,9 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_workspace_tree.cpp
  src/compiler/evaluator_gc.cpp
  src/compiler/hotness.cpp
- src/compiler/adaptive_jit.cpp
- src/offload/offload_pool.cpp # Issue #6028: compile queue uses offload pool
+    src/compiler/adaptive_jit.cpp
+    src/compiler/jit_disk_cache.cpp
+    src/offload/offload_pool.cpp # Issue #6028: compile queue uses offload pool
  src/offload/offload_quota.cpp # Issue #4885: offload ResourceQuota adapter
     src/compiler/evaluator_typecheck.cpp
     src/compiler/evaluator_primitives_builtins.cpp
@@ -3684,6 +3685,11 @@ add_dependencies(all_test_issue_targets test_tier_policy)
 aura_add_issue_test(test_adaptive_runtime)
 aura_issue_test_link_light(test_adaptive_runtime)
 add_dependencies(all_test_issue_targets test_adaptive_runtime)
+
+# Issue #6036/#6037: persistent JIT disk cache key/format/validation/seed.
+aura_add_issue_test(test_jit_disk_cache)
+aura_issue_test_link_light(test_jit_disk_cache)
+add_dependencies(all_test_issue_targets test_jit_disk_cache)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)
