@@ -7691,25 +7691,32 @@ public:
         if (sticky_hash_cards_.mark_dirty(hash_idx))
             gc_sticky_cards_dirtied_.fetch_add(1, std::memory_order_relaxed);
     }
+    // Issue #6082: callers only check != 0 per cycle; avoid cross-core atomic
+    // RMW contention on every allocation by testing before setting the flag.
     inline void note_sticky_young_string_alloc() noexcept {
-        if (sticky_eval_enabled()) [[unlikely]]
-            sticky_young_string_allocs_.fetch_add(1, std::memory_order_relaxed);
+        if (sticky_eval_enabled() &&
+            sticky_young_string_allocs_.load(std::memory_order_relaxed) == 0) [[unlikely]]
+            sticky_young_string_allocs_.store(1, std::memory_order_relaxed);
     }
     inline void note_sticky_young_vec_alloc() noexcept {
-        if (sticky_eval_enabled()) [[unlikely]]
-            sticky_young_vec_allocs_.fetch_add(1, std::memory_order_relaxed);
+        if (sticky_eval_enabled() && sticky_young_vec_allocs_.load(std::memory_order_relaxed) == 0)
+            [[unlikely]]
+            sticky_young_vec_allocs_.store(1, std::memory_order_relaxed);
     }
     inline void note_sticky_young_cell_alloc() noexcept {
-        if (sticky_eval_enabled()) [[unlikely]]
-            sticky_young_cell_allocs_.fetch_add(1, std::memory_order_relaxed);
+        if (sticky_eval_enabled() && sticky_young_cell_allocs_.load(std::memory_order_relaxed) == 0)
+            [[unlikely]]
+            sticky_young_cell_allocs_.store(1, std::memory_order_relaxed);
     }
     inline void note_sticky_young_hash_alloc() noexcept {
-        if (sticky_eval_enabled()) [[unlikely]]
-            sticky_young_hash_allocs_.fetch_add(1, std::memory_order_relaxed);
+        if (sticky_eval_enabled() && sticky_young_hash_allocs_.load(std::memory_order_relaxed) == 0)
+            [[unlikely]]
+            sticky_young_hash_allocs_.store(1, std::memory_order_relaxed);
     }
     inline void note_sticky_young_float_alloc() noexcept {
-        if (sticky_eval_enabled()) [[unlikely]]
-            sticky_young_float_allocs_.fetch_add(1, std::memory_order_relaxed);
+        if (sticky_eval_enabled() &&
+            sticky_young_float_allocs_.load(std::memory_order_relaxed) == 0) [[unlikely]]
+            sticky_young_float_allocs_.store(1, std::memory_order_relaxed);
     }
     // Issue #5737: type-precise object layout helpers & observability.
     void note_vector_write_layout(std::size_t idx, types::EvalValue val) noexcept {
@@ -12443,7 +12450,7 @@ private:
     std::atomic<std::uint64_t> gc_sticky_minor_marked_{0};
     std::atomic<std::uint64_t> gc_sticky_full_marked_{0};
     std::atomic<std::uint64_t> gc_sticky_minor_freed_{0};
-    std::atomic<std::uint64_t> gc_sticky_cards_dirtied_{0};
+    aura::core::ShardedCounter gc_sticky_cards_dirtied_{0};
     std::atomic<std::uint64_t> gc_sticky_cards_scanned_{0};
     std::atomic<std::uint64_t> gc_sticky_card_scan_us_{0};
     std::atomic<std::uint64_t> gc_sticky_full_promotions_dirty_{0};
