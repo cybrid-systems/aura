@@ -3448,6 +3448,8 @@ struct Evaluator::IncGcState {
     std::uint64_t float_mint_limit = 0;
     std::uint32_t mints_at_mark = 0;
     std::uint64_t cycle_gc_us = 0;
+    std::uint64_t cycle_id = 0;
+    std::uint32_t cycle_slices = 0;
     std::size_t marked_count = 0;
 
     // Persistent mark & free-at-mark buffers (capacity reused across cycles).
@@ -5364,6 +5366,9 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
     };
 
+    if (st.phase != IncGcState::Phase::Idle && st.cycle_id != 0)
+        aura::gc_trace::set_current_cycle_context(st.cycle_id, st.minor_cycle);
+
     // ── Phase 1: Idle -> StartCycle (Root Snapshot STW) ────────────────────
     if (st.phase == IncGcState::Phase::Idle) {
         // Issue #5929: the drain of every PairTlab and the switch to the
@@ -5413,6 +5418,9 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
         }
         st.minor_cycle = run_minor;
+        st.cycle_id = aura::gc_trace::next_cycle_id();
+        st.cycle_slices = 0;
+        aura::gc_trace::set_current_cycle_context(st.cycle_id, st.minor_cycle);
 
         // Atomically consume young-allocation flags for this cycle so any
         // allocation during the cycle is guaranteed to be seen by the next one.
@@ -6629,6 +6637,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
                 inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
+                aura::gc_trace::record_cycle_completed(st.cycle_id, /*is_minor=*/true,
+                                                       st.cycle_slices + 1);
                 gc_sticky_minor_cycles_.fetch_add(1, std::memory_order_relaxed);
                 gc_sticky_minor_marked_.fetch_add(st.marked_count, std::memory_order_relaxed);
                 gc_sticky_last_cycle_minor_.store(true, std::memory_order_relaxed);
@@ -6917,6 +6927,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
                 inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);
+                aura::gc_trace::record_cycle_completed(st.cycle_id, /*is_minor=*/false,
+                                                       st.cycle_slices + 1);
                 gc_sticky_new_live_pairs_.store(st.sticky_new_live_pairs,
                                                 std::memory_order_relaxed);
                 gc_sticky_old_live_pairs_.store(st.sticky_old_live_pairs,
@@ -6938,6 +6950,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     const std::uint64_t slice_cpu_us = gc_thread_cpu_us();
     st.cycle_gc_us +=
         (slice_cpu_us >= slice_cpu_start_us ? (slice_cpu_us - slice_cpu_start_us) : 0);
+    ++st.cycle_slices;
     inc_gc_slices_total_.fetch_add(1, std::memory_order_relaxed);
     if (out_cycle_done) {
         out_cycle_gc_us = st.cycle_gc_us;

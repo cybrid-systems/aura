@@ -2534,3 +2534,116 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         self.assertEqual(m["OK"], 1, m)
         self.assertEqual(m["SUM"], 3019900, m)
         self.assertGreater(m["INC_CYCLES"], 0, m)
+
+
+class Issue6086GcObservabilityTests(unittest.TestCase):
+    """Issue #6086 (G2): GC phase observability, fixed-bucket histogram, and cycle attribution."""
+
+    def test_histogram_and_cycle_metrics_match_offline_trace(self) -> None:
+        aura_bin = Path(__file__).resolve().parents[3] / "build" / "aura"
+        if not aura_bin.exists():
+            self.skipTest("aura binary not built")
+        script_path = Path(__file__).resolve().parents[3] / "scripts" / "summarize_gc_trace.py"
+        prog = r"""
+(define (churn n acc)
+  (if (= n 0) acc (churn (- n 1) (cons (cons n n) acc))))
+(define (make-closures n)
+  (let ((i 0) (acc (quote ())))
+    (while (< i n)
+      (let ((x i))
+        (set! acc (cons (lambda (y) (+ x y)) acc)))
+      (set! i (+ i 1)))
+    acc))
+(let ((r 0))
+  (while (< r 50)
+    (churn 3000 (quote ()))
+    (make-closures 100)
+    (set! r (+ r 1))))
+(define m (engine:metrics "query:gc-pause-stats"))
+(display "G2_JSON ")
+(display (format "{\"stw_count\":~a,\"stw_total_us\":~a,\"stw_p50_us\":~a,\"stw_p95_us\":~a,\"stw_p99_us\":~a,\"stw_max_us\":~a,\"pause_p95_us\":~a,\"cycles_full\":~a,\"cycles_minor\":~a,\"slices_per_cycle_x100\":~a,\"max_slices_per_cycle\":~a,\"after_stw_cl_us\":~a,\"after_stw_ef_us\":~a,\"after_stw_lock_us\":~a,\"roots_count\":~a,\"mark_count\":~a,\"sweep_count\":~a}\n"
+  (hash-ref m "gc-stw-count" 0)
+  (hash-ref m "gc-stw-total-us" 0)
+  (hash-ref m "gc-stw-p50-us" 0)
+  (hash-ref m "gc-stw-p95-us" 0)
+  (hash-ref m "gc-stw-p99-us" 0)
+  (hash-ref m "gc-stw-max-us" 0)
+  (hash-ref m "gc-pause-p95-us" 0)
+  (hash-ref m "gc-cycles-full" 0)
+  (hash-ref m "gc-cycles-minor" 0)
+  (hash-ref m "gc-slices-per-cycle-x100" 0)
+  (hash-ref m "gc-max-slices-per-cycle" 0)
+  (hash-ref m "gc-after-stw-closures-us" 0)
+  (hash-ref m "gc-after-stw-envframes-us" 0)
+  (hash-ref m "gc-after-stw-lock-us" 0)
+  (hash-ref m "gc-pause-roots-count" 0)
+  (hash-ref m "gc-pause-mark-count" 0)
+  (hash-ref m "gc-pause-sweep-count" 0)))
+"""
+        with tempfile.TemporaryDirectory() as td:
+            trace_path = Path(td) / "gc_trace.jsonl"
+            env = os.environ.copy()
+            env["AURA_GC_TRACE"] = str(trace_path)
+            env["AURA_GC_STICKY"] = "1"
+            r = subprocess.run(
+                [str(aura_bin), "-e", prog],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+                check=False,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            g2_line = next(
+                (ln for ln in r.stdout.splitlines() if ln.startswith("G2_JSON ")),
+                None,
+            )
+            self.assertIsNotNone(g2_line, r.stdout[-800:])
+            live = json.loads(g2_line[len("G2_JSON ") :])
+
+            off_r = subprocess.run(
+                [sys.executable, str(script_path), "--json", str(trace_path)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(off_r.returncode, 0, off_r.stderr[-800:])
+            off = json.loads(off_r.stdout)
+
+            self.assertGreater(live["stw_count"], 10, live)
+            self.assertEqual(live["stw_count"], off["stw"]["count"], (live, off["stw"]))
+            self.assertEqual(live["stw_total_us"], off["stw"]["total_us"], (live, off["stw"]))
+            self.assertEqual(live["stw_max_us"], off["stw"]["max_us"], (live, off["stw"]))
+            self.assertEqual(live["cycles_full"], off["cycles"]["full"], (live, off["cycles"]))
+            self.assertEqual(live["cycles_minor"], off["cycles"]["minor"], (live, off["cycles"]))
+            self.assertGreater(live["cycles_full"], 0, live)
+            self.assertGreater(live["cycles_minor"], 0, live)
+            self.assertEqual(
+                live["after_stw_cl_us"],
+                off["after_stw"]["closures_after_stw"]["total_us"],
+                (live, off["after_stw"]),
+            )
+            self.assertEqual(
+                live["after_stw_ef_us"],
+                off["after_stw"]["envframes_after_stw"]["total_us"],
+                (live, off["after_stw"]),
+            )
+            self.assertGreaterEqual(
+                live["after_stw_lock_us"],
+                live["after_stw_cl_us"] + live["after_stw_ef_us"],
+                live,
+            )
+            for key, off_key in (
+                ("stw_p50_us", "p50_us"),
+                ("stw_p95_us", "p95_us"),
+                ("stw_p99_us", "p99_us"),
+            ):
+                lv = live[key]
+                ov = off["stw"][off_key]
+                tol = max(2, int(ov * 0.015) + 1)
+                self.assertLessEqual(
+                    abs(lv - ov),
+                    tol,
+                    f"{key}: live={lv} vs offline={ov} (tol={tol})",
+                )

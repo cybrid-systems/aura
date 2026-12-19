@@ -3174,6 +3174,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
 }
 
 bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget_override_us) {
+    const aura::gc_trace::ScopedCycleContext gc_cycle_ctx{};
     // Issue #5743: the LBO baseline never runs collector work, including the
     // scheduler-cooperative slices.
     if (gc_alloc_only()) [[unlikely]]
@@ -3537,10 +3538,16 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     if (stepped && tw_trim_pending_.exchange(false, std::memory_order_relaxed)) {
         // Issue #5761: the trim the previous cycle owed. Skip it when this
         // slice still has deferred frees; those pages are not free yet.
-        if (owe_deferred_trim)
+        if (owe_deferred_trim) {
             tw_trim_pending_.store(true, std::memory_order_relaxed);
-        else
+        } else {
+            const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
+            const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
             ::malloc_trim(0);
+            aura::gc_trace::record_stw_phase("malloc_trim", "tw_inc_gc", trim_t0,
+                                             aura::gc_trace::now_steady_us(), trim_w0,
+                                             aura::gc_trace::now_wall_ms());
+        }
     } else if (stepped && cycle_done) {
         // Issue #5733: return glibc free pages. malloc_trim is not safe
         // against a concurrent malloc, so it stays inside the STW.
@@ -3555,10 +3562,16 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         if (freed >= trim_min_freed &&
             trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= trim_interval_us) {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
-            if (owe_deferred_trim)
+            if (owe_deferred_trim) {
                 tw_trim_pending_.store(true, std::memory_order_relaxed);
-            else
+            } else {
+                const std::uint64_t trim_t0 = aura::gc_trace::now_steady_us();
+                const std::int64_t trim_w0 = aura::gc_trace::now_wall_ms();
                 ::malloc_trim(0);
+                aura::gc_trace::record_stw_phase("malloc_trim", "tw_inc_gc", trim_t0,
+                                                 aura::gc_trace::now_steady_us(), trim_w0,
+                                                 aura::gc_trace::now_wall_ms());
+            }
         }
     }
     // Issue #5761: lock the shards while the epoch still holds, then let
@@ -3586,11 +3599,17 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         (void)prune_closure_tenant_stamps();
     const std::uint64_t frame_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
+    if (closure_sweep_armed || frame_sweep_armed) {
+        const std::uint64_t lock_end_us =
+            frame_sweep_armed ? frame_sweep_end_us : frame_sweep_start_us;
+        if (lock_end_us >= closure_sweep_start_us)
+            aura::gc_trace::record_after_stw_lock_us(lock_end_us - closure_sweep_start_us);
+    }
     if (closure_sweep_armed) {
         aura::gc_trace::record_stw_phase("closures_after_stw", "tw_inc_gc", closure_sweep_start_us,
-                                         aura::gc_trace::now_steady_us(),
-                                         closure_sweep_wall_start_ms, aura::gc_trace::now_wall_ms(),
-                                         0, deferred_frees.closures.size());
+                                         frame_sweep_start_us, closure_sweep_wall_start_ms,
+                                         frame_sweep_wall_start_ms, 0,
+                                         deferred_frees.closures.size());
     }
     if (frame_sweep_armed) {
         aura::gc_trace::record_stw_phase("envframes_after_stw", "tw_inc_gc", frame_sweep_start_us,
@@ -3921,13 +3940,17 @@ bool Evaluator::reclaim_tw_unreachable_now() {
         (void)prune_closure_tenant_stamps();
     const std::uint64_t ef_sweep_end_us = aura::gc_trace::now_steady_us();
     tw_stw_end(stw);
+    if (cl_sweep || ef_sweep) {
+        const std::uint64_t lock_end_us = ef_sweep ? ef_sweep_end_us : ef_sweep_start_us;
+        if (lock_end_us >= cl_sweep_start_us)
+            aura::gc_trace::record_after_stw_lock_us(lock_end_us - cl_sweep_start_us);
+    }
     if (cl_sweep) {
         // Issue #5761: not a stop — only threads that touch a locked shard
         // waited — but kept visible next to the pause it came out of.
         aura::gc_trace::record_stw_phase("closures_after_stw", "tw_reclaim", cl_sweep_start_us,
-                                         aura::gc_trace::now_steady_us(), cl_sweep_wall_start_ms,
-                                         aura::gc_trace::now_wall_ms(), 0,
-                                         deferred_frees.closures.size());
+                                         ef_sweep_start_us, cl_sweep_wall_start_ms,
+                                         ef_sweep_wall_start_ms, 0, deferred_frees.closures.size());
     }
     if (ef_sweep) {
         // Issue #5761: not a stop either; live = frames cleared, freed =

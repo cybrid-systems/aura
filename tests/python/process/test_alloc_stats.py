@@ -296,6 +296,11 @@ CASES = (
         "scheduler backend reclaims during fiber run",
         "fiber_reclaim_rss.FiberReclaimScheduler5925.test_scheduler_backend_reclaims_during_fiber_run",
     ),
+    (
+        6086,
+        "GC pause histogram and cycle metrics match offline trace",
+        "alloc_stats.Issue6086GcObservabilityTests.test_histogram_and_cycle_metrics_match_offline_trace",
+    ),
 )
 
 

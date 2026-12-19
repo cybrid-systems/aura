@@ -3045,7 +3045,7 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             const auto rsnap = aura::region_heap::global_heap().snapshot();
             const auto req_arena = aura::req_arena::snapshot_stats();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(80)));
+                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(128)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 5713);
@@ -3054,13 +3054,77 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-pause-total-us", static_cast<std::int64_t>(summary.gc_pause_total_us));
             insert_kv("gc-pause-max-us", static_cast<std::int64_t>(summary.gc_pause_max_us));
             insert_kv("gc-pause-p50-us", static_cast<std::int64_t>(summary.gc_pause_p50_us));
+            insert_kv("gc-pause-p95-us", static_cast<std::int64_t>(summary.gc_pause_p95_us));
             insert_kv("gc-pause-p99-us", static_cast<std::int64_t>(summary.gc_pause_p99_us));
             insert_kv("gc-pause-p999-us", static_cast<std::int64_t>(summary.gc_pause_p999_us));
+            // Issue #6086 (G2): combined STW (phase=total + phase=safepoint_timeout).
+            insert_kv("gc-stw-count", static_cast<std::int64_t>(summary.stw_count));
+            insert_kv("gc-stw-total-us", static_cast<std::int64_t>(summary.stw_total_us));
+            insert_kv("gc-stw-max-us", static_cast<std::int64_t>(summary.stw_max_us));
+            insert_kv("gc-stw-p50-us", static_cast<std::int64_t>(summary.stw_p50_us));
+            insert_kv("gc-stw-p95-us", static_cast<std::int64_t>(summary.stw_p95_us));
+            insert_kv("gc-stw-p99-us", static_cast<std::int64_t>(summary.stw_p99_us));
+            insert_kv("gc-stw-p999-us", static_cast<std::int64_t>(summary.stw_p999_us));
+            insert_kv("gc-stw-window-us", static_cast<std::int64_t>(summary.stw_window_us));
+            insert_kv("gc-stw-ratio-bps", static_cast<std::int64_t>(summary.stw_ratio_bps));
+            // Per-phase totals, counts, and maxes.
             insert_kv("gc-pause-safepoint-us", static_cast<std::int64_t>(summary.safepoint_us));
+            insert_kv("gc-pause-safepoint-count",
+                      static_cast<std::int64_t>(summary.safepoint_count));
+            insert_kv("gc-pause-safepoint-max-us",
+                      static_cast<std::int64_t>(summary.safepoint_max_us));
+            insert_kv("gc-pause-safepoint-timeout-us",
+                      static_cast<std::int64_t>(summary.safepoint_timeout_us));
+            insert_kv("gc-pause-safepoint-timeout-count",
+                      static_cast<std::int64_t>(summary.safepoint_timeout_count));
+            insert_kv("gc-pause-safepoint-timeout-max-us",
+                      static_cast<std::int64_t>(summary.safepoint_timeout_max_us));
             insert_kv("gc-pause-roots-us", static_cast<std::int64_t>(summary.roots_us));
+            insert_kv("gc-pause-roots-count", static_cast<std::int64_t>(summary.roots_count));
+            insert_kv("gc-pause-roots-max-us", static_cast<std::int64_t>(summary.roots_max_us));
             insert_kv("gc-pause-mark-us", static_cast<std::int64_t>(summary.mark_us));
+            insert_kv("gc-pause-mark-count", static_cast<std::int64_t>(summary.mark_count));
+            insert_kv("gc-pause-mark-max-us", static_cast<std::int64_t>(summary.mark_max_us));
             insert_kv("gc-pause-sweep-us", static_cast<std::int64_t>(summary.sweep_us));
+            insert_kv("gc-pause-sweep-count", static_cast<std::int64_t>(summary.sweep_count));
+            insert_kv("gc-pause-sweep-max-us", static_cast<std::int64_t>(summary.sweep_max_us));
             insert_kv("gc-pause-compact-us", static_cast<std::int64_t>(summary.compact_us));
+            insert_kv("gc-pause-compact-count", static_cast<std::int64_t>(summary.compact_count));
+            insert_kv("gc-pause-malloc-trim-us", static_cast<std::int64_t>(summary.malloc_trim_us));
+            insert_kv("gc-pause-malloc-trim-count",
+                      static_cast<std::int64_t>(summary.malloc_trim_count));
+            insert_kv("gc-pause-malloc-trim-max-us",
+                      static_cast<std::int64_t>(summary.malloc_trim_max_us));
+            // Non-STW GC-related after-STW sweep metrics (#6086 G2).
+            insert_kv("gc-after-stw-closures-us",
+                      static_cast<std::int64_t>(summary.after_stw_closures_us));
+            insert_kv("gc-after-stw-closures-count",
+                      static_cast<std::int64_t>(summary.after_stw_closures_count));
+            insert_kv("gc-after-stw-closures-max-us",
+                      static_cast<std::int64_t>(summary.after_stw_closures_max_us));
+            insert_kv("gc-after-stw-envframes-us",
+                      static_cast<std::int64_t>(summary.after_stw_envframes_us));
+            insert_kv("gc-after-stw-envframes-count",
+                      static_cast<std::int64_t>(summary.after_stw_envframes_count));
+            insert_kv("gc-after-stw-envframes-max-us",
+                      static_cast<std::int64_t>(summary.after_stw_envframes_max_us));
+            insert_kv("gc-after-stw-total-us",
+                      static_cast<std::int64_t>(summary.after_stw_closures_us +
+                                                summary.after_stw_envframes_us));
+            insert_kv("gc-after-stw-lock-us", static_cast<std::int64_t>(summary.after_stw_lock_us));
+            // Per-cycle attribution (#6086 G2).
+            const std::uint64_t completed_cycles = summary.cycles_full + summary.cycles_minor;
+            insert_kv("gc-cycles-full", static_cast<std::int64_t>(summary.cycles_full));
+            insert_kv("gc-cycles-minor", static_cast<std::int64_t>(summary.cycles_minor));
+            insert_kv("gc-slices-per-cycle-x100",
+                      static_cast<std::int64_t>(completed_cycles == 0
+                                                    ? 0
+                                                    : (summary.cycle_slices_total * 100ull) /
+                                                          completed_cycles));
+            insert_kv("gc-max-slices-per-cycle",
+                      static_cast<std::int64_t>(summary.cycle_slices_max));
+            insert_kv("gc-last-cycle-id", static_cast<std::int64_t>(summary.last_cycle_id));
+            insert_kv("gc-last-cycle-slices", static_cast<std::int64_t>(summary.last_cycle_slices));
             insert_kv("gc-incremental-slices", static_cast<std::int64_t>(ev.inc_gc_slices_total()));
             insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
             insert_kv("gc-safepoint-timeouts",
@@ -3113,6 +3177,16 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("arena-reclaimed",
                       static_cast<std::int64_t>(req_arena.arena_reclaimed_total));
             insert_kv("arena-promoted", static_cast<std::int64_t>(req_arena.arena_promoted_total));
+            insert_kv("arena-promote-ratio-bps",
+                      static_cast<std::int64_t>(req_arena.arena_allocs_total == 0
+                                                    ? 0
+                                                    : (req_arena.arena_promoted_total * 10000ull) /
+                                                          req_arena.arena_allocs_total));
+            insert_kv("arena-reclaim-ratio-bps",
+                      static_cast<std::int64_t>(req_arena.arena_allocs_total == 0
+                                                    ? 0
+                                                    : (req_arena.arena_reclaimed_total * 10000ull) /
+                                                          req_arena.arena_allocs_total));
             insert_kv("gc-sticky-cards-scanned",
                       static_cast<std::int64_t>(ev.gc_sticky_cards_scanned()));
             insert_kv("gc-sticky-card-scan-us",
