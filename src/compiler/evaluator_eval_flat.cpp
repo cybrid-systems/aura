@@ -2849,8 +2849,9 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             reclaim_tw_unreachable_now()) {
             return;
         }
-        if (!t_tw_blocked_wait_collect && (budget_pressure || budget_idle) &&
-            reclaim_tw_unreachable_now()) {
+        // Issue #6081: only escalate an active incremental cycle to full STW
+        // on genuine budget_pressure; budget_idle advances incrementally.
+        if (!t_tw_blocked_wait_collect && budget_pressure && reclaim_tw_unreachable_now()) {
             return;
         }
         // Issue #5920/#5922: a stood-down collector leaves a process-global
@@ -3479,8 +3480,12 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         // and corrupted the heap (#4758).
         const std::uint64_t trim_now_us = aura::gc_trace::now_steady_us();
         const std::uint64_t freed = tw_last_freed_.load(std::memory_order_relaxed);
-        if (freed >= 512 &&
-            trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= 2000000) {
+        const bool trim_pressure = gc_budget_pressure_pending_.load(std::memory_order_relaxed) ||
+                                   aura_gc_pending_reclaim();
+        const std::uint64_t trim_min_freed = trim_pressure ? 512ull : 4096ull;
+        const std::uint64_t trim_interval_us = trim_pressure ? 2000000ull : 10000000ull;
+        if (freed >= trim_min_freed &&
+            trim_now_us - tw_last_trim_us_.load(std::memory_order_relaxed) >= trim_interval_us) {
             tw_last_trim_us_.store(trim_now_us, std::memory_order_relaxed);
             if (owe_deferred_trim)
                 tw_trim_pending_.store(true, std::memory_order_relaxed);

@@ -3442,6 +3442,7 @@ struct Evaluator::IncGcState {
     // Flat open-addressed Env* dedup table reused across cycles (#5739: avoids
     // 20k+ std::unordered_set node malloc/free on 10k-fiber root snapshots).
     std::vector<const Env*> visited_env_table;
+    std::vector<EnvId> pending_env_ids;
 
     // Leaf-locked SATB buffer populated by mutators between mark slices.
     std::mutex satb_mtx;
@@ -5563,7 +5564,8 @@ bool Evaluator::reclaim_tw_incremental_step(
         // ── Phase 1b: Incremental Fiber Root-Scan Chunk (#5739) ───────────
         const std::uint64_t roots_t0 = aura::gc_trace::now_steady_us();
         const std::int64_t roots_w0 = aura::gc_trace::now_wall_ms();
-        std::vector<EnvId> pending;
+        auto& pending = st.pending_env_ids;
+        pending.clear();
         auto note_frame = [&](EnvId id) {
             if (id != NULL_ENV_ID)
                 pending.push_back(id);
@@ -5630,9 +5632,11 @@ bool Evaluator::reclaim_tw_incremental_step(
     // Issue #5923: a remark root scan can consume the whole slice budget.
     // Without a fresh deadline the remark body is skipped forever and the
     // same root scan repeats; grant the bounded remark one more budget.
+    // Issue #6081: cap remark extension to max(2*slice, 16ms) instead of 100ms
+    // so remark still finishes without livelock while bounding tail STW pause.
     if (st.phase == IncGcState::Phase::Remark && have_roots)
         deadline_us =
-            aura::gc_trace::now_steady_us() + std::max<std::uint64_t>(slice_budget_us, 100'000);
+            aura::gc_trace::now_steady_us() + std::max<std::uint64_t>(slice_budget_us * 2, 16'000);
     // ── Phase 2: Incremental Mark Slice ────────────────────────────────────
     if (st.phase == IncGcState::Phase::Marking &&
         (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
@@ -5959,18 +5963,38 @@ bool Evaluator::reclaim_tw_incremental_step(
             drain_satb();
             if (st.minor_cycle)
                 scan_sticky_cards_into();
-            std::vector<EnvId> pending;
+            auto& pending = st.pending_env_ids;
+            pending.clear();
             auto note_frame = [&](EnvId id) {
                 if (id != NULL_ENV_ID)
                     pending.push_back(id);
             };
-            std::unordered_set<const Env*> visited;
-            visited.reserve(std::min<std::size_t>(stack_envs.size() + 16, 4096));
+            // Issue #6081: reuse flat open-addressed visited_env_table instead of
+            // allocating a fresh std::unordered_set on every sweep slice.
+            std::size_t cap = 64;
+            const std::size_t need = (stack_envs.size() + 32) * 2;
+            while (cap < need)
+                cap <<= 1;
+            st.visited_env_table.assign(cap, nullptr);
+            const std::size_t mask = cap - 1;
+            auto mark_visited_env = [&](const Env* p) -> bool {
+                std::size_t h =
+                    (reinterpret_cast<std::uintptr_t>(p) >> 4) * 11400714819323198485ull;
+                for (std::size_t idx = h & mask;; idx = (idx + 1) & mask) {
+                    const Env* slot = st.visited_env_table[idx];
+                    if (slot == nullptr) {
+                        st.visited_env_table[idx] = p;
+                        return true;
+                    }
+                    if (slot == p)
+                        return false;
+                }
+            };
             for (const Env* root : stack_envs) {
                 const Env* cur = root;
                 int hops = 0;
                 while (cur && hops < 64) {
-                    if (!visited.insert(cur).second)
+                    if (!mark_visited_env(cur))
                         break;
                     ++hops;
                     push_env_to(*cur, st.work);
