@@ -1777,6 +1777,8 @@ inline std::atomic<std::uint8_t> g_last_proof_would_allow_commit{0};
 // publish_last_proof_face can clear it on green rebind). Quiet outcome
 // stays warm for depth==0 (#3510/#3578); Agents join this face + would_allow.
 inline std::atomic<std::uint8_t> g_remount_last_zero_strip_face{0};
+// Issue #2984 / #6093: compact linear-root mismatch latch (retired on fresh green face).
+inline std::atomic<std::uint8_t> g_linear_compact_root_mismatch_face{0};
 [[nodiscard]] inline std::uint8_t remount_last_zero_strip_face_v_read() noexcept {
     return g_remount_last_zero_strip_face.load(std::memory_order_relaxed);
 }
@@ -2085,6 +2087,8 @@ inline void publish_last_proof_face(bool would_allow, bool linear_ok) noexcept {
             std::memory_order_release);
         // Issue #3789: green rebind clears remount-last-zero strip latch.
         g_remount_last_zero_strip_face.store(0, std::memory_order_release);
+        // Issue #6093: fresh green proof retires stale #2984 compact-root mismatch latch.
+        g_linear_compact_root_mismatch_face.store(0, std::memory_order_release);
         if (hard)
             g_last_proof_stamper_eval.store(
                 reinterpret_cast<std::uintptr_t>(::g_tls_audit_commit_readiness_evaluator),
@@ -3509,7 +3513,6 @@ private:
 // Quiet (last==0): no collect. Soft: observe only. Production/Full mismatch
 // latches a reject face so the next Success stamp cannot stay green.
 inline constexpr int kLinearCompactRootConsistencyIssue = 2984;
-inline std::atomic<std::uint8_t> g_linear_compact_root_mismatch_face{0};
 inline std::atomic<std::uint64_t> g_linear_compact_root_check_total{0};
 inline std::atomic<std::uint64_t> g_linear_compact_root_mismatch_observe_total{0};
 inline std::atomic<std::uint64_t> g_linear_compact_root_mismatch_total{0};

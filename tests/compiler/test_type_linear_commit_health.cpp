@@ -3588,6 +3588,50 @@ static void ac4650_5_source_cite() {
 
 } // namespace
 
+
+// Issue #6093: a stale #2984 compact-root mismatch latch must stay fail-closed
+// against direct explicit-outcome stamps, but retire once a fresh outermost
+// green commit publishes via commit_deferred_outermost_green_proof so later
+// Phase-5 mutate:rebind exits do not poison LCP and trigger densify-fail.
+static void ac6093_compact_mismatch_latch_retired_on_green_commit() {
+    std::println("\n--- #6093: compact mismatch latch retired on fresh green commit ---");
+    using namespace aura::compiler::typed_audit;
+    reset_for_test();
+    apply_production_audit_defaults();
+    clear_type_linear_proof_outcome_for_test();
+    clear_type_linear_commit_proof_for_test();
+    reset_rehydrate_miss_invalidate_for_test();
+    reset_linear_compact_root_consistency_for_test();
+    g_remount_last_zero_strip_face.store(0, std::memory_order_relaxed);
+    set_last_proof_linear_root_count_for_test(3);
+    CHECK(note_arena_compact_linear_root_consistency(), "6093: compact mismatch latched");
+    CHECK(linear_compact_root_mismatch_blocks_proof(), "6093: mismatch blocks proof");
+    // Direct explicit-outcome stamp without a fresh green commit must still reject (#2984).
+    const auto blocked = build_type_linear_commit_proof_from_live_with_outcome(1, true, true);
+    CHECK(!blocked.would_allow_commit, "6093: direct explicit stamp stays blocked");
+    CHECK(blocked.force_reason_code == 3, "6093: force_reason_code == linear(3)");
+    CHECK(linear_compact_root_mismatch_blocks_proof(),
+          "6093: latch still armed after blocked stamp");
+    // Fresh outermost deferred green commit retires the stale mismatch latch.
+    g_tls_deferred_outermost_green_would_allow = 1;
+    g_tls_deferred_outermost_green_linear_ok = 1;
+    g_tls_deferred_outermost_green_invalidate_gen = rehydrate_miss_invalidate_gen_v_read();
+    g_tls_deferred_outermost_green_live_goals = 0;
+    g_tls_deferred_outermost_green_fp = 0;
+    g_tls_deferred_outermost_green_linear_roots =
+        static_cast<std::uint64_t>(aura::compiler::linear_or_dirty_roots_count_for_rebind());
+    g_tls_deferred_outermost_green_mid = 0;
+    CHECK(commit_deferred_outermost_green_proof(), "6093: deferred green commits");
+    CHECK(!linear_compact_root_mismatch_blocks_proof(),
+          "6093: green commit retires mismatch latch");
+    const auto after = build_type_linear_commit_proof_from_live_with_outcome(2, true, true);
+    CHECK(after.would_allow_commit && after.linear_ok,
+          "6093: subsequent Phase-5 explicit stamp succeeds instead of poisoning LCP");
+    apply_dev_audit_defaults();
+    reset_linear_compact_root_consistency_for_test();
+    reset_for_test();
+}
+
 int run_test_type_linear_commit_health() {
     // Issue #3698 batch: isolate densify-consistency state at member entry
     // (upstream fail-close members bump the sticky process-global counter,
@@ -3842,6 +3886,7 @@ int run_test_type_linear_commit_health() {
     ac4650_3_soft_no_veto();
     ac4650_4_join_lcp_deny_drops_green();
     ac4650_5_source_cite();
+    ac6093_compact_mismatch_latch_retired_on_green_commit();
     std::println("\n=== #2613 + #2697 + #2717 + #2758 + #2842 + #2897 + #2911 + #2981 + #2984 + "
                  "#2995 + #3030 + #3031 + #3032 + #3091 + #3577 + #3591: {} "
                  "passed, {} "
