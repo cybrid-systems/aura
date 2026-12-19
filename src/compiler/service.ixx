@@ -8796,6 +8796,8 @@ public:
                         e.name = old->second.name;
                     }
                     // State 1: a queued compile still holds this slot.
+                    if (state == 2 && old->second.slot)
+                        old->second.slot->state.store(3, std::memory_order_release);
                     if (state != 1)
                         tw_state_4682_().entries.erase(old);
                 }
@@ -9556,6 +9558,8 @@ public:
         if (!binding || name.empty())
             return;
         (void)adaptive::units().invalidate_define_name(name, adaptive::InvalidateReason::Rebind);
+        if (binding->tier)
+            binding->tier->state.store(3, std::memory_order_release);
         const auto retired = binding->closure_id;
         retired_define_closure_owner_[retired] = name;
         auto& order = retired_define_closure_order_[name];

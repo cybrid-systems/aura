@@ -31,6 +31,11 @@ CASES = (
         "tier2 constant specialization + guard deopt trace",
         "AdaptiveJit.test_tier2_constant_specialization",
     ),
+    (
+        6032,
+        "rebind invalidates and recompiles caller correctly",
+        "AdaptiveJit.test_rebind_invalidation_recompile",
+    ),
 )
 
 PROGRAM = """\
@@ -137,6 +142,40 @@ class AdaptiveJit(unittest.TestCase):
         self.assertIn("branches-eliminated=", proc.stderr)
         self.assertIn("guard-failed", proc.stderr)
         self.assertIn("deopt", proc.stderr)
+
+    def test_rebind_invalidation_recompile(self) -> None:
+        program = """\
+(set-code "(define (callee x) (+ x 1)) (define (caller x) (callee x))")
+(eval-current)
+(display (caller 1)) (newline)
+(define acc 0)
+(let loop ((i 0))
+  (if (< i 20000)
+      (begin (set! acc (+ acc (caller i))) (loop (+ i 1)))
+      #f))
+(display acc) (newline)
+(mutate :rebind "callee" "(lambda (x) (+ x 2))" "t")
+(display (caller 1)) (newline)
+(define acc2 0)
+(let loop ((i 0))
+  (if (< i 20000)
+      (begin (set! acc2 (+ acc2 (caller i))) (loop (+ i 1)))
+      #f))
+(display acc2) (newline)
+(display (jit:units))
+"""
+        proc = run_program(
+            program,
+            {
+                "AURA_PIPELINE_STRICT": "0",
+                "AURA_TIER_JIT_SYNC": "1",
+            },
+        )
+        self.assertIn("200010000", proc.stdout)
+        self.assertIn("200030000", proc.stdout)
+        self.assertTrue(proc.stdout.startswith("2\n"), proc.stdout[:80])
+        self.assertIn("\n3\n", proc.stdout)
+        self.assertNotIn("units=0", proc.stdout)
 
 
 if __name__ == "__main__":

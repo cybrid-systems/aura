@@ -355,6 +355,15 @@ void note_disk_corrupt() noexcept;
 std::uint64_t define_version_of(const char* name) noexcept;
 void invalidate_define_name(std::string_view name, InvalidateReason reason);
 
+// Issue #6032: one entry point for AST/binding/shape changes. The caller
+// supplies the changed define names and shape ids; the reverse graph finds
+// every affected unit and flips its state without entering LLVM.
+struct InvalidateChanges {
+    std::vector<std::string_view> define_names;
+    std::vector<std::uint64_t> shape_ids;
+};
+std::size_t invalidate_units_for(const InvalidateChanges& changes, InvalidateReason reason);
+
 } // namespace aura::compiler::adaptive
 
 #endif // AURA_COMPILER_ADAPTIVE_JIT_HH

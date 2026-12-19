@@ -3,6 +3,7 @@
 
 #include "compiler/jit_assumptions.hh"
 #include "compiler/lock_order_audit.h"
+#include "compiler/type_feedback.h"
 #include "offload/offload_pool.h"
 
 #include <algorithm>
@@ -215,6 +216,11 @@ std::size_t UnitGraph::invalidate_dep(std::uint64_t dep_key, InvalidateReason re
                 unit.last_reason.store(static_cast<std::uint8_t>(reason),
                                        std::memory_order_release);
                 unit.invalidations.fetch_add(1, std::memory_order_relaxed);
+                // Issue #6032: keep half the observed heat so an invalidated
+                // hot unit re-promotes quickly without a full cold start.
+                const auto old_heat = unit.heat.load(std::memory_order_relaxed);
+                unit.heat.store(old_heat / 2, std::memory_order_relaxed);
+                trace_event("invalidate", invalidate_reason_name(reason));
                 ++hit;
                 ++invalidations_;
             }
@@ -430,6 +436,21 @@ std::uint64_t define_version_of(const char* name) noexcept {
 
 void invalidate_define_name(std::string_view name, InvalidateReason reason) {
     (void)units().invalidate_define_name(name, reason);
+    if (!name.empty())
+        ::aura::compiler::feedback::reset_name(name);
+}
+
+std::size_t invalidate_units_for(const InvalidateChanges& changes, InvalidateReason reason) {
+    std::size_t hit = 0;
+    for (std::string_view name : changes.define_names) {
+        if (name.empty())
+            continue;
+        hit += units().invalidate_define_name(name, reason);
+        ::aura::compiler::feedback::reset_name(name);
+    }
+    for (std::uint64_t shape_id : changes.shape_ids)
+        hit += units().invalidate_dep(dep_shape_key(shape_id), reason);
+    return hit;
 }
 
 // ---- P4: offload-backed compile queue -------------------------------------
@@ -698,7 +719,7 @@ void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept
     while (!st.failures.empty() && now_ms > st.failures.front() + kWindowMs)
         st.failures.pop_front();
     st.failures.push_back(now_ms);
-    if (st.failures.size() >= 3) {
+    if (st.failures.size() >= 3 && st.failures.size() % 3 == 0) {
         st.level = std::min<std::uint32_t>(st.level + 1, 5);
         const std::uint64_t backoff = 1000ull << (st.level - 1);
         if (st.until_ms <= now_ms)
