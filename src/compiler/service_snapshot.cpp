@@ -5,6 +5,7 @@ module;
 
 #include "observability_snapshot.h" // CompilerSnapshot
 #include "shape.h"                  // shape::make_fn_key
+#include "compiler/type_feedback.h" // Issue #6026: carry feedback profile into TierJob
 
 module aura.compiler.service;
 
@@ -1016,6 +1017,8 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
             return tier_refuse_4682("self cell does not hold this closure word");
     }
     auto job = std::make_unique<TierJob4682>();
+    // Issue #6026: attach the IR/TW feedback profile before promotion.
+    job->feedback_profile = feedback::find_row(name);
     static std::atomic<std::uint64_t> seq{0};
     job->name =
         "__tier4682__" + name + "#" + std::to_string(seq.fetch_add(1, std::memory_order_relaxed));

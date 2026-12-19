@@ -6894,6 +6894,9 @@ public:
         // unspecified-value shape; recursive bodies keep their old
         // contract, non-recursive ones do not take that route yet.
         bool zero_self_unsafe = false;
+        // Issue #6026: IR feedback accumulated before promotion travels with
+        // the job to the worker (P6 specialization consumes it).
+        std::shared_ptr<feedback::Row> feedback_profile;
     };
     struct TierStats4682 {
         std::atomic<std::uint64_t> queued{0}, compiled{0}, failed{0}, ineligible{0},

@@ -2109,7 +2109,7 @@ def test_type_feedback_4568():
         raise Exception(f"id lattice: {id1!r}")
     if "arg0=float" not in flt:
         raise Exception(f"flt lattice: {flt!r}")
-    if "arg0=other" not in mix:
+    if "arg0={fixnum,float}" not in mix:
         raise Exception(f"mix lattice: {mix!r}")
     pos = app.find("call-targets=")
     if pos < 0:

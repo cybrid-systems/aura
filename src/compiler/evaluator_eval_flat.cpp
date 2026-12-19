@@ -42,6 +42,7 @@ module;
 #include "compiler/define_source.hh"          // Issue #5438: canonical define source
 #include "compiler/type_feedback.h"           // Issue #4568: tree-walker lattices
 #include "compiler/hotness.hh"                // Issue #6025: unified hotness counters
+#include "compiler/jit_assumptions.hh"        // Issue #6026: call-target DefineVersion
 #include "compiler/env_frame_arena.hh"        // Issue #5057: catchable arena exhaustion
 #include "compiler/cct_probe.hh"              // Issue #5122: live calling-context samples
 #include "compiler/ir_inflight_roots.hh"      // Issue #4617: IR in-flight roots for the TW sweep
@@ -4091,16 +4092,101 @@ void Evaluator::collect_tw_inflight_envs(std::vector<const Env*>& out) {
 // Issue #4568: file and stdin eval never enter IRInterpreter::run_function.
 // Record before the body runs. TLS keeps the row after this returns, so
 // the TCO `continue` below can still note while-edges on the callee.
+static feedback::ValueSample feedback_value_sample(const EvalValue& v,
+                                                   const Evaluator* ev) noexcept {
+    feedback::ValueSample sample;
+    if (is_int(v)) {
+        sample.kind = feedback::kValKindFixnum;
+        sample.word = static_cast<std::uint64_t>(v.val);
+        return sample;
+    }
+    if (is_bool(v)) {
+        sample.kind = feedback::kValKindBool;
+        sample.word = static_cast<std::uint64_t>(v.val);
+        return sample;
+    }
+    if (is_symbol(v)) {
+        sample.kind = feedback::kValKindSymbol;
+        sample.word = static_cast<std::uint64_t>(v.val);
+        return sample;
+    }
+    if (is_string(v) && ev != nullptr) {
+        const auto& text = ev->string_at(as_string_idx(v));
+        if (text.size() <= feedback::kMaxValueStringLen) {
+            std::uint64_t h = ::aura::compiler::hash::kFnvOffsetBasis;
+            for (char ch : text) {
+                h ^= static_cast<unsigned char>(ch);
+                h *= ::aura::compiler::hash::kFnvPrime;
+            }
+            sample.kind = feedback::kValKindShortString;
+            sample.word = h;
+            sample.len = static_cast<std::uint16_t>(text.size());
+        }
+    }
+    return sample;
+}
+
+static feedback::CallTarget feedback_call_target(std::uint32_t target_id,
+                                                 const hotness::UnitKey& unit,
+                                                 std::string_view define_name) noexcept {
+    feedback::CallTarget target;
+    target.id = target_id;
+    target.unit = unit;
+    if (!define_name.empty() && define_name != "__lambda__" && !define_name.starts_with("__")) {
+        auto* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(define_name);
+        target.version_cell = &word->v;
+        target.define_version = word->v.load(std::memory_order_acquire);
+    }
+    return target;
+}
+
+static std::string_view feedback_call_head_name(const aura::ast::FlatAST& flat,
+                                                const aura::ast::StringPool& pool,
+                                                aura::ast::NodeId call_id) noexcept {
+    if (call_id >= flat.size())
+        return {};
+    const auto v = flat.get(call_id);
+    if (v.tag != aura::ast::NodeTag::Call || v.children.empty())
+        return {};
+    const auto head = flat.get(v.child(0));
+    if (head.tag != aura::ast::NodeTag::Variable)
+        return {};
+    return pool.resolve(head.sym_id);
+}
+
+static std::string_view feedback_call_name(std::string_view closure_name,
+                                           const aura::ast::FlatAST& flat,
+                                           const aura::ast::StringPool& pool,
+                                           aura::ast::NodeId call_id) noexcept {
+    if (!closure_name.empty())
+        return closure_name;
+    return feedback_call_head_name(flat, pool, call_id);
+}
+
 static void feedback_enter_call(std::uint64_t cid, std::string_view name, const EvalValue* args,
-                                std::uint32_t nargs) {
+                                std::uint32_t nargs, const Evaluator* ev,
+                                const hotness::UnitKey& callee_unit, std::string_view define_name) {
     const auto* key =
         aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
-    feedback::note_call_current(static_cast<std::uint32_t>(cid));
     auto argc = nargs;
     if (argc > feedback::kMaxUserArgs)
         argc = feedback::kMaxUserArgs;
+    const bool profile_on = feedback::detail::profile_enabled();
+    // The caller row must be observed before enter_named replaces TLS cur
+    // with the callee row.
+    if (profile_on) {
+        feedback::note_call_current(
+            feedback_call_target(static_cast<std::uint32_t>(cid), callee_unit, define_name));
+    } else {
+        feedback::note_call_current(static_cast<std::uint32_t>(cid));
+    }
     auto fb = feedback::enter_named(key, name, argc);
-    if (!fb.on || !fb.row || !args)
+    if (!args)
+        return;
+    if (!profile_on && (!fb.on || !fb.row))
+        return;
+    feedback::Row* arg_row = fb.row != nullptr ? fb.row : feedback::args_row(key, name, argc);
+    if (arg_row == nullptr)
         return;
     for (std::uint32_t i = 0; i < argc; ++i) {
         const EvalValue& v = args[i];
@@ -4109,25 +4195,40 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
             lat = feedback::kFixnum;
         else if (is_float(v))
             lat = feedback::kFloat;
-        feedback::note_arg(fb.row, 0, i, 0, lat);
+        if (!profile_on) {
+            feedback::note_arg(fb.row, 0, i, 0, lat);
+            continue;
+        }
+        const auto sample = feedback_value_sample(v, ev);
+        if (fb.on && fb.row == arg_row)
+            feedback::note_arg(fb.row, 0, i, 0, lat, &sample);
+        else
+            feedback::note_arg_profile(arg_row, i, 0, lat, &sample);
     }
 }
 
 // Issue #5838 + #4568: fast epoch-gated feedback check for hot closures.
-// Once both caller and callee rows have cooled (after the 64-entry warmup),
-// hot calls skip feedback_enter_call with one epoch load + TLS pointer check.
+// Issue #6026: argument/value profiling survives entry-budget cooling, so
+// this path still forwards late type/value changes to args_row.
 static inline void feedback_enter_call_hot_5838(std::uint64_t cid, std::string_view name,
                                                 const EvalValue* args, std::uint32_t nargs,
-                                                std::uint64_t& fb_cooled_epoch) {
-    const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
-    const auto* cur = feedback::detail::tls_slot().cur;
-    if (fb_cooled_epoch == ep && (cur == nullptr || cur->known_off)) [[likely]]
+                                                std::uint64_t& fb_cooled_epoch, const Evaluator* ev,
+                                                const hotness::UnitKey& callee_unit,
+                                                std::string_view define_name) {
+    if (!feedback::detail::profile_enabled()) {
+        const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
+        const auto* cur = feedback::detail::tls_slot().cur;
+        if (fb_cooled_epoch == ep && (cur == nullptr || cur->known_off)) [[likely]]
+            return;
+        feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
+        const auto* key = aura::core::pointer_from_address_bits<const void*>(
+            static_cast<std::uintptr_t>(cid) + 1u);
+        if (feedback::known_off(key))
+            fb_cooled_epoch = ep;
         return;
-    feedback_enter_call(cid, name, args, nargs);
-    const auto* key =
-        aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
-    if (feedback::known_off(key))
-        fb_cooled_epoch = ep;
+    }
+    (void)fb_cooled_epoch;
+    feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
 }
 
 namespace {
@@ -5374,7 +5475,8 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
             tw_hot_call_(cl_copy); // Issue #6025
             const auto nnote =
                 std::min(args.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
-            feedback_enter_call(cid, cl_copy.name, args.data(), static_cast<std::uint32_t>(nnote));
+            feedback_enter_call(cid, cl_copy.name, args.data(), static_cast<std::uint32_t>(nnote),
+                                this, tw_hot_key_(cl_copy), cl_copy.name);
         }
         // Issue #5477 follow-up: hold a workspace body reader for the
         // whole applied body. The closure may have been fetched just
@@ -11289,8 +11391,11 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                     if (!is_cell(av)) {
                                         if (mslot.ok && mslot.cid == cid &&
                                             mslot.instance_id == instance_id()) {
-                                            feedback_enter_call_hot_5838(cid, mslot.cl.name, &av,
-                                                                         1u, mslot.fb_cooled_epoch);
+                                            const auto fbn =
+                                                feedback_call_name(mslot.cl.name, flat, pool, id);
+                                            feedback_enter_call_hot_5838(
+                                                cid, fbn, &av, 1u, mslot.fb_cooled_epoch, this,
+                                                tw_hot_key_(mslot.cl), fbn);
                                         }
                                         if (compiler_metrics_)
                                             note_tw_closure_call_5066(
@@ -11357,10 +11462,13 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                         const auto nnote = std::min(
                                             nargs,
                                             static_cast<std::size_t>(feedback::kMaxUserArgs));
+                                        const auto fbn =
+                                            feedback_call_name(mslot.cl.name, flat, pool, id);
                                         feedback_enter_call_hot_5838(
-                                            cid, mslot.cl.name, pin_buf.data() + 1,
+                                            cid, fbn, pin_buf.data() + 1,
                                             static_cast<std::uint32_t>(nnote),
-                                            mslot.fb_cooled_epoch);
+                                            mslot.fb_cooled_epoch, this, tw_hot_key_(mslot.cl),
+                                            fbn);
                                     }
                                     if (compiler_metrics_)
                                         note_tw_closure_call_5066(
@@ -11702,8 +11810,10 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         }
         if (mslot->ok && mslot->cid == cid && mslot->instance_id == instance_id()) {
             const auto nnote = std::min(nargs, static_cast<std::size_t>(feedback::kMaxUserArgs));
-            feedback_enter_call_hot_5838(cid, mslot->cl.name, pin_buf.data() + 1,
-                                         static_cast<std::uint32_t>(nnote), mslot->fb_cooled_epoch);
+            const auto fbn = feedback_call_name(mslot->cl.name, flat, pool, id);
+            feedback_enter_call_hot_5838(cid, fbn, pin_buf.data() + 1,
+                                         static_cast<std::uint32_t>(nnote), mslot->fb_cooled_epoch,
+                                         this, tw_hot_key_(mslot->cl), fbn);
         }
         if (compiler_metrics_)
             note_tw_closure_call_5066(static_cast<CompilerMetrics*>(compiler_metrics_));
@@ -15136,14 +15246,21 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // from a higher-order site reports entries=0 / arg0=none
         // (CI: test_type_feedback_4568) and the caller's call-target
         // lattice never sees the callee.
+        std::string_view feedback_name = cl.name;
+        std::string feedback_name_fallback;
+        if (feedback_name.empty() && callee.tag == aura::ast::NodeTag::Variable) {
+            feedback_name_fallback = std::string(p->resolve(callee.sym_id));
+            feedback_name = feedback_name_fallback;
+        }
         if (!cl.dotted && cl.flat != nullptr && cl.linear_state == 0 &&
             !cl.must_deopt_before_next_call && cl.package_frame == 0 &&
             cl.body_id != aura::ast::NULL_NODE && cl.body_id < cl.flat->size()) {
             const auto note_leaf_feedback = [&]() {
                 const auto nnote =
                     std::min(provided.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
-                feedback_enter_call(cid, cl.name, provided.data(),
-                                    static_cast<std::uint32_t>(nnote));
+                feedback_enter_call(cid, feedback_name, provided.data(),
+                                    static_cast<std::uint32_t>(nnote), this, tw_hot_key_(cl),
+                                    feedback_name);
             };
             const auto body_tag = cl.flat->tag(cl.body_id);
             if (body_tag == aura::ast::NodeTag::Variable && cl.params.size() == provided.size()) {
@@ -15236,7 +15353,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         {
             const auto nnote =
                 std::min(cargs.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
-            feedback_enter_call(cid, cl.name, cargs.data(), static_cast<std::uint32_t>(nnote));
+            feedback_enter_call(cid, feedback_name, cargs.data(), static_cast<std::uint32_t>(nnote),
+                                this, tw_hot_key_(cl), feedback_name);
         }
         if (aura::perf_obs::alloc_sampling_enabled()) [[unlikely]] {
             std::string_view site = cl.name;

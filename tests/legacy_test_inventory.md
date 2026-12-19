@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 996 | Preferred destination suites |
-| **Total scanned** | **996** | |
+| `tests/core/test_*.cpp` | 997 | Preferred destination suites |
+| **Total scanned** | **997** | |
 
 ### Related artifacts
 
@@ -35,7 +35,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
-| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 109 | 109 | P0 — well-contained, batch drivers already exist |
+| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 110 | 110 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 293 | 293 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 121 | 121 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
@@ -493,6 +493,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_evolution_audit_decision_forensic.cpp`
 - `tests/compiler/test_exhausted_min_dirty_reemit.cpp`
 - `tests/orch/test_failure_policy_bridge.cpp`
+- `tests/compiler/test_feedback_profile.cpp`
 - `tests/serve/test_fiber_concurrent_unit_batch.cpp`
 - `tests/compiler/test_fiber_eval_depth_isolation.cpp`
 - `tests/serve/test_fiber_guard_hardening.cpp`
@@ -1218,13 +1219,13 @@ Suggested order starts with well-contained groups (per #1957) and leverages exis
 
 Files listed as ``location/name`` with issue id and one-line summary.
 
-### `arena_compaction` — Arena / compaction / GC (109)
+### `arena_compaction` — Arena / compaction / GC (110)
 
 **Target:** tests/core/ (extend compact/gc family; see test_arena_batch / test_hotpath_matrix_batch)
 
 **Priority:** P0 — well-contained, batch drivers already exist
 
-#### domain/ (109)
+#### domain/ (110)
 
 - `tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp` (—) [domain_suite, theme_compiler] — test_adt_match_exhaust_post_mutate_reliability.cpp — Issue #612:
 - `tests/orch/test_agent_name_table_isolation.cpp` (—) [large, domain_suite, theme_orch] — AC1: source cites #2078; no process-static OrchAgentNameTable;
@@ -1264,6 +1265,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_epoch_invariant_walk.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Soft off → zero walks (single mode load)
 - `tests/compiler/test_escape_move_elision_gate.cpp` (—) [large, domain_suite, theme_compiler] — AC1: escape-after-move binding → MoveOp emitted; blocked counter bumps
 - `tests/compiler/test_eval_parse_error_face.cpp` (—) [domain_suite, theme_compiler] — AC1: (eval "(+ 1 (* 2 3)") is a catchable parse-error
+- `tests/compiler/test_feedback_profile.cpp` (—) [domain_suite, theme_compiler] — state machine, call-target UnitKey + DefineVersion staleness, stable
 - `tests/core/test_force_compact_hard_mutex.cpp` (—) [domain_suite, theme_core] — LifetimePin + EnvFrameLifetimeGuard (no gen bump / pin invalidate while held).
 - `tests/serve/test_gc_batch.cpp` (—) [large, batch_driver, domain_suite, theme_serve] — tests/serve/test_gc_batch.cpp — GC batch driver (arena theme; default-build).
 - `tests/compiler/test_gc_budget_native.cpp` (—) [domain_suite, theme_compiler] — AC1: registered native bytes are subtracted from RSS; a reservation that

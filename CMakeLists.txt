@@ -3659,6 +3659,11 @@ aura_add_issue_test(test_hotness_counters)
 aura_issue_test_link_light(test_hotness_counters)
 add_dependencies(all_test_issue_targets test_hotness_counters)
 
+# Issue #6026: type/value feedback profile widening + call target versions.
+aura_add_issue_test(test_feedback_profile)
+aura_issue_test_link_light(test_feedback_profile)
+add_dependencies(all_test_issue_targets test_feedback_profile)
+
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)
 aura_issue_test_link_light(test_mutation_audit_fastpath)

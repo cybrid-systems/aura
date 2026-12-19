@@ -58,6 +58,7 @@ import aura.core.ast_unparse;         // Issue #4910: rebind old/new define text
 #include "compiler/mutation_guard_helpers.hh"
 // Issue #1964 cycle 4: unified mutate dispatch metrics (header-only).
 #include "compiler/mutate_dispatch.hh"
+#include "compiler/jit_assumptions.hh" // Issue #6026: rebind bumps DefineVersion
 // Issue #3424: schema-2 QueryResult hash → node identity (no occupancy).
 #include "compiler/query_result_decode.hh"
 // Issue #1964 cycle 2: WorkspaceEpoch accessors.
@@ -12006,6 +12007,10 @@ void Evaluator::finalize_define_mutate_invalidation(const aura::ast::FlatAST& fl
                                                     bool run_full_invalidate) {
     if (define_id == aura::ast::NULL_NODE || define_id >= flat.size())
         return;
+    // Issue #6026: a committed body mutation must move DefineVersion even on
+    // the Soft mark-dirty path so feedback call-target snapshots can observe
+    // staleness (invalidate_function bumps again when the hard path runs).
+    aura::compiler::jit_assume::DefineVersions::instance().bump(name);
     if (workspace_flat_)
         workspace_flat_->mark_dirty_upward(define_id);
     if (define_impact_scope_fn_)

@@ -19,7 +19,9 @@
 #define AURA_COMPILER_TYPE_FEEDBACK_H
 
 #include "core/runtime_config.hh"
-#include "core/address_bits.hh" // Issue #4936: anonymous site key is address bits
+#include "core/address_bits.hh"  // Issue #4936: anonymous site key is address bits
+#include "compiler/hotness.hh"   // Issue #6026: call-target UnitKey
+#include "compiler/value_tags.h" // Issue #6026: value profile rendering
 
 #include <algorithm>
 #include <array>
@@ -40,7 +42,26 @@ namespace aura::compiler::feedback {
 inline constexpr std::uint8_t kNone = 0;
 inline constexpr std::uint8_t kFixnum = 1;
 inline constexpr std::uint8_t kFloat = 2;
-inline constexpr std::uint8_t kOther = 3;
+// Issue #6026: lattice bits widen monotonically fixnum -> {fixnum,float} ->
+// Other; Other is terminal and stops recording.
+inline constexpr std::uint8_t kOther = 0x80;
+inline constexpr std::uint8_t kLatTrackedMask = kFixnum | kFloat;
+
+inline constexpr std::uint8_t kValNone = 0;
+inline constexpr std::uint8_t kValStateNone = 0;
+inline constexpr std::uint8_t kValStateSingle = 1;
+inline constexpr std::uint8_t kValStateMulti = 2;
+inline constexpr std::uint8_t kValKindNone = 0;
+inline constexpr std::uint8_t kValKindFixnum = 1;
+inline constexpr std::uint8_t kValKindBool = 2;
+inline constexpr std::uint8_t kValKindSymbol = 3;
+inline constexpr std::uint8_t kValKindShortString = 4;
+inline constexpr std::size_t kMaxValueStringLen = 16;
+struct ValueSample {
+    std::uint8_t kind = kValKindNone;
+    std::uint64_t word = 0;
+    std::uint16_t len = 0;
+};
 
 inline constexpr std::uint8_t kKindNone = 0;
 inline constexpr std::uint8_t kKindArg = 1;
@@ -76,6 +97,13 @@ struct Site {
     std::atomic<std::uint8_t> taken{0};
     std::atomic<std::uint8_t> not_taken{0};
     std::atomic<std::uint32_t> target[4];
+    // Issue #6026: call-target UnitKey + DefineVersion snapshot per slot.
+    std::atomic<std::uint64_t> target_source_id[4]{};
+    std::atomic<std::uint32_t> target_define_sym[4]{};
+    std::atomic<std::uint32_t> target_source_node[4]{};
+    std::atomic<std::uint32_t> target_body_id[4]{};
+    std::atomic<std::uint64_t> target_define_version[4]{};
+    std::atomic<std::uintptr_t> target_version_cell[4]{};
     std::atomic<std::uint8_t> ntargets{0};
     std::atomic<std::uint8_t> mega{0};
     std::atomic<std::uint8_t> kind{kKindNone};
@@ -83,6 +111,14 @@ struct Site {
     Site() noexcept {
         for (auto& t : target)
             t.store(kEmptyTarget, std::memory_order_relaxed);
+        for (std::size_t i = 0; i < 4; ++i) {
+            target_source_id[i].store(0, std::memory_order_relaxed);
+            target_define_sym[i].store(0, std::memory_order_relaxed);
+            target_source_node[i].store(0, std::memory_order_relaxed);
+            target_body_id[i].store(0, std::memory_order_relaxed);
+            target_define_version[i].store(0, std::memory_order_relaxed);
+            target_version_cell[i].store(0, std::memory_order_relaxed);
+        }
     }
     Site(const Site&) = delete;
     Site& operator=(const Site&) = delete;
@@ -99,6 +135,11 @@ struct Row {
     std::uint64_t fingerprint = 0;
     std::unique_ptr<Site[]> sites;
     std::atomic<std::uint8_t> arg_lat[kMaxUserArgs]{};
+    // Issue #6026: per-argument value profile: none -> single -> multi.
+    std::atomic<std::uint8_t> arg_val_state[kMaxUserArgs]{};
+    std::atomic<std::uint8_t> arg_val_kind[kMaxUserArgs]{};
+    std::atomic<std::uint64_t> arg_val_word[kMaxUserArgs]{};
+    std::atomic<std::uint16_t> arg_val_len[kMaxUserArgs]{};
     std::atomic<std::uint32_t> entries{0};
     std::atomic<std::uint32_t> back_edges{0};
     std::atomic<std::uint8_t> cooled{0};
@@ -107,6 +148,8 @@ struct Row {
 struct Recorder {
     std::shared_ptr<Row> hold;
     Row* row = nullptr;
+    // Issue #6026: argument/value profile row survives entry-budget cooling.
+    Row* arg_row = nullptr;
     bool on = false;
     std::uint32_t backs = 0;
     std::uint32_t free_count = 0;
@@ -135,6 +178,13 @@ struct EnterInfo {
 struct ArgSlot {
     std::uint32_t dest = 0;
     std::uint32_t arg_index = 0;
+};
+
+struct CallTarget {
+    std::uint32_t id = kEmptyTarget;
+    hotness::UnitKey unit{};
+    const std::atomic<std::uint64_t>* version_cell = nullptr;
+    std::uint64_t define_version = 0;
 };
 
 namespace detail {
@@ -216,6 +266,16 @@ namespace detail {
         return static_cast<std::uint32_t>(n);
     }
 
+    // Issue #6026: P2 profile dimension switch (value state + target
+    // metadata). Existing #4568 lattices remain as before when disabled.
+    inline bool profile_enabled() noexcept {
+        static const bool on = [] {
+            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FEEDBACK_PROFILE);
+            return !(raw != nullptr && raw[0] == '0');
+        }();
+        return on;
+    }
+
     inline std::uint32_t back_edge_budget() noexcept {
         static const std::uint32_t v =
             read_budget(::aura::config::Key::AURA_FEEDBACK_BACK_EDGES, kDefaultBackEdges);
@@ -279,17 +339,24 @@ namespace detail {
         return std::string(buf.data());
     }
 
+    inline constexpr bool lat_terminal(std::uint8_t lat) noexcept {
+        return (lat & kOther) != 0 || (lat & static_cast<std::uint8_t>(~kLatTrackedMask)) != 0;
+    }
+
     inline std::uint8_t joined(std::uint8_t cur, std::uint8_t obs) noexcept {
-        if (obs == kNone || cur == obs || cur == kOther)
+        if (obs == kNone || cur == obs)
             return cur;
         if (cur == kNone)
             return obs;
-        return kOther;
+        if (lat_terminal(cur) || lat_terminal(obs))
+            return kOther;
+        const std::uint8_t next = static_cast<std::uint8_t>(cur | obs);
+        return (next == kFixnum || next == kFloat || next == kLatTrackedMask) ? next : kOther;
     }
 
     inline void join_atomic(std::atomic<std::uint8_t>& cell, std::uint8_t obs) noexcept {
         std::uint8_t cur = cell.load(std::memory_order_relaxed);
-        while (cur != kOther) {
+        while (!lat_terminal(cur)) {
             const std::uint8_t next = joined(cur, obs);
             if (next == cur)
                 return;
@@ -313,6 +380,8 @@ namespace detail {
                 return "fixnum";
             case kFloat:
                 return "float";
+            case kLatTrackedMask:
+                return "{fixnum,float}";
             case kOther:
                 return "other";
             default:
@@ -336,6 +405,7 @@ namespace detail {
     inline void fill_rec(Recorder& r, TlsEntry& e) noexcept {
         r.hold = e.row;
         r.row = e.row.get();
+        r.arg_row = r.row;
         r.free_count = e.free_count;
         r.nblocks = e.nblocks;
         for (std::uint32_t i = 0; i < e.nblocks && i < kMaxBlocks; ++i)
@@ -473,21 +543,96 @@ inline Recorder enter_named(const void* key, std::string_view name, std::uint32_
     return enter_slow(info);
 }
 
+// Issue #6026: argument/value profile survives entry-budget cooling so a
+// cold function's parameter lattice still widens on a late type change.
+inline Row* args_row(const void* key, std::string_view name, std::uint32_t argc) noexcept {
+    if (!key || !detail::public_name(name))
+        return nullptr;
+    if (detail::TlsEntry* e = detail::cache_find(key))
+        return e->row.get();
+    EnterInfo info;
+    info.key = key;
+    info.name = name.data();
+    info.name_len = static_cast<std::uint32_t>(name.size());
+    info.arg_count = argc;
+    info.site_count = 1;
+    info.fingerprint = 1;
+    info.nblocks = 1;
+    info.bases[0] = 0;
+    Recorder r = enter_slow(info);
+    return r.row;
+}
+
+inline void note_arg_value(Row* row, std::uint32_t user, const ValueSample& sample) noexcept {
+    if (!row || user >= kMaxUserArgs)
+        return;
+    for (;;) {
+        std::uint8_t state = row->arg_val_state[user].load(std::memory_order_acquire);
+        if (state == kValStateMulti)
+            return;
+        if (state == kValStateNone) {
+            if (sample.kind == kValKindNone) {
+                if (row->arg_val_state[user].compare_exchange_strong(state, kValStateMulti,
+                                                                     std::memory_order_acq_rel,
+                                                                     std::memory_order_acquire))
+                    return;
+                continue;
+            }
+            row->arg_val_kind[user].store(sample.kind, std::memory_order_relaxed);
+            row->arg_val_word[user].store(sample.word, std::memory_order_relaxed);
+            row->arg_val_len[user].store(sample.len, std::memory_order_relaxed);
+            if (row->arg_val_state[user].compare_exchange_strong(
+                    state, kValStateSingle, std::memory_order_release, std::memory_order_acquire))
+                return;
+            continue;
+        }
+        if (sample.kind == kValKindNone ||
+            row->arg_val_kind[user].load(std::memory_order_acquire) != sample.kind ||
+            row->arg_val_word[user].load(std::memory_order_acquire) != sample.word ||
+            row->arg_val_len[user].load(std::memory_order_acquire) != sample.len) {
+            if (row->arg_val_state[user].compare_exchange_strong(
+                    state, kValStateMulti, std::memory_order_acq_rel, std::memory_order_acquire))
+                return;
+            continue;
+        }
+        return;
+    }
+}
+
+inline void note_user_arg(Row* row, std::uint32_t arg_index, std::uint32_t free_count,
+                          std::uint8_t lat, const ValueSample* sample) noexcept {
+    if (!row || arg_index < free_count)
+        return;
+    const std::uint32_t user = arg_index - free_count;
+    if (user >= kMaxUserArgs)
+        return;
+    const std::uint8_t cur = row->arg_lat[user].load(std::memory_order_relaxed);
+    if (!detail::lat_terminal(cur) && lat != kNone)
+        detail::join_atomic(row->arg_lat[user], lat);
+    if (!sample)
+        return;
+    // Value state is an independent monotone machine: bool/symbol/short-string
+    // samples arrive with lat=kOther and must still be observable.
+    note_arg_value(row, user, *sample);
+}
+
+inline void note_arg_profile(Row* row, std::uint32_t arg_index, std::uint32_t free_count,
+                             std::uint8_t lat, const ValueSample* sample = nullptr) noexcept {
+    note_user_arg(row, arg_index, free_count, lat, sample);
+}
+
 inline void note_arg(Row* row, std::uint32_t site, std::uint32_t arg_index,
-                     std::uint32_t free_count, std::uint8_t lat) noexcept {
+                     std::uint32_t free_count, std::uint8_t lat,
+                     const ValueSample* sample = nullptr) noexcept {
     if (!row)
         return;
     if (site < row->site_count && row->sites &&
-        row->sites[site].lattice.load(std::memory_order_relaxed) != kOther) {
+        !detail::lat_terminal(row->sites[site].lattice.load(std::memory_order_relaxed))) {
         Site& s = row->sites[site];
         s.kind.store(kKindArg, std::memory_order_relaxed);
         detail::join_atomic(s.lattice, lat);
     }
-    if (arg_index < free_count)
-        return;
-    const std::uint32_t user = arg_index - free_count;
-    if (user < kMaxUserArgs && row->arg_lat[user].load(std::memory_order_relaxed) != kOther)
-        detail::join_atomic(row->arg_lat[user], lat);
+    note_user_arg(row, arg_index, free_count, lat, sample);
 }
 
 inline void note_arith(Row* row, std::uint32_t site, std::uint8_t la, std::uint8_t lb,
@@ -497,7 +642,7 @@ inline void note_arith(Row* row, std::uint32_t site, std::uint8_t la, std::uint8
     Site& s = row->sites[site];
     if (overflow)
         s.overflow.store(1, std::memory_order_relaxed);
-    if (s.lattice.load(std::memory_order_relaxed) == kOther)
+    if (detail::lat_terminal(s.lattice.load(std::memory_order_relaxed)))
         return;
     s.kind.store(kKindArith, std::memory_order_relaxed);
     detail::join_atomic(s.lattice, detail::joined(la, lb));
@@ -506,7 +651,7 @@ inline void note_arith(Row* row, std::uint32_t site, std::uint8_t la, std::uint8
 inline void note_cmp(Row* row, std::uint32_t site, std::uint8_t la, std::uint8_t lb) noexcept {
     note_arith(row, site, la, lb, false);
     if (row && site < row->site_count && row->sites &&
-        row->sites[site].lattice.load(std::memory_order_relaxed) != kOther)
+        !detail::lat_terminal(row->sites[site].lattice.load(std::memory_order_relaxed)))
         row->sites[site].kind.store(kKindCmp, std::memory_order_relaxed);
 }
 
@@ -528,8 +673,8 @@ inline void note_back(Recorder& fb) noexcept {
     }
 }
 
-inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noexcept {
-    if (!row || site >= row->site_count || !row->sites)
+inline void note_call_target(Row* row, std::uint32_t site, const CallTarget& target) noexcept {
+    if (!row || site >= row->site_count || !row->sites || target.id == kEmptyTarget)
         return;
     Site& s = row->sites[site];
     if (s.mega.load(std::memory_order_relaxed))
@@ -539,11 +684,18 @@ inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noe
         bool placed = false;
         for (int i = 0; i < 4; ++i) {
             std::uint32_t cur = s.target[i].load(std::memory_order_relaxed);
-            if (cur == target_id)
+            if (cur == target.id)
                 return;
             if (cur != kEmptyTarget)
                 continue;
-            if (s.target[i].compare_exchange_weak(cur, target_id, std::memory_order_relaxed,
+            s.target_source_id[i].store(target.unit.source_id, std::memory_order_relaxed);
+            s.target_define_sym[i].store(target.unit.define_sym, std::memory_order_relaxed);
+            s.target_source_node[i].store(target.unit.source_node, std::memory_order_relaxed);
+            s.target_body_id[i].store(target.unit.body_id, std::memory_order_relaxed);
+            s.target_define_version[i].store(target.define_version, std::memory_order_relaxed);
+            s.target_version_cell[i].store(reinterpret_cast<std::uintptr_t>(target.version_cell),
+                                           std::memory_order_relaxed);
+            if (s.target[i].compare_exchange_weak(cur, target.id, std::memory_order_release,
                                                   std::memory_order_relaxed)) {
                 s.ntargets.fetch_add(1, std::memory_order_relaxed);
                 placed = true;
@@ -554,8 +706,8 @@ inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noe
             return;
         bool full = true;
         for (int i = 0; i < 4; ++i) {
-            const std::uint32_t cur = s.target[i].load(std::memory_order_relaxed);
-            if (cur == target_id)
+            const std::uint32_t cur = s.target[i].load(std::memory_order_acquire);
+            if (cur == target.id)
                 return;
             if (cur == kEmptyTarget)
                 full = false;
@@ -567,9 +719,15 @@ inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noe
     }
 }
 
+inline void note_call(Row* row, std::uint32_t site, std::uint32_t target_id) noexcept {
+    CallTarget target;
+    target.id = target_id;
+    note_call_target(row, site, target);
+}
+
 // Caller row, before enter_named overwrites TLS. One site is enough
 // for the polymorphic query (two targets, or the megamorphic bit).
-inline void note_call_current(std::uint32_t target) noexcept {
+inline void note_call_current(const CallTarget& target) noexcept {
     auto& tls = detail::tls_slot();
     detail::TlsEntry* e = tls.cur;
     if (!e || !e->row || e->known_off)
@@ -580,7 +738,13 @@ inline void note_call_current(std::uint32_t target) noexcept {
         e->known_off = true;
         return;
     }
-    note_call(e->row.get(), 0, target);
+    note_call_target(e->row.get(), 0, target);
+}
+
+inline void note_call_current(std::uint32_t target_id) noexcept {
+    CallTarget target;
+    target.id = target_id;
+    note_call_current(target);
 }
 
 // Special-form while. The tree walker does not inline the loop into
@@ -640,16 +804,48 @@ inline void reset_name(std::string_view name) {
 // Issue #5570: copy every published row into a plain snapshot. Used by
 // `aura --jit --profile-out` (the manual PGO loop) and by tests; the
 // returned values are a point-in-time read, never a live row handle.
+struct ArgValueSnapshot {
+    std::uint8_t state = 0;
+    std::uint8_t kind = 0;
+    std::uint64_t word = 0;
+    std::uint16_t len = 0;
+};
+
+struct TargetSnapshot {
+    std::uint32_t id = kEmptyTarget;
+    hotness::UnitKey unit{};
+    std::uint64_t define_version = 0;
+    std::uint64_t current_version = 0;
+    bool stale = false;
+};
+
 struct RowSnapshot {
     std::string name;
     std::uint32_t free_count = 0;
     std::uint32_t arg_count = 0;
     std::uint8_t arg_lat[kMaxUserArgs]{};
+    ArgValueSnapshot arg_val[kMaxUserArgs]{};
     std::uint32_t entries = 0;
     std::uint32_t back_edges = 0;
     std::uint32_t site_count = 0;
     std::uint8_t cooled = 0;
+    std::vector<TargetSnapshot> targets;
 };
+
+inline std::shared_ptr<Row> find_row(std::string_view name) {
+    if (name.empty())
+        return nullptr;
+    auto& t = detail::table();
+    std::scoped_lock lock(t.mu);
+    auto it = t.rows.find(std::string(name));
+    if (it != t.rows.end())
+        return it->second;
+    for (auto& [k, row] : t.rows) {
+        if (detail::name_matches(k, name) || (row && detail::name_matches(row->name, name)))
+            return row;
+    }
+    return nullptr;
+}
 
 inline std::vector<RowSnapshot> snapshot_all() {
     std::vector<std::shared_ptr<Row>> rows;
@@ -674,13 +870,78 @@ inline std::vector<RowSnapshot> snapshot_all() {
         snap.back_edges = row->back_edges.load(std::memory_order_relaxed);
         snap.site_count = row->site_count;
         snap.cooled = row->cooled.load(std::memory_order_relaxed);
-        for (std::uint32_t i = 0; i < kMaxUserArgs; ++i)
+        for (std::uint32_t i = 0; i < kMaxUserArgs; ++i) {
             snap.arg_lat[i] = row->arg_lat[i].load(std::memory_order_relaxed);
+            snap.arg_val[i].state = row->arg_val_state[i].load(std::memory_order_acquire);
+            snap.arg_val[i].kind = row->arg_val_kind[i].load(std::memory_order_acquire);
+            snap.arg_val[i].word = row->arg_val_word[i].load(std::memory_order_acquire);
+            snap.arg_val[i].len = row->arg_val_len[i].load(std::memory_order_acquire);
+        }
+        if (row->sites) {
+            for (std::uint32_t si = 0; si < row->site_count; ++si) {
+                Site& site = row->sites[si];
+                for (int i = 0; i < 4; ++i) {
+                    const std::uint32_t id = site.target[i].load(std::memory_order_acquire);
+                    if (id == kEmptyTarget)
+                        continue;
+                    TargetSnapshot t;
+                    t.id = id;
+                    t.unit.source_id = site.target_source_id[i].load(std::memory_order_acquire);
+                    t.unit.define_sym = site.target_define_sym[i].load(std::memory_order_acquire);
+                    t.unit.source_node = site.target_source_node[i].load(std::memory_order_acquire);
+                    t.unit.body_id = site.target_body_id[i].load(std::memory_order_acquire);
+                    t.define_version =
+                        site.target_define_version[i].load(std::memory_order_acquire);
+                    const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
+                        site.target_version_cell[i].load(std::memory_order_acquire));
+                    if (cell != nullptr) {
+                        t.current_version = cell->load(std::memory_order_acquire);
+                        t.stale = t.current_version != t.define_version;
+                    }
+                    snap.targets.push_back(t);
+                }
+            }
+        }
         out.push_back(std::move(snap));
     }
     std::sort(out.begin(), out.end(),
               [](const RowSnapshot& a, const RowSnapshot& b) { return a.name < b.name; });
     return out;
+}
+
+inline std::string value_word(const RowSnapshot& row, std::uint32_t i) {
+    const auto& v = row.arg_val[i];
+    if (v.state == kValStateNone)
+        return "none";
+    if (v.state == kValStateMulti)
+        return "multi";
+    switch (v.kind) {
+        case kValKindFixnum: {
+            const auto n = static_cast<std::int64_t>(v.word) >> aura::compiler::types::kFixnumShift;
+            return std::to_string(n);
+        }
+        case kValKindBool:
+            if (v.word == static_cast<std::uint64_t>(aura::compiler::types::kSpecialTrue))
+                return "#t";
+            if (v.word == static_cast<std::uint64_t>(aura::compiler::types::kSpecialFalse))
+                return "#f";
+            return "bool";
+        case kValKindSymbol:
+            return "sym#" + std::to_string(v.word);
+        case kValKindShortString:
+            return "str#" + std::to_string(v.len) + ":" + std::to_string(v.word);
+        default:
+            return "none";
+    }
+}
+
+inline std::string value_word(const Row& row, std::uint32_t i) {
+    RowSnapshot snap;
+    snap.arg_val[i].state = row.arg_val_state[i].load(std::memory_order_acquire);
+    snap.arg_val[i].kind = row.arg_val_kind[i].load(std::memory_order_acquire);
+    snap.arg_val[i].word = row.arg_val_word[i].load(std::memory_order_acquire);
+    snap.arg_val[i].len = row.arg_val_len[i].load(std::memory_order_acquire);
+    return value_word(snap, i);
 }
 
 inline std::string render(std::string_view name) {
@@ -732,6 +993,10 @@ inline std::string render(std::string_view name) {
             out += std::to_string(i);
             out += "=";
             out += detail::lat_word(row->arg_lat[i].load(std::memory_order_relaxed));
+            out += "\narg";
+            out += std::to_string(i);
+            out += "-value=";
+            out += value_word(*row, i);
             out += "\n";
         }
         std::vector<std::uint32_t> targets;
@@ -760,7 +1025,78 @@ inline std::string render(std::string_view name) {
         }
         out += "\nmegamorphic=";
         out += mega ? "1" : "0";
+        bool any_stale = false;
+        std::string versions;
+        if (row->sites) {
+            for (std::uint32_t s = 0; s < row->site_count; ++s) {
+                Site& site = row->sites[s];
+                if (site.kind.load(std::memory_order_relaxed) != kKindCall)
+                    continue;
+                for (int i = 0; i < 4; ++i) {
+                    const auto id = site.target[i].load(std::memory_order_acquire);
+                    if (id == kEmptyTarget)
+                        continue;
+                    const auto ver = site.target_define_version[i].load(std::memory_order_acquire);
+                    const auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(
+                        site.target_version_cell[i].load(std::memory_order_acquire));
+                    const bool stale =
+                        cell != nullptr && cell->load(std::memory_order_acquire) != ver;
+                    any_stale = any_stale || stale;
+                    if (!versions.empty())
+                        versions += ",";
+                    versions += std::to_string(id) + ":" + std::to_string(ver) + (stale ? "!" : "");
+                }
+            }
+        }
+        out += "\ncall-target-versions=";
+        out += versions;
+        out += "\ncall-target-stale=";
+        out += any_stale ? "1" : "0";
         out += "\n";
+    }
+    return out;
+}
+
+// Issue #6026: stable byte serialization of the profile summary (P12 cache
+// key foundation). Version counters are snapshots, never live pointers.
+inline std::string serialize_all() {
+    const auto rows = snapshot_all();
+    std::string out;
+    auto put32 = [&](std::uint32_t v) {
+        for (int i = 0; i < 4; ++i)
+            out.push_back(static_cast<char>((v >> (i * 8)) & 0xFFu));
+    };
+    auto put64 = [&](std::uint64_t v) {
+        for (int i = 0; i < 8; ++i)
+            out.push_back(static_cast<char>((v >> (i * 8)) & 0xFFu));
+    };
+    put32(static_cast<std::uint32_t>(rows.size()));
+    for (const auto& row : rows) {
+        put32(static_cast<std::uint32_t>(row.name.size()));
+        out.append(row.name);
+        put32(row.free_count);
+        put32(row.arg_count);
+        put32(row.entries);
+        put32(row.back_edges);
+        put32(row.site_count);
+        out.push_back(static_cast<char>(row.cooled));
+        for (std::uint32_t i = 0; i < kMaxUserArgs; ++i) {
+            out.push_back(static_cast<char>(row.arg_lat[i]));
+            out.push_back(static_cast<char>(row.arg_val[i].state));
+            out.push_back(static_cast<char>(row.arg_val[i].kind));
+            put64(row.arg_val[i].word);
+            out.push_back(static_cast<char>(row.arg_val[i].len & 0xFFu));
+            out.push_back(static_cast<char>((row.arg_val[i].len >> 8) & 0xFFu));
+        }
+        put32(static_cast<std::uint32_t>(row.targets.size()));
+        for (const auto& t : row.targets) {
+            put32(t.id);
+            put64(t.unit.source_id);
+            put32(t.unit.define_sym);
+            put32(t.unit.source_node);
+            put32(t.unit.body_id);
+            put64(t.define_version);
+        }
     }
     return out;
 }
@@ -803,7 +1139,7 @@ inline bool shape_map_from_feedback(std::string_view fn_name, std::uint8_t sourc
         if (user >= kMaxUserArgs)
             continue;
         const auto lat = row->arg_lat[user].load(std::memory_order_relaxed);
-        if (lat == kOther) {
+        if (detail::lat_terminal(lat)) {
             storage.clear();
             return false;
         }

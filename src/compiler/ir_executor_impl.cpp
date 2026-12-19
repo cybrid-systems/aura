@@ -38,9 +38,10 @@ module;
 // set before the include so the definition arrives via the header
 // (a global module fragment may only contain preprocessor inclusion).
 #define AURA_TYPE_FEEDBACK_DEFINE_TABLE
-#include "compiler/type_feedback.h" // Issue #4568: relaxed per-site feedback
-#include "compiler/hotness.hh"      // Issue #6025: unified hotness counters
-#include "core/ownership.hh"        // #4936 c_alloc / c_free
+#include "compiler/type_feedback.h"    // Issue #4568: relaxed per-site feedback
+#include "compiler/hotness.hh"         // Issue #6025: unified hotness counters
+#include "compiler/jit_assumptions.hh" // Issue #6026: call-target DefineVersion
+#include "core/ownership.hh"           // #4936 c_alloc / c_free
 
 #include "core/runtime_config.hh"
 module aura.compiler.ir_executor;
@@ -1529,6 +1530,58 @@ namespace {
         return feedback::kOther;
     }
 
+    feedback::ValueSample fb_value_sample(const EvalValue& v,
+                                          const aura::compiler::Evaluator* ev) noexcept {
+        feedback::ValueSample sample;
+        if (is_int(v)) {
+            sample.kind = feedback::kValKindFixnum;
+            sample.word = static_cast<std::uint64_t>(v.val);
+            return sample;
+        }
+        if (is_bool(v)) {
+            sample.kind = feedback::kValKindBool;
+            sample.word = static_cast<std::uint64_t>(v.val);
+            return sample;
+        }
+        if (types::is_symbol(v)) {
+            sample.kind = feedback::kValKindSymbol;
+            sample.word = static_cast<std::uint64_t>(v.val);
+            return sample;
+        }
+        if (is_string(v) && ev != nullptr) {
+            const auto& text = ev->string_at(as_string_idx(v));
+            if (text.size() <= feedback::kMaxValueStringLen) {
+                std::uint64_t h = ::aura::compiler::hash::kFnvOffsetBasis;
+                for (char ch : text) {
+                    h ^= static_cast<unsigned char>(ch);
+                    h *= ::aura::compiler::hash::kFnvPrime;
+                }
+                sample.kind = feedback::kValKindShortString;
+                sample.word = h;
+                sample.len = static_cast<std::uint16_t>(text.size());
+            }
+        }
+        return sample;
+    }
+
+    feedback::CallTarget ir_feedback_call_target(std::uint32_t target_id,
+                                                 const aura::ir::IRFunction& callee) noexcept {
+        feedback::CallTarget target;
+        target.id = target_id;
+        target.unit = hotness::UnitKey{callee.hot_source_id, callee.hot_define_sym,
+                                       callee.hot_source_node, callee.hot_body_id};
+        std::string_view define_name = callee.name;
+        if (auto hash = define_name.find('#'); hash != std::string_view::npos)
+            define_name = define_name.substr(0, hash);
+        if (!define_name.empty() && define_name != "__lambda__" && define_name != "__top__" &&
+            define_name != "__self_placeholder__" && !define_name.starts_with("__")) {
+            auto* word = ::aura::compiler::jit_assume::DefineVersions::instance().word(define_name);
+            target.version_cell = &word->v;
+            target.define_version = word->v.load(std::memory_order_acquire);
+        }
+        return target;
+    }
+
     // Issue #5933: name the runtime shape a typed boundary saw. The
     // CastOp blame path used to print a generic "unknown" and then
     // replace the value with 0; the message must name both sides.
@@ -1934,12 +1987,16 @@ namespace {
                     locals[ops[0]] = locals[ops[1]];
                 break;
 
-            case IROpcode::Arg:
-                // Issue #4568: user-arg lattice (captures sit below free_count).
+            case IROpcode::Arg: {
+                // Issue #4568/#6026: user-arg lattice + value profile.
+                const EvalValue& av = ops[1] < args.size() ? args[ops[1]] : make_void();
+                const auto lat = fb_lat(av);
+                const auto sample = fb_value_sample(av, st.context.evaluator);
                 if (fb.on)
                     feedback::note_arg(fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
-                                       ops[1], fb.free_count,
-                                       fb_lat(ops[1] < args.size() ? args[ops[1]] : make_void()));
+                                       ops[1], fb.free_count, lat, &sample);
+                else if (fb.arg_row)
+                    feedback::note_arg_profile(fb.arg_row, ops[1], fb.free_count, lat, &sample);
                 // Issue #4439: bind the caller value unchanged. A negative
                 // fixnum is that integer. Define and let emit NewCell, and
                 // st.next_cell_id starts at 1, so one cell makes
@@ -1951,6 +2008,7 @@ namespace {
                 else
                     locals[ops[0]] = make_void();
                 break;
+            }
             default:
                 break;
         }
@@ -2905,7 +2963,10 @@ namespace {
                         // instr is block.instructions[ii]; resume after this Call.
                         st.call_stack.back().resume_instr = ii + 1;
                     }
-                    feedback::note_call(fb.row, fb.site(current, ii), closure.func_id);
+                    if (fb.on)
+                        feedback::note_call_target(
+                            fb.row, fb.site(current, ii),
+                            ir_feedback_call_target(closure.func_id, callee_func));
                     if (tail && &callee_func == &func)
                         ir_hot_record_backedge(callee_func);
                     else
@@ -3209,9 +3270,9 @@ namespace {
                         st.call_stack.back().resume_instr = ii + 1;
                     }
                     if (fb.on)
-                        feedback::note_call(fb.row,
-                                            fb.site(current, static_cast<std::uint32_t>(ii)),
-                                            closure.func_id);
+                        feedback::note_call_target(
+                            fb.row, fb.site(current, static_cast<std::uint32_t>(ii)),
+                            ir_feedback_call_target(closure.func_id, callee_func));
                     if (tail && &callee_func == &func)
                         ir_hot_record_backedge(callee_func);
                     else
@@ -3721,7 +3782,9 @@ static feedback::Recorder ir_enter_feedback(const IRFunction& func) {
     // loop only tests that flag. Writes are relaxed atomics; no
     // ShapeProfiler lock. __top__ is the driver, not a queried define.
     feedback::Recorder fb;
-    if (!func.name.empty() && func.name != "__top__" && !feedback::known_off(&func)) {
+    if (func.name.empty() || func.name == "__top__")
+        return fb;
+    if (!feedback::known_off(&func)) {
         if (feedback::fast_hit(&func))
             fb = feedback::enter_fast(&func);
         if (!fb.row) {
@@ -3753,6 +3816,12 @@ static feedback::Recorder ir_enter_feedback(const IRFunction& func) {
             info.fingerprint = h;
             fb = feedback::enter_slow(info);
         }
+    }
+    if (!fb.row) {
+        fb.arg_row = feedback::args_row(&func, func.name, func.arg_count);
+        fb.free_count = static_cast<std::uint32_t>(func.free_vars.size());
+    } else {
+        fb.free_count = static_cast<std::uint32_t>(func.free_vars.size());
     }
     return fb;
 }
