@@ -26,6 +26,11 @@ CASES = (
         "jit:units lists TW tier and --jit units with deps",
         "AdaptiveJit.test_jit_units_lists_tier_and_jit",
     ),
+    (
+        6030,
+        "tier2 constant specialization + guard deopt trace",
+        "AdaptiveJit.test_tier2_constant_specialization",
+    ),
 )
 
 PROGRAM = """\
@@ -61,6 +66,50 @@ def run_aura(mode: str, extra_env: dict[str, str] | None = None) -> str:
     return proc.stdout
 
 
+def run_program(program: str, extra_env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    env["AURA_SANDBOX"] = "off"
+    env.update(extra_env)
+    with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as fh:
+        fh.write(program)
+        path = fh.name
+    try:
+        proc = subprocess.run(
+            [str(AURA_BIN), "--quiet", "--preset", "dev", path],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            env=env,
+        )
+    finally:
+        os.unlink(path)
+    if proc.returncode != 0:
+        raise AssertionError(f"aura spec probe failed rc={proc.returncode}\n{proc.stderr[-1200:]}")
+    return proc
+
+
+PROGRAM_TIER2_SPEC = """\
+(define (choose x n)
+  (if (= n 0)
+      (if (= x 8) 111 222)
+      (choose x (- n 1))))
+(define warm 0)
+(let loop ((i 0))
+  (if (< i 3000000)
+      (begin (set! warm (+ warm i)) (loop (+ i 1)))
+      #f))
+(display warm) (newline)
+(define acc 0)
+(let loop ((i 0))
+  (if (< i 400)
+      (begin (set! acc (+ acc (choose 8 0))) (loop (+ i 1)))
+      #f))
+(display acc) (newline)
+(display (choose 9 0)) (newline)
+(display (jit:units))
+"""
+
+
 class AdaptiveJit(unittest.TestCase):
     def test_jit_units_lists_tier_and_jit(self) -> None:
         for mode, env in (("", {"AURA_TIER_JIT_SYNC": "1"}), ("--jit", None)):
@@ -69,7 +118,25 @@ class AdaptiveJit(unittest.TestCase):
                 self.assertIn("200010000", out)
                 self.assertNotIn("units=0", out)
                 self.assertIn("tier=1 state=Live", out)
-                self.assertIn("deps=1", out)
+                self.assertNotIn("deps=0", out)
+                self.assertRegex(out, r"deps=[0-9a-f]+:[0-9]+")
+
+    def test_tier2_constant_specialization(self) -> None:
+        proc = run_program(
+            PROGRAM_TIER2_SPEC,
+            {
+                "AURA_TIER_JIT_HOT": "300",
+                "AURA_TIER_JIT_SYNC": "1",
+                "AURA_JIT_SPEC_TRACE": "1",
+            },
+        )
+        self.assertIn("44400", proc.stdout)
+        self.assertIn("222", proc.stdout)
+        self.assertIn("tier=2 state=Live", proc.stdout)
+        self.assertIn("[tier2-spec]", proc.stderr)
+        self.assertIn("branches-eliminated=", proc.stderr)
+        self.assertIn("guard-failed", proc.stderr)
+        self.assertIn("deopt", proc.stderr)
 
 
 if __name__ == "__main__":

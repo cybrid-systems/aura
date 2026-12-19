@@ -64,6 +64,7 @@ module;
 #define AURA_BUILD_GIT_SHA "unknown"
 #endif
 #include <poll.h>
+#include <ctime> // Issue #6030: tier2 upgrade short-script CPU gate
 #include "serve/fiber.h"
 #include "serve/gc_coordinator.h"
 #include "shape.h"
@@ -6823,6 +6824,12 @@ public:
         // 0 counting, 1 queued, 2 ready, 3 ineligible / failed
         std::atomic<int> state{0};
         std::atomic<std::uint64_t> calls{0};
+        // Issue #6030: tier1 baseline / tier2 profile-specialized.
+        std::atomic<std::uint8_t> tier{0};
+        std::atomic<std::uint64_t> native_calls{0};
+        std::atomic<bool> upgrading{false};
+        std::atomic<bool> force_tier2{false};
+        std::vector<std::pair<std::uint32_t, std::int64_t>> spec_const_args;
         std::uint32_t local_count = 0;
         std::uint32_t arg_count = 0;
         std::uint32_t self_cell = UINT32_MAX; // evaluator cell the body reads for self
@@ -6903,6 +6910,8 @@ public:
         std::vector<adaptive::DepSpec> adaptive_deps;
         std::uint64_t adaptive_profile_hash = 0;
         std::uint64_t adaptive_ast_hash = 0;
+        // Issue #6030: tier2 fixnum constant assumptions (native arg index).
+        std::vector<std::pair<std::uint32_t, std::int64_t>> spec_const_args;
     };
     struct TierStats4682 {
         std::atomic<std::uint64_t> queued{0}, compiled{0}, failed{0}, ineligible{0},
@@ -7057,6 +7066,11 @@ public:
                 if (!pub) {
                     p = nullptr;
                 } else {
+                    job->slot->spec_const_args = job->spec_const_args;
+                    job->slot->tier.store(static_cast<std::uint8_t>(job->adaptive_key.tier),
+                                          std::memory_order_release);
+                    if (job->adaptive_key.tier == 2)
+                        job->slot->upgrading.store(false, std::memory_order_release);
                     job->slot->fn.store(p, std::memory_order_release);
                     job->slot->state.store(2, std::memory_order_release);
                     if (stats)
@@ -8663,6 +8677,37 @@ public:
         static thread_local std::array<TwFast4682, 64> tw_fast_4682;
         const std::uint64_t bind_gen = evaluator_.top_bind_generation();
         auto& fast = tw_fast_4682[fnv.val & 63u];
+        auto maybe_upgrade_tier2 = [&](TierSlot4682& s, const std::shared_ptr<TierSlot4682>& sp) {
+            if (s.tier.load(std::memory_order_acquire) >= 2 ||
+                s.upgrading.load(std::memory_order_acquire))
+                return;
+            if (s.native_calls.load(std::memory_order_relaxed) < 128)
+                return;
+            const double cpu_ms =
+                static_cast<double>(std::clock()) * 1000.0 /
+                static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC : 1000000);
+            if (cpu_ms < 50.0)
+                return;
+            if (s.upgrading.exchange(true, std::memory_order_acq_rel))
+                return;
+            const auto row = feedback::find_row(name);
+            if (!row || row->entries.load(std::memory_order_relaxed) < 16) {
+                s.upgrading.store(false, std::memory_order_release);
+                return;
+            }
+            s.force_tier2.store(true, std::memory_order_release);
+            auto job = tw_tier_lower_4682_(std::string(name), fnv, s, flat, pool, body_id);
+            s.force_tier2.store(false, std::memory_order_release);
+            if (!job) {
+                s.upgrading.store(false, std::memory_order_release);
+                return;
+            }
+            job->slot = sp;
+            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
+            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
+            if (tier_jit_sync_4682_() && tier_worker_4682_)
+                tier_worker_4682_->drain();
+        };
         if (fast.slot && fast.fn == fnv.val && fast.flat == flat && fast.body == body_id &&
             fast.lv == lv && fast.gen == bind_gen) {
             const int fast_state = fast.slot->state.load(std::memory_order_acquire);
@@ -8671,8 +8716,10 @@ public:
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
             }
-            if (fast.slot->fn.load(std::memory_order_acquire))
+            if (fast.slot->fn.load(std::memory_order_acquire)) {
+                maybe_upgrade_tier2(*fast.slot, fast.slot);
                 return tier_run_native_4682_(*fast.slot, fnv, args);
+            }
         }
         if (tw_ineligible_tls_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
             if (types::is_closure(fnv))
@@ -8835,6 +8882,7 @@ public:
         }
         if (!slot.fn.load(std::memory_order_acquire) || !tw_tier_self_bound_4682_(name, fnv))
             return std::nullopt;
+        maybe_upgrade_tier2(slot, slot_ref);
         fast = TwFast4682{static_cast<std::uint64_t>(fnv.val), flat,    body_id, lv,
                           evaluator_.top_bind_generation(),    slot_ref};
         return tier_run_native_4682_(slot, fnv, args);
@@ -9045,6 +9093,32 @@ public:
         // carries it without conversion; the JIT's numeric arms unbox it.
         if (args.size() != slot.arg_count || aura_jit_deopt_frame_host_armed() != 0)
             return std::nullopt;
+        slot.native_calls.fetch_add(1, std::memory_order_relaxed);
+        if (slot.tier.load(std::memory_order_acquire) >= 2) {
+            const bool spec_trace = [] {
+                const char* e = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
+                return e && e[0] != '\0' && e[0] != '0';
+            }();
+            for (const auto& [arg_index, expected] : slot.spec_const_args) {
+                const bool ok = arg_index < args.size() && types::is_int(args[arg_index]) &&
+                                types::as_int(args[arg_index]) == expected;
+                if (!ok) {
+                    if (spec_trace) {
+                        const long long got =
+                            arg_index < args.size() && types::is_int(args[arg_index])
+                                ? static_cast<long long>(types::as_int(args[arg_index]))
+                                : -1;
+                        std::fprintf(stderr,
+                                     "[tier2-spec] %s guard-failed arg=%u expected=%lld got=%lld "
+                                     "deopt\n",
+                                     slot.debug_name.c_str(), arg_index,
+                                     static_cast<long long>(expected), got);
+                    }
+                    slot.state.store(3, std::memory_order_release);
+                    return std::nullopt;
+                }
+            }
+        }
         // Issue #5749 (list/pair slice): a pair or the empty list is a
         // tagged ref; root mode publishes it for the whole native call.
         // Issue #6021: hash/vector refs share the evaluator encoding and are

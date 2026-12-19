@@ -9,6 +9,7 @@ module;
 #include "compiler/adaptive_jit.hh"    // Issue #6027: compiled-unit key/deps
 #include "compiler/jit_assumptions.hh" // Issue #6027: DefineVersion dependency snapshot
 #include "compiler/tier_policy.hh"     // Issue #6029: tier promotion policy
+#include <cstdio>                      // Issue #6030: tier2 spec trace
 #include <ctime>                       // Issue #6029: short-script elapsed CPU
 
 module aura.compiler.service;
@@ -1043,7 +1044,10 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     tier_inputs.queue_depth = static_cast<std::uint32_t>(
         std::min<std::size_t>(adaptive::compile_queue().queued(), 0xffffffffu));
     const auto tier_decision = tier_policy::decide_tier(tier_inputs);
-    job->adaptive_key.tier = tier_decision.promote && tier_decision.target_tier == 2 ? 2 : 1;
+    job->adaptive_key.tier = (slot.force_tier2.load(std::memory_order_acquire) ||
+                              (tier_decision.promote && tier_decision.target_tier == 2))
+                                 ? 2
+                                 : 1;
     job->adaptive_key.spec_hash = 0;
     auto add_adaptive_dep = [&](std::string_view dep_name) {
         if (dep_name.empty() || dep_name.starts_with("__"))
@@ -1063,6 +1067,20 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     job->adaptive_profile_hash =
         job->feedback_profile ? std::hash<std::string_view>{}(job->feedback_profile->name) : 0;
     job->adaptive_ast_hash = std::hash<std::string_view>{}(name);
+    if (job->feedback_profile) {
+        const auto& prof = *job->feedback_profile;
+        for (std::uint32_t si = 0; si < prof.site_count && prof.sites; ++si) {
+            const auto& site = prof.sites[si];
+            for (int ti = 0; ti < 4; ++ti) {
+                const auto cell_raw = site.target_version_cell[ti].load(std::memory_order_acquire);
+                if (cell_raw == 0)
+                    continue;
+                const auto ver = site.target_define_version[ti].load(std::memory_order_acquire);
+                auto* cell = reinterpret_cast<const std::atomic<std::uint64_t>*>(cell_raw);
+                job->adaptive_deps.push_back({aura::compiler::adaptive::dep_define_key(cell), ver});
+            }
+        }
+    }
     static std::atomic<std::uint64_t> seq{0};
     job->name =
         "__tier4682__" + name + "#" + std::to_string(seq.fetch_add(1, std::memory_order_relaxed));
@@ -1097,6 +1115,123 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         }
         job->blocks[bi] = {f.blocks[bi].id, nullptr,
                            static_cast<std::uint32_t>(job->instrs[bi].size())};
+    }
+    // Issue #6030: tier2 profile-driven constant specialization. Only
+    // immediate fixnum constants are folded into machine code; entry guards
+    // in tier_run_native_4682_ verify them and fall back to the interpreter.
+    if (job->adaptive_key.tier == 2 && env_prefix == 0 && job->feedback_profile &&
+        !job->instrs.empty()) {
+        std::unordered_map<std::uint32_t, std::int64_t> const_args;
+        const auto& prof = *job->feedback_profile;
+        const std::uint32_t nargs = std::min<std::uint32_t>(prof.arg_count, 8);
+        for (std::uint32_t i = 0; i < nargs; ++i) {
+            if (prof.arg_val_state[i].load(std::memory_order_acquire) !=
+                aura::compiler::feedback::kValStateSingle)
+                continue;
+            if (prof.arg_val_kind[i].load(std::memory_order_acquire) !=
+                aura::compiler::feedback::kValKindFixnum)
+                continue;
+            const auto word = prof.arg_val_word[i].load(std::memory_order_acquire);
+            const auto value = static_cast<std::int64_t>(word) >> 1;
+            const_args.emplace(i, value);
+            job->spec_const_args.push_back({i, value});
+        }
+        if (!const_args.empty()) {
+            std::unordered_map<std::uint32_t, std::unordered_map<std::uint32_t, std::int64_t>>
+                block_vals;
+            block_vals[f.entry_block].clear();
+            std::size_t branches_eliminated = 0;
+            for (std::size_t bi = 0; bi < job->instrs.size(); ++bi) {
+                const auto bid = f.blocks[bi].id;
+                auto vals = block_vals[bid];
+                for (auto& in : job->instrs[bi]) {
+                    const auto op = static_cast<aura::ir::IROpcode>(in.opcode);
+                    if (op == Op::Arg) {
+                        const auto it_arg = const_args.find(in.ops[1]);
+                        if (it_arg == const_args.end())
+                            continue;
+                        const auto v = it_arg->second;
+                        const auto bits = static_cast<std::uint64_t>(v);
+                        in.opcode = static_cast<std::uint32_t>(Op::ConstI64);
+                        in.ops[1] = static_cast<std::uint32_t>(bits & 0xffffffffu);
+                        in.ops[2] = static_cast<std::uint32_t>(bits >> 32);
+                        in.ops[3] = 0;
+                        vals[in.ops[0]] = v;
+                    } else if (op == Op::ConstI64) {
+                        const auto bits = static_cast<std::uint64_t>(in.ops[1]) |
+                                          (static_cast<std::uint64_t>(in.ops[2]) << 32);
+                        vals[in.ops[0]] = static_cast<std::int64_t>(bits);
+                    } else if (op == Op::Add || op == Op::Sub || op == Op::Mul) {
+                        const auto a = vals.find(in.ops[1]);
+                        const auto b = vals.find(in.ops[2]);
+                        if (a == vals.end() || b == vals.end())
+                            continue;
+                        std::int64_t folded = 0;
+                        bool ok = false;
+                        if (op == Op::Add)
+                            ok = !__builtin_add_overflow(a->second, b->second, &folded);
+                        else if (op == Op::Sub)
+                            ok = !__builtin_sub_overflow(a->second, b->second, &folded);
+                        else
+                            ok = !__builtin_mul_overflow(a->second, b->second, &folded);
+                        if (!ok)
+                            continue;
+                        const auto v = folded;
+                        const auto bits = static_cast<std::uint64_t>(v);
+                        in.opcode = static_cast<std::uint32_t>(Op::ConstI64);
+                        in.ops[1] = static_cast<std::uint32_t>(bits & 0xffffffffu);
+                        in.ops[2] = static_cast<std::uint32_t>(bits >> 32);
+                        in.ops[3] = 0;
+                        vals[in.ops[0]] = v;
+                    } else if (op == Op::Eq || op == Op::Lt || op == Op::Gt || op == Op::Le ||
+                               op == Op::Ge) {
+                        const auto a = vals.find(in.ops[1]);
+                        const auto b = vals.find(in.ops[2]);
+                        if (a == vals.end() || b == vals.end())
+                            continue;
+                        bool res = false;
+                        if (op == Op::Eq)
+                            res = a->second == b->second;
+                        else if (op == Op::Lt)
+                            res = a->second < b->second;
+                        else if (op == Op::Gt)
+                            res = a->second > b->second;
+                        else if (op == Op::Le)
+                            res = a->second <= b->second;
+                        else
+                            res = a->second >= b->second;
+                        in.opcode = static_cast<std::uint32_t>(Op::ConstI64);
+                        in.ops[1] = res ? 1u : 0u;
+                        in.ops[2] = 0;
+                        in.ops[3] = 0;
+                        vals[in.ops[0]] = res ? 1 : 0;
+                    } else if (op == Op::Branch) {
+                        const auto it_cond = vals.find(in.ops[0]);
+                        if (it_cond == vals.end())
+                            continue;
+                        const std::uint32_t target = it_cond->second != 0 ? in.ops[1] : in.ops[2];
+                        in.opcode = static_cast<std::uint32_t>(Op::Jump);
+                        in.ops[0] = target;
+                        in.ops[1] = 0;
+                        in.ops[2] = 0;
+                        in.ops[3] = 0;
+                        block_vals[target] = vals;
+                        ++branches_eliminated;
+                    } else if (op == Op::Jump) {
+                        block_vals[in.ops[0]] = vals;
+                    }
+                }
+                block_vals[bid] = std::move(vals);
+            }
+            static const bool spec_trace = [] {
+                const char* e = ::aura::config::raw(::aura::config::Key::AURA_JIT_SPEC_TRACE);
+                return e && e[0] != '\0' && e[0] != '0';
+            }();
+            if (spec_trace) {
+                std::fprintf(stderr, "[tier2-spec] %s const-args=%zu branches-eliminated=%zu\n",
+                             name.c_str(), const_args.size(), branches_eliminated);
+            }
+        }
     }
     job->self_calls = self_calls;
     job->makes_ref = job_makes_ref;
