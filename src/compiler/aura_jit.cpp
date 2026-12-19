@@ -694,7 +694,7 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
         }
     }
     for (std::size_t i = 0; i < ok.size(); ++i)
-        ok[i] = ok[i] && !bad[i];
+        ok[i] = static_cast<std::uint8_t>(ok[i] != 0 && bad[i] == 0);
     // Every node of a copy-connected group carries a pair from some
     // MakePair of the group.
     for (bool changed = true; changed;) {
@@ -707,7 +707,7 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
         }
     }
     for (std::size_t i = 0; i < ok.size(); ++i)
-        ok[i] = ok[i] && has_make[i];
+        ok[i] = static_cast<std::uint8_t>(ok[i] != 0 && has_make[i] != 0);
     // Optimistic fixed point: both ends of every copy stay candidates (a
     // copy from or into a non-pair node needs a real pair value).
     for (bool changed = true; changed;) {
