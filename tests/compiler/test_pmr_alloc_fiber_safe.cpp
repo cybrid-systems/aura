@@ -479,7 +479,7 @@ static void ac4474_dynamic_reclaim_trigger() {
     }
 
     // AC4: cap — a huge live-set report scales the window past the old
-    // 32768 ceiling (live/16 + 128, which max(32768, live/4) never
+    // 32768 ceiling (live/8 + 128 per #6080, which max(32768, live/4) never
     // reaches), and the #4525 burst-doubling escalation is bounded by
     // the heap-proportional ceiling (live/4 here) instead of the old
     // fixed cap. Third reopen: the fixed cap froze the window above
@@ -488,10 +488,10 @@ static void ac4474_dynamic_reclaim_trigger() {
         CompilerService cs;
         auto& ev = cs.evaluator();
         ev.note_live_set_for_reclaim_trigger(100000000, /*mints_since_mark=*/0);
-        CHECK(ev.file_heap_allocs_trigger_for_test() == 100000000 / 16 + 128,
+        CHECK(ev.file_heap_allocs_trigger_for_test() == 100000000 / 8 + 128,
               "4474 AC4: huge live set scales past the old 32768 ceiling (got " +
                   std::to_string(ev.file_heap_allocs_trigger_for_test()) + ", want " +
-                  std::to_string(100000000 / 16 + 128) + ")");
+                  std::to_string(100000000 / 8 + 128) + ")");
     }
     {
         CompilerService cs;
@@ -579,12 +579,12 @@ static void ac4474r3_large_heap_window() {
     const Sample big = measure_median(3000000);
 
     // AC1: the window itself — ~300k live (flat region before and after
-    // the fix) and ~3M live both sit at live/16 + 128; the 3M window
+    // the fix) and ~3M live both sit at live/8 + 128 (#6080); the 3M window
     // grows past the old 32768 ceiling instead of freezing there.
-    CHECK(mid.trigger >= 300000 / 16 + 128 && mid.trigger <= 20000,
-          "4474 r3 AC1: ~300k live keeps the live/16 window (got " + std::to_string(mid.trigger) +
-              ", want >= " + std::to_string(300000 / 16 + 128) + ")");
-    CHECK(big.trigger >= 187000 && big.trigger <= 189000,
+    CHECK(mid.trigger >= 300000 / 8 + 128 && mid.trigger <= 42000,
+          "4474 r3 AC1: ~300k live keeps the live/8 window (got " + std::to_string(mid.trigger) +
+              ", want >= " + std::to_string(300000 / 8 + 128) + ")");
+    CHECK(big.trigger >= 3000000 / 8 + 128 && big.trigger <= 3000000 / 8 + 2048,
           "4474 r3 AC1: 3M live grows the window past the old 32768 ceiling (got " +
               std::to_string(big.trigger) + ")");
 
@@ -2257,7 +2257,7 @@ static void ac5292_fiber_dead_heap_window() {
         auto& ev = cs.evaluator();
         ev.note_live_set_for_reclaim_trigger(10, /*mints_since_mark=*/0,
                                              /*dead_high_water=*/40000);
-        CHECK(ev.file_heap_allocs_trigger_for_test() == 40010 / 16 + 128,
+        CHECK(ev.file_heap_allocs_trigger_for_test() == 40010 / 8 + 128,
               "5292 AC1: dead high-water lifts the window off the floor (got " +
                   std::to_string(ev.file_heap_allocs_trigger_for_test()) + ")");
     }
@@ -2274,11 +2274,11 @@ static void ac5292_fiber_dead_heap_window() {
     const auto pairs = ev.pairs_size();
     const auto trig = ev.file_heap_allocs_trigger_for_test();
     // The fiber's pairs are reclaimed before pairs_size() is read. The
-    // window still has to remember that dead high-water (~16000/16 + 128).
-    CHECK(trig >= 16000 / 16, "5292 AC2: exit mark keeps the dead pair high-water (got " +
-                                  std::to_string(trig) + ", live pairs " + std::to_string(pairs) +
-                                  ")");
-    CHECK(trig >= pairs / 16,
+    // window still has to remember that dead high-water (~16000/8 + 128).
+    CHECK(trig >= 16000 / 8, "5292 AC2: exit mark keeps the dead pair high-water (got " +
+                                 std::to_string(trig) + ", live pairs " + std::to_string(pairs) +
+                                 ")");
+    CHECK(trig >= pairs / 8,
           "5292 AC2: exit mark scales the window with the dead high-water (got " +
               std::to_string(trig) + ", pairs " + std::to_string(pairs) + ")");
     const auto m0 = ev.file_heap_reclaim_runs_for_test();

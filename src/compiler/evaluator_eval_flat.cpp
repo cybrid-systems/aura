@@ -2613,6 +2613,10 @@ std::uint64_t Evaluator::gc_pacer_target_pause_us() const noexcept {
 // defer. The flag lets that one sweep proceed; spawn-starting threads and
 // foreign IR drains still stand it down.
 thread_local bool t_tw_blocked_wait_collect = false;
+// Issue #6083: only a fiber:join waiter preserves pair slots while its child
+// body runs (#5292 exit-mark high-water). Server accept/channel waits reclaim
+// pair slots normally while their bodies run (#5761).
+thread_local bool t_tw_blocked_wait_keep_pairs = false;
 
 struct BlockedWaitCollectGuard {
     BlockedWaitCollectGuard() noexcept { t_tw_blocked_wait_collect = true; }
@@ -2623,6 +2627,18 @@ struct BlockedWaitCollectGuard {
 
 extern "C" int aura_tw_blocked_wait_collect_active() noexcept {
     return t_tw_blocked_wait_collect ? 1 : 0;
+}
+
+extern "C" int aura_tw_blocked_wait_keep_pairs_active() noexcept {
+    return t_tw_blocked_wait_keep_pairs ? 1 : 0;
+}
+
+extern "C" void aura_tw_blocked_wait_keep_pairs_begin() noexcept {
+    t_tw_blocked_wait_keep_pairs = true;
+}
+
+extern "C" void aura_tw_blocked_wait_keep_pairs_end() noexcept {
+    t_tw_blocked_wait_keep_pairs = false;
 }
 
 // Issue #5761: the collection a plain thread takes while it waits in a

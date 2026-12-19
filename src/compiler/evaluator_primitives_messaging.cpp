@@ -53,6 +53,8 @@ using aura::compiler::TwPlainPark;
 extern "C" void aura_fiber_body_enter() noexcept;
 extern "C" void aura_fiber_body_exit() noexcept;
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+extern "C" void aura_tw_blocked_wait_keep_pairs_begin() noexcept;
+extern "C" void aura_tw_blocked_wait_keep_pairs_end() noexcept;
 // Issue #4758: publish a CLI thread body before std::thread so a sweep on
 // the spawner cannot run across thread startup. Dropped once, by whichever
 // side observes that the thread did not start or the body has entered.
@@ -3309,7 +3311,9 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                         ev.tw_blocked_wait_reclaim_due()) {
                         lock.unlock();
                         park_5729.unpark();
+                        aura_tw_blocked_wait_keep_pairs_begin();
                         ev.reclaim_tw_at_blocked_wait();
+                        aura_tw_blocked_wait_keep_pairs_end();
                         park_5729.repark();
                         lock.lock();
                     }

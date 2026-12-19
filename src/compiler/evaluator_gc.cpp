@@ -59,6 +59,7 @@ extern "C" std::uint32_t aura_pair_roots_depth();
 extern "C" std::uint64_t aura_pair_jit_base();
 extern "C" int aura_fiber_bodies_running_other() noexcept;
 extern "C" int aura_tw_blocked_wait_collect_active() noexcept;
+extern "C" int aura_tw_blocked_wait_keep_pairs_active() noexcept;
 extern "C" std::uint64_t aura_pair_jit_high_water();
 // Issue #5561: host-frame snapshot. begin returns false when this thread is
 // already collecting or another collector holds the pause.
@@ -80,6 +81,54 @@ namespace {
         return static_cast<std::uint64_t>(ts.tv_sec) * 1000000ull +
                static_cast<std::uint64_t>(ts.tv_nsec) / 1000ull;
     }
+
+    // Issue #6081 follow-up: open-addressed Env* set over the reuse buffer.
+    // Sizing the table from stack_envs.size() alone overflowed when one root
+    // chain held more distinct envs than the projection allowed; a full table
+    // made the linear probe spin forever while the STW epoch was held.
+    class EnvPtrSet {
+        std::vector<const Env*>& table_;
+        std::size_t size_ = 0;
+
+        static std::size_t hash_ptr(const Env* p) noexcept {
+            return (reinterpret_cast<std::uintptr_t>(p) >> 4) * 11400714819323198485ull;
+        }
+        bool insert_no_grow(const Env* p) noexcept {
+            const std::size_t mask = table_.size() - 1;
+            for (std::size_t idx = hash_ptr(p) & mask;; idx = (idx + 1) & mask) {
+                const Env* slot = table_[idx];
+                if (slot == nullptr) {
+                    table_[idx] = p;
+                    ++size_;
+                    return true;
+                }
+                if (slot == p)
+                    return false;
+            }
+        }
+
+    public:
+        EnvPtrSet(std::vector<const Env*>& table, std::size_t min_cap)
+            : table_(table) {
+            std::size_t cap = 64;
+            while (cap < min_cap)
+                cap <<= 1;
+            table_.assign(cap, nullptr);
+        }
+        bool insert(const Env* p) {
+            if ((size_ + 1) * 2 > table_.size()) {
+                std::vector<const Env*> old;
+                old.swap(table_);
+                table_.assign(old.size() * 2, nullptr);
+                size_ = 0;
+                for (const Env* e : old) {
+                    if (e != nullptr)
+                        (void)insert_no_grow(e);
+                }
+            }
+            return insert_no_grow(p);
+        }
+    };
 } // namespace
 
 // Issue #4768: the closure-id cursor as it stood at the SWEEP'S STAND-DOWN
@@ -4175,8 +4224,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         // slots in place for that mid-body sweep so the running body's pair
         // high-water survives until its exit mark (#4758/#5292); other
         // object classes still reclaim.
-        const bool defer_pair_sweep =
-            aura_tw_blocked_wait_collect_active() != 0 && aura_fiber_bodies_running_other() > 0;
+        const bool defer_pair_sweep = aura_tw_blocked_wait_collect_active() != 0 &&
+                                      aura_tw_blocked_wait_keep_pairs_active() != 0 &&
+                                      aura_fiber_bodies_running_other() > 0;
         const auto pair_n = std::min(n_pairs, pairs_.size());
         if (defer_pair_sweep) {
             live_pairs = pair_n;
@@ -5027,24 +5077,8 @@ bool Evaluator::reclaim_tw_incremental_step(
 
         // Open-addressed power-of-2 pointer set reusing st.visited_env_table
         // (zero per-node malloc/free when scanning 10k+ parked fibers, #5739).
-        std::size_t cap = 64;
-        const std::size_t need = (stack_envs.size() + modules_.size() + 32) * 2;
-        while (cap < need)
-            cap <<= 1;
-        st.visited_env_table.assign(cap, nullptr);
-        const std::size_t mask = cap - 1;
-        auto mark_visited_env = [&](const Env* p) -> bool {
-            std::size_t h = (reinterpret_cast<std::uintptr_t>(p) >> 4) * 11400714819323198485ull;
-            for (std::size_t idx = h & mask;; idx = (idx + 1) & mask) {
-                const Env* slot = st.visited_env_table[idx];
-                if (slot == nullptr) {
-                    st.visited_env_table[idx] = p;
-                    return true;
-                }
-                if (slot == p)
-                    return false;
-            }
-        };
+        EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + modules_.size() + 32) * 2);
+        auto mark_visited_env = [&](const Env* p) -> bool { return visited.insert(p); };
         for (const Env* root : stack_envs) {
             const Env* cur = root;
             int hops = 0;
@@ -5570,26 +5604,12 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (id != NULL_ENV_ID)
                 pending.push_back(id);
         };
-        std::size_t cap = 64;
-        const std::size_t need = (stack_envs.size() + 32) * 2;
-        while (cap < need)
-            cap <<= 1;
-        st.visited_env_table.assign(cap, nullptr);
-        const std::size_t mask = cap - 1;
+        EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + 32) * 2);
         auto mark_visited_env = [&](const Env* p) -> bool {
             // Skip top_env() — already scanned in Phase 1 (Idle).
             if (p == &top_env() || p == require_inject_env_)
                 return false;
-            std::size_t h = (reinterpret_cast<std::uintptr_t>(p) >> 4) * 11400714819323198485ull;
-            for (std::size_t idx = h & mask;; idx = (idx + 1) & mask) {
-                const Env* slot = st.visited_env_table[idx];
-                if (slot == nullptr) {
-                    st.visited_env_table[idx] = p;
-                    return true;
-                }
-                if (slot == p)
-                    return false;
-            }
+            return visited.insert(p);
         };
         for (const Env* root : stack_envs) {
             const Env* cur = root;
@@ -5971,25 +5991,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             };
             // Issue #6081: reuse flat open-addressed visited_env_table instead of
             // allocating a fresh std::unordered_set on every sweep slice.
-            std::size_t cap = 64;
-            const std::size_t need = (stack_envs.size() + 32) * 2;
-            while (cap < need)
-                cap <<= 1;
-            st.visited_env_table.assign(cap, nullptr);
-            const std::size_t mask = cap - 1;
-            auto mark_visited_env = [&](const Env* p) -> bool {
-                std::size_t h =
-                    (reinterpret_cast<std::uintptr_t>(p) >> 4) * 11400714819323198485ull;
-                for (std::size_t idx = h & mask;; idx = (idx + 1) & mask) {
-                    const Env* slot = st.visited_env_table[idx];
-                    if (slot == nullptr) {
-                        st.visited_env_table[idx] = p;
-                        return true;
-                    }
-                    if (slot == p)
-                        return false;
-                }
-            };
+            EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + 32) * 2);
+            auto mark_visited_env = [&](const Env* p) -> bool { return visited.insert(p); };
             for (const Env* root : stack_envs) {
                 const Env* cur = root;
                 int hops = 0;
@@ -6125,6 +6128,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::scoped_lock lock(alloc_storage_lock_);
                 const std::size_t pair_n = std::min(st.n_pairs, pairs_.size());
                 if (aura_tw_blocked_wait_collect_active() != 0 &&
+                    aura_tw_blocked_wait_keep_pairs_active() != 0 &&
                     aura_fiber_bodies_running_other() > 0) {
                     // Mid-body join-wait collection (#5761): retain pair slots
                     // for the running body's exit mark (#4758/#5292).
