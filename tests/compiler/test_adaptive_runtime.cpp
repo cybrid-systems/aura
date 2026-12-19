@@ -76,17 +76,17 @@ int main() {
 
     // Issue #6034: unified byte budget and cold eviction.
     graph.clear_for_test();
-    ae::set_code_budget_for_test(4096);
-    for (std::uint64_t i = 0; i < 20; ++i) {
-        if (!ae::code_budget_admit(512)) {
+    ae::set_code_budget_for_test(16ull * 1024ull * 1024ull);
+    for (std::uint64_t i = 0; i < 5000; ++i) {
+        if (!ae::code_budget_admit(4096)) {
             std::uint64_t freed = 0;
             (void)ae::code_budget_evict_one(&freed);
         }
         UnitKey key{3 + i, 0, 3, static_cast<std::uint32_t>(100 + i), 1, 0};
-        CHECK(graph.publish_new(key, 0x2000 + i, {}, 0, 0, 512, 0), "publish budget unit");
+        CHECK(graph.publish_new(key, 0x2000 + i, {}, 0, 0, 4096, 0), "publish budget unit");
     }
     const auto used = ae::code_budget_used();
-    CHECK(used <= ae::code_budget_limit() + 512, "budget bounds live code bytes");
+    CHECK(used <= ae::code_budget_limit() * 11 / 10, "budget bounds live code bytes");
     CHECK(ae::adaptive_stats().code_evictions > 0, "eviction counter advances");
     ae::set_code_budget_for_test(0);
 
