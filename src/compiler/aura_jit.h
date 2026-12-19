@@ -113,6 +113,9 @@ struct FlatFunction {
     uint32_t hotness_define_sym = 0xffffffffu;
     uint32_t hotness_source_node = 0xffffffffu;
     uint32_t hotness_body_id = 0xffffffffu;
+    // Issue #6031: tier state word (2 = Live). Loop backedges check it and
+    // exit through the shared deopt sentinel when invalidated.
+    const std::atomic<int>* adaptive_state = nullptr;
 };
 
 using ScalarFn = int64_t (*)(int64_t*, uint32_t);

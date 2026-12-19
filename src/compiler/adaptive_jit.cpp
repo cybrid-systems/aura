@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <thread>
 #include <unordered_set>
@@ -593,6 +595,298 @@ CompileQueueStats CompileQueue::stats() const noexcept {
 CompileQueue& compile_queue() {
     static CompileQueue queue;
     return queue;
+}
+
+// ---- P8/P9/P10/P11: runtime state shared by tier/JIT paths ---------------
+namespace {
+
+    std::atomic<std::uint64_t> g_deopts{0};
+    std::atomic<std::uint64_t> g_guard_failures{0};
+    std::atomic<std::uint64_t> g_storm_blacklists{0};
+    std::atomic<std::uint64_t> g_storm_downgrades{0};
+    std::atomic<std::uint64_t> g_code_evictions{0};
+    std::atomic<std::uint64_t> g_trace_events{0};
+    std::atomic<std::uint64_t> g_disk_hits{0};
+    std::atomic<std::uint64_t> g_disk_misses{0};
+    std::atomic<std::uint64_t> g_disk_corrupt{0};
+    std::atomic<std::uint64_t> g_budget_override{0};
+
+    struct StormState {
+        std::deque<std::uint64_t> failures;
+        std::deque<std::uint64_t> rebinds;
+        std::uint32_t level = 0;
+        std::uint64_t until_ms = 0;
+    };
+    std::mutex g_storm_mu;
+    std::unordered_map<UnitKey, StormState, UnitKeyHash> g_storm;
+
+    std::mutex g_trace_mu;
+    std::deque<std::string> g_trace_ring;
+    constexpr std::size_t kTraceRingCap = 256;
+
+} // namespace
+
+std::uint64_t adaptive_now_ms() noexcept {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                          std::chrono::steady_clock::now().time_since_epoch())
+                                          .count());
+}
+
+bool adaptive_enabled() noexcept {
+    static const bool on = [] {
+        const char* raw = ::aura::config::raw(::aura::config::Key::AURA_JIT_ADAPTIVE);
+        return !(raw && raw[0] == '0');
+    }();
+    return on;
+}
+
+bool trace_enabled() noexcept {
+    static const bool on = [] {
+        const char* raw = ::aura::config::raw(::aura::config::Key::AURA_JIT_ADAPTIVE_TRACE);
+        return raw && raw[0] != '\0' && raw[0] != '0';
+    }();
+    return on;
+}
+
+void trace_event(std::string_view event, std::string_view detail) noexcept {
+    g_trace_events.fetch_add(1, std::memory_order_relaxed);
+    if (!trace_enabled())
+        return;
+    try {
+        std::string line;
+        line.reserve(event.size() + detail.size() + 24);
+        line += "[adaptive] ";
+        line.append(event);
+        if (!detail.empty()) {
+            line += ' ';
+            line.append(detail);
+        }
+        std::scoped_lock lock(g_trace_mu);
+        std::fputs(line.c_str(), stderr);
+        std::fputc('\n', stderr);
+        if (g_trace_ring.size() >= kTraceRingCap)
+            g_trace_ring.pop_front();
+        g_trace_ring.push_back(std::move(line));
+    } catch (...) {
+        // [SILENCE-PRIM-#6035] trace is best-effort observability only.
+    }
+}
+
+std::vector<std::string> trace_recent(std::size_t max_events) noexcept {
+    std::scoped_lock lock(g_trace_mu);
+    std::vector<std::string> out;
+    const std::size_t n = std::min(max_events, g_trace_ring.size());
+    out.reserve(n);
+    const auto begin = g_trace_ring.size() - n;
+    for (std::size_t i = begin; i < g_trace_ring.size(); ++i)
+        out.push_back(g_trace_ring[i]);
+    return out;
+}
+
+void trace_reset_for_test() noexcept {
+    std::scoped_lock lock(g_trace_mu);
+    g_trace_ring.clear();
+    g_trace_events.store(0, std::memory_order_relaxed);
+}
+
+void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept {
+    g_deopts.fetch_add(1, std::memory_order_relaxed);
+    g_guard_failures.fetch_add(1, std::memory_order_relaxed);
+    std::scoped_lock lock(g_storm_mu);
+    auto& st = g_storm[key];
+    constexpr std::uint64_t kWindowMs = 5000;
+    while (!st.failures.empty() && now_ms > st.failures.front() + kWindowMs)
+        st.failures.pop_front();
+    st.failures.push_back(now_ms);
+    if (st.failures.size() >= 3) {
+        st.level = std::min<std::uint32_t>(st.level + 1, 5);
+        const std::uint64_t backoff = 1000ull << (st.level - 1);
+        if (st.until_ms <= now_ms)
+            g_storm_blacklists.fetch_add(1, std::memory_order_relaxed);
+        st.until_ms = now_ms + backoff;
+        g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (g_storm.size() > 4096) {
+        for (auto it = g_storm.begin(); it != g_storm.end() && g_storm.size() > 2048;)
+            it = g_storm.erase(it);
+    }
+}
+
+void storm_note_rebind(const UnitKey& key, std::uint64_t now_ms) noexcept {
+    std::scoped_lock lock(g_storm_mu);
+    auto& st = g_storm[key];
+    constexpr std::uint64_t kWindowMs = 5000;
+    while (!st.rebinds.empty() && now_ms > st.rebinds.front() + kWindowMs)
+        st.rebinds.pop_front();
+    st.rebinds.push_back(now_ms);
+    if (st.rebinds.size() >= 3) {
+        st.until_ms = std::max(st.until_ms, now_ms + 2000);
+        g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+void storm_note_compile_ok(const UnitKey& key) noexcept {
+    std::scoped_lock lock(g_storm_mu);
+    auto it = g_storm.find(key);
+    if (it == g_storm.end())
+        return;
+    it->second.failures.clear();
+    it->second.level = 0;
+    it->second.until_ms = 0;
+}
+
+StormDecision storm_check(const UnitKey& key, std::uint64_t now_ms) noexcept {
+    StormDecision decision;
+    std::scoped_lock lock(g_storm_mu);
+    auto it = g_storm.find(key);
+    if (it == g_storm.end())
+        return decision;
+    decision.recent_failures = static_cast<std::uint32_t>(it->second.failures.size());
+    if (it->second.until_ms > now_ms) {
+        decision.allow = false;
+        decision.retry_after_ms = it->second.until_ms - now_ms;
+    }
+    return decision;
+}
+
+void storm_reset_for_test() noexcept {
+    std::scoped_lock lock(g_storm_mu);
+    g_storm.clear();
+    g_deopts.store(0, std::memory_order_relaxed);
+    g_guard_failures.store(0, std::memory_order_relaxed);
+    g_storm_blacklists.store(0, std::memory_order_relaxed);
+    g_storm_downgrades.store(0, std::memory_order_relaxed);
+}
+
+std::uint64_t code_budget_limit() noexcept {
+    const auto override = g_budget_override.load(std::memory_order_relaxed);
+    if (override != 0)
+        return override;
+    static const std::uint64_t limit = [] {
+        const char* raw_mb = ::aura::config::raw(::aura::config::Key::AURA_JIT_CODE_CACHE_MB);
+        if (raw_mb && raw_mb[0]) {
+            const long long mb = std::atoll(raw_mb);
+            if (mb > 0)
+                return static_cast<std::uint64_t>(static_cast<std::uint64_t>(mb) * 1024ull *
+                                                  1024ull);
+        }
+        const long pages = ::sysconf(_SC_PHYS_PAGES);
+        const long page_bytes = ::sysconf(_SC_PAGESIZE);
+        std::uint64_t mem = 4ull * 1024ull * 1024ull * 1024ull;
+        if (pages > 0 && page_bytes > 0)
+            mem = static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(page_bytes);
+        const std::uint64_t two_pct = mem / 50;
+        const std::uint64_t cap = static_cast<std::uint64_t>(256ull * 1024ull * 1024ull);
+        return std::min<std::uint64_t>(two_pct, cap);
+    }();
+    return limit;
+}
+
+std::uint64_t code_budget_used() noexcept {
+    return units().stats().code_bytes;
+}
+
+bool code_budget_admit(std::uint64_t bytes) noexcept {
+    const auto limit = code_budget_limit();
+    if (limit == 0)
+        return true;
+    const auto used = code_budget_used();
+    return used + bytes <= limit;
+}
+
+bool code_budget_evict_one(std::uint64_t* freed_bytes) noexcept {
+    UnitId evicted = kInvalidUnit;
+    const bool ok = units().evict_coldest(&evicted);
+    if (ok) {
+        g_code_evictions.fetch_add(1, std::memory_order_relaxed);
+        if (freed_bytes)
+            *freed_bytes = evicted == kInvalidUnit ? 0 : 512;
+        trace_event("evict", "coldest live unit");
+    }
+    return ok;
+}
+
+void set_code_budget_for_test(std::uint64_t bytes) noexcept {
+    g_budget_override.store(bytes, std::memory_order_relaxed);
+}
+
+void note_disk_hit() noexcept {
+    g_disk_hits.fetch_add(1, std::memory_order_relaxed);
+}
+void note_disk_miss() noexcept {
+    g_disk_misses.fetch_add(1, std::memory_order_relaxed);
+}
+void note_disk_corrupt() noexcept {
+    g_disk_corrupt.fetch_add(1, std::memory_order_relaxed);
+}
+
+AdaptiveStats adaptive_stats() noexcept {
+    AdaptiveStats out;
+    const auto u = units().stats();
+    out.units_total = u.units;
+    out.units_live = u.live;
+    out.units_invalidated = u.invalidated;
+    const auto snaps = units().snapshot_all(1'000'000);
+    for (const auto& snap : snaps) {
+        if (snap.state != UnitState::Live)
+            continue;
+        if (snap.key.tier >= 2)
+            ++out.units_tier2;
+        else
+            ++out.units_tier1;
+    }
+    out.compiles = u.compile_attempts;
+    out.compile_failures = u.compile_failures;
+    out.dropped_stale = u.dropped_stale;
+    out.publish_torn = u.publish_torn;
+    out.invalidations = u.invalidations;
+    out.evictions = u.evictions;
+    out.deopts = g_deopts.load(std::memory_order_relaxed);
+    out.guard_failures = g_guard_failures.load(std::memory_order_relaxed);
+    out.storm_blacklist_events = g_storm_blacklists.load(std::memory_order_relaxed);
+    out.storm_downgrades = g_storm_downgrades.load(std::memory_order_relaxed);
+    out.code_bytes = u.code_bytes;
+    out.code_budget = code_budget_limit();
+    out.code_evictions = g_code_evictions.load(std::memory_order_relaxed);
+    const auto cq = compile_queue().stats();
+    out.compile_queue_depth = compile_queue().queued();
+    out.compile_workers = cq.worker_threads;
+    out.compile_workers_used = cq.worker_threads_used;
+    out.compile_max_enqueue_ns = cq.max_scheduler_enqueue_ns;
+    out.trace_events = g_trace_events.load(std::memory_order_relaxed);
+    out.disk_hits = g_disk_hits.load(std::memory_order_relaxed);
+    out.disk_misses = g_disk_misses.load(std::memory_order_relaxed);
+    out.disk_corrupt = g_disk_corrupt.load(std::memory_order_relaxed);
+    return out;
+}
+
+bool UnitGraph::evict_coldest(UnitId* evicted) noexcept {
+    Lock lock(mu_, Level::DepGraph);
+    UnitId best = kInvalidUnit;
+    std::uint64_t best_score = UINT64_MAX;
+    for (std::size_t i = 0; i < units_.size(); ++i) {
+        Unit& u = units_[i];
+        if (static_cast<UnitState>(u.state.load(std::memory_order_acquire)) != UnitState::Live)
+            continue;
+        const auto heat = u.heat.load(std::memory_order_relaxed);
+        const auto score = heat == 0 ? 0
+                                     : static_cast<std::uint64_t>(heat) * 1024 /
+                                           std::max<std::uint32_t>(u.code_bytes, 1);
+        if (score < best_score) {
+            best_score = score;
+            best = static_cast<UnitId>(i);
+        }
+    }
+    if (best == kInvalidUnit)
+        return false;
+    Unit& u = units_[best];
+    u.state.store(static_cast<std::uint8_t>(UnitState::Retired), std::memory_order_release);
+    u.last_reason.store(static_cast<std::uint8_t>(InvalidateReason::Evict),
+                        std::memory_order_release);
+    ++evictions_;
+    if (evicted)
+        *evicted = best;
+    return true;
 }
 
 } // namespace aura::compiler::adaptive

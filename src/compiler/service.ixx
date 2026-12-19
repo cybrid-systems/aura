@@ -6830,6 +6830,7 @@ public:
         std::atomic<bool> upgrading{false};
         std::atomic<bool> force_tier2{false};
         std::vector<std::pair<std::uint32_t, std::int64_t>> spec_const_args;
+        adaptive::UnitKey adaptive_key;
         std::uint32_t local_count = 0;
         std::uint32_t arg_count = 0;
         std::uint32_t self_cell = UINT32_MAX; // evaluator cell the body reads for self
@@ -7009,6 +7010,7 @@ public:
             job->fn.name = job->name.c_str();
             job->fn.blocks = job->blocks.data();
             job->fn.num_blocks = static_cast<std::uint32_t>(job->blocks.size());
+            job->fn.adaptive_state = job->adaptive_key.tier >= 2 ? &job->slot->state : nullptr;
             aura::jit::ScalarFn p = nullptr;
             bool raw_ok = false;
             std::uint64_t lowered_n = 0;
@@ -7065,8 +7067,19 @@ public:
                 adaptive::units().note_compile_attempt(pub);
                 if (!pub) {
                     p = nullptr;
-                } else {
+                } else if (!adaptive::code_budget_admit(512)) {
+                    std::uint64_t freed_bytes = 0;
+                    (void)adaptive::code_budget_evict_one(&freed_bytes);
+                    if (!adaptive::code_budget_admit(512)) {
+                        p = nullptr;
+                        adaptive::units().set_state(uid, adaptive::UnitState::Retired);
+                    }
+                }
+                if (p != nullptr) {
+                    job->slot->adaptive_key = job->adaptive_key;
                     job->slot->spec_const_args = job->spec_const_args;
+                    adaptive::trace_event("compile", job->name);
+                    adaptive::storm_note_compile_ok(job->adaptive_key);
                     job->slot->tier.store(static_cast<std::uint8_t>(job->adaptive_key.tier),
                                           std::memory_order_release);
                     if (job->adaptive_key.tier == 2)
@@ -8681,6 +8694,8 @@ public:
             if (s.tier.load(std::memory_order_acquire) >= 2 ||
                 s.upgrading.load(std::memory_order_acquire))
                 return;
+            if (!adaptive::storm_check(s.adaptive_key, adaptive::adaptive_now_ms()).allow)
+                return;
             if (s.native_calls.load(std::memory_order_relaxed) < 128)
                 return;
             const double cpu_ms =
@@ -9103,6 +9118,9 @@ public:
                 const bool ok = arg_index < args.size() && types::is_int(args[arg_index]) &&
                                 types::as_int(args[arg_index]) == expected;
                 if (!ok) {
+                    adaptive::storm_note_guard_failure(slot.adaptive_key,
+                                                       adaptive::adaptive_now_ms());
+                    adaptive::trace_event("deopt", slot.debug_name);
                     if (spec_trace) {
                         const long long got =
                             arg_index < args.size() && types::is_int(args[arg_index])

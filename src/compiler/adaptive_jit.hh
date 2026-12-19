@@ -199,6 +199,8 @@ public:
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] bool code_budget_exceeded() const noexcept;
     void set_code_budget_for_test(std::uint64_t bytes) noexcept;
+    // Issue #6034: evict the coldest live unit; frees its bytes from stats.
+    bool evict_coldest(UnitId* evicted = nullptr) noexcept;
 
     // P3 publish-torn test hook: runs inside publish() before dependency
     // validation. Production leaves it empty.
@@ -287,6 +289,67 @@ private:
 };
 
 CompileQueue& compile_queue();
+
+// Issue #6033: unified per-UnitKey deopt storm protection (sliding window +
+// exponential backoff). Failures are counted separately from rebind churn.
+struct StormDecision {
+    bool allow = true;
+    std::uint32_t recent_failures = 0;
+    std::uint64_t retry_after_ms = 0;
+};
+void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept;
+void storm_note_rebind(const UnitKey& key, std::uint64_t now_ms) noexcept;
+void storm_note_compile_ok(const UnitKey& key) noexcept;
+[[nodiscard]] StormDecision storm_check(const UnitKey& key, std::uint64_t now_ms) noexcept;
+void storm_reset_for_test() noexcept;
+
+// Issue #6034: unified native code byte budget (default min(2% RAM, 256 MB)).
+[[nodiscard]] std::uint64_t code_budget_limit() noexcept;
+[[nodiscard]] std::uint64_t code_budget_used() noexcept;
+[[nodiscard]] bool code_budget_admit(std::uint64_t bytes) noexcept;
+[[nodiscard]] bool code_budget_evict_one(std::uint64_t* freed_bytes = nullptr) noexcept;
+void set_code_budget_for_test(std::uint64_t bytes) noexcept;
+
+// Issue #6035: runtime switch, structured trace, aggregated stats.
+[[nodiscard]] bool adaptive_enabled() noexcept;
+[[nodiscard]] bool trace_enabled() noexcept;
+void trace_event(std::string_view event, std::string_view detail) noexcept;
+[[nodiscard]] std::vector<std::string> trace_recent(std::size_t max_events) noexcept;
+void trace_reset_for_test() noexcept;
+[[nodiscard]] std::uint64_t adaptive_now_ms() noexcept;
+
+struct AdaptiveStats {
+    std::uint64_t units_total = 0;
+    std::uint64_t units_live = 0;
+    std::uint64_t units_tier1 = 0;
+    std::uint64_t units_tier2 = 0;
+    std::uint64_t units_invalidated = 0;
+    std::uint64_t compiles = 0;
+    std::uint64_t compile_failures = 0;
+    std::uint64_t dropped_stale = 0;
+    std::uint64_t publish_torn = 0;
+    std::uint64_t deopts = 0;
+    std::uint64_t guard_failures = 0;
+    std::uint64_t invalidations = 0;
+    std::uint64_t evictions = 0;
+    std::uint64_t storm_blacklist_events = 0;
+    std::uint64_t storm_downgrades = 0;
+    std::uint64_t code_bytes = 0;
+    std::uint64_t code_budget = 0;
+    std::uint64_t code_evictions = 0;
+    std::uint64_t compile_queue_depth = 0;
+    std::uint64_t compile_workers = 0;
+    std::uint64_t compile_workers_used = 0;
+    std::uint64_t compile_max_enqueue_ns = 0;
+    std::uint64_t trace_events = 0;
+    std::uint64_t disk_hits = 0;
+    std::uint64_t disk_misses = 0;
+    std::uint64_t disk_corrupt = 0;
+};
+[[nodiscard]] AdaptiveStats adaptive_stats() noexcept;
+void note_disk_hit() noexcept;
+void note_disk_miss() noexcept;
+void note_disk_corrupt() noexcept;
 
 // P3 integration helpers used by CompilerService and tier worker.
 std::uint64_t define_version_of(const char* name) noexcept;

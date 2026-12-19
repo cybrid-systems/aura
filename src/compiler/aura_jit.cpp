@@ -2530,6 +2530,41 @@ public:
     // Contract: inst.opcode must be a valid IROpcode value (< MaxIROpcode);
     // for result-producing opcodes, inst.ops[0] must be a valid local slot
     // (< fn.local_count). Violations indicate a corrupted IR module.
+    // Issue #6031: loop-backedge safe point. Load the tier state word with
+    // acquire; a non-Live state exits through the same frame-deopt sentinel
+    // protocol as guard exits so the caller re-interprets safely.
+    void emit_adaptive_safe_point(const FlatFunction& fn) {
+        if (fn.adaptive_state == nullptr)
+            return;
+        auto* i32_ty = llvm::Type::getInt32Ty(ctx);
+        auto* state_ptr =
+            irb->CreateIntToPtr(c64u(reinterpret_cast<std::uint64_t>(fn.adaptive_state)),
+                                llvm::PointerType::getUnqual(i32_ty));
+        auto* state = irb->CreateLoad(i32_ty, state_ptr);
+        state->setAtomic(llvm::AtomicOrdering::Acquire);
+        state->setAlignment(llvm::Align(4));
+        auto* dead = irb->CreateICmpNE(state, llvm::ConstantInt::get(i32_ty, 2));
+        auto* bb_dead = llvm::BasicBlock::Create(ctx, "adaptive_safepoint_deopt", func);
+        auto* bb_cont = llvm::BasicBlock::Create(ctx, "adaptive_safepoint_cont", func);
+        irb->CreateCondBr(dead, bb_dead, bb_cont);
+        irb->SetInsertPoint(bb_dead);
+        if (frame_deopt_ok) {
+            emit_frame_deopt_exit(fn, cur_block, cur_instr, /*from_entry=*/false);
+        } else if (fn_deopt_to_interpreter != nullptr) {
+            const char* gname = (fn.name && fn.name[0]) ? fn.name : "<anon>";
+            auto* name_gv = irb->CreateGlobalString(gname, "adaptive_deopt_fn_name");
+            auto* zero32 = llvm::ConstantInt::get(i32_ty, 0);
+            auto* name_ptr = llvm::ConstantExpr::getInBoundsGetElementPtr(
+                name_gv->getValueType(), name_gv, llvm::ArrayRef<llvm::Constant*>{zero32, zero32});
+            auto* deopt_ret = irb->CreateCall(llvm::FunctionCallee(fn_deopt_to_interpreter),
+                                              llvm::ArrayRef<llvm::Value*>{name_ptr});
+            emit_ret(deopt_ret);
+        } else {
+            irb->CreateBr(bb_cont);
+        }
+        irb->SetInsertPoint(bb_cont);
+    }
+
     bool lower(const FlatInstruction& inst, uint32_t block_id, const FlatFunction& fn)
         pre(block_id < fn.num_blocks) pre(fn.num_blocks == 0 || fn.blocks != nullptr) {
         // Issue #1610: MacroIntroduced hygiene at JIT lower entry.
@@ -3495,6 +3530,9 @@ public:
             }
             case OpBranch: {
                 auto cond_val = load(inst.ops[0]);
+                if (fn.adaptive_state != nullptr &&
+                    (inst.ops[1] <= cur_block || inst.ops[2] <= cur_block))
+                    emit_adaptive_safe_point(fn);
                 irb->CreateCondBr(jit_truthy(cond_val), block_map[inst.ops[1]],
                                   block_map[inst.ops[2]]);
                 return true;
@@ -3623,6 +3661,9 @@ public:
                 return true;
             }
             case OpJump:
+                // Issue #6031: tier state check on the loop back-edge.
+                if (fn.adaptive_state != nullptr && inst.ops[0] <= cur_block)
+                    emit_adaptive_safe_point(fn);
                 // Issue #3988: poll hold-budget / force-safepoint on the
                 // loop back-edge (same helper as IR opcode stride). Soft:
                 // runtime returns 0 after reject_enabled. Do not invent a
