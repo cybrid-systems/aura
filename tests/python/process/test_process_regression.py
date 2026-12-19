@@ -107,6 +107,21 @@ CASES = (
         "reg_fiber_cow.TestIssue5997And5998RequestArenaCellPublish.test_5998_atomic_update_promotes_request_arena_and_tracks_nil",
     ),
     (
+        6085,
+        "test_6085_escape_sites_interpreter_ir_jit",
+        "reg_fiber_cow.TestIssue6085RequestArenaEscapeAndLifecycle.test_6085_escape_sites_interpreter_ir_jit",
+    ),
+    (
+        6085,
+        "test_6085_async_fiber_channel_and_ws_push_pattern",
+        "reg_fiber_cow.TestIssue6085RequestArenaEscapeAndLifecycle.test_6085_async_fiber_channel_and_ws_push_pattern",
+    ),
+    (
+        6085,
+        "test_6085_keepalive_exception_and_arena_balance",
+        "reg_fiber_cow.TestIssue6085RequestArenaEscapeAndLifecycle.test_6085_keepalive_exception_and_arena_balance",
+    ),
+    (
         4847,
         "test_4847_agent_join_exits_clean",
         "reg_orch_pipeline.TestIssueBatch4847To4858.test_4847_agent_join_exits_clean",

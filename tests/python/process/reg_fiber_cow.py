@@ -275,5 +275,177 @@ class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
                 self.assertIn(expected_post, proc.stdout, proc.stdout)
 
 
+class TestIssue6085RequestArenaEscapeAndLifecycle(unittest.TestCase):
+    """#6085 (G1): RequestArena escape promotion across interpreter/IR/JIT, async fibers, and exception balance."""
+
+    def test_6085_escape_sites_interpreter_ir_jit(self) -> None:
+        source = r"""
+(define g-val #f)
+(define g-fn #f)
+(define g-hash (hash))
+(define g-vec (vector #f #f))
+(define g-pair (cons #f #f))
+
+(define (jit-hot-build n)
+  (let loop ((i 0) (acc '()))
+    (if (= i n)
+        acc
+        (loop (+ i 1) (cons (string-append "k-" (number->string i)) acc)))))
+
+(define (jit-hot-closure tag)
+  (let ((msg (string-append "cap-" tag)))
+    (lambda (x) (list msg x))))
+
+;; Warm up hot functions so JIT compiles them under default config
+(let warm ((i 0))
+  (when (< i 80)
+    (jit-hot-build 4)
+    ((jit-hot-closure "w") i)
+    (warm (+ i 1))))
+
+(define ret-val
+  (with-request-arena (lambda ()
+    (define root-def-val (list (string-append "def-" "6085") 42))
+    (define (root-def-fn y) (list root-def-val y))
+    (set! g-val (jit-hot-build 3))
+    (set! g-fn (jit-hot-closure "jit"))
+    (hash-set! g-hash "payload" (list (string-append "h-" "val") (vector 1 2 3)))
+    (vector-set! g-vec 0 (string-append "v-" "0"))
+    (vector-set! g-vec 1 (jit-hot-closure "vec"))
+    (set-car! g-pair (string-append "p-" "car"))
+    (set-cdr! g-pair (list (string-append "p-" "cdr")))
+    (gc-heap)
+    (list (string-append "ret-" "ok") (root-def-fn 99)))))
+
+(gc-heap)
+(define st (engine:metrics "query:gc-pause-stats"))
+(display (list 'ret ret-val
+               'g-val g-val
+               'g-fn (g-fn 7)
+               'g-hash (hash-ref g-hash "payload")
+               'g-vec0 (vector-ref g-vec 0)
+               'g-vec1 ((vector-ref g-vec 1) 8)
+               'g-pair g-pair
+               'balanced (= (hash-ref st "arenas-entered") (hash-ref st "arenas-exited"))
+               'entered-pos (> (hash-ref st "arenas-entered") 0)
+               'verify-zero (= (hash-ref st "gc-verify-shared-to-private") 0)))
+(newline)
+"""
+        proc = _run(
+            source,
+            "--preset",
+            "dev",
+            extra_env={"AURA_ARENA_POISON": "1", "AURA_GC_VERIFY": "1"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("AURA_GC_VERIFY:", proc.stderr)
+        self.assertIn("ret (ret-ok ((def-6085 42) 99))", proc.stdout, proc.stdout)
+        self.assertIn("g-val (k-2 k-1 k-0)", proc.stdout, proc.stdout)
+        self.assertIn("g-fn (cap-jit 7)", proc.stdout, proc.stdout)
+        self.assertIn("g-vec0 v-0", proc.stdout, proc.stdout)
+        self.assertIn("g-vec1 (cap-vec 8)", proc.stdout, proc.stdout)
+        self.assertIn("g-pair (p-car p-cdr)", proc.stdout, proc.stdout)
+        self.assertIn("balanced #t entered-pos #t verify-zero #t", proc.stdout, proc.stdout)
+
+    def test_6085_async_fiber_channel_and_ws_push_pattern(self) -> None:
+        source = r"""
+(define ws-ch (channel:create 16))
+(define kb-log (vector #f #f #f #f))
+
+;; Long-lived WS push consumer fiber
+(define ws-consumer
+  (fiber:spawn (lambda ()
+    (let loop ((i 0) (acc '()))
+      (if (= i 4)
+          acc
+          (let ((msg (channel:recv ws-ch)))
+            (loop (+ i 1) (cons msg acc))))))))
+
+;; Simulate 4 requests entering RequestArena, pushing to WS channel & spawning async KB writers
+(define bg-fibers '())
+(let req-loop ((i 0))
+  (when (< i 4)
+    (with-request-arena (lambda ()
+      (let* ((req-id (string-append "req-" (number->string i)))
+             (ws-payload (hash "type" "push" "id" req-id "items" (list i (+ i 10))))
+             (kb-entry (list req-id (string-append "kb-body-" (number->string i)))))
+        (channel:send ws-ch ws-payload)
+        (let ((f (fiber:spawn (lambda ()
+                   (fiber:sleep 5)
+                   (vector-set! kb-log i kb-entry)
+                   kb-entry))))
+          (set! bg-fibers (cons f bg-fibers)))
+        #t)))
+    (gc-heap)
+    (req-loop (+ i 1))))
+
+(define bg-joined (map (lambda (f) (fiber:join f)) bg-fibers))
+(define ws-msgs (fiber:join ws-consumer))
+(gc-heap)
+(define st (engine:metrics "query:gc-pause-stats"))
+(display (list 'ws-count (length ws-msgs)
+               'ws-ok (and (= (length ws-msgs) 4)
+                           (string=? (hash-ref (car ws-msgs) "type") "push"))
+               'kb0 (vector-ref kb-log 0)
+               'kb3 (vector-ref kb-log 3)
+               'balanced (= (hash-ref st "arenas-entered") (hash-ref st "arenas-exited"))
+               'verify-zero (= (hash-ref st "gc-verify-shared-to-private") 0)))
+(newline)
+"""
+        proc = _run(
+            source,
+            "--preset",
+            "dev",
+            extra_env={"AURA_ARENA_POISON": "1", "AURA_GC_VERIFY": "1"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("AURA_GC_VERIFY:", proc.stderr)
+        self.assertIn("ws-count 4 ws-ok #t", proc.stdout, proc.stdout)
+        self.assertIn("kb0 (req-0 kb-body-0)", proc.stdout, proc.stdout)
+        self.assertIn("kb3 (req-3 kb-body-3)", proc.stdout, proc.stdout)
+        self.assertIn("balanced #t verify-zero #t", proc.stdout, proc.stdout)
+
+    def test_6085_keepalive_exception_and_arena_balance(self) -> None:
+        source = r"""
+(define results '())
+(let loop ((i 0))
+  (when (< i 24)
+    (let ((r (try
+               (with-request-arena (lambda ()
+                 (let ((tmp (list (string-append "req-" (number->string i)) (hash "n" i))))
+                   (when (= (modulo i 3) 0)
+                     (raise (string-append "boom-" (number->string i))))
+                   (when (= (modulo i 5) 0)
+                     (raise 'timeout))
+                   (list 'ok i (car tmp)))))
+               (catch (e)
+                 (list 'caught i e)))))
+      (set! results (cons r results)))
+    (when (= (modulo i 4) 0)
+      (gc-heap))
+    (loop (+ i 1))))
+
+(gc-heap)
+(define st (engine:metrics "query:gc-pause-stats"))
+(display (list 'count (length results)
+               'entered (hash-ref st "arenas-entered")
+               'exited (hash-ref st "arenas-exited")
+               'balanced (= (hash-ref st "arenas-entered") (hash-ref st "arenas-exited"))
+               'reclaimed-pos (> (hash-ref st "arena-reclaimed") 0)
+               'verify-zero (= (hash-ref st "gc-verify-shared-to-private") 0)))
+(newline)
+"""
+        proc = _run(
+            source,
+            "--preset",
+            "dev",
+            extra_env={"AURA_ARENA_POISON": "1", "AURA_GC_VERIFY": "1"},
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("AURA_GC_VERIFY:", proc.stderr)
+        self.assertIn("count 24 entered 24 exited 24 balanced #t", proc.stdout, proc.stdout)
+        self.assertIn("reclaimed-pos #t verify-zero #t", proc.stdout, proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

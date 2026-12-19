@@ -13224,6 +13224,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
         // string mirror without this binding. The next read of the name
         // answered "unbound variable". The guard is empty on a private
         // frame.
+        // Issue #6085 (G1): a top-level/root-env define executed inside a
+        // RequestArena must promote its value and allocate the binding cell on
+        // the shared heap so exiting the arena cannot reclaim or poison it.
+        const bool shared_root_define = (&eval_env == &top_ || eval_env.parent() == nullptr);
+        std::optional<aura::req_arena::GlobalAllocGuard> root_define_guard;
+        if (shared_root_define && (aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+            aura::req_arena::current_frame() != nullptr) {
+            arena_promote_value(*vv, "global-set");
+            root_define_guard.emplace();
+        }
         auto ci = alloc_cell(*vv);
         if (types::is_void(*vv))
             note_cell_nil_assigned(ci); // Issue #4789
@@ -13260,6 +13270,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     }
 
     // Lambda: pre-bind void cell, eval, commit or roll back.
+    // Issue #6085 (G1): root-env lambda define cell must live on the shared heap.
+    std::optional<aura::req_arena::GlobalAllocGuard> lambda_root_guard;
+    if ((&eval_env == &top_ || eval_env.parent() == nullptr) &&
+        (aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+        aura::req_arena::current_frame() != nullptr) {
+        lambda_root_guard.emplace();
+    }
     auto ci = alloc_cell(make_void());
     {
         // Issue #5471: same one-step re-key and bind as above.

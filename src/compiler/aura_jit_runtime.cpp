@@ -4945,8 +4945,18 @@ extern "C" int aura_jit_owner_check_isolation(std::uint64_t target_tenant, std::
 // and stores nothing. Soft/Off (mode 0): the face probe precedes any
 // g_closure_tenants load — no choke, no stamp read, today's store
 // (zero-cost contract).
+extern "C" void aura_jit_ev_req_arena_promote_val(std::int64_t raw_val, const char* site)
+    __attribute__((weak));
+
 extern "C" void aura_closure_capture_checked(int64_t closure_id, int64_t idx, int64_t val,
                                              std::uint64_t caller_tenant, int sandbox_mode) {
+    // Issue #6085 (G1): promote RequestArena-owned captures BEFORE acquiring
+    // g_closure_table_mtx / workspace write lock so shared JIT closures never
+    // hold dangling RequestArena references and lock order is preserved.
+    if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+        aura_jit_ev_req_arena_promote_val != nullptr) {
+        aura_jit_ev_req_arena_promote_val(val, "env-set");
+    }
     // Issue #157 Phase 2 + #1361: table mutex + workspace write when hooked.
     std::unique_lock<std::shared_mutex> tlock(g_closure_table_mtx);
     aura_lock_workspace_write();
@@ -7662,6 +7672,13 @@ extern "C" PairSlot* aura_pair_slot_take() {
 }
 
 int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
+    // Issue #6085 (G1): g_pair_slots lives on the shared heap; promote any
+    // RequestArena-owned car/cdr before publishing the shared PairSlot.
+    if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+        aura_jit_ev_req_arena_promote_val != nullptr) {
+        aura_jit_ev_req_arena_promote_val(car, "pair-set");
+        aura_jit_ev_req_arena_promote_val(cdr, "pair-set");
+    }
     // Issue #5518 phase 2: amortized collection from the allocation seam. Runs
     // BEFORE the id is claimed, so the pair being born here can never be swept
     // by the collection it triggers.
@@ -7742,6 +7759,12 @@ int64_t aura_alloc_pair_arena(int64_t car, int64_t cdr) {
 // publish + g_pair_slot_tenants stamp point as aura_alloc_pair; not a
 // second capability model.
 extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owner_tenant) {
+    // Issue #6085 (G1): promote RequestArena-owned car/cdr before publishing.
+    if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+        aura_jit_ev_req_arena_promote_val != nullptr) {
+        aura_jit_ev_req_arena_promote_val(car, "pair-set");
+        aura_jit_ev_req_arena_promote_val(cdr, "pair-set");
+    }
     // Same slab + segment publish as aura_alloc_pair (#898). The explicit
     // owner replaces the hook stamp; this is not a second capability model.
     auto* slot = aura_pair_tls_bump();

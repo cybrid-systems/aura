@@ -3149,8 +3149,15 @@ namespace {
                 if (is_closure(closure_val)) {
                     auto closure_id = as_closure_id(closure_val);
                     auto it = st.runtime_closures.find(closure_id);
-                    if (it != st.runtime_closures.end() && ops[1] < it->second.env.size())
+                    if (it != st.runtime_closures.end() && ops[1] < it->second.env.size()) {
+                        // Issue #6085 (G1): IRClosure lives on the shared heap;
+                        // promote RequestArena-owned captures before storing.
+                        if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
+                            aura::req_arena::current_frame() != nullptr && st.context.evaluator) {
+                            st.context.evaluator->arena_promote_value(locals[ops[2]], "env-set");
+                        }
                         it->second.env[ops[1]] = locals[ops[2]];
+                    }
                 }
                 break;
             }
