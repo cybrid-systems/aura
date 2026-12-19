@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-18 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-19 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 995 | Preferred destination suites |
-| **Total scanned** | **995** | |
+| `tests/core/test_*.cpp` | 996 | Preferred destination suites |
+| **Total scanned** | **996** | |
 
 ### Related artifacts
 
@@ -43,7 +43,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 91 | 91 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 136 | 136 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 91 | 91 | P3 — review case-by-case |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 92 | 92 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -588,6 +588,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_hot_strategy.cpp`
 - `tests/compiler/test_hot_update_cascade_dirty_reemit.cpp`
 - `tests/compiler/test_hot_update_relower_success_coverage.cpp`
+- `tests/compiler/test_hotness_counters.cpp`
 - `tests/core/test_hotpath_matrix_batch.cpp`
 - `tests/compiler/test_hygiene_checkpoint.cpp`
 - `tests/reflect/test_hygiene_diagnostic.cpp`
@@ -2193,13 +2194,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (91)
+### `uncategorized` — Uncategorized / mixed (92)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (91)
+#### domain/ (92)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2247,6 +2248,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_hash_iter_invalidation.cpp` (—) [domain_suite, theme_core] — test_hash_iter_invalidation.cpp - Issue #1398:
 - `tests/compiler/test_hash_probe.cpp` (—) [domain_suite, theme_compiler] — AC1: the tree-walker hash prims (hash-ref / hash-has-key? / hash-set! /
 - `tests/compiler/test_hot_pass_contract_batch.cpp` (—) [small, batch_driver, domain_suite, theme_compiler] — test_hot_pass_contract_batch.cpp — thematic multi-TU batch
+- `tests/compiler/test_hotness_counters.cpp` (—) [domain_suite, theme_compiler] — decay, bounded LRU eviction, and multi-thread atomics).
 - `tests/compiler/test_ir_const_string_intern.cpp` (—) [domain_suite, theme_compiler] — AC1: IR-path loop with a string literal: heap growth O(1) not O(N)
 - `tests/compiler/test_ir_optimize_type_info_chain.cpp` (—) [domain_suite, theme_compiler] — AC1: X→0→5 multi-step chain remaps uses to terminal source (not MAX)
 - `tests/compiler/test_ir_runtime_require.cpp` (—) [domain_suite, theme_compiler] — binds the name with a runtime require inside a function (the live

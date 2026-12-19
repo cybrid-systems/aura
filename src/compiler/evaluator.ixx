@@ -2564,6 +2564,14 @@ export struct Closure {
         ~std::uint64_t{0}; // NOLINT(misc-non-private-member-variables-in-classes)
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
     std::uint64_t workspace_epoch = kNoWorkspaceEpoch;
+    // Issue #6025: unified hotness unit key provenance (source AST uid,
+    // define SymId if named by a top-level define, source node id).
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint64_t hot_source_id = 0;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_define_sym = 0xffffffffu;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_source_node = 0xffffffffu;
     // Issue #5714: non-zero when allocated inside an active request arena.
     std::uint64_t arena_frame_id = 0;
     // Issue #5700: package that defined this closure. 0 = root, 1 = std,
@@ -2608,6 +2616,9 @@ export struct Closure {
         , must_deopt_before_next_call(o.must_deopt_before_next_call)
         , linear_state(o.linear_state)
         , workspace_epoch(o.workspace_epoch)
+        , hot_source_id(o.hot_source_id)
+        , hot_define_sym(o.hot_define_sym)
+        , hot_source_node(o.hot_source_node)
         , package_frame(o.package_frame) {
         o.tombstone_for_views();
         o.must_deopt_before_next_call = false;
@@ -2631,6 +2642,9 @@ export struct Closure {
             must_deopt_before_next_call = o.must_deopt_before_next_call;
             linear_state = o.linear_state;
             workspace_epoch = o.workspace_epoch;
+            hot_source_id = o.hot_source_id;
+            hot_define_sym = o.hot_define_sym;
+            hot_source_node = o.hot_source_node;
             package_frame = o.package_frame;
             o.tombstone_for_views();
             o.must_deopt_before_next_call = false;
@@ -6843,7 +6857,9 @@ public:
     // Issue #3681: tree-walker Define closures are created with an empty
     // name. Stamp the define so set-body / rebind can must-deopt the
     // pre-reemit closure without touching a later re-eval of the same name.
-    void name_live_closure(ClosureId cid, std::string_view name);
+    void name_live_closure(ClosureId cid, std::string_view name,
+                           std::uint32_t define_sym = 0xffffffffu,
+                           std::uint32_t define_node = 0xffffffffu);
     void must_deopt_closures_named(std::string_view name);
     // Issue #4779: a top-level define re-evaluated by eval-current (after a
     // workspace switch / merge / set-code) publishes a fresh closure while

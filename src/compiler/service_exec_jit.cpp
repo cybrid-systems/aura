@@ -716,6 +716,11 @@ namespace {
             // instruction source_marker / first provenance for deopt recovery.
             flat_fn.source_marker = ir_fn.marker;
             flat_fn.provenance = 0;
+            // Issue #6025: native entry hotness key.
+            flat_fn.hotness_source_id = ir_fn.hot_source_id;
+            flat_fn.hotness_define_sym = ir_fn.hot_define_sym;
+            flat_fn.hotness_source_node = ir_fn.hot_source_node;
+            flat_fn.hotness_body_id = ir_fn.hot_body_id;
             for (const auto& blk : ir_fn.blocks) {
                 for (const auto& instr : blk.instructions) {
                     if (instr.source_marker == 1)

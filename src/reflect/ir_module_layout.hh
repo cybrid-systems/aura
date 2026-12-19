@@ -31,7 +31,7 @@ inline constexpr unsigned kBlockId = 0;
 inline constexpr unsigned kBlockInstrs = 8;
 inline constexpr unsigned kBlockSuccs = 32;
 
-inline constexpr unsigned kFuncSize = 216;
+inline constexpr unsigned kFuncSize = 240;
 inline constexpr unsigned kFuncId = 0;
 inline constexpr unsigned kFuncName = 8;
 inline constexpr unsigned kFuncEntry = 40;
@@ -50,6 +50,11 @@ inline constexpr unsigned kFuncEscape = 144;
 inline constexpr unsigned kFuncSlotTypes = 168;
 // Issue #5569: per-slot TypeTag column (std::vector<uint8_t>).
 inline constexpr unsigned kFuncSlotTypeTags = 192;
+// Issue #6025: hotness unit key provenance.
+inline constexpr unsigned kFuncHotSourceId = 216;
+inline constexpr unsigned kFuncHotDefineSym = 224;
+inline constexpr unsigned kFuncHotSourceNode = 228;
+inline constexpr unsigned kFuncHotBodyId = 232;
 
 // ClosureBridgeData. flat/pool are 16-byte views (shared_ptr on the real
 // type, two pointers on the mirror). They are not persisted.
@@ -128,6 +133,14 @@ static_assert(__builtin_offsetof(aura::ir::IRFunction, slot_types) ==
               aura::ir_layout::kFuncSlotTypes);
 static_assert(__builtin_offsetof(aura::ir::IRFunction, slot_type_tags) ==
               aura::ir_layout::kFuncSlotTypeTags);
+static_assert(__builtin_offsetof(aura::ir::IRFunction, hot_source_id) ==
+              aura::ir_layout::kFuncHotSourceId);
+static_assert(__builtin_offsetof(aura::ir::IRFunction, hot_define_sym) ==
+              aura::ir_layout::kFuncHotDefineSym);
+static_assert(__builtin_offsetof(aura::ir::IRFunction, hot_source_node) ==
+              aura::ir_layout::kFuncHotSourceNode);
+static_assert(__builtin_offsetof(aura::ir::IRFunction, hot_body_id) ==
+              aura::ir_layout::kFuncHotBodyId);
 
 static_assert(sizeof(aura::ir::ClosureBridgeData) == aura::ir_layout::kBridgeSize);
 static_assert(__builtin_offsetof(aura::ir::ClosureBridgeData, flat) ==

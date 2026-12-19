@@ -1,0 +1,12 @@
+; Issue #6025: unified hotness counter overhead micro-benchmark.
+; Interpreted empty call loop: `run` calls the leaf closure `empty` once per
+; iteration. Compare AURA_HOTNESS=1 with AURA_HOTNESS=0 (tier JIT off) —
+; the enabled counting cost must stay within 2% per iteration.
+(define (empty x) x)
+(define (run n)
+  (let loop ((i 0))
+    (if (< i n)
+        (begin (empty i) (loop (+ i 1)))
+        0)))
+(display (run 1000000))
+(newline)

@@ -105,6 +105,14 @@ struct FlatFunction {
     // the single argument at that buffer index (AOT produced #f for
     // (sorted? (list 1 2 3)) once std/sort's sorted? became variadic).
     bool variadic = false;
+    // Issue #6025: hotness unit key provenance from IRFunction. A zero
+    // source_id means synthetic / per-binding tier code: its call was
+    // already counted at the interpreter entry, so the native prologue
+    // must not add a second count.
+    uint64_t hotness_source_id = 0;
+    uint32_t hotness_define_sym = 0xffffffffu;
+    uint32_t hotness_source_node = 0xffffffffu;
+    uint32_t hotness_body_id = 0xffffffffu;
 };
 
 using ScalarFn = int64_t (*)(int64_t*, uint32_t);

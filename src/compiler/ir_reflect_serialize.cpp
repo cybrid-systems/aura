@@ -53,6 +53,11 @@ struct IRFunction {
     std::vector<std::uint32_t> slot_types;
     // Issue #5569: per-slot TypeTag column.
     std::vector<std::uint8_t> slot_type_tags;
+    // Issue #6025: hotness unit key provenance (mirror; not persisted).
+    std::uint64_t hot_source_id = 0;
+    std::uint32_t hot_define_sym = 0xffffffffu;
+    std::uint32_t hot_source_node = 0xffffffffu;
+    std::uint32_t hot_body_id = 0xffffffffu;
 };
 
 // 16-byte stand-in for std::shared_ptr (ptr + control block). The views are

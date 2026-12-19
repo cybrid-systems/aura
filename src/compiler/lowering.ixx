@@ -202,6 +202,12 @@ export struct LoweringState {
     // Issue #4568: define name consumed by the first lambda lowered for
     // that define. Nested lambdas stay "__lambda__".
     std::string feedback_define_name;
+    // Issue #6025: source identity of the define whose lambda consumes
+    // feedback_define_name.
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t feedback_define_sym = 0xffffffffu;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t feedback_define_node = 0xffffffffu;
     // Set only while lowering `(define name name)`. The begin pre-bind
     // would CellGet the still-empty cell; the tree walker returns the
     // same-named primitive for that void cell (#4789, #5557).

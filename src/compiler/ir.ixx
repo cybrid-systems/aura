@@ -593,6 +593,17 @@ export struct IRFunction {
     // same pass. Kept beside the index so AOT-C can classify Int/Float/
     // Bool without a TypeRegistry at emit time. 0 = Dynamic.
     std::vector<std::uint8_t> slot_type_tags;
+    // Issue #6025: hotness unit key provenance from lowering. source_id is
+    // the owning FlatAST name_res_uid (0 = synthetic / no source identity);
+    // define_sym is 0xffffffff for anonymous lambdas and named-let loops.
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint64_t hot_source_id = 0;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_define_sym = 0xffffffffu;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_source_node = 0xffffffffu;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint32_t hot_body_id = 0xffffffffu;
 
     // Issue #5567: query helpers for the per-slot columns.
     [[nodiscard]] std::uint32_t slot_type_id(std::uint32_t slot) const noexcept {

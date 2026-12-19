@@ -41,6 +41,7 @@ module;
 #include "compiler/user_arity.hh"             // Issue #4467: call-site procedure arity
 #include "compiler/define_source.hh"          // Issue #5438: canonical define source
 #include "compiler/type_feedback.h"           // Issue #4568: tree-walker lattices
+#include "compiler/hotness.hh"                // Issue #6025: unified hotness counters
 #include "compiler/env_frame_arena.hh"        // Issue #5057: catchable arena exhaustion
 #include "compiler/cct_probe.hh"              // Issue #5122: live calling-context samples
 #include "compiler/ir_inflight_roots.hh"      // Issue #4617: IR in-flight roots for the TW sweep
@@ -1603,6 +1604,10 @@ struct TwCallMeta {
     // Issue #5700: package that defined the closure. The inline call does
     // not go through apply_closure, so the continued body reads this.
     std::uint16_t package_frame = 0;
+    // Issue #6025: hotness unit key fields (see Closure).
+    std::uint64_t hot_source_id = 0;
+    std::uint32_t hot_define_sym = 0xffffffffu;
+    std::uint32_t hot_source_node = 0xffffffffu;
     // Issue #5933: per-parameter annotation tags (see Closure).
     std::vector<std::uint8_t> param_annotation_tags;
     // Issue #4758: the (eval ...) program that owns flat / pool. The
@@ -1626,6 +1631,9 @@ struct TwCallMeta {
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
         c.package_frame = package_frame;
+        c.hot_source_id = hot_source_id;
+        c.hot_define_sym = hot_define_sym;
+        c.hot_source_node = hot_source_node;
         c.program = program;
         return c;
     }
@@ -1647,6 +1655,9 @@ struct TwCallMeta {
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
         c.package_frame = package_frame;
+        c.hot_source_id = hot_source_id;
+        c.hot_define_sym = hot_define_sym;
+        c.hot_source_node = hot_source_node;
         return c;
     }
 
@@ -1663,6 +1674,9 @@ struct TwCallMeta {
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
         package_frame = c.package_frame;
+        hot_source_id = c.hot_source_id;
+        hot_define_sym = c.hot_define_sym;
+        hot_source_node = c.hot_source_node;
         program = c.program;
         if (c.params.size() <= inline_params.size()) {
             for (std::size_t i = 0; i < c.params.size(); ++i)
@@ -1850,6 +1864,9 @@ namespace {
         dst.must_deopt_before_next_call = src.must_deopt_before_next_call;
         dst.workspace_epoch = src.workspace_epoch;
         dst.package_frame = src.package_frame;
+        dst.hot_source_id = src.hot_source_id;
+        dst.hot_define_sym = src.hot_define_sym;
+        dst.hot_source_node = src.hot_source_node;
         dst.param_annotation_tags = src.param_annotation_tags;
         dst.program = src.program;
         if (src.params.size() <= dst.inline_params.size()) {
@@ -1863,6 +1880,41 @@ namespace {
             dst.params =
                 std::span<const aura::ast::SymId>(dst.heap_params.data(), dst.heap_params.size());
         }
+    }
+
+    // Issue #6025: unified hotness counting helpers (TW call sites).
+    inline hotness::UnitKey tw_hot_key_(const Closure& cl) noexcept {
+        return hotness::UnitKey{cl.hot_source_id, cl.hot_define_sym, cl.hot_source_node,
+                                static_cast<std::uint32_t>(cl.body_id)};
+    }
+
+    inline hotness::UnitKey tw_hot_key_(const TwCallMeta& cl) noexcept {
+        return hotness::UnitKey{cl.hot_source_id, cl.hot_define_sym, cl.hot_source_node,
+                                static_cast<std::uint32_t>(cl.body_id)};
+    }
+
+    inline bool tw_hot_valid_(std::uint64_t source_id, aura::ast::NodeId body_id) noexcept {
+        return source_id != 0 && body_id != aura::ast::NULL_NODE;
+    }
+
+    inline void tw_hot_call_(const Closure& cl) noexcept {
+        if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
+            (void)hotness::record_call(tw_hot_key_(cl));
+    }
+
+    inline void tw_hot_call_(const TwCallMeta& cl) noexcept {
+        if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
+            (void)hotness::record_call(tw_hot_key_(cl));
+    }
+
+    inline void tw_hot_backedge_(const Closure& cl) noexcept {
+        if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
+            (void)hotness::record_backedge(tw_hot_key_(cl));
+    }
+
+    inline void tw_hot_backedge_(const TwCallMeta& cl) noexcept {
+        if (tw_hot_valid_(cl.hot_source_id, cl.body_id))
+            (void)hotness::record_backedge(tw_hot_key_(cl));
     }
 
 } // namespace
@@ -5296,6 +5348,7 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
         // Issue #4568: non-TCO callers (primitives, closure-form while).
         // The inline TCO arm records itself and does not reach here.
         {
+            tw_hot_call_(cl_copy); // Issue #6025
             const auto nnote =
                 std::min(args.size(), static_cast<std::size_t>(feedback::kMaxUserArgs));
             feedback_enter_call(cid, cl_copy.name, args.data(), static_cast<std::uint32_t>(nnote));
@@ -9584,7 +9637,7 @@ namespace {
         std::span<const aura::ast::SymId> params, FastISite* test, bool continue_when_truthy,
         bool result_lit, bool result_float_lit, int result_param, std::int64_t result_k,
         double result_d, std::span<const aura::ast::NodeId> arg_nodes,
-        std::span<const CarFold5066> folds) {
+        std::span<const CarFold5066> folds, hotness::UnitKey hot_key) {
         std::array<Num5302, 8> slots{};
         for (std::size_t i = 0; i < params.size(); ++i) {
             const auto loc = env.local_symid_last(params[i]);
@@ -9751,6 +9804,9 @@ namespace {
                 next[i] = std::move(*arg);
             }
             slots = next;
+            // Issue #6025: each continuation is a named-let back-edge.
+            if (hot_key.source_id != 0)
+                (void)hotness::record_backedge(hot_key);
             ++steps;
             if ((steps & 255u) == 0)
                 tw_stw_safepoint();
@@ -10312,7 +10368,8 @@ namespace {
     try_named_let_int_loop_5066(CompilerMetrics* metrics, const std::atomic<std::uint64_t>& top_gen,
                                 Env& env, const aura::ast::FlatAST& flat,
                                 const aura::ast::StringPool& pool, std::uint64_t cid,
-                                std::span<const aura::ast::SymId> params, aura::ast::NodeId body) {
+                                std::span<const aura::ast::SymId> params, aura::ast::NodeId body,
+                                hotness::UnitKey hot_key) {
         if (params.empty() || params.size() > 8 || body >= flat.size())
             return std::nullopt;
         if (flat.tag(body) != aura::ast::NodeTag::IfExpr)
@@ -10590,7 +10647,8 @@ namespace {
             return try_raw_num_loop_5302(
                 metrics, top_gen, tg, env, flat, pool, params, test, continue_when_truthy,
                 result_lit, result_float_lit, result_param, result_k, result_d,
-                std::span<const aura::ast::NodeId>(arg_nodes.data(), params.size()), folds);
+                std::span<const aura::ast::NodeId>(arg_nodes.data(), params.size()), folds,
+                hot_key);
         }
         // #5297: one lookup of each captured integer for this call. The
         // per-iteration name walk took every env-frame shard lock, so eight
@@ -10699,6 +10757,9 @@ namespace {
                     add_tw_closure_calls_5066(metrics, steps);
                     return std::nullopt;
                 }
+                // Issue #6025: each continuation is a named-let back-edge.
+                if (hot_key.source_id != 0)
+                    (void)hotness::record_backedge(hot_key);
                 ++steps;
                 // Let a collector park this body. The interpreter back-edge does
                 // this; a loop that never returns to it would miss the safepoint.
@@ -10815,6 +10876,9 @@ namespace {
                 add_tw_closure_calls_5066(metrics, steps);
                 return std::nullopt;
             }
+            // Issue #6025: each continuation is a named-let back-edge.
+            if (hot_key.source_id != 0)
+                (void)hotness::record_backedge(hot_key);
             ++steps;
             if ((steps & 255u) == 0)
                 tw_stw_safepoint();
@@ -11209,6 +11273,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                             note_tw_closure_call_5066(
                                                 static_cast<CompilerMetrics*>(compiler_metrics_));
                                         note_tw_meta_probe_5066(*this, true);
+                                        tw_hot_call_(cl_ref);
                                         return EvalResult(av);
                                     }
                                 } else if (cl_ref.flat == &flat && cl_ref.pool == &pool &&
@@ -11278,16 +11343,20 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                         note_tw_closure_call_5066(
                                             static_cast<CompilerMetrics*>(compiler_metrics_));
                                     note_tw_meta_probe_5066(*this, true);
+                                    const auto note_fast_hot = [&]() { tw_hot_call_(cl_ref); };
                                     if (body_tag == aura::ast::NodeTag::Variable) {
                                         const auto bsym = flat.sym_id(cl_body_id);
                                         for (std::size_t pi = 0; pi < nargs; ++pi) {
                                             if (cl_params[pi] == bsym) {
-                                                if (!is_cell(pin_buf[pi + 1]))
+                                                if (!is_cell(pin_buf[pi + 1])) {
+                                                    note_fast_hot();
                                                     return EvalResult(pin_buf[pi + 1]);
+                                                }
                                                 break;
                                             }
                                         }
                                     } else if (body_tag == aura::ast::NodeTag::LiteralInt) {
+                                        note_fast_hot();
                                         const auto bmark = flat.marker(cl_body_id);
                                         if (bmark == aura::ast::SyntaxMarker::BoolLiteral)
                                             return EvalResult(
@@ -11318,6 +11387,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                                 std::span<const types::EvalValue>(
                                                     pin_buf.data() + 1, nargs));
                                             ensure_pinned();
+                                            note_fast_hot();
                                             ++c_depth;
                                             struct HotDepthPop {
                                                 std::size_t& d;
@@ -11615,18 +11685,22 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         if (compiler_metrics_)
             note_tw_closure_call_5066(static_cast<CompilerMetrics*>(compiler_metrics_));
         note_tw_meta_probe_5066(*this, true);
+        const auto note_fast_hot = [&]() { tw_hot_call_(mslot->cl); };
         // Leaf-bodied closure: zero Env, zero eval_flat_body.
         const auto body_tag = cl_flat->tag(cl_body_id);
         if (body_tag == aura::ast::NodeTag::Variable) {
             const auto bsym = cl_flat->sym_id(cl_body_id);
             for (std::size_t pi = 0; pi < nargs; ++pi) {
                 if (cl_params[pi] == bsym) {
-                    if (!is_cell(pin_buf[pi + 1]))
+                    if (!is_cell(pin_buf[pi + 1])) {
+                        note_fast_hot();
                         return EvalResult(pin_buf[pi + 1]);
+                    }
                     break;
                 }
             }
         } else if (body_tag == aura::ast::NodeTag::LiteralInt) {
+            note_fast_hot();
             const auto bmark = cl_flat->marker(cl_body_id);
             if (bmark == aura::ast::SyntaxMarker::BoolLiteral)
                 return EvalResult(make_bool(cl_flat->int_val(cl_body_id) != 0));
@@ -11656,6 +11730,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                     std::span<const aura::ast::SymId>(cl_params.data(), nargs),
                     std::span<const types::EvalValue>(pin_buf.data() + 1, nargs));
                 ensure_pinned();
+                note_fast_hot();
                 ++c_depth;
                 struct HotDepthPop {
                     std::size_t& d;
@@ -12979,7 +13054,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
         // Issue #3681: name the closure so set-body can
         // must-deopt this view after the define is dirtied.
         if (is_closure(*vv)) {
-            name_live_closure(as_closure_id(*vv), name);
+            name_live_closure(as_closure_id(*vv), name, static_cast<std::uint32_t>(v.sym_id),
+                              static_cast<std::uint32_t>(v.id));
             // Issue #4779: retire the generation before the
             // one this re-define superseded.
             if (&eval_env == &top_)
@@ -13040,7 +13116,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
             }
         }
         if (is_closure(*vv)) {
-            name_live_closure(as_closure_id(*vv), name);
+            name_live_closure(as_closure_id(*vv), name, static_cast<std::uint32_t>(v.sym_id),
+                              static_cast<std::uint32_t>(v.id));
             // Issue #4779: retire the generation before the
             // one this re-define superseded.
             if (&eval_env == &top_)
@@ -13078,7 +13155,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     // Issue #3681: name the closure so set-body can
     // must-deopt this view after the define is dirtied.
     if (is_closure(*vv)) {
-        name_live_closure(as_closure_id(*vv), name);
+        name_live_closure(as_closure_id(*vv), name, static_cast<std::uint32_t>(v.sym_id),
+                          static_cast<std::uint32_t>(v.id));
         // Issue #4779: retire the generation before the one
         // this re-define superseded.
         if (&eval_env == &top_)
@@ -13624,6 +13702,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_ifexpr_lambda(EvalFlatCursor& cur,
         Closure cl{"", std::move(params), f, p, body_id, cap_id, dotted, target};
         cl.program = eval_program_owner;
         cl.arena_frame_id = req_arena_fid;
+        // Issue #6025: anonymous lambdas and named-let bodies keep an
+        // invalid define_sym; the source node + body id still identify them.
+        cl.hot_source_id = f->name_res_uid();
+        cl.hot_source_node = static_cast<std::uint32_t>(v.id);
         // Issue #5933: carry the parameter contract in the side table so
         // every apply checks it, independent of the caller's lowering path.
         std::vector<std::uint8_t> tag_contract;
@@ -15010,6 +15092,15 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                     EvalResult(make_typed_error(msg, aura::diag::ErrorKind::TypeError)));
             }
         }
+        // Issue #6025: every TW closure entry is counted, including
+        // anonymous / dotted calls; a tail self-call is a loop back-edge.
+        // Computed before the leaf fast returns below.
+        const bool tail_self = tco.live && tco.cid == cid && current_env == tco.env && !cl.dotted &&
+                               !cl.must_deopt_before_next_call;
+        if (tail_self)
+            tw_hot_backedge_(cl);
+        else
+            tw_hot_call_(cl);
         // Issue #5838 phase 3/4: a leaf-bodied closure needs no call frame.
         // The workspace epoch check above already validated a workspace
         // body; a parameter read or integer literal has no effects. Linear
@@ -15062,8 +15153,6 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // no room left. The first entry still consults both; the TCO
         // back-edge does not (current_env == tco.env distinguishes a fresh
         // call from the back-edge).
-        const bool tail_self = tco.live && tco.cid == cid && current_env == tco.env && !cl.dotted &&
-                               !cl.must_deopt_before_next_call;
         if (!tail_self) {
             void* tw_tier_ctx = tw_tier_ctx_4682_;
             // Issue #3681/#5491: a file define's closure name is often empty;
@@ -15243,7 +15332,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (accel_pool != nullptr) {
                 if (auto accelerated = try_named_let_int_loop_5066(
                         static_cast<CompilerMetrics*>(compiler_metrics_), top_bind_gen_, *tail_env,
-                        *cl.flat, *accel_pool, cid, cl.params, cl.body_id))
+                        *cl.flat, *accel_pool, cid, cl.params, cl.body_id, tw_hot_key_(cl)))
                     return FlatStep::ret(std::move(*accelerated));
             }
         }

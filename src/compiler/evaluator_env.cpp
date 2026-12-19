@@ -3189,7 +3189,8 @@ void Evaluator::rehome_live_safe_top_captures_from(std::uint64_t first_cid) {
         bump_closures_apply_epoch(); // Issue #3832: appliers re-read env_id
 }
 
-void Evaluator::name_live_closure(ClosureId cid, std::string_view name) {
+void Evaluator::name_live_closure(ClosureId cid, std::string_view name, std::uint32_t define_sym,
+                                  std::uint32_t define_node) {
     if (name.empty())
         return;
     std::unique_lock<std::shared_mutex> wlock(closures_shards_[closures_shard_index(cid)].mu);
@@ -3200,6 +3201,11 @@ void Evaluator::name_live_closure(ClosureId cid, std::string_view name) {
         return;
     if (it->second.name.empty())
         it->second.name = std::string(name);
+    // Issue #6025: remember the define unit identity for hotness counting.
+    if (define_sym != 0xffffffffu)
+        it->second.hot_define_sym = define_sym;
+    if (define_node != 0xffffffffu)
+        it->second.hot_source_node = define_node;
 }
 
 void Evaluator::must_deopt_closures_named(std::string_view name) {

@@ -1372,6 +1372,14 @@ struct LLVMBuilder {
     llvm::Function* fn_alloc_closure_arena = nullptr;
     llvm::Function* fn_closure_capture = nullptr;
     llvm::Function* fn_closure_call = nullptr;
+    // Issue #6025: optional native-entry hotness hooks (emitted only when
+    // FlatFunction carries a real source unit key).
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    llvm::Function* fn_hotness_call = nullptr;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    llvm::Function* fn_hotness_backedge = nullptr;
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    const FlatFunction* cur_fn = nullptr;
     llvm::Function* fn_new_cell = nullptr;
     llvm::Function* fn_cell_get = nullptr;
     llvm::Function* fn_cell_set = nullptr;
@@ -1594,6 +1602,14 @@ public:
         fn_closure_call =
             llvm::Function::Create(llvm::FunctionType::get(i64, {i64, ptr_i64, i64}, false),
                                    llvm::Function::ExternalLinkage, "aura_closure_call", mod);
+        // Issue #6025: unified hotness hooks. The native prologue counts
+        // calls; the self-tail loop counts backedges.
+        fn_hotness_call = llvm::Function::Create(
+            llvm::FunctionType::get(void_ty, {i64, i32_ty, i32_ty, i32_ty}, false),
+            llvm::Function::ExternalLinkage, "aura_hotness_record_call", mod);
+        fn_hotness_backedge = llvm::Function::Create(
+            llvm::FunctionType::get(void_ty, {i64, i32_ty, i32_ty, i32_ty}, false),
+            llvm::Function::ExternalLinkage, "aura_hotness_record_backedge", mod);
 
         fn_new_cell = llvm::Function::Create(llvm::FunctionType::get(i64, false),
                                              llvm::Function::ExternalLinkage, "aura_new_cell", mod);
@@ -2317,6 +2333,21 @@ public:
             }
             if (fn_poll_hold_budget)
                 irb->CreateCall(llvm::FunctionCallee(fn_poll_hold_budget));
+            // Issue #6025: a self tail-call is a named-let / tail loop
+            // back-edge, not a fresh call (the prologue call count only
+            // fires on real entries).
+            if (cur_fn != nullptr && fn_hotness_backedge != nullptr &&
+                cur_fn->hotness_source_id != 0 && cur_fn->name != nullptr &&
+                cur_fn->name[0] != '\0' && std::string_view(cur_fn->name) != "__top__") {
+                auto* i32_ty_h = llvm::Type::getInt32Ty(ctx);
+                std::array<llvm::Value*, 4> args = {
+                    c64u(cur_fn->hotness_source_id),
+                    llvm::ConstantInt::get(i32_ty_h, cur_fn->hotness_define_sym),
+                    llvm::ConstantInt::get(i32_ty_h, cur_fn->hotness_source_node),
+                    llvm::ConstantInt::get(i32_ty_h, cur_fn->hotness_body_id)};
+                irb->CreateCall(fn_hotness_backedge,
+                                llvm::ArrayRef<llvm::Value*>(args.data(), args.size()));
+            }
             irb->CreateBr(self_loop_bb);
         } else {
             if (!self_locals_buf)
@@ -2458,7 +2489,7 @@ public:
     // (< fn.local_count). Violations indicate a corrupted IR module.
     bool lower(const FlatInstruction& inst, uint32_t block_id, const FlatFunction& fn)
         pre(block_id < fn.num_blocks) pre(fn.num_blocks == 0 || fn.blocks != nullptr) {
-        (void)block_id;
+        cur_fn = &fn;
         // Issue #1610: MacroIntroduced hygiene at JIT lower entry.
         // Consult counter always; dirty+MacroIntroduced forces deopt
         // (jit_macro_introduced_deopt) so self-evo cannot specialize
@@ -6048,6 +6079,19 @@ struct AuraJIT::Impl {
         builder.irb->SetInsertPoint(builder.block_map[fn.entry_block]);
         for (uint32_t i = 0; i < fn.local_count; ++i)
             builder.llvm_locals.push_back(builder.irb->CreateAlloca(llvm::Type::getInt64Ty(ctx)));
+        // Issue #6025: count every native entry of a real source unit
+        // (the synthetic __top__ driver is not a define/closure unit).
+        if (builder.fn_hotness_call != nullptr && fn.name != nullptr && fn.name[0] != '\0' &&
+            std::string_view(fn.name) != "__top__" && fn.hotness_source_id != 0) {
+            auto* i32_ty_h = llvm::Type::getInt32Ty(ctx);
+            std::array<llvm::Value*, 4> hot_args = {
+                builder.c64u(fn.hotness_source_id),
+                llvm::ConstantInt::get(i32_ty_h, fn.hotness_define_sym),
+                llvm::ConstantInt::get(i32_ty_h, fn.hotness_source_node),
+                llvm::ConstantInt::get(i32_ty_h, fn.hotness_body_id)};
+            builder.irb->CreateCall(builder.fn_hotness_call,
+                                    llvm::ArrayRef<llvm::Value*>(hot_args.data(), hot_args.size()));
+        }
 
         // Issue #4522: raw-double shadow slots for kJitShapeFloat locals
         // (named-let float accumulator unboxing). Created only from

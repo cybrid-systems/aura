@@ -105,6 +105,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_module_loader.cpp
     src/compiler/evaluator_workspace_tree.cpp
     src/compiler/evaluator_gc.cpp
+    src/compiler/hotness.cpp
     src/compiler/evaluator_typecheck.cpp
     src/compiler/evaluator_primitives_builtins.cpp
     src/compiler/evaluator_fiber_mutation.cpp
@@ -3652,6 +3653,11 @@ add_dependencies(all_test_issue_targets test_scan_skip_freed_closures)
 aura_add_issue_test(test_tier_ineligible_cache)
 aura_issue_test_link_light(test_tier_ineligible_cache)
 add_dependencies(all_test_issue_targets test_tier_ineligible_cache)
+
+# Issue #6025: unified hotness counters (saturation, decay, LRU, threads).
+aura_add_issue_test(test_hotness_counters)
+aura_issue_test_link_light(test_hotness_counters)
+add_dependencies(all_test_issue_targets test_hotness_counters)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)

@@ -23,6 +23,7 @@ module;
 #include "compiler/shape.h"
 #include "compiler/shape_profiler.h"       // Issue #2683: shape storm isolation counters
 #include "compiler/jit_assumptions.hh"     // Issue #4569: assumption invalidation surface
+#include "compiler/hotness.hh"             // Issue #6025: unified hotness counters
 #include "compiler/hot_update_registry.hh" // Issue #2690: pending recovery drain counters
 #include "core/capability_model.hh"        // Issue #2688: capability hard-fiber / grant epoch
 #include "compiler/value_tags.h"
@@ -178,6 +179,24 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
         if (!ev.get_intrinsic_count_fn_)
             return make_int(0);
         return make_int(static_cast<std::int64_t>(ev.get_intrinsic_count_fn_()));
+    });
+
+    // Issue #6025: unified adaptive-compilation hotness table counters.
+    ObservabilityPrims::register_stats_impl("jit:adaptive", [&ev](const auto&) -> EvalValue {
+        const auto st = aura::compiler::hotness::table().snapshot();
+        std::vector<std::pair<std::string, EvalValue>> kv = {
+            {"table-size", make_int(static_cast<std::int64_t>(st.table_size))},
+            {"table-cap", make_int(static_cast<std::int64_t>(st.table_cap))},
+            {"calls", make_int(static_cast<std::int64_t>(st.total_calls))},
+            {"backedges", make_int(static_cast<std::int64_t>(st.total_backedges))},
+            {"decays", make_int(static_cast<std::int64_t>(st.decays))},
+            {"evictions", make_int(static_cast<std::int64_t>(st.evictions))},
+            {"tick", make_int(static_cast<std::int64_t>(st.tick))},
+            {"enabled", make_int(st.enabled ? 1 : 0)},
+            {"schema-6025", make_int(6025)},
+        };
+        return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
+                                                        query_hash_capacity_for(12), kv);
     });
 
     // (query :deopt-fn? fn-name threshold) — Issue #193: returns

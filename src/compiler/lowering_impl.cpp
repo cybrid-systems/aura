@@ -836,11 +836,17 @@ static std::uint32_t lower_flat_define(
     // Issue #4568: stamp the define name onto the lambda this value
     // lowers, then drop it so a later define does not inherit it.
     const bool stamp_feedback = state.feedback_define_name.empty();
-    if (stamp_feedback)
+    if (stamp_feedback) {
         state.feedback_define_name.assign(name.begin(), name.end());
+        state.feedback_define_sym = static_cast<std::uint32_t>(v.sym_id);
+        state.feedback_define_node = static_cast<std::uint32_t>(id);
+    }
     auto val_slot = lower_flat_expr(state, flat, pool, val_id, cache, cache_hits);
-    if (stamp_feedback)
+    if (stamp_feedback) {
         state.feedback_define_name.clear();
+        state.feedback_define_sym = 0xffffffffu;
+        state.feedback_define_node = 0xffffffffu;
+    }
     state.reexport_name = std::move(saved_reexport);
     // Issue #5173: define init. operands[2] is outside CellSet's
     // operand_count so DCE does not treat it as a slot. The JIT writes
@@ -1031,11 +1037,25 @@ static std::uint32_t lower_flat_lambda(
     // "__lambda__".
     IRFunction func;
     func.name = "__lambda__";
-    if (!state.feedback_define_name.empty()) {
+    const bool define_unit = !state.feedback_define_name.empty();
+    if (define_unit) {
         func.name = state.feedback_define_name;
         state.feedback_define_name.clear();
     } else if (!state.self_name.empty() && !state.self_func_active) {
         func.name = state.self_name;
+    }
+    // Issue #6025: hotness unit key (define symbol + source node + body id).
+    // Anonymous lambdas and named-let bodies keep an invalid define_sym; the
+    // source-node / body-id pair still identifies them.
+    func.hot_source_id = flat.name_res_uid();
+    func.hot_define_sym = define_unit ? state.feedback_define_sym : 0xffffffffu;
+    func.hot_source_node = define_unit && state.feedback_define_node != 0xffffffffu
+                               ? state.feedback_define_node
+                               : static_cast<std::uint32_t>(id);
+    func.hot_body_id = static_cast<std::uint32_t>(v.child(0));
+    if (define_unit) {
+        state.feedback_define_sym = 0xffffffffu;
+        state.feedback_define_node = 0xffffffffu;
     }
     func.entry_block = 0;
     func.blocks.push_back({0, {}, {}});

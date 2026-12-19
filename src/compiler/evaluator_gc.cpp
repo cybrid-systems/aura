@@ -21,6 +21,7 @@ module;
 #include "compiler/gc_work_packet.hh"    // Issue #5740: work-packet parallel mark
 #include "compiler/gc_mark_table.hh"     // Review R1: MarkTable concept / ByteMarkTable
 #include "compiler/value_tags.h"         // Issue #4532: is_ffi_closure_id
+#include "compiler/hotness.hh"           // Issue #6025: lazy decay tick
 #include "core/provenance_tracker.hh"    // Issue #2026 / #2197: validate_linear_provenance
 #include "coercion_provenance_policy.hh" // Issue #2197: note_provenance_miss force-audit
 #include "lock_order_audit.h"            // Issue #2354: Closures rank
@@ -6938,8 +6939,11 @@ bool Evaluator::reclaim_tw_incremental_step(
     st.cycle_gc_us +=
         (slice_cpu_us >= slice_cpu_start_us ? (slice_cpu_us - slice_cpu_start_us) : 0);
     inc_gc_slices_total_.fetch_add(1, std::memory_order_relaxed);
-    if (out_cycle_done)
+    if (out_cycle_done) {
         out_cycle_gc_us = st.cycle_gc_us;
+        // Issue #6025: idle hotness decay advances on completed GC cycles.
+        hotness::table().note_gc_cycle();
+    }
     return true;
 }
 

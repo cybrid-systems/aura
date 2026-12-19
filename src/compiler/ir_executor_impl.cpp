@@ -39,6 +39,7 @@ module;
 // (a global module fragment may only contain preprocessor inclusion).
 #define AURA_TYPE_FEEDBACK_DEFINE_TABLE
 #include "compiler/type_feedback.h" // Issue #4568: relaxed per-site feedback
+#include "compiler/hotness.hh"      // Issue #6025: unified hotness counters
 #include "core/ownership.hh"        // #4936 c_alloc / c_free
 
 #include "core/runtime_config.hh"
@@ -92,6 +93,28 @@ extern "C" bool aura_gc_pending_reclaim() noexcept;
 extern "C" void aura_gc_clear_pending_reclaim() noexcept;
 
 namespace aura::compiler {
+
+// Issue #6025: unified hotness helpers for IR execution. The per-binding
+// tier still decides eligibility elsewhere; this only records every executed
+// unit's call / back-edge counts.
+inline hotness::UnitKey ir_hot_key(const aura::ir::IRFunction& func) noexcept {
+    return hotness::UnitKey{func.hot_source_id, func.hot_define_sym, func.hot_source_node,
+                            func.hot_body_id};
+}
+
+inline bool ir_hot_valid(const aura::ir::IRFunction& func) noexcept {
+    return func.hot_source_id != 0 && !func.name.empty() && func.name != "__top__";
+}
+
+inline void ir_hot_record_call(const aura::ir::IRFunction& func) noexcept {
+    if (ir_hot_valid(func))
+        (void)hotness::record_call(ir_hot_key(func));
+}
+
+inline void ir_hot_record_backedge(const aura::ir::IRFunction& func) noexcept {
+    if (ir_hot_valid(func))
+        (void)hotness::record_backedge(ir_hot_key(func));
+}
 
 // Issue #5662 CI residual: the empty-env closure memo is shared by every
 // fiber that runs the same IRDefineEnvBinding. MakeClosure find/insert and
@@ -841,6 +864,7 @@ EvalResult IRInterpreter::execute() {
     auto local_count = entry.local_count;
     // Keep any frames a reentrant caller still owns. clear() dropped them.
     const auto base = call_stack_.size();
+    ir_hot_record_call(entry);
     call_stack_.push_back({.func = &entry,
                            .current_block = entry.entry_block,
                            .locals = std::vector<EvalValue>(local_count, make_void()),
@@ -1296,6 +1320,7 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
         context_.metrics->closure_ir_calls.fetch_add(1, std::memory_order_relaxed);
     }
 
+    ir_hot_record_call(callee_func);
     // Issue #5122: record the IR call context for the live CCT. No-op
     // unless AURA_BUS_CCT=1; the callee identity is its IR function name.
     aura::cct::Scope cct_scope(aura::cct::mix_name(callee_func.name), callee_func.id);
@@ -1391,6 +1416,7 @@ EvalResult IRInterpreter::execute_function(const IRFunction& func,
     std::vector<EvalValue> locals(local_count, make_void());
     std::vector<EvalValue> packed_args;
     const auto user_args = ir_pack_rest_args(func, args, context_.evaluator, &packed_args);
+    ir_hot_record_call(func);
     auto result = run_function(func, locals, user_args);
     if (std::holds_alternative<EvalResult>(result))
         return std::get<EvalResult>(std::move(result));
@@ -2230,14 +2256,16 @@ namespace {
                     return IrFlow::ret_eval(locals[ops[0]]);
                 {
                     const bool taken = is_truthy(locals[ops[0]]);
+                    const auto dest = taken ? ops[1] : ops[2];
+                    if (dest <= current)
+                        ir_hot_record_backedge(func); // Issue #6025
                     if (fb.on) {
                         feedback::note_branch(
                             fb.row, fb.site(current, static_cast<std::uint32_t>(ii)), taken);
-                        const auto dest = taken ? ops[1] : ops[2];
                         if (dest <= current)
                             feedback::note_back(fb);
                     }
-                    current = taken ? ops[1] : ops[2];
+                    current = dest;
                 }
                 return IrFlow::next();
 
@@ -2335,6 +2363,8 @@ namespace {
             }
 
             case IROpcode::Jump:
+                if (ops[0] <= current)
+                    ir_hot_record_backedge(func); // Issue #6025
                 if (fb.on && ops[0] <= current)
                     feedback::note_back(fb);
                 current = ops[0];
@@ -2845,6 +2875,7 @@ namespace {
                                 static_cast<std::uint32_t>(closure.func_id), callee_val,
                                 std::span<const EvalValue>(closure.env),
                                 std::span<const EvalValue>(call_args))) {
+                            ir_hot_record_call(callee_func);
                             locals[ops[3]] = *native;
                             break;
                         }
@@ -2875,6 +2906,10 @@ namespace {
                         st.call_stack.back().resume_instr = ii + 1;
                     }
                     feedback::note_call(fb.row, fb.site(current, ii), closure.func_id);
+                    if (tail && &callee_func == &func)
+                        ir_hot_record_backedge(callee_func);
+                    else
+                        ir_hot_record_call(callee_func);
                     return IrFlow::ret_pending(
                         PendingCall{&callee_func, std::move(all_args), ops[3], tail});
                 } else if (is_primitive(callee_val)) {
@@ -3177,6 +3212,10 @@ namespace {
                         feedback::note_call(fb.row,
                                             fb.site(current, static_cast<std::uint32_t>(ii)),
                                             closure.func_id);
+                    if (tail && &callee_func == &func)
+                        ir_hot_record_backedge(callee_func);
+                    else
+                        ir_hot_record_call(callee_func);
                     return IrFlow::ret_pending(
                         PendingCall{&callee_func, std::move(all_args), ops[2], tail});
                 } else {
