@@ -6,6 +6,7 @@ module;
 
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh"
+#include "compiler/module_fingerprint.hh"
 #include "core/boot_timing.hh"             // Issue #6099: cache hit/miss reporting
 #include "core/sandbox.hh"                 // Issue #6100: macro fingerprint sandbox state
 #include "core/transparent_string_hash.hh" // TransparentStringHash
@@ -29,6 +30,77 @@ namespace {
         }
         return fp;
     }
+
+    // Issue #6103 (I5): recursively hash a normalized AST subtree for
+    // macro bodies, type annotations, and ADT/struct definitions.
+    void hash_ast_subtree(std::uint64_t& hash, const aura::ast::FlatAST& flat,
+                          const aura::ast::StringPool& pool, aura::ast::NodeId node_id,
+                          int depth = 0) {
+        using namespace aura::compiler::fingerprint;
+        if (depth > 64 || node_id == aura::ast::NULL_NODE || node_id >= flat.size() ||
+            flat.is_free_slot(node_id)) {
+            mix_u64(hash, 0xdeadbeef00000000ull);
+            return;
+        }
+        const auto view = flat.get(node_id);
+        mix_u64(hash, static_cast<std::uint64_t>(view.tag));
+        mix_u64(hash, static_cast<std::uint64_t>(view.int_value));
+        if (view.tag == aura::ast::NodeTag::LiteralFloat) {
+            std::uint64_t fbits = 0;
+            static_assert(sizeof(fbits) == sizeof(view.float_value));
+            std::memcpy(&fbits, &view.float_value, sizeof(fbits));
+            mix_u64(hash, fbits);
+        }
+        if (view.sym_id != aura::ast::INVALID_SYM) {
+            mix_bytes(hash, pool.resolve(view.sym_id));
+        } else {
+            mix_u64(hash, 0);
+        }
+        mix_u64(hash, static_cast<std::uint64_t>(view.type_id));
+        mix_u64(hash, static_cast<std::uint64_t>(view.params.size()));
+        for (const auto psym : view.params) {
+            if (psym != aura::ast::INVALID_SYM)
+                mix_bytes(hash, pool.resolve(psym));
+            else
+                mix_u64(hash, 0);
+        }
+        mix_u64(hash, static_cast<std::uint64_t>(view.param_annotations.size()));
+        for (const auto ann_id : view.param_annotations) {
+            hash_ast_subtree(hash, flat, pool, ann_id, depth + 1);
+        }
+        mix_u64(hash, static_cast<std::uint64_t>(view.children.size()));
+        for (const auto cid : view.children) {
+            hash_ast_subtree(hash, flat, pool, cid, depth + 1);
+        }
+    }
+
+    void collect_top_level_nodes(const aura::ast::FlatAST& flat, aura::ast::NodeId node_id,
+                                 std::vector<aura::ast::NodeId>& out, int depth = 0) {
+        if (depth > 32 || node_id == aura::ast::NULL_NODE || node_id >= flat.size() ||
+            flat.is_free_slot(node_id)) {
+            return;
+        }
+        const auto view = flat.get(node_id);
+        if (view.tag == aura::ast::NodeTag::Begin || view.tag == aura::ast::NodeTag::DefineModule) {
+            for (const auto cid : view.children)
+                collect_top_level_nodes(flat, cid, out, depth + 1);
+            return;
+        }
+        out.push_back(node_id);
+    }
+
+    struct ScopedSuppressModuleDirty {
+        bool& flag;
+        bool prev;
+        explicit ScopedSuppressModuleDirty(bool& target)
+            : flag(target)
+            , prev(target) {
+            flag = true;
+        }
+        ~ScopedSuppressModuleDirty() { flag = prev; }
+        ScopedSuppressModuleDirty(const ScopedSuppressModuleDirty&) = delete;
+        ScopedSuppressModuleDirty& operator=(const ScopedSuppressModuleDirty&) = delete;
+    };
 
 } // namespace
 
@@ -604,17 +676,410 @@ void CompilerService::cache_module(const std::string& content, const std::string
         }
         // Issue #6100 (I2): write .abfc v7 even for zero-function modules so
         // warm startup skips parse_to_flat + macro_expand_all for 100% of modules.
+        const auto mod_fp = compute_module_fingerprints(flat, pool, expanded, content);
         aura::compiler::cache::CacheWriteOptions wopts;
         wopts.expanded_root = expanded;
         wopts.is_expanded = true;
         wopts.macro_fingerprint = current_macro_expand_fingerprint();
+        wopts.interface_hash = mod_fp.interface_hash;
+        wopts.body_hash = mod_fp.body_hash;
         aura::compiler::cache::write_cache(disk_path, flat, pool, flat.root, 0,
                                            disk_mod.functions.empty() ? nullptr : &disk_mod,
                                            nullptr, &wopts);
     }
 }
 
+
+aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_fingerprints(
+    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+    std::string_view source,
+    const std::vector<std::pair<std::string, std::uint64_t>>& dep_interface_hashes) {
+    using namespace aura::compiler::fingerprint;
+    ModuleFingerprints result;
+    result.body_hash = compute_body_hash(source);
+
+    std::vector<aura::ast::NodeId> top_nodes;
+    collect_top_level_nodes(flat, root, top_nodes);
+
+    std::unordered_set<std::string> explicit_exports;
+    std::unordered_set<std::string> required_set;
+    for (const auto nid : top_nodes) {
+        const auto view = flat.get(nid);
+        if (view.tag == aura::ast::NodeTag::Export) {
+            result.has_explicit_exports = true;
+            for (const auto cid : view.children) {
+                if (cid == aura::ast::NULL_NODE || cid >= flat.size() || flat.is_free_slot(cid))
+                    continue;
+                const auto child = flat.get(cid);
+                if (child.tag == aura::ast::NodeTag::Variable &&
+                    child.sym_id != aura::ast::INVALID_SYM) {
+                    const auto exp_name = pool.resolve(child.sym_id);
+                    if (!exp_name.empty())
+                        explicit_exports.emplace(exp_name);
+                }
+            }
+        } else if (view.tag == aura::ast::NodeTag::Call && !view.children.empty()) {
+            const auto callee_id = view.child(0);
+            if (callee_id < flat.size() && !flat.is_free_slot(callee_id)) {
+                const auto callee = flat.get(callee_id);
+                if (callee.tag == aura::ast::NodeTag::Variable &&
+                    callee.sym_id != aura::ast::INVALID_SYM) {
+                    const auto cname = pool.resolve(callee.sym_id);
+                    if ((cname == "require" || cname == "import") && view.children.size() >= 2) {
+                        const auto arg_id = view.child(1);
+                        if (arg_id < flat.size() && !flat.is_free_slot(arg_id)) {
+                            const auto arg = flat.get(arg_id);
+                            if ((arg.tag == aura::ast::NodeTag::LiteralString ||
+                                 arg.tag == aura::ast::NodeTag::Variable ||
+                                 arg.tag == aura::ast::NodeTag::Quote) &&
+                                arg.sym_id != aura::ast::INVALID_SYM) {
+                                const auto req_name = pool.resolve(arg.sym_id);
+                                if (!req_name.empty())
+                                    required_set.emplace(req_name);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    auto is_exported = [&](std::string_view item_name) -> bool {
+        if (!result.has_explicit_exports)
+            return true;
+        return explicit_exports.find(std::string(item_name)) != explicit_exports.end();
+    };
+
+    // Detect if any MacroDef is exported; if so, all MacroDefs in the module
+    // are included in interface_hash (in case an exported macro calls a helper macro).
+    for (const auto nid : top_nodes) {
+        const auto view = flat.get(nid);
+        if (view.tag == aura::ast::NodeTag::MacroDef && view.sym_id != aura::ast::INVALID_SYM) {
+            if (is_exported(pool.resolve(view.sym_id))) {
+                result.has_exported_macros = true;
+                break;
+            }
+        }
+    }
+
+    // Collect canonical per-item hashes so ordering of independent top-level
+    // items does not cause spurious interface invalidation.
+    std::vector<std::pair<std::string, std::uint64_t>> iface_items;
+    std::unordered_set<std::string> exported_names_set = explicit_exports;
+
+    for (const auto nid : top_nodes) {
+        const auto view = flat.get(nid);
+        if (view.tag == aura::ast::NodeTag::Define && view.sym_id != aura::ast::INVALID_SYM) {
+            const std::string def_name(pool.resolve(view.sym_id));
+            if (!is_exported(def_name))
+                continue;
+            exported_names_set.insert(def_name);
+
+            std::uint64_t item_hash = kFnvOffsetBasis;
+            mix_bytes(item_hash, "define");
+            mix_bytes(item_hash, def_name);
+            mix_u64(item_hash, static_cast<std::uint64_t>(view.type_id));
+
+            if (!view.children.empty()) {
+                auto rhs_id = view.child(0);
+                // Unwrap TypeAnnotation around RHS, hashing its type annotation first.
+                while (rhs_id < flat.size() && !flat.is_free_slot(rhs_id) &&
+                       flat.get(rhs_id).tag == aura::ast::NodeTag::TypeAnnotation) {
+                    const auto ann_view = flat.get(rhs_id);
+                    mix_bytes(item_hash, "type-annot");
+                    mix_u64(item_hash, static_cast<std::uint64_t>(ann_view.type_id));
+                    if (ann_view.children.size() >= 2) {
+                        hash_ast_subtree(item_hash, flat, pool, ann_view.child(1));
+                    }
+                    if (!ann_view.children.empty())
+                        rhs_id = ann_view.child(0);
+                    else
+                        break;
+                }
+                if (rhs_id < flat.size() && !flat.is_free_slot(rhs_id)) {
+                    const auto rhs = flat.get(rhs_id);
+                    if (rhs.tag == aura::ast::NodeTag::Lambda) {
+                        // Function signature ONLY (arity, variadic, param annotations,
+                        // return type_id, cap requirements) — body intentionally excluded!
+                        mix_bytes(item_hash, "fn-sig");
+                        mix_u64(item_hash, static_cast<std::uint64_t>(rhs.params.size()));
+                        mix_u64(item_hash, static_cast<std::uint64_t>(rhs.int_value != 0 ? 1 : 0));
+                        mix_u64(item_hash, static_cast<std::uint64_t>(rhs.type_id));
+                        mix_u64(item_hash,
+                                static_cast<std::uint64_t>(flat.cap_require_count(rhs_id)));
+                        mix_u64(item_hash,
+                                static_cast<std::uint64_t>(rhs.param_annotations.size()));
+                        for (const auto pann : rhs.param_annotations) {
+                            hash_ast_subtree(item_hash, flat, pool, pann);
+                        }
+                    } else {
+                        // Exported constant/value: hash its static kind & type, NOT literal value.
+                        mix_bytes(item_hash, "const-type");
+                        mix_u64(item_hash, static_cast<std::uint64_t>(rhs.tag));
+                        mix_u64(item_hash, static_cast<std::uint64_t>(rhs.type_id));
+                    }
+                }
+            }
+            iface_items.emplace_back("D:" + def_name, item_hash);
+        } else if (view.tag == aura::ast::NodeTag::MacroDef &&
+                   view.sym_id != aura::ast::INVALID_SYM) {
+            const std::string macro_name(pool.resolve(view.sym_id));
+            if (!result.has_exported_macros && !is_exported(macro_name))
+                continue;
+            if (is_exported(macro_name))
+                exported_names_set.insert(macro_name);
+            std::uint64_t item_hash = kFnvOffsetBasis;
+            mix_bytes(item_hash, "macro");
+            hash_ast_subtree(item_hash, flat, pool, nid);
+            iface_items.emplace_back("M:" + macro_name, item_hash);
+        } else if (view.tag == aura::ast::NodeTag::DefineType ||
+                   view.tag == aura::ast::NodeTag::Interface ||
+                   view.tag == aura::ast::NodeTag::Modport ||
+                   view.tag == aura::ast::NodeTag::Class ||
+                   view.tag == aura::ast::NodeTag::Property ||
+                   view.tag == aura::ast::NodeTag::Sequence ||
+                   view.tag == aura::ast::NodeTag::Covergroup) {
+            const std::string type_name = view.sym_id != aura::ast::INVALID_SYM
+                                              ? std::string(pool.resolve(view.sym_id))
+                                              : std::to_string(nid);
+            if (!is_exported(type_name) && result.has_explicit_exports)
+                continue;
+            exported_names_set.insert(type_name);
+            std::uint64_t item_hash = kFnvOffsetBasis;
+            mix_bytes(item_hash, "type-def");
+            hash_ast_subtree(item_hash, flat, pool, nid);
+            iface_items.emplace_back("T:" + type_name, item_hash);
+        } else if (view.tag == aura::ast::NodeTag::Call && !view.children.empty()) {
+            // Top-level gradual type signature declarations (type-sig / declare-type / :)
+            const auto callee_id = view.child(0);
+            if (callee_id < flat.size() && !flat.is_free_slot(callee_id)) {
+                const auto callee = flat.get(callee_id);
+                if (callee.tag == aura::ast::NodeTag::Variable &&
+                    callee.sym_id != aura::ast::INVALID_SYM) {
+                    const auto cname = pool.resolve(callee.sym_id);
+                    if (cname == "type-sig" || cname == "declare-type" || cname == ":") {
+                        std::uint64_t item_hash = kFnvOffsetBasis;
+                        mix_bytes(item_hash, "sig-decl");
+                        hash_ast_subtree(item_hash, flat, pool, nid);
+                        std::string key = "S:" + std::string(cname);
+                        if (view.children.size() >= 2) {
+                            const auto target = flat.get(view.child(1));
+                            if (target.sym_id != aura::ast::INVALID_SYM)
+                                key += ":" + std::string(pool.resolve(target.sym_id));
+                        }
+                        iface_items.emplace_back(std::move(key), item_hash);
+                    }
+                }
+            }
+        }
+    }
+
+    std::sort(iface_items.begin(), iface_items.end());
+    result.exported_names.assign(exported_names_set.begin(), exported_names_set.end());
+    std::sort(result.exported_names.begin(), result.exported_names.end());
+    result.required_modules.assign(required_set.begin(), required_set.end());
+    std::sort(result.required_modules.begin(), result.required_modules.end());
+
+    std::uint64_t iface_hash = kFnvOffsetBasis;
+    mix_bytes(iface_hash, "AURA-IFACE-v1");
+    mix_u64(iface_hash, result.has_explicit_exports ? 1ull : 0ull);
+    mix_u64(iface_hash, static_cast<std::uint64_t>(result.exported_names.size()));
+    for (const auto& exp_name : result.exported_names)
+        mix_bytes(iface_hash, exp_name);
+    mix_u64(iface_hash, static_cast<std::uint64_t>(iface_items.size()));
+    for (const auto& [key, val] : iface_items) {
+        mix_bytes(iface_hash, key);
+        mix_u64(iface_hash, val);
+    }
+    auto sorted_deps = dep_interface_hashes;
+    std::sort(sorted_deps.begin(), sorted_deps.end());
+    mix_u64(iface_hash, static_cast<std::uint64_t>(sorted_deps.size()));
+    for (const auto& [dep_mod, dep_hash] : sorted_deps) {
+        mix_bytes(iface_hash, dep_mod);
+        mix_u64(iface_hash, dep_hash);
+    }
+    result.interface_hash = iface_hash == 0 ? 1ull : iface_hash;
+    return result;
+}
+
+bool CompilerService::verify_module_green_impl_(const std::string& name,
+                                                std::unordered_set<std::string>& visiting) {
+    auto it = module_states_.find(name);
+    if (it == module_states_.end())
+        return false;
+    auto& state = it->second;
+    if (!state.dirty && state.color == ModuleState::Color::Green)
+        return true;
+    if (state.color == ModuleState::Color::Red)
+        return false;
+    if (!visiting.insert(name).second)
+        return false;
+
+    for (const auto& [dep_mod, recorded_hash] : state.dep_interface_hashes) {
+        auto dit = module_states_.find(dep_mod);
+        if (dit == module_states_.end()) {
+            visiting.erase(name);
+            return false;
+        }
+        if (dit->second.color == ModuleState::Color::Red) {
+            visiting.erase(name);
+            return false;
+        }
+        if (dit->second.color == ModuleState::Color::MaybeDirty) {
+            if (!verify_module_green_impl_(dep_mod, visiting)) {
+                visiting.erase(name);
+                return false;
+            }
+        }
+        if (dit->second.interface_hash != recorded_hash) {
+            visiting.erase(name);
+            return false;
+        }
+    }
+
+    visiting.erase(name);
+    state.dirty = false;
+    state.color = ModuleState::Color::Green;
+    state.verified_at_rev = module_revision_;
+    return true;
+}
+
+void CompilerService::propagate_module_interface_change_(
+    const std::string& changed_mod, const std::unordered_set<std::string>& old_exports,
+    const std::unordered_set<std::string>& new_exports) {
+    std::vector<std::string> direct_dependents;
+    for (auto& [mname, mstate] : module_states_) {
+        if (mname == changed_mod)
+            continue;
+        bool depends = mstate.module_deps.count(changed_mod) > 0 ||
+                       mstate.dep_interface_hashes.count(changed_mod) > 0;
+        if (!depends) {
+            for (const auto& fn : mstate.deps) {
+                if (old_exports.count(fn) > 0 || new_exports.count(fn) > 0) {
+                    depends = true;
+                    break;
+                }
+            }
+        }
+        if (depends) {
+            mstate.dirty = true;
+            mstate.color = ModuleState::Color::Red;
+            direct_dependents.push_back(mname);
+            metrics_.module_interface_invalidations.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    // Mark transitive dependents MaybeDirty so Salsa Dirty-Verify-Clean can
+    // early-cutoff if a direct dependent's own interface_hash stays unchanged.
+    std::queue<std::string> worklist;
+    std::unordered_set<std::string> visited(direct_dependents.begin(), direct_dependents.end());
+    visited.insert(changed_mod);
+    for (const auto& dep : direct_dependents)
+        worklist.push(dep);
+
+    while (!worklist.empty()) {
+        const std::string cur = std::move(worklist.front());
+        worklist.pop();
+        const auto cur_it = module_states_.find(cur);
+        if (cur_it == module_states_.end())
+            continue;
+        const auto& cur_exports = cur_it->second.exported_names;
+        for (auto& [mname, mstate] : module_states_) {
+            if (visited.count(mname) > 0)
+                continue;
+            bool depends =
+                mstate.module_deps.count(cur) > 0 || mstate.dep_interface_hashes.count(cur) > 0;
+            if (!depends) {
+                for (const auto& fn : mstate.deps) {
+                    if (cur_exports.count(fn) > 0) {
+                        depends = true;
+                        break;
+                    }
+                }
+            }
+            if (depends) {
+                visited.insert(mname);
+                if (mstate.color == ModuleState::Color::Green) {
+                    mstate.dirty = true;
+                    mstate.color = ModuleState::Color::MaybeDirty;
+                }
+                worklist.push(mname);
+            }
+        }
+    }
+}
+
+bool CompilerService::save_module_fingerprint_index() const {
+    const auto idx_path = module_fingerprint_index_path();
+    if (idx_path.empty() || !ensure_cache_dir())
+        return false;
+    std::unordered_map<std::string, aura::compiler::fingerprint::PersistedFingerprintEntry> entries;
+    for (const auto& [mname, mstate] : module_states_) {
+        if (mstate.interface_hash == 0 && mstate.body_hash == 0)
+            continue;
+        aura::compiler::fingerprint::PersistedFingerprintEntry entry;
+        entry.interface_hash = mstate.interface_hash;
+        entry.body_hash = mstate.body_hash;
+        for (const auto& [dep_mod, dep_hash] : mstate.dep_interface_hashes)
+            entry.dep_interface_hashes.emplace_back(dep_mod, dep_hash);
+        entries.emplace(mname, std::move(entry));
+    }
+    return aura::compiler::fingerprint::FingerprintIndex::save(idx_path, entries);
+}
+
+bool CompilerService::load_module_fingerprint_index() {
+    const auto idx_path = module_fingerprint_index_path();
+    if (idx_path.empty())
+        return false;
+    std::unordered_map<std::string, aura::compiler::fingerprint::PersistedFingerprintEntry> entries;
+    if (!aura::compiler::fingerprint::FingerprintIndex::load(idx_path, entries))
+        return false;
+    for (const auto& [mname, entry] : entries) {
+        auto& state = module_states_[mname];
+        state.interface_hash = entry.interface_hash;
+        state.body_hash = entry.body_hash;
+        state.dep_interface_hashes.clear();
+        state.module_deps.clear();
+        for (const auto& [dep_mod, dep_hash] : entry.dep_interface_hashes) {
+            state.module_deps.insert(dep_mod);
+            state.dep_interface_hashes[dep_mod] = dep_hash;
+        }
+        state.dirty = false;
+        state.color = ModuleState::Color::Green;
+    }
+    return true;
+}
+
 EvalResult CompilerService::compile_module(const std::string& name, const std::string& source) {
+    const std::uint64_t new_body_hash = aura::compiler::fingerprint::compute_body_hash(source);
+    const auto prev_it = module_states_.find(name);
+    const bool had_prev = prev_it != module_states_.end() && prev_it->second.interface_hash != 0;
+    const std::uint64_t prev_interface_hash = had_prev ? prev_it->second.interface_hash : 0;
+    const std::unordered_set<std::string> prev_exports =
+        had_prev ? prev_it->second.exported_names : std::unordered_set<std::string>{};
+
+    // Issue #6103 (I5): comment/whitespace-only edit fast path. If normalized
+    // body_hash is unchanged and all upstream dependency interface hashes match,
+    // skip parsing/lowering completely (0 recompiles, 0 downstream invalidations).
+    if (had_prev && !prev_it->second.dirty && prev_it->second.color == ModuleState::Color::Green &&
+        prev_it->second.body_hash == new_body_hash) {
+        bool deps_green = true;
+        for (const auto& [dep_mod, dep_hash] : prev_it->second.dep_interface_hashes) {
+            const auto dit = module_states_.find(dep_mod);
+            if (dit == module_states_.end() || dit->second.interface_hash != dep_hash ||
+                dit->second.color != ModuleState::Color::Green) {
+                deps_green = false;
+                break;
+            }
+        }
+        if (deps_green) {
+            prev_it->second.source = source;
+            metrics_.module_comment_cache_hits.fetch_add(1, std::memory_order_relaxed);
+            metrics_.module_dirty_skips.fetch_add(1, std::memory_order_relaxed);
+            return EvalResult(types::make_void());
+        }
+    }
+
     // Save source for future dirty checks / reloads
     module_states_[name].source = source;
 
@@ -649,6 +1114,42 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
     // aura::compiler.find_top_level_defines (was the
     // inline DefFinder struct in compile_module).
     auto finder = aura::compiler::find_top_level_defines(flat, pool, expanded);
+
+    // Issue #6103 (I5): compute Salsa Red-Green interface & body fingerprints.
+    std::vector<std::pair<std::string, std::uint64_t>> dep_iface_pairs;
+    if (auto sit = module_states_.find(name); sit != module_states_.end()) {
+        for (const auto& dep_mod : sit->second.module_deps) {
+            if (auto dit = module_states_.find(dep_mod);
+                dit != module_states_.end() && dit->second.interface_hash != 0) {
+                dep_iface_pairs.emplace_back(dep_mod, dit->second.interface_hash);
+            }
+        }
+    }
+    const auto mod_fp = compute_module_fingerprints(flat, pool, expanded, source, dep_iface_pairs);
+    const bool interface_unchanged = had_prev && (prev_interface_hash == mod_fp.interface_hash);
+    const bool is_recompile = had_prev;
+
+    // On recompile, drop this module's previously cached IR so the updated
+    // implementation actually re-lowers and rebinds.
+    if (is_recompile) {
+        if (auto mfit = module_functions_.find(name); mfit != module_functions_.end()) {
+            for (const auto& old_fn : mfit->second) {
+                ir_cache_.erase(old_fn);
+                lazy_ir_cache_.erase(old_fn);
+                ir_cache_bridge_.erase(old_fn);
+                ir_cache_strings_.erase(old_fn);
+                ir_disk_snapshots_.erase(old_fn);
+            }
+            mfit->second.clear();
+        }
+    }
+
+    // When interface_hash is unchanged (body-only edit), suppress cascading
+    // mark_module_dirty calls during this module's own re-lowering so downstream
+    // modules stay Green (Early-Cutoff).
+    std::optional<ScopedSuppressModuleDirty> early_cutoff_guard;
+    if (interface_unchanged)
+        early_cutoff_guard.emplace(suppress_module_dirty_cascade_);
 
     // Try disk cache: load cached IR bundles to skip lowering.
     // An empty path (HOME and XDG unset) is a miss, not /tmp.
@@ -737,9 +1238,19 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
     // Mark module as loaded
     loaded_modules_.insert(name);
 
+    early_cutoff_guard.reset();
+
     // Mark module clean and record dependencies from dep_graph_
     auto& state = module_states_[name];
     state.dirty = false;
+    state.color = ModuleState::Color::Green;
+    state.interface_hash = mod_fp.interface_hash;
+    state.body_hash = mod_fp.body_hash;
+    state.exported_names.clear();
+    for (const auto& exp_name : mod_fp.exported_names)
+        state.exported_names.insert(exp_name);
+    for (const auto& req_mod : mod_fp.required_modules)
+        state.module_deps.insert(req_mod);
     state.deps.clear();
     {
         std::shared_lock dep_read(dep_graph_mtx_);
@@ -750,6 +1261,62 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
                     state.deps.insert(callee);
             }
         }
+    }
+    // Issue #6103 (I5): also scan AST Variable references so dependencies on
+    // upstream exported functions, constants, macros, and types are captured
+    // even when not IR-inlined into dep_graph_.
+    for (aura::ast::NodeId nid = 0; nid < flat.size(); ++nid) {
+        if (flat.is_free_slot(nid))
+            continue;
+        const auto view = flat.get(nid);
+        if (view.tag == aura::ast::NodeTag::Variable && view.sym_id != aura::ast::INVALID_SYM) {
+            const auto sym = pool.resolve(view.sym_id);
+            if (!sym.empty() && state.exported_names.count(std::string(sym)) == 0)
+                state.deps.emplace(sym);
+        }
+    }
+    // Infer module-to-module edges from function/symbol dependencies against other
+    // loaded modules' exported_names, and snapshot upstream interface hashes.
+    for (const auto& [other_mod, other_state] : module_states_) {
+        if (other_mod == name)
+            continue;
+        for (const auto& callee : state.deps) {
+            if (other_state.exported_names.count(callee) > 0) {
+                state.module_deps.insert(other_mod);
+                break;
+            }
+        }
+    }
+    state.dep_interface_hashes.clear();
+    for (const auto& dep_mod : state.module_deps) {
+        if (auto dit = module_states_.find(dep_mod);
+            dit != module_states_.end() && dit->second.interface_hash != 0) {
+            state.dep_interface_hashes[dep_mod] = dit->second.interface_hash;
+        }
+    }
+
+    if (is_recompile) {
+        if (interface_unchanged) {
+            state.verified_at_rev = module_revision_;
+            metrics_.module_body_only_recompiles.fetch_add(1, std::memory_order_relaxed);
+            for (const auto& [mname, mstate] : module_states_) {
+                if (mname == name)
+                    continue;
+                if (auto hit = mstate.dep_interface_hashes.find(name);
+                    hit != mstate.dep_interface_hashes.end() &&
+                    hit->second == mod_fp.interface_hash && !mstate.dirty) {
+                    metrics_.module_early_cutoff_hits.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        } else {
+            ++module_revision_;
+            state.changed_at_rev = module_revision_;
+            state.verified_at_rev = module_revision_;
+            propagate_module_interface_change_(name, prev_exports, state.exported_names);
+        }
+    } else {
+        state.changed_at_rev = module_revision_;
+        state.verified_at_rev = module_revision_;
     }
 
     // Write disk cache (only when not loaded from cache).
@@ -778,9 +1345,15 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
                 sig_embed.assign((std::istreambuf_iterator<char>(sf)), {});
             }
         }
+        aura::compiler::cache::CacheWriteOptions wopts;
+        wopts.expanded_root = expanded;
+        wopts.is_expanded = true;
+        wopts.macro_fingerprint = current_macro_expand_fingerprint();
+        wopts.interface_hash = mod_fp.interface_hash;
+        wopts.body_hash = mod_fp.body_hash;
         aura::compiler::cache::write_cache(cache_path, flat, pool, flat.root, 0,
                                            disk_mod.functions.empty() ? nullptr : &disk_mod,
-                                           sig_embed.empty() ? nullptr : &sig_embed);
+                                           sig_embed.empty() ? nullptr : &sig_embed, &wopts);
     }
 
     return EvalResult(types::make_void());

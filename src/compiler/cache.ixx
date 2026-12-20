@@ -39,6 +39,9 @@ export struct CacheWriteOptions {
     bool is_expanded = false;
     bool has_macro_defs = false;
     std::uint64_t macro_fingerprint = 0;
+    // Issue #6103 (I5): Salsa Red-Green interface and body fingerprints.
+    std::uint64_t interface_hash = 0;
+    std::uint64_t body_hash = 0;
 };
 
 // ── Mapped cache — mmap'd read-only FlatAST + StringPool ─────
@@ -90,6 +93,8 @@ public:
     [[nodiscard]] bool has_macro_defs() const { return v7_has_macro_defs_; }
     [[nodiscard]] NodeId expanded_root() const { return v7_expanded_root_; }
     [[nodiscard]] std::uint64_t macro_fingerprint() const { return v7_macro_fingerprint_; }
+    [[nodiscard]] std::uint64_t interface_hash() const { return v7_interface_hash_; }
+    [[nodiscard]] std::uint64_t body_hash() const { return v7_body_hash_; }
 
 private:
     friend MappedCache open_cache(const std::string& path, bool load_ir);
@@ -126,6 +131,8 @@ private:
     bool v7_has_macro_defs_ = false;
     NodeId v7_expanded_root_ = NULL_NODE;
     std::uint64_t v7_macro_fingerprint_ = 0;
+    std::uint64_t v7_interface_hash_ = 0;
+    std::uint64_t v7_body_hash_ = 0;
     const double* float_vals_ = nullptr;
     const NodeId* parents_ = nullptr;
     const NodeId* param_annot_data_ = nullptr;

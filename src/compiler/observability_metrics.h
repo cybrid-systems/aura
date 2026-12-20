@@ -128,6 +128,11 @@ struct CompilerMetrics {
     // --evo-explain.
     std::atomic<std::uint64_t> module_dirty_skips{0};
     std::atomic<std::uint64_t> module_dirty_recompiles{0};
+    // Issue #6103 (I5): Salsa-style Red-Green interface fingerprinting & early-cutoff.
+    std::atomic<std::uint64_t> module_early_cutoff_hits{0};
+    std::atomic<std::uint64_t> module_interface_invalidations{0};
+    std::atomic<std::uint64_t> module_body_only_recompiles{0};
+    std::atomic<std::uint64_t> module_comment_cache_hits{0};
     // Issue #224: per-block re-lower consumer. The helper
     // relower_define_blocks() consults the per-block bitmask
     // (Issue #196): if zero dirty blocks, the cached IR

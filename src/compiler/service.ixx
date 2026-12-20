@@ -5,6 +5,7 @@ module;
 #include "rebind_phase_stats.h"             // per-phase rebind timing (opt-in)
 #include "compiler/security_capabilities.h" // Issue #4876: macro deny text
 #include "compiler/gc_pin_registry.hh"      // Issue #5909: pinned tier self cell
+#include "compiler/module_fingerprint.hh"   // Issue #6103 (I5): Salsa Red-Green fingerprints
 #include <algorithm>
 #include "core/atomic_fence_port.h"
 #include <atomic>
@@ -2849,9 +2850,19 @@ public:
     // When any cached function that this module depends on is redefined,
     // the module is marked dirty and will be recompiled on next access.
     struct ModuleState {
+        enum class Color : std::uint8_t { Red = 0, MaybeDirty = 1, Green = 2 };
         std::string source;
         std::unordered_set<std::string> deps; // cached functions this module depends on
         bool dirty = true;                    // initially dirty (needs compile)
+        // Issue #6103 (I5): Salsa-style Red-Green interface & body fingerprints.
+        std::uint64_t interface_hash = 0;
+        std::uint64_t body_hash = 0;
+        std::uint64_t verified_at_rev = 0;
+        std::uint64_t changed_at_rev = 0;
+        std::unordered_set<std::string> module_deps;
+        std::unordered_map<std::string, std::uint64_t> dep_interface_hashes;
+        std::unordered_set<std::string> exported_names;
+        Color color = Color::Red;
     };
 
     // ── Cache helpers ────────────────────────────────────────────
@@ -2902,11 +2913,12 @@ public:
             if (c == '/' || c == '\\' || c == ':' || c == ' ')
                 c = '_';
         }
-        // Append a hash of the source to invalidate on source change.
+        // Issue #6103 (I5): hash normalized source (body_hash) so comment-only
+        // and whitespace-only edits hit the existing .abfc cache directly.
         std::string tail;
         if (!source.empty()) {
             tail += "_";
-            tail += std::to_string(std::hash<std::string>{}(source));
+            tail += std::to_string(aura::compiler::fingerprint::compute_body_hash(source));
         }
         std::string sha = AURA_BUILD_GIT_SHA;
         for (auto& c : sha) {
@@ -2958,10 +2970,13 @@ public:
 
     // Mark a module dirty when one of its IR dependencies changes.
     void mark_module_dirty(const std::string& changed_fn) {
+        if (suppress_module_dirty_cascade_)
+            return;
         aura::core::arena_policy::signal_dirty_cascade();
         for (auto& [mname, state] : module_states_) {
             if (state.deps.count(changed_fn)) {
                 state.dirty = true;
+                state.color = ModuleState::Color::Red;
             }
         }
     }
@@ -2971,6 +2986,56 @@ public:
         auto it = module_states_.find(name);
         return it == module_states_.end() || it->second.dirty;
     }
+
+    // Issue #6103 (I5): Salsa-style Dirty-Verify-Clean check. If a MaybeDirty
+    // module's dependency interface hashes still match their current values,
+    // mark it Green without recompiling.
+    bool verify_module_green(const std::string& name) {
+        std::unordered_set<std::string> visiting;
+        return verify_module_green_impl_(name, visiting);
+    }
+
+    [[nodiscard]] std::uint64_t module_interface_hash(const std::string& name) const {
+        auto it = module_states_.find(name);
+        return it == module_states_.end() ? 0 : it->second.interface_hash;
+    }
+
+    [[nodiscard]] std::uint64_t module_body_hash(const std::string& name) const {
+        auto it = module_states_.find(name);
+        return it == module_states_.end() ? 0 : it->second.body_hash;
+    }
+
+    [[nodiscard]] ModuleState::Color module_color(const std::string& name) const {
+        auto it = module_states_.find(name);
+        return it == module_states_.end() ? ModuleState::Color::Red : it->second.color;
+    }
+
+    void record_module_dependency(const std::string& consumer_mod,
+                                  const std::string& provider_mod) {
+        if (consumer_mod.empty() || provider_mod.empty() || consumer_mod == provider_mod)
+            return;
+        auto& state = module_states_[consumer_mod];
+        state.module_deps.insert(provider_mod);
+        if (auto pit = module_states_.find(provider_mod);
+            pit != module_states_.end() && pit->second.interface_hash != 0) {
+            state.dep_interface_hashes[provider_mod] = pit->second.interface_hash;
+        }
+    }
+
+    static std::string module_fingerprint_index_path() {
+        const auto dir = module_cache_dir();
+        if (dir.empty())
+            return {};
+        return dir + "module_fingerprints.idx";
+    }
+
+    bool save_module_fingerprint_index() const;
+    bool load_module_fingerprint_index();
+
+    static aura::compiler::fingerprint::ModuleFingerprints compute_module_fingerprints(
+        const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+        std::string_view source,
+        const std::vector<std::pair<std::string, std::uint64_t>>& dep_interface_hashes = {});
 
     // Recompile a module only if it's dirty. The dirty-skip
     // optimization (Issue #125) makes this the primary way to
@@ -2986,6 +3051,12 @@ public:
         if (it == module_states_.end()) {
             return std::unexpected(aura::diag::Diagnostic{aura::diag::ErrorKind::InternalError,
                                                           "module not found: " + name});
+        }
+        if (it->second.dirty && it->second.color == ModuleState::Color::MaybeDirty &&
+            verify_module_green(name)) {
+            metrics_.module_early_cutoff_hits.fetch_add(1, std::memory_order_relaxed);
+            metrics_.module_dirty_skips.fetch_add(1, std::memory_order_relaxed);
+            return EvalResult(types::make_void());
         }
         if (!it->second.dirty) {
             // Issue #125: already up to date — skip recompilation
@@ -12749,6 +12820,14 @@ private:
     // Per-module state for incremental compilation (dirty tracking).
     std::unordered_map<std::string, ModuleState, aura::core::TransparentStringHash, std::equal_to<>>
         module_states_;
+    // Issue #6103 (I5): Salsa Red-Green revision counter & early-cutoff cascade guard.
+    std::uint64_t module_revision_ = 0;
+    bool suppress_module_dirty_cascade_ = false;
+    bool verify_module_green_impl_(const std::string& name,
+                                   std::unordered_set<std::string>& visiting);
+    void propagate_module_interface_change_(const std::string& changed_mod,
+                                            const std::unordered_set<std::string>& old_exports,
+                                            const std::unordered_set<std::string>& new_exports);
 
     // Persistent AST for mutation workflows (set_code / typed_mutate).
     aura::ast::FlatAST* current_ast_ = nullptr;

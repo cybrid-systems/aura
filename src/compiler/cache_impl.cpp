@@ -22,7 +22,7 @@ using namespace aura::ast;
 namespace {
 
     constexpr std::uint32_t kCacheVersionV7 = 7;
-    constexpr std::uint32_t kV7AstExtMagic = 0x38545341u; // "AST8"
+    constexpr std::uint32_t kV7AstExtMagic = 0x39545341u; // "AST9" (#6103 fingerprints)
     constexpr std::uint32_t kV7IrMagic = 0x38565249u;     // "IRV8"
     constexpr std::uint32_t kV7FlagExpandedAst = 1u << 0;
     constexpr std::uint32_t kV7FlagHasMacroDefs = 1u << 1;
@@ -38,8 +38,10 @@ namespace {
         std::uint64_t ext_total_bytes = 0;
         std::uint32_t raw_string_buf_bytes = 0;
         std::uint32_t reserved = 0;
+        std::uint64_t interface_hash = 0;
+        std::uint64_t body_hash = 0;
     };
-    static_assert(sizeof(V7AstExtHeader) == 48);
+    static_assert(sizeof(V7AstExtHeader) == 64);
 
     struct V7IrHeader {
         std::uint32_t ir_magic = kV7IrMagic;
@@ -646,6 +648,8 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
     ext_hdr.macro_fingerprint = opts ? opts->macro_fingerprint : 0;
     ext_hdr.ext_total_bytes = ext_end - ext_start;
     ext_hdr.raw_string_buf_bytes = static_cast<std::uint32_t>(raw_str_buf.size());
+    ext_hdr.interface_hash = opts ? opts->interface_hash : 0;
+    ext_hdr.body_hash = opts ? opts->body_hash : 0;
 
     // ── String table layout ───────────────────────────────────
     const std::uint64_t str_off = off;
@@ -821,6 +825,8 @@ bool setup_pointers(MappedCache& cache) {
         cache.v7_has_macro_defs_ = false;
         cache.v7_expanded_root_ = NULL_NODE;
         cache.v7_macro_fingerprint_ = 0;
+        cache.v7_interface_hash_ = 0;
+        cache.v7_body_hash_ = 0;
         cache.float_vals_ = nullptr;
         cache.parents_ = nullptr;
         cache.param_annot_data_ = nullptr;
@@ -964,6 +970,8 @@ bool setup_pointers(MappedCache& cache) {
         cache.v7_has_macro_defs_ = (eh.flags & kV7FlagHasMacroDefs) != 0;
         cache.v7_expanded_root_ = eh.expanded_root;
         cache.v7_macro_fingerprint_ = eh.macro_fingerprint;
+        cache.v7_interface_hash_ = eh.interface_hash;
+        cache.v7_body_hash_ = eh.body_hash;
         cache.float_vals_ = reinterpret_cast<const double*>(flts);
         cache.parents_ = reinterpret_cast<const NodeId*>(pars);
         cache.param_annot_data_ = reinterpret_cast<const NodeId*>(pa);
@@ -1077,6 +1085,8 @@ void MappedCache::copy_pointers(const MappedCache& o) {
     v7_has_macro_defs_ = o.v7_has_macro_defs_;
     v7_expanded_root_ = o.v7_expanded_root_;
     v7_macro_fingerprint_ = o.v7_macro_fingerprint_;
+    v7_interface_hash_ = o.v7_interface_hash_;
+    v7_body_hash_ = o.v7_body_hash_;
     float_vals_ = o.float_vals_;
     parents_ = o.parents_;
     param_annot_data_ = o.param_annot_data_;
