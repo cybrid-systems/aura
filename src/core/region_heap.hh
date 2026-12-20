@@ -351,6 +351,12 @@ struct RegionTlsHolder {
     ~RegionTlsHolder();
 };
 
+// Trivial TLS flag (no destructor): the holder's own fields are not a
+// reliable tombstone — the compiler may elide the post-destructor stores,
+// and an atexit/teardown caller can still reach the heap after the holder
+// was destroyed (issue seen as ASan heap-use-after-free in find_thread_cache).
+inline thread_local volatile bool region_tls_holder_dead = false;
+
 inline RegionTlsHolder& region_tls_holder() noexcept {
     static thread_local RegionTlsHolder holder;
     return holder;
@@ -536,6 +542,13 @@ public:
             return;
         if (is_destroyed())
             return;
+        if (region_tls_holder_dead) [[unlikely]] {
+            // TLS cache already destroyed (thread/process teardown): there is
+            // no safe region-desc lookup for fallback allocations, and any
+            // L2 block can simply be dropped as the thread is exiting.
+            (void)free_large(ptr);
+            return;
+        }
         if (size_hint > kMaxSizeClassBytes) {
             (void)free_large(ptr);
             return;
@@ -767,6 +780,8 @@ private:
     }
 
     [[nodiscard]] RegionThreadCache* find_thread_cache() noexcept {
+        if (region_tls_holder_dead)
+            return nullptr;
         auto& holder = region_tls_holder();
         if (RegionThreadCache* last = holder.last; last != nullptr && last->heap == this &&
                                                    last->alive &&
@@ -786,6 +801,8 @@ private:
     [[nodiscard]] RegionThreadCache* get_thread_cache() noexcept {
         if (RegionThreadCache* existing = find_thread_cache())
             return existing;
+        if (region_tls_holder_dead)
+            return nullptr;
         auto& holder = region_tls_holder();
         if (holder.count == holder.caches.size()) [[unlikely]] {
             RegionThreadCache* victim = holder.caches[0];
@@ -1242,10 +1259,15 @@ private:
 };
 
 inline RegionTlsHolder::~RegionTlsHolder() {
-    for (std::size_t i = 0; i < count; ++i)
-        RegionHeap::destroy_tls_cache(caches[i]);
+    region_tls_holder_dead = true;
+    const std::size_t n = count;
     count = 0;
     last = nullptr;
+    for (std::size_t i = 0; i < n; ++i) {
+        RegionThreadCache* cache = caches[i];
+        caches[i] = nullptr;
+        RegionHeap::destroy_tls_cache(cache);
+    }
 }
 
 // Weak/strong SSOT hook so libaura_tl_arena.so, libaura_test_objects.so, and

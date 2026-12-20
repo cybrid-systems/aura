@@ -198,7 +198,9 @@ static void ac6_lagging_column_fail_closed() {
     const auto gpos = src.find("NodeView assemble_nodeview(NodeId id) const {");
     CHECK(gpos != std::string::npos, "AC6: assemble_nodeview found");
     const auto body = src.substr(gpos, 2200);
-    CHECK(body.find("id >= children_.size()") != std::string::npos,
+    // #6100: v7 zero-copy AST keeps read-only children outside children_;
+    // the guard bounds the active children column through this helper.
+    CHECK(body.find("id >= children_col_size_()") != std::string::npos,
           "AC6: guard bounds children_ (fail-closed)");
     CHECK(body.find("id >= param_begin_.size()") != std::string::npos,
           "AC6: guard bounds param_begin_");
@@ -249,7 +251,7 @@ static void ac6_lagging_column_fail_closed() {
           "AC6: get_core bounds float_val_");
     CHECK(core_body.find("node >= sym_id_.size()") != std::string::npos,
           "AC6: get_core bounds sym_id_");
-    CHECK(core_body.find("node >= children_.size()") != std::string::npos,
+    CHECK(core_body.find("node >= children_col_size_()") != std::string::npos,
           "AC6: get_core bounds children_ (fail-closed)");
     CHECK(core_body.find("node >= param_begin_.size()") != std::string::npos,
           "AC6: get_core bounds param_begin_");

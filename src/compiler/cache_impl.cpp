@@ -993,6 +993,7 @@ MappedCache::MappedCache(MappedCache&& other) noexcept
     , ir_functions_(std::move(other.ir_functions_))
     , ir_bundle_index_(std::move(other.ir_bundle_index_))
     , ir_entry_function_id_(other.ir_entry_function_id_)
+    , ir_total_functions_(other.ir_total_functions_)
     , ir_strings_offset_(other.ir_strings_offset_)
     , ir_num_strings_(other.ir_num_strings_)
     , ir_section_data_(other.ir_section_data_)
@@ -1011,6 +1012,7 @@ MappedCache::MappedCache(MappedCache&& other) noexcept
     other.has_ir_cache_ = false;
     other.ir_loaded_ = false;
     other.ir_entry_function_id_ = 0;
+    other.ir_total_functions_ = 0;
     other.root_ = NULL_NODE;
     other.num_nodes_ = 0;
 }
@@ -1027,6 +1029,7 @@ MappedCache& MappedCache::operator=(MappedCache&& other) noexcept {
         ir_functions_ = std::move(other.ir_functions_);
         ir_bundle_index_ = std::move(other.ir_bundle_index_);
         ir_entry_function_id_ = other.ir_entry_function_id_;
+        ir_total_functions_ = other.ir_total_functions_;
         ir_strings_offset_ = other.ir_strings_offset_;
         ir_num_strings_ = other.ir_num_strings_;
         ir_section_data_ = other.ir_section_data_;
@@ -1043,6 +1046,7 @@ MappedCache& MappedCache::operator=(MappedCache&& other) noexcept {
         other.has_ir_cache_ = false;
         other.ir_loaded_ = false;
         other.ir_entry_function_id_ = 0;
+        other.ir_total_functions_ = 0;
         other.root_ = NULL_NODE;
         other.num_nodes_ = 0;
     }
@@ -1290,6 +1294,7 @@ bool MappedCache::load_ir_index() {
     ir_index_loaded_ = true;
     ir_bundle_index_.clear();
     ir_entry_function_id_ = 0;
+    ir_total_functions_ = 0;
     ir_strings_offset_ = 0;
     ir_num_strings_ = 0;
     ir_section_data_ = nullptr;
@@ -1352,6 +1357,7 @@ bool MappedCache::load_ir_index() {
         return false;
 
     ir_entry_function_id_ = hdr.entry_function_id;
+    ir_total_functions_ = hdr.num_functions;
     ir_strings_offset_ = hdr.strings_offset;
     ir_num_strings_ = hdr.num_strings;
     ir_section_data_ = ir_data;
@@ -1398,7 +1404,7 @@ bool MappedCache::load_ir_bundle(std::size_t bundle_idx, std::vector<aura::ir::I
         if (!deserialize_ir_func_v7(bdata, bsize, pos, tmp_mod.functions[fi]))
             return false;
     }
-    if (pos != bsize || !aura::ir::validate_ir_module(tmp_mod))
+    if (pos != bsize || !aura::ir::validate_ir_module(tmp_mod, ir_total_functions_))
         return false;
 
     out = std::move(tmp_mod.functions);

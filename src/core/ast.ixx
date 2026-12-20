@@ -2081,8 +2081,9 @@ public:
             }
             // query:/mutate: names usually live on the Call's callee
             // Variable child, not Call.sym_id — mirror needs_tree_walker.
-            if (pool && t == NodeTag::Call && i < children_.size() && !children_[i].empty()) {
-                const auto cid = children_[i][0];
+            if (pool && t == NodeTag::Call && i < children_col_size_()) {
+                const auto kids = node_children_span_(static_cast<NodeId>(i));
+                const auto cid = kids.empty() ? NULL_NODE : kids[0];
                 if (cid != NULL_NODE && cid < tag_.size() && tag_[cid] == NodeTag::Variable &&
                     cid < sym_id_.size() && sym_id_[cid] != INVALID_SYM) {
                     f |= summary_flags_for_sym_id(NodeTag::Call, pool->resolve(sym_id_[cid]));
@@ -3468,7 +3469,7 @@ public:
             return;
         define_index_sync_4682_(id);
         const auto tag = static_cast<std::uint32_t>(static_cast<NodeTag>(tag_[id]));
-        const std::size_t ar = children_[id].size();
+        const std::size_t ar = node_children_span_(id).size();
         const auto packed = pack_tag_arity_node_key(tag, ar);
         if (id >= tag_arity_node_key_.size())
             tag_arity_node_key_.resize(static_cast<std::size_t>(id) + 1, kTagArityNodeKeyNone);
@@ -3521,7 +3522,7 @@ public:
                 define_index_4682_[sym_id_[id]].push_back(id);
             }
             const auto tag = static_cast<std::uint32_t>(static_cast<NodeTag>(tag_[id]));
-            const std::size_t ar = children_[id].size();
+            const std::size_t ar = node_children_span_(id).size();
             const TagArityKey key{tag, static_cast<std::uint16_t>(ar),
                                   static_cast<std::uint16_t>(ar)};
             // Issue #1371: O(1) bucket insert via hash map.
@@ -5993,13 +5994,12 @@ public:
         };
         const auto load_fast = [&](NodeId node) -> Shape {
             Shape shape;
-            if (node >= tag_.size() || node >= sym_id_.size() || node >= children_.size())
+            if (node >= tag_.size() || node >= sym_id_.size() || node >= children_col_size_())
                 return shape;
             shape.live = true;
             shape.tag = tag_[node];
             shape.sym = sym_id_[node];
-            const auto& child_nodes = children_[node];
-            shape.children = std::span<const NodeId>(child_nodes.data(), child_nodes.size());
+            shape.children = node_children_span_(node);
             if (shape.tag == NodeTag::Lambda) {
                 if (node >= param_begin_.size() || node >= param_count_.size())
                     return {};
@@ -6385,11 +6385,11 @@ public:
         const auto n = size();
         incoming_parent_edges_.assign(n, std::pmr::vector<std::pair<NodeId, std::uint32_t>>{});
         for (NodeId id = 0; id < n; ++id) {
-            if (is_free_slot(id) || id >= children_.size())
+            if (is_free_slot(id) || id >= children_col_size_())
                 continue;
-            const auto& ch = children_[id];
+            const auto ch = node_children_span_(id);
             for (std::size_t ci = 0; ci < ch.size(); ++ci) {
-                auto cid = ch[static_cast<std::uint32_t>(ci)];
+                auto cid = ch[ci];
                 if (cid == NULL_NODE || cid >= n)
                     continue;
                 incoming_parent_edges_[cid].emplace_back(id, static_cast<std::uint32_t>(ci));
@@ -6734,7 +6734,7 @@ public:
                                                              NodeId id) const {
         if (!safe.has_fingerprint())
             return safe; // legacy / default-constructed — nothing to refresh
-        if (id >= children_.size()) {
+        if (id >= children_col_size_()) {
             // Node freed between capture and refresh (rare under stable refs);
             // return empty span — caller treats as stale.
             return {};
@@ -6785,8 +6785,8 @@ public:
     // Issue #1624 / #2614: contract-guarded single-child read via columnar path
     // (SafePCVSpan / PCV data). Prefer over raw children()[i] on hot paths.
     [[nodiscard]] NodeId get_child(NodeId id, std::uint32_t idx) const
-        pre(id == NULL_NODE || id < children_.size()) {
-        if (id == NULL_NODE || id >= children_.size())
+        pre(id == NULL_NODE || id < children_col_size_()) {
+        if (id == NULL_NODE || id >= children_col_size_())
             return NULL_NODE;
         auto col = children_columnar(id);
         // Issue #2614: col is ChildColumnar (SafePCVSpan); walk via hot helper.
@@ -7825,9 +7825,9 @@ public:
     // Reverse: every parent_[cid]=p (p live) implies cid ∈ children_[p].
     // Call under structural exclusive (or single-threaded test).
     [[nodiscard]] bool verify_children_parent_topology_consistent() const noexcept {
-        const std::size_t n = std::min(children_.size(), parent_.size());
+        const std::size_t n = std::min(children_col_size_(), parent_.size());
         for (NodeId id = 0; id < static_cast<NodeId>(n); ++id) {
-            for (NodeId cid : children_[id]) {
+            for (NodeId cid : node_children_span_(id)) {
                 if (cid == NULL_NODE || cid >= parent_.size())
                     continue;
                 if (parent_[cid] != id)
@@ -7836,10 +7836,10 @@ public:
         }
         for (NodeId cid = 0; cid < parent_.size(); ++cid) {
             const NodeId p = parent_[cid];
-            if (p == NULL_NODE || p >= children_.size())
+            if (p == NULL_NODE || p >= children_col_size_())
                 continue;
             bool found = false;
-            for (NodeId c : children_[p]) {
+            for (NodeId c : node_children_span_(p)) {
                 if (c == cid) {
                     found = true;
                     break;
@@ -7887,9 +7887,9 @@ public:
             parent_.resize(size(), NULL_NODE);
         for (NodeId id = 0; id < parent_.size(); ++id)
             parent_[id] = NULL_NODE;
-        const std::size_t n = std::min(children_.size(), parent_.size());
+        const std::size_t n = std::min(children_col_size_(), parent_.size());
         for (NodeId id = 0; id < static_cast<NodeId>(n); ++id) {
-            for (NodeId cid : children_[id]) {
+            for (NodeId cid : node_children_span_(id)) {
                 if (cid != NULL_NODE && cid < parent_.size())
                     parent_[cid] = id;
             }
@@ -8427,8 +8427,9 @@ public:
             new_float_val.push_back(float_val_[id]);
             new_sym_id.push_back(sym_id_[id]);
             std::vector<NodeId> remapped_children;
-            remapped_children.reserve(children_[id].size());
-            for (auto cid : children_[id]) {
+            const auto old_kids = node_children_span_(id);
+            remapped_children.reserve(old_kids.size());
+            for (auto cid : old_kids) {
                 if (cid != NULL_NODE)
                     remapped_children.push_back(remap(cid));
             }
@@ -9068,14 +9069,16 @@ public:
             std::vector<std::uint32_t> child_counts(num_nodes);
             std::uint32_t total_children = 0;
             for (NodeId i = 0; i < num_nodes; ++i) {
-                child_counts[i] = static_cast<std::uint32_t>(children_[i].size());
+                const auto kids = node_children_span_(i);
+                child_counts[i] = static_cast<std::uint32_t>(kids.size());
                 total_children += child_counts[i];
             }
             write_column(child_counts);
             std::vector<NodeId> flat_children;
             flat_children.reserve(total_children);
             for (NodeId i = 0; i < num_nodes; ++i) {
-                flat_children.insert(flat_children.end(), children_[i].begin(), children_[i].end());
+                const auto kids = node_children_span_(i);
+                flat_children.insert(flat_children.end(), kids.begin(), kids.end());
             }
             write_column(flat_children);
         }
@@ -11404,9 +11407,9 @@ public:
             return;
         if (root < node_gen_.size() && node_gen_[root] != 0)
             node_gen_[root] = generation_;
-        if (root >= children_.size())
+        if (root >= children_col_size_())
             return;
-        for (auto c : children_[root])
+        for (auto c : node_children_span_(root))
             force_align_subtree_gen(c);
     }
     void set_restamp_incremental_density_threshold_bp(std::uint32_t bp) noexcept {
@@ -13035,12 +13038,11 @@ public:
     // reserve, but the count is useful for callers that
     // need the size before allocating).
     [[nodiscard]] std::size_t stable_child_count(NodeId id) const noexcept {
-        if (id >= children_.size())
+        if (id >= children_col_size_())
             return 0;
-        const auto& pcv = children_[id];
         std::size_t n = 0;
-        for (std::size_t i = 0; i < pcv.size(); ++i) {
-            if (pcv[i] != NULL_NODE)
+        for (NodeId cid : node_children_span_(id)) {
+            if (cid != NULL_NODE)
                 ++n;
         }
         return n;

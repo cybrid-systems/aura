@@ -12558,8 +12558,14 @@ private:
                                  std::equal_to<>>* value_cells = nullptr,
         std::uint32_t narrowing_evidence = 0) {
         metrics_.hotpath_lowering_calls.fetch_add(1, std::memory_order_relaxed);
-        if (cache == &ir_cache_ && !lazy_ir_cache_.empty())
-            materialize_ir_for_ast_(flat, pool, flat.root);
+        if (cache == &ir_cache_) {
+            if (!lazy_ir_cache_.empty())
+                materialize_ir_for_ast_(flat, pool, flat.root);
+            // #6100 lazy entries fill ir_cache_strings_ only during
+            // materialization; callers checked the map before this call.
+            if (cache_strings == nullptr && !ir_cache_strings_.empty())
+                cache_strings = &ir_cache_strings_;
+        }
         install_lowering_compiler_core_hooks();
         auto mod = aura::compiler::lower_to_ir_with_cache(
             flat, pool, arena_, cache, cache_hits, primitives, cache_bridge, cache_strings,

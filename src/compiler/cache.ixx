@@ -154,6 +154,7 @@ private:
     std::vector<aura::ir::IRFunction> ir_functions_;
     std::vector<IrBundleEntry> ir_bundle_index_;
     std::uint32_t ir_entry_function_id_ = 0;
+    std::uint32_t ir_total_functions_ = 0;
     std::uint32_t ir_strings_offset_ = 0;
     std::uint32_t ir_num_strings_ = 0;
     const std::uint8_t* ir_section_data_ = nullptr;

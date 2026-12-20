@@ -935,8 +935,11 @@ export struct IRModule {
 // Issue #5213: structural gate for IR loaded from an untrusted disk cache.
 // Fresh lowering does not pass through here. A false result is a cache miss
 // and a recompile, so the checks stay inside what the executor indexes.
-export [[nodiscard]] inline bool validate_ir_module(const IRModule& mod) {
-    if (mod.functions.empty() || mod.entry_function_id >= mod.functions.size())
+export [[nodiscard]] inline bool validate_ir_module(const IRModule& mod,
+                                                    std::uint32_t function_count = 0) {
+    const std::uint32_t module_function_count =
+        function_count != 0 ? function_count : static_cast<std::uint32_t>(mod.functions.size());
+    if (mod.functions.empty() || mod.entry_function_id >= module_function_count)
         return false;
     const auto slot_ok = [](const IRFunction& ir_fn, std::uint32_t slot) {
         return slot < ir_fn.local_count;
@@ -954,7 +957,7 @@ export [[nodiscard]] inline bool validate_ir_module(const IRModule& mod) {
         const auto region = static_cast<std::uint8_t>(ir_fn.region);
         if (region > static_cast<std::uint8_t>(Region::Evolution))
             return false;
-        if (ir_fn.generic_id != 0xFFFFFFFFu && ir_fn.generic_id >= mod.functions.size())
+        if (ir_fn.generic_id != 0xFFFFFFFFu && ir_fn.generic_id >= module_function_count)
             return false;
         if (!block_ok(ir_fn, ir_fn.entry_block))
             return false;
@@ -996,7 +999,7 @@ export [[nodiscard]] inline bool validate_ir_module(const IRModule& mod) {
                             return false;
                         break;
                     case IROpcode::MakeClosure:
-                        if (!slot_ok(ir_fn, ops[0]) || ops[1] >= mod.functions.size() ||
+                        if (!slot_ok(ir_fn, ops[0]) || ops[1] >= module_function_count ||
                             ops[2] > 100000u)
                             return false;
                         break;

@@ -121,6 +121,15 @@ class PerfGateTests(unittest.TestCase):
                     patch.object(gate, "measure_arena", return_value={}),
                     patch.object(gate, "measure_micro", return_value={}),
                     patch.object(gate, "measure_scaling", return_value={}),
+                    patch.object(
+                        gate,
+                        "measure_adaptive",
+                        return_value={
+                            "adaptive.tier2_speedup": 2.0,
+                            "adaptive.profile_overhead": 0.0,
+                            "adaptive.warmup_ms": 1.0,
+                        },
+                    ),
                     patch.object(gate, "measure_heartbeat", return_value=1),
                     patch.object(gate, "measure_soak", return_value=-2),
                     patch("builtins.print"),
