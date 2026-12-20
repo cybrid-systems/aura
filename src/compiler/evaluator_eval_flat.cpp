@@ -127,6 +127,34 @@ namespace {
         return false;
     return last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed);
 }
+
+// Issue #5477: a rebind can recycle the callee's nodes before eval-current
+// publishes the replacement closure. The caller must not walk those slots.
+// Same-thread fiber yield is not used here: the retry depth is thread-local,
+// and a cooperative switch would let the publisher share that counter. The
+// dist race is cross-thread (the test pins two CPUs). A bare yield returns
+// immediately while the other core is busy, so every fourth spin sleeps.
+void yield_for_rebind_publish_5477(int spin) {
+    if (spin < 8 || (spin & 3) != 3) {
+        std::this_thread::yield();
+        return;
+    }
+    poll(nullptr, 0, 1);
+}
+
+// Pairs the #5477 Dekker handshake with the reads that follow. enter happens
+// before the epoch load; the destructor drops the reader on every return,
+// including the mismatch path that falls through to the slow inline.
+struct WorkspaceBodyReader5477 {
+    bool on = false;
+    ~WorkspaceBodyReader5477() {
+        if (on)
+            aura::ast::FlatAST::exit_body_reader();
+    }
+    WorkspaceBodyReader5477() = default;
+    WorkspaceBodyReader5477(const WorkspaceBodyReader5477&) = delete;
+    WorkspaceBodyReader5477& operator=(const WorkspaceBodyReader5477&) = delete;
+};
 } // namespace
 
 namespace {
@@ -11533,12 +11561,23 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                             cl_ref.linear_state == 0 && !cl_ref.must_deopt_before_next_call &&
                             cl_ref.package_frame == 0 && !aura_host_any_arity_noted() &&
                             !production_eval_flat_commit_readiness_refuse(
-                                static_cast<CompilerMetrics*>(compiler_metrics_)) &&
-                            (cl_ref.flat != workspace_flat_ ||
-                             cl_ref.workspace_epoch == Closure::kNoWorkspaceEpoch ||
-                             any_active_mutation_boundary() || eval_current_holds_shared_pin() ||
-                             cl_ref.workspace_epoch ==
-                                 workspace_mutation_epoch_.load(std::memory_order_acquire))) {
+                                static_cast<CompilerMetrics*>(compiler_metrics_))) {
+                            // Issue #5477: enter before the epoch load. A
+                            // matching load that only then reads the node
+                            // loses the Dekker pair — the writer bumps, sees
+                            // zero readers, and recycles the slot under this
+                            // tag/int read.
+                            WorkspaceBodyReader5477 ws_hold;
+                            if (cl_ref.flat == workspace_flat_ &&
+                                cl_ref.workspace_epoch != Closure::kNoWorkspaceEpoch &&
+                                !any_active_mutation_boundary() &&
+                                !eval_current_holds_shared_pin()) {
+                                aura::ast::FlatAST::enter_body_reader();
+                                ws_hold.on = true;
+                                if (cl_ref.workspace_epoch !=
+                                    workspace_mutation_epoch_.load(std::memory_order_acquire))
+                                    return std::nullopt;
+                            }
                             const auto body_tag = cl_ref.flat->tag(cl_ref.body_id);
                             const bool tier_ok =
                                 mslot.tier_ineligible || body_tag == aura::ast::NodeTag::Variable ||
@@ -11910,15 +11949,23 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             production_eval_flat_commit_readiness_refuse(
                 static_cast<CompilerMetrics*>(compiler_metrics_)))
             return std::nullopt;
+        // Issue #5477: reader before any body-node load, then the epoch.
+        // Mismatch returns to the slow inline, which waits for publish
+        // instead of interpreting a recycled slot. The tag read used to
+        // happen first, so a recycled LiteralInt skipped this check.
+        WorkspaceBodyReader5477 ws_hold;
+        if (cl_ref.flat == workspace_flat_ &&
+            cl_ref.workspace_epoch != Closure::kNoWorkspaceEpoch &&
+            !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
+            aura::ast::FlatAST::enter_body_reader();
+            ws_hold.on = true;
+            if (cl_ref.workspace_epoch != workspace_mutation_epoch_.load(std::memory_order_acquire))
+                return std::nullopt;
+        }
         const auto cl_body_tag_check = cl_ref.flat->tag(cl_ref.body_id);
         if ((tw_tier_hook_4682_ && tw_tier_ctx_4682_ != nullptr) && !mslot->tier_ineligible &&
             cl_body_tag_check != aura::ast::NodeTag::Variable &&
             cl_body_tag_check != aura::ast::NodeTag::LiteralInt)
-            return std::nullopt;
-        if (cl_ref.flat == workspace_flat_ &&
-            cl_ref.workspace_epoch != Closure::kNoWorkspaceEpoch &&
-            !any_active_mutation_boundary() && !eval_current_holds_shared_pin() &&
-            cl_ref.workspace_epoch != workspace_mutation_epoch_.load(std::memory_order_acquire))
             return std::nullopt;
         // Populate O(1) direct-mapped CallClosureSite5838 slot for future calls.
         {
@@ -15313,30 +15360,37 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             }
             if (just_registered &&
                 cl.workspace_epoch != workspace_mutation_epoch_.load(std::memory_order_acquire)) {
-                // Issue #5477 follow-up: the common case is a rebind that
-                // landed between the callee lookup and this inline. Re-read
-                // the callee cell and retry the call; arguments have not
-                // been evaluated yet, so a retry is side-effect free. A
-                // bounded recursive retry keeps a continuous rebind loop
-                // from turning the whole caller body into a stale error.
+                // Issue #5477 follow-up: the epoch moved before this reader
+                // registered, so the writer may already have recycled the
+                // body. Drop the reader before retrying. The previous retry
+                // kept it, the nested inline saw ws_reader_flat already set,
+                // skipped this check, and executed the recycled slots (dist
+                // x86_64: `(rebinder N)` with no stale diagnostic). Wait
+                // until the cell publishes a different closure, then
+                // handshake that one. Arguments are not evaluated yet.
+                aura::ast::FlatAST::exit_body_reader();
+                cur.ws_reader_flat = nullptr;
                 static thread_local int t_ws_inline_retry_5477 = 0;
-                if (t_ws_inline_retry_5477 < 2) {
+                if (t_ws_inline_retry_5477 < 4) {
                     struct RetryPop {
                         int& depth;
                         ~RetryPop() { --depth; }
                     } retry_pop{t_ws_inline_retry_5477};
                     ++t_ws_inline_retry_5477;
-                    auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
-                    if (fresh_fn && is_closure(*fresh_fn)) {
+                    const auto stale_cid = cid;
+                    for (int spin = 0; spin < 500; ++spin) {
+                        yield_for_rebind_publish_5477(spin);
+                        auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
+                        if (!fresh_fn || !is_closure(*fresh_fn))
+                            break;
+                        if (as_closure_id(*fresh_fn) == stale_cid)
+                            continue;
                         TwPinResult pin_fresh(fresh_fn);
                         auto retried = eval_flat_on_closure(cur, v, eval_env, fresh_fn, callee);
                         if (retried.kind != FlatStep::Kind::Fall)
                             return retried;
+                        break;
                     }
-                }
-                if (just_registered) {
-                    aura::ast::FlatAST::exit_body_reader();
-                    cur.ws_reader_flat = nullptr;
                 }
                 return FlatStep::ret(std::unexpected(Diagnostic{
                     ErrorKind::StaleWorkspace,
