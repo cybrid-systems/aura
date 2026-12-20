@@ -132,12 +132,8 @@ void Evaluator::stamp_closure_bridge_epoch(Closure& cl) const noexcept {
     }
     // #5477: workspace body epoch (kept after the bridge timestamp and the
     // env-frame sample; the #3267 source contract pins that ordering).
-    if (cl.flat && cl.flat == workspace_flat_) {
-        if (cl.workspace_epoch == Closure::kNoWorkspaceEpoch)
-            cl.workspace_epoch = workspace_mutation_epoch_.load();
-        if (cl.body_id < cl.flat->size())
-            cl.workspace_body_gen = cl.flat->node_gen_for(cl.body_id);
-    }
+    if (cl.workspace_epoch == Closure::kNoWorkspaceEpoch && cl.flat && cl.flat == workspace_flat_)
+        cl.workspace_epoch = workspace_mutation_epoch_.load();
     // Host-tracked fingerprint when frame has no linear yet but host does.
     if (max_lin == 0)
         max_lin = aura_get_aot_live_linear_state_fingerprint();

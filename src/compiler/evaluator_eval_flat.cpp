@@ -1638,7 +1638,6 @@ struct TwCallMeta {
     std::uint8_t linear_state = 0;
     bool must_deopt_before_next_call = false;
     std::uint64_t workspace_epoch = Closure::kNoWorkspaceEpoch;
-    std::uint16_t workspace_body_gen = 0;
     // Issue #5700: package that defined the closure. The inline call does
     // not go through apply_closure, so the continued body reads this.
     std::uint16_t package_frame = 0;
@@ -1668,7 +1667,6 @@ struct TwCallMeta {
         c.linear_state = linear_state;
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
-        c.workspace_body_gen = workspace_body_gen;
         c.package_frame = package_frame;
         c.hot_source_id = hot_source_id;
         c.hot_define_sym = hot_define_sym;
@@ -1693,7 +1691,6 @@ struct TwCallMeta {
         c.linear_state = linear_state;
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
-        c.workspace_body_gen = workspace_body_gen;
         c.package_frame = package_frame;
         c.hot_source_id = hot_source_id;
         c.hot_define_sym = hot_define_sym;
@@ -1713,7 +1710,6 @@ struct TwCallMeta {
         linear_state = c.linear_state;
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
-        workspace_body_gen = c.workspace_body_gen;
         package_frame = c.package_frame;
         hot_source_id = c.hot_source_id;
         hot_define_sym = c.hot_define_sym;
@@ -1904,7 +1900,6 @@ namespace {
         dst.linear_state = src.linear_state;
         dst.must_deopt_before_next_call = src.must_deopt_before_next_call;
         dst.workspace_epoch = src.workspace_epoch;
-        dst.workspace_body_gen = src.workspace_body_gen;
         dst.package_frame = src.package_frame;
         dst.hot_source_id = src.hot_source_id;
         dst.hot_define_sym = src.hot_define_sym;
@@ -11585,13 +11580,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                     const bool same_executor =
                                         workspace_mutation_writer_.load(
                                             std::memory_order_acquire) == workspace_eval_token();
-                                    const bool body_ok =
-                                        cl_ref.workspace_body_gen != 0 &&
-                                        cl_ref.body_id < cl_ref.flat->size() &&
-                                        !cl_ref.flat->is_free_slot(cl_ref.body_id) &&
-                                        cl_ref.flat->node_gen_for(cl_ref.body_id) ==
-                                            cl_ref.workspace_body_gen;
-                                    if (!same_executor && !body_ok)
+                                    if (!same_executor)
                                         return std::nullopt;
                                 }
                             }
@@ -11980,11 +11969,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             if (cl_ref.workspace_epoch != live_ws_epoch) {
                 const bool same_executor = workspace_mutation_writer_.load(
                                                std::memory_order_acquire) == workspace_eval_token();
-                const bool body_ok =
-                    cl_ref.workspace_body_gen != 0 && cl_ref.body_id < cl_ref.flat->size() &&
-                    !cl_ref.flat->is_free_slot(cl_ref.body_id) &&
-                    cl_ref.flat->node_gen_for(cl_ref.body_id) == cl_ref.workspace_body_gen;
-                if (!same_executor && !body_ok)
+                if (!same_executor)
                     return std::nullopt;
             }
         }
@@ -15388,13 +15373,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             if (just_registered && cl.workspace_epoch != live_ws_epoch) {
                 const bool same_executor = workspace_mutation_writer_.load(
                                                std::memory_order_acquire) == workspace_eval_token();
-                const bool body_ok = cl.workspace_body_gen != 0 && cl.body_id < cl.flat->size() &&
-                                     !cl.flat->is_free_slot(cl.body_id) &&
-                                     cl.flat->node_gen_for(cl.body_id) == cl.workspace_body_gen;
-                if (same_executor || body_ok) {
-                    // A same-executor mutation (#5477), or a body node that
-                    // survived the epoch bump (same slot and generation),
-                    // does not require failing this call closed.
+                if (same_executor) {
+                    // A same-executor mutation (#5477) keeps existing
+                    // closures callable; a sibling mutation must retry the
+                    // live cell or fail closed.
                     cl.workspace_epoch = live_ws_epoch;
                 } else {
                     // Issue #5477 follow-up: the epoch moved before this reader
@@ -21169,11 +21151,8 @@ void Evaluator::restamp_top_workspace_closures_current_epoch() noexcept {
         std::unique_lock<std::shared_mutex> wlock(shard.mu);
         auto it = shard.map.find(cid);
         if (it != shard.map.end() && it->second.lifetime_valid_for_views() &&
-            it->second.flat == workspace_flat_) {
+            it->second.flat == workspace_flat_)
             it->second.workspace_epoch = live_epoch;
-            if (it->second.body_id < workspace_flat_->size())
-                it->second.workspace_body_gen = workspace_flat_->node_gen_for(it->second.body_id);
-        }
     }
 }
 

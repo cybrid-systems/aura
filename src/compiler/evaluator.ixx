@@ -2564,11 +2564,6 @@ export struct Closure {
         ~std::uint64_t{0}; // NOLINT(misc-non-private-member-variables-in-classes)
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
     std::uint64_t workspace_epoch = kNoWorkspaceEpoch;
-    // Issue #5477: node generation of the workspace body this closure was
-    // built from. If the epoch moved but this node is still live at the
-    // same generation, the body was not replaced or recycled.
-    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
-    std::uint16_t workspace_body_gen = 0;
     // Issue #6025: unified hotness unit key provenance (source AST uid,
     // define SymId if named by a top-level define, source node id).
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
@@ -2621,7 +2616,6 @@ export struct Closure {
         , must_deopt_before_next_call(o.must_deopt_before_next_call)
         , linear_state(o.linear_state)
         , workspace_epoch(o.workspace_epoch)
-        , workspace_body_gen(o.workspace_body_gen)
         , hot_source_id(o.hot_source_id)
         , hot_define_sym(o.hot_define_sym)
         , hot_source_node(o.hot_source_node)
@@ -2630,7 +2624,6 @@ export struct Closure {
         o.must_deopt_before_next_call = false;
         o.linear_state = 0;
         o.workspace_epoch = kNoWorkspaceEpoch;
-        o.workspace_body_gen = 0;
         o.package_frame = 0;
     }
     Closure& operator=(Closure&& o) noexcept {
@@ -2649,7 +2642,6 @@ export struct Closure {
             must_deopt_before_next_call = o.must_deopt_before_next_call;
             linear_state = o.linear_state;
             workspace_epoch = o.workspace_epoch;
-            workspace_body_gen = o.workspace_body_gen;
             hot_source_id = o.hot_source_id;
             hot_define_sym = o.hot_define_sym;
             hot_source_node = o.hot_source_node;
@@ -2658,7 +2650,6 @@ export struct Closure {
             o.must_deopt_before_next_call = false;
             o.linear_state = 0;
             o.workspace_epoch = kNoWorkspaceEpoch;
-            o.workspace_body_gen = 0;
             o.package_frame = 0;
         }
         return *this;
@@ -2673,7 +2664,6 @@ export struct Closure {
         pool = nullptr;
         owner_arena = nullptr;
         workspace_epoch = kNoWorkspaceEpoch;
-        workspace_body_gen = 0;
     }
 
     [[nodiscard]] bool lifetime_valid_for_views() const noexcept { return lifetime_version != 0; }

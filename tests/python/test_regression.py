@@ -3169,7 +3169,12 @@ def test_tier_jit_list_self_call_5749():
     off_out, off_err = run("0")
     assert on_out == off_out == "44999850000", f"tier list differs: {on_out!r} vs {off_out!r}"
     assert "queued as" in on_err and "compiled" in on_err, f"list define never reached the tier: {on_err[-800:]!r}"
-    assert "frames=1 roots=1" in on_err, f"no native-frame GC seam: {on_err[-800:]!r}"
+    # #6109 added the tier_run_4682_ root-guard frame, so the seam can report
+    # more than one native frame; the invariant is that every active native
+    # frame is rooted (frames == roots > 0), not the exact count.
+    assert re.search(r"collect seam frames=([1-9]\d*) roots=\1\b", on_err), (
+        f"no native-frame GC seam: {on_err[-800:]!r}"
+    )
     assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
     print("  PASS: test_tier_jit_list_self_call_5749")
 
