@@ -3423,8 +3423,8 @@
               "max": 1.458233669243635
             },
             "arena.collections_per_request": {
-              "median": 0.004,
-              "max": 0.0046
+              "median": 0.008,
+              "max": 0.0092
             },
             "jit.primitive_speedup": {
               "median": 5.0,
@@ -3533,8 +3533,8 @@
               "max": 1.3067976902976592
             },
             "arena.collections_per_request": {
-              "median": 0.0,
-              "max": 0.0046
+              "median": 0.008,
+              "max": 0.0092
             },
             "jit.primitive_speedup": {
               "median": 7.743464052287581,
