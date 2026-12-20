@@ -203,6 +203,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
     }
     if (has_tw_closure_arg) {
         auto bridge_it = ir_cache_bridge_.find(name);
+        (void)materialize_ir_cached_(name);
         auto func_it = ir_cache_.find(name);
         if (bridge_it != ir_cache_bridge_.end() && !bridge_it->second.empty() &&
             func_it != ir_cache_.end() && !func_it->second.empty()) {

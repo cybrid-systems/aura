@@ -15,7 +15,7 @@ namespace aura::compiler::cache {
 export class MappedCache; // forward decl for friend
 // setup_pointers defined in cache_impl.cpp (helper, internal linkage)
 
-// ── File header (64 bytes) ────────────────────────────────────
+// ── File header (72 bytes) ────────────────────────────────────
 export struct CacheHeader {
     std::uint64_t node_offset;   // 8
     std::uint64_t string_offset; // 8
@@ -32,6 +32,15 @@ export struct CacheHeader {
 };
 static_assert(sizeof(CacheHeader) == 72, "CacheHeader must be 72 bytes");
 
+// Issue #6100 (I2): optional metadata for .abfc v7 writes (expanded AST +
+// macro dependency fingerprint).
+export struct CacheWriteOptions {
+    NodeId expanded_root = NULL_NODE;
+    bool is_expanded = false;
+    bool has_macro_defs = false;
+    std::uint64_t macro_fingerprint = 0;
+};
+
 // ── Mapped cache — mmap'd read-only FlatAST + StringPool ─────
 export class MappedCache {
 public:
@@ -43,6 +52,7 @@ public:
     ~MappedCache();
 
     bool valid() const { return data_ != nullptr; }
+    [[nodiscard]] std::uint32_t version() const { return header_ ? header_->version : 0; }
 
     // FlatAST node access (compatible with NodeView)
     NodeView get(NodeId id) const;
@@ -61,8 +71,28 @@ public:
         return type_ids_[id];
     }
 
+    // Issue #6100 (I2): restore full FlatAST + StringPool from v7 columns,
+    // skipping parse_to_flat. When pin holds this MappedCache alive and
+    // pool is fresh, binds SoA columns + StringPool as zero-copy read-only
+    // views over the mmapped .abfc.
+    bool restore_to_flat_ast(FlatAST& flat, StringPool& pool,
+                             std::shared_ptr<const void> pin = {}) const;
+
+    struct IrBundleEntry {
+        std::string bare_name;
+        std::uint32_t func_count = 0;
+        std::uint32_t data_offset = 0;
+        std::uint32_t data_size = 0;
+    };
+
+    [[nodiscard]] bool has_v7_ast() const { return has_v7_ext_; }
+    [[nodiscard]] bool is_expanded_ast() const { return v7_is_expanded_; }
+    [[nodiscard]] bool has_macro_defs() const { return v7_has_macro_defs_; }
+    [[nodiscard]] NodeId expanded_root() const { return v7_expanded_root_; }
+    [[nodiscard]] std::uint64_t macro_fingerprint() const { return v7_macro_fingerprint_; }
+
 private:
-    friend MappedCache open_cache(const std::string& path);
+    friend MappedCache open_cache(const std::string& path, bool load_ir);
     friend bool setup_pointers(MappedCache& cache);
 
     void copy_pointers(const MappedCache& other);
@@ -77,30 +107,41 @@ private:
     const std::uint8_t* tags_ = nullptr;
     const std::int64_t* int_vals_ = nullptr;
     const SymId* sym_ids_ = nullptr;
-    // Issue #220: per-node children split into 2 columns
-    // (per-node count + flat concatenation). The legacy
-    // child_begins_/child_counts_ 3-column representation is
-    // gone. child_count_per_node_[i] is the number of
-    // children for node i; child_data_ is the concatenation of
-    // all per-node children. The per-node starting offset is
-    // computed in memory (cum_begins_, below) by setup_pointers.
     const std::uint32_t* child_count_per_node_ = nullptr;
     const NodeId* child_data_ = nullptr;
-    // In-memory cumulative offsets for O(1) child lookup.
-    // cum_begins_[i] = sum of child_count_per_node_[0..i-1].
-    // Filled by setup_pointers from the on-disk per-node
-    // counts; not part of the cache file format.
+    std::uint64_t total_children_ = 0;
     std::vector<std::uint32_t> cum_begins_;
     const std::uint32_t* param_begins_ = nullptr;
     const std::uint32_t* param_counts_ = nullptr;
     const SymId* param_data_ = nullptr;
-    // Issue #73 Phase 2: TypeId per node, populated alongside the
-    // FlatAST type_id SoA column. nullptr means "no type_ids column
-    // in this cache file" (old cache or too-small mmap).
+    std::uint64_t total_params_ = 0;
     const std::uint32_t* type_ids_ = nullptr;
     const std::uint32_t* lines_ = nullptr;
     const std::uint32_t* cols_ = nullptr;
     const std::uint8_t* markers_ = nullptr;
+
+    // Issue #6100 (I2): v7 extended FlatAST columns (from V7AstExtHeader)
+    bool has_v7_ext_ = false;
+    bool v7_is_expanded_ = false;
+    bool v7_has_macro_defs_ = false;
+    NodeId v7_expanded_root_ = NULL_NODE;
+    std::uint64_t v7_macro_fingerprint_ = 0;
+    const double* float_vals_ = nullptr;
+    const NodeId* parents_ = nullptr;
+    const NodeId* param_annot_data_ = nullptr;
+    const std::uint32_t* cap_require_counts_ = nullptr;
+    const std::uint32_t* name_lines_ = nullptr;
+    const std::uint32_t* name_cols_ = nullptr;
+    const std::uint32_t* provenances_ = nullptr;
+    const std::uint8_t* match_info_ptr_ = nullptr;
+    std::size_t match_info_bytes_ = 0;
+    std::uint32_t match_info_count_ = 0;
+    const std::uint32_t* tags_u32_ = nullptr;
+    const std::uint32_t* child_offsets_ = nullptr;
+    const SymId* direct_sym_ids_ = nullptr;
+    const SymId* direct_param_data_ = nullptr;
+    const char* raw_string_buf_ptr_ = nullptr;
+    std::size_t raw_string_buf_bytes_ = 0;
 
     // String pool pointers (from string_offset)
     // Layout: [num_strings:u32, offsets[num_strings]:u32, [len:u32,data:char[]]...]
@@ -111,19 +152,40 @@ private:
 
     // IR module cache (loaded from ir_offset)
     std::vector<aura::ir::IRFunction> ir_functions_;
+    std::vector<IrBundleEntry> ir_bundle_index_;
     std::uint32_t ir_entry_function_id_ = 0;
-    std::vector<std::string> ir_string_pool_;
+    std::uint32_t ir_strings_offset_ = 0;
+    std::uint32_t ir_num_strings_ = 0;
+    const std::uint8_t* ir_section_data_ = nullptr;
+    std::size_t ir_section_size_ = 0;
+    std::shared_ptr<const std::vector<std::string>> ir_string_pool_;
     bool has_ir_cache_ = false;
+    bool ir_loaded_ = false;
+    bool ir_index_loaded_ = false;
+    bool ir_strings_loaded_ = false;
 
     NodeId root_ = NULL_NODE;
     std::size_t num_nodes_ = 0;
 
 public:
     // IR module access
+    // Issue #6100 (I2): lazy IR section decode — load_ir_index() reads only
+    // the compact bundle index table (<0.1 ms), and load_ir_bundle() decodes
+    // one bare define bundle on demand. load_ir() decodes all bundles eagerly.
+    bool load_ir_index();
+    bool load_ir_bundle(std::size_t bundle_idx, std::vector<aura::ir::IRFunction>& out);
+    bool load_ir();
     bool has_ir() const { return has_ir_cache_; }
+    const std::vector<IrBundleEntry>& ir_bundles() const { return ir_bundle_index_; }
     const std::vector<aura::ir::IRFunction>& ir_functions() const { return ir_functions_; }
     std::uint32_t ir_entry() const { return ir_entry_function_id_; }
-    const std::vector<std::string>& ir_strings() const { return ir_string_pool_; }
+    const std::vector<std::string>& ir_strings() const {
+        static const std::vector<std::string> kEmpty;
+        return ir_string_pool_ ? *ir_string_pool_ : kEmpty;
+    }
+    [[nodiscard]] std::shared_ptr<const std::vector<std::string>> ir_strings_shared() const {
+        return ir_string_pool_;
+    }
     // Signature data access (embedded .aura-type)
     bool has_sig() const { return header_ && header_->sig_offset > 0 && header_->sig_size > 0; }
     std::string_view sig_data() const {
@@ -144,10 +206,11 @@ public:
 export bool write_cache(const std::string& path, const FlatAST& flat, const StringPool& pool,
                         NodeId root, std::uint64_t source_mtime = 0,
                         const aura::ir::IRModule* ir_mod = nullptr,
-                        const std::string* sig_data = nullptr);
+                        const std::string* sig_data = nullptr,
+                        const CacheWriteOptions* opts = nullptr);
 
 // Open a cache file via mmap (zero-copy read).
-export MappedCache open_cache(const std::string& path);
+export MappedCache open_cache(const std::string& path, bool load_ir = true);
 
 // Delete a cache file.
 export bool remove_cache(const std::string& path);

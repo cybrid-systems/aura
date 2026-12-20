@@ -1203,7 +1203,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
     // did not contribute to the hit-rate numerator.
     evaluator_.bump_full_relower_count();
     evaluator_.bump_relower_block_hit_rate(0, 1); // 0 incremental, 1 total attempt
-    auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+    auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     std::vector<std::string> cache_hits;
@@ -1527,7 +1527,8 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
     if (vit != ir_cache_v2_.end()) {
         ir_cache_[name] = vit->second.irs;
         ir_cache_bridge_[name] = vit->second.bridges;
-        ir_cache_strings_[name] = vit->second.strings;
+        ir_cache_strings_[name] =
+            std::make_shared<const std::vector<std::string>>(vit->second.strings);
     }
     // Mirror source bookkeeping.
     store_function_source_(name, std::string(source));
@@ -1708,6 +1709,7 @@ bool CompilerService::relower_define_function(const std::string& name, std::size
     // Issue #4311: write [func_idx] for that shape. A leading
     // __top__ on only one side keeps the historical func_idx-1 map
     // (v2 prefix / v1 dropped, or the reverse).
+    (void)materialize_ir_cached_(name);
     auto v1_it = ir_cache_.find(name);
     if (v1_it != ir_cache_.end() && !v1_it->second.empty() && !entry.irs.empty()) {
         const bool v1_top = v1_it->second[0].name == "__top__";

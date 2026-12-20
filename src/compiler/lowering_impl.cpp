@@ -1478,8 +1478,9 @@ static std::uint32_t lower_flat_variable(
                 // Remap ConstString pool indices using cached string pool
                 if (state.cache_strings) {
                     auto str_it = state.cache_strings->find(std::string(name));
-                    if (str_it != state.cache_strings->end() && !str_it->second.empty()) {
-                        auto& str_pool = str_it->second;
+                    if (str_it != state.cache_strings->end() && str_it->second &&
+                        !str_it->second->empty()) {
+                        const auto& str_pool = *str_it->second;
                         for (auto& blk : copy.blocks)
                             for (auto& inst : blk.instructions)
                                 if (inst.opcode == IROpcode::ConstString &&
@@ -2910,7 +2911,7 @@ static IRModule lower_to_ir_impl(
     const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge =
         nullptr,
-    const std::unordered_map<std::string, std::vector<std::string>,
+    const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_strings =
         nullptr,
     const std::string* self_name = nullptr,
@@ -3153,7 +3154,7 @@ IRModule lower_to_ir_with_cache(
     std::vector<std::string>* cache_hits, const Primitives* primitives,
     const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge,
-    const std::unordered_map<std::string, std::vector<std::string>,
+    const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_strings,
     const std::string* self_name, const aura::core::TypeRegistry* type_reg,
     const std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
@@ -3191,7 +3192,7 @@ aura::diag::LowerResult<IRModule> lower_to_ir_with_cache_result(
     std::vector<std::string>* cache_hits, const Primitives* primitives,
     const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge,
-    const std::unordered_map<std::string, std::vector<std::string>,
+    const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_strings,
     const std::string* self_name, const aura::core::TypeRegistry* type_reg,
     const std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,

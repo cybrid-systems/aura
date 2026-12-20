@@ -197,7 +197,11 @@ static void ac5_source_gate() {
     const auto svc = aura_test::service_module_source();
     CHECK(svc.find("#2572") != std::string::npos, "AC5: service cites #2572");
     CHECK(svc.find("ir_cache_strings_[name] = ir_mod.string_pool") != std::string::npos ||
-              svc.find("ir_cache_strings_[name] = ir_mod.string_pool;") != std::string::npos,
+              svc.find("ir_cache_strings_[name] =\n            "
+                       "std::make_shared<const std::vector<std::string>>(ir_mod.string_pool)") !=
+                  std::string::npos ||
+              svc.find("std::make_shared<const std::vector<std::string>>(ir_mod.string_pool)") !=
+                  std::string::npos,
           "AC5: cache_module persists string pool");
     const auto jit_rt = read_file("src/compiler/aura_jit_runtime.cpp");
     CHECK(jit_rt.find("aura_display_value") != std::string::npos,

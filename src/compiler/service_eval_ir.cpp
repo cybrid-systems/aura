@@ -264,7 +264,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     }
 
     // === Normal IR path (with cache awareness) ===
-    auto cache_ptr_local = ir_cache_.empty() ? nullptr : &ir_cache_;
+    auto cache_ptr_local = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     auto ir_mod = lower_to_ir_with_cache_tracked(
         *flat_ptr, *pool_ptr, arena_, cache_ptr_local, nullptr, &evaluator_.primitives(), nullptr,
@@ -631,7 +631,7 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // Issue #4372 / #4587 keep the row when the body stays on the walker.
     ir_value_cell_bindings_.erase(name);
     value_cells.erase(name);
-    auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+    auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     auto ir_mod = lower_to_ir_with_cache_tracked(
@@ -658,7 +658,8 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     }
     if (!bundle.empty()) {
         ir_cache_[name] = bundle;
-        ir_cache_strings_[name] = ir_mod.string_pool;
+        ir_cache_strings_[name] =
+            std::make_shared<const std::vector<std::string>>(ir_mod.string_pool);
         if (auto vit = ir_cache_v2_.find(name); vit != ir_cache_v2_.end()) {
             // The interpreter just took this body. A dirty v2 row would
             // report 'full' for a let-loop even though the bind is clean.

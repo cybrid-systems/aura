@@ -5,6 +5,7 @@
 module;
 
 #include "core/boot_timing.hh"             // Issue #6099: cache hit/miss reporting
+#include "core/sandbox.hh"                 // Issue #6100: macro fingerprint sandbox state
 #include "core/transparent_string_hash.hh" // TransparentStringHash
 #include <sys/stat.h>
 #include <unistd.h>
@@ -15,52 +16,115 @@ import std;
 
 namespace aura::compiler {
 
+namespace {
+
+    std::uint64_t current_macro_expand_fingerprint() noexcept {
+        std::uint64_t fp = 0x6100u;
+        if (aura::core::sandbox::is_sandbox_active())
+            fp |= (1ull << 32);
+        if (const char* cap = std::getenv("AURA_HYGIENE_PASS_CAP"); cap && cap[0] != '\0') {
+            fp ^= std::hash<std::string_view>{}(cap) << 1;
+        }
+        return fp;
+    }
+
+} // namespace
+
+bool CompilerService::try_preload_module_cache(const std::string& path, const std::string& source,
+                                               aura::ast::FlatAST& flat,
+                                               aura::ast::StringPool& pool,
+                                               bool& out_expanded_valid,
+                                               aura::ast::NodeId& out_expanded,
+                                               std::shared_ptr<void>& out_handle) {
+    out_expanded_valid = false;
+    out_expanded = aura::ast::NULL_NODE;
+    out_handle.reset();
+    if (const char* env = std::getenv("AURA_ABFC_PRELOAD");
+        env != nullptr && env[0] == '0' && env[1] == '\0') {
+        return false;
+    }
+    const auto disk_path = module_cache_path(path, source);
+    if (disk_path.empty())
+        return false;
+    auto mc = std::make_shared<aura::compiler::cache::MappedCache>(
+        aura::compiler::cache::open_cache(disk_path, /*load_ir=*/false));
+    if (!mc->valid() || !mc->has_v7_ast())
+        return false;
+    // If the cached AST contains MacroDef nodes under an active sandbox or a
+    // mismatched macro fingerprint, fall back to source parse + macro_expand_all
+    // so capability/hygiene gates run identically (#2023 / #4389).
+    const std::uint64_t cur_fp = current_macro_expand_fingerprint();
+    if (mc->has_macro_defs() &&
+        (aura::core::sandbox::is_sandbox_active() || mc->macro_fingerprint() != cur_fp)) {
+        return false;
+    }
+    if (!mc->restore_to_flat_ast(flat, pool, mc))
+        return false;
+    if (mc->is_expanded_ast() && mc->expanded_root() < flat.size()) {
+        out_expanded_valid = true;
+        out_expanded = mc->expanded_root();
+    }
+    out_handle = std::move(mc);
+    return true;
+}
+
 void CompilerService::cache_module(const std::string& content, const std::string& path,
                                    aura::compiler::Env* module_env, const ModuleSourceAst* parsed) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
     // don't survive re-evaluation via cache_define.
 
-    // Issue #5374: the require path gets the same content-keyed disk cache
-    // compile_module already uses. A hit pre-populates ir_cache_ so the
-    // per-define lowering below is skipped; a miss writes the lowered
-    // bundles at the end. The tree-walker module eval in load_module_file
-    // still runs — the cache skips lowering, not evaluation.
     const auto disk_path = module_cache_path(path, content);
-    aura::compiler::cache::MappedCache disk_cached;
-    if (!disk_path.empty())
-        disk_cached = aura::compiler::cache::open_cache(disk_path);
-    const bool disk_hit = disk_cached.valid() && disk_cached.has_ir();
+    std::shared_ptr<aura::compiler::cache::MappedCache> preloaded_mc;
+    if (parsed && parsed->preloaded_cache) {
+        preloaded_mc =
+            std::static_pointer_cast<aura::compiler::cache::MappedCache>(parsed->preloaded_cache);
+    }
+    std::shared_ptr<aura::compiler::cache::MappedCache> disk_mc;
+    if (preloaded_mc && preloaded_mc->valid() && preloaded_mc->load_ir_index()) {
+        disk_mc = preloaded_mc;
+    } else if (!disk_path.empty()) {
+        auto opened = std::make_shared<aura::compiler::cache::MappedCache>(
+            aura::compiler::cache::open_cache(disk_path, /*load_ir=*/false));
+        if (opened->valid() && opened->load_ir_index())
+            disk_mc = std::move(opened);
+    }
+    // Issue #6100 (I2): a valid v7 .abfc (including zero-function modules) is
+    // a cache hit. Register only the compact bundle index lazily; individual
+    // bundles decode on demand in materialize_ir_cached_().
+    const bool disk_hit = disk_mc != nullptr && disk_mc->valid();
     ::aura::boot_timing::record_ir_cache_hit(disk_hit);
     std::unordered_set<std::string> disk_lowered;
-    if (disk_hit) {
-        // Group the whole bundle before inserting it. A disk snapshot names
-        // every function define#pos; checking ir_cache_ per function would
-        // keep only #0 and drop the inlined callees, so f's call to g became
-        // a call to __top__ on the warm run.
-        std::unordered_map<std::string, std::vector<aura::ir::IRFunction>> bundles;
-        for (const auto& func : disk_cached.ir_functions()) {
-            const auto hash = func.name.rfind('#');
-            const std::string bare =
-                hash == std::string::npos ? func.name : func.name.substr(0, hash);
-            if (bare.empty())
+    if (disk_hit && disk_mc->has_ir()) {
+        const auto& bundles = disk_mc->ir_bundles();
+        for (std::size_t bi = 0; bi < bundles.size(); ++bi) {
+            const auto& bare = bundles[bi].bare_name;
+            if (bare.empty() || has_ir_cached_(bare))
                 continue;
-            auto& bundle = bundles[bare];
-            const bool seen =
-                std::ranges::any_of(bundle, [&](const auto& f) { return f.name == func.name; });
-            if (!seen)
-                bundle.push_back(func);
-        }
-        for (auto& [bare, bundle] : bundles) {
-            if (ir_cache_.count(bare))
-                continue;
-            ir_cache_[bare] = std::move(bundle);
-            ir_cache_strings_[bare] = disk_cached.ir_strings();
+            lazy_ir_cache_[bare] = LazyIrEntry{disk_mc, bi};
             disk_lowered.insert(bare);
         }
     }
 
-    // Issue #5539: the require path already parsed this text. A disk hit
-    // with no module env only needs the define names in the IR bundle.
+    // Issue #5539 / #6100: on a disk hit with no module env, all lowered IR
+    // bundles are already registered above — skip redundant AST scanning and
+    // per-define re-checks.
+    if (disk_hit && module_env == nullptr) {
+        if (!disk_lowered.empty()) {
+            auto shared_src = std::make_shared<const std::string>(content);
+            auto& module_names = module_functions_[path];
+            std::unordered_set<std::string_view> existing_names(module_names.begin(),
+                                                                module_names.end());
+            for (const auto& bare : disk_lowered) {
+                user_bindings_.insert(bare);
+                if (!is_workspace_lambda_define(bare))
+                    store_function_source_(bare, shared_src);
+                if (existing_names.insert(bare).second)
+                    module_names.push_back(bare);
+            }
+        }
+        return;
+    }
+
     const bool have_parsed =
         parsed != nullptr && parsed->flat != nullptr && parsed->pool != nullptr;
     aura::ast::StringPool* pool_ptr = nullptr;
@@ -70,17 +134,6 @@ void CompilerService::cache_module(const std::string& content, const std::string
         pool_ptr = parsed->pool;
         flat_ptr = parsed->flat;
         expanded = parsed->expanded;
-    } else if (disk_hit && module_env == nullptr) {
-        auto shared_src = std::make_shared<const std::string>(content);
-        for (const auto& bare : disk_lowered) {
-            user_bindings_.insert(bare);
-            if (!is_workspace_lambda_define(bare))
-                store_function_source_(bare, shared_src);
-            auto& module_names = module_functions_[path];
-            if (std::ranges::find(module_names, bare) == module_names.end())
-                module_names.push_back(bare);
-        }
-        return;
     } else {
         // Arena-allocate flat/pool so pointers survive (bridge data references them)
         auto alloc = arena_.allocator();
@@ -198,7 +251,7 @@ void CompilerService::cache_module(const std::string& content, const std::string
 
     // Cache each define (IR only — tree-walker already evaluated the module)
     for (auto& [name, node_id] : finder) {
-        if (ir_cache_.count(name)) {
+        if (has_ir_cached_(name)) {
             // Issue #5420: a disk-cache hit already has the IR bundle; the
             // module env still holds the tree-walker closure from eval_flat.
             // Publish the cached closure into that env before returning.
@@ -209,6 +262,7 @@ void CompilerService::cache_module(const std::string& content, const std::string
                     // Issue #5488: a bundle written by a build without the
                     // body gate must not replace the tree-walker closure.
                     ir_cache_.erase(name);
+                    lazy_ir_cache_.erase(name);
                     ir_cache_strings_.erase(name);
                     ir_cache_bridge_.erase(name);
                     disk_lowered.erase(name);
@@ -426,8 +480,8 @@ void CompilerService::cache_module(const std::string& content, const std::string
         aura::ast::NodeId saved_root = flat.root;
         flat.root = node_id;
 
-        bool is_redefine = ir_cache_.count(name) > 0;
-        auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+        bool is_redefine = has_ir_cached_(name);
+        auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
         std::vector<std::string> cache_hits;
         auto ir_mod = lower_to_ir_with_cache_tracked(
@@ -483,7 +537,8 @@ void CompilerService::cache_module(const std::string& content, const std::string
         // (display …) in exported helpers prints garbled/duplicated
         // args (e.g. "hello-oncehello-once" instead of "[flux] hello-once").
         // cache_define already stores ir_cache_strings_; mirror it here.
-        ir_cache_strings_[name] = ir_mod.string_pool;
+        ir_cache_strings_[name] =
+            std::make_shared<const std::vector<std::string>>(ir_mod.string_pool);
         // Self-referencing cached functions need tree-walker fallback
         user_bindings_.insert(name);
         // Issue #5384: a workspace define owns its canonical single-define
@@ -527,8 +582,8 @@ void CompilerService::cache_module(const std::string& content, const std::string
                 // remap the operands — without this the written module fails
                 // validate_ir_module on read-back and the entry never hits.
                 auto remapped = func;
-                if (sit != ir_cache_strings_.end()) {
-                    const auto& strs = sit->second;
+                if (sit != ir_cache_strings_.end() && sit->second) {
+                    const auto& strs = *sit->second;
                     for (auto& block : remapped.blocks) {
                         for (auto& instr : block.instructions) {
                             if (instr.opcode != aura::ir::IROpcode::ConstString ||
@@ -541,9 +596,15 @@ void CompilerService::cache_module(const std::string& content, const std::string
                 disk_mod.functions.push_back(std::move(remapped));
             }
         }
-        if (!disk_mod.functions.empty())
-            aura::compiler::cache::write_cache(disk_path, flat, pool, flat.root, 0, &disk_mod,
-                                               nullptr);
+        // Issue #6100 (I2): write .abfc v7 even for zero-function modules so
+        // warm startup skips parse_to_flat + macro_expand_all for 100% of modules.
+        aura::compiler::cache::CacheWriteOptions wopts;
+        wopts.expanded_root = expanded;
+        wopts.is_expanded = true;
+        wopts.macro_fingerprint = current_macro_expand_fingerprint();
+        aura::compiler::cache::write_cache(disk_path, flat, pool, flat.root, 0,
+                                           disk_mod.functions.empty() ? nullptr : &disk_mod,
+                                           nullptr, &wopts);
     }
 }
 
@@ -593,7 +654,7 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
     if (cache_hit) {
         auto& all_funcs = cached.ir_functions();
         for (auto& [fname, node_id] : finder) {
-            if (ir_cache_.count(fname))
+            if (has_ir_cached_(fname))
                 continue;
             auto dv = flat.get(node_id);
             if (dv.children.empty())
@@ -614,7 +675,7 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
             }
             if (!bundle.empty()) {
                 ir_cache_[fname] = std::move(bundle);
-                ir_cache_strings_[fname] = cached.ir_strings();
+                ir_cache_strings_[fname] = cached.ir_strings_shared();
                 // Issue #5384: same rule as cache_module — a workspace
                 // define keeps its canonical source row.
                 if (!is_workspace_lambda_define(fname))
@@ -644,7 +705,7 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
                 continue;
 
             if (flat.get(body_id).tag == aura::ast::NodeTag::Lambda) {
-                if (ir_cache_.count(fname))
+                if (has_ir_cached_(fname))
                     continue;
                 // Issue #2572: bind_in_env=false (module already injected TW).
                 auto result = cache_define(source, flat, pool, node_id, fname,

@@ -226,6 +226,81 @@ static void ac_deep_path_hits_cache(const std::string& cache_dir) {
     std::filesystem::remove_all(root, ec);
 }
 
+// Issue #6100 (I2): zero-function modules (value-only / re-export) must also
+// write .abfc v7 and hit on warm require, preserving float literals.
+static void ac_i2_zero_function_module_caches(const std::string& cache_dir,
+                                              const std::string& mod_dir) {
+    std::println("\n--- #6100 I2: zero-function module writes and hits .abfc v7 ---");
+    const char* zf_body = "(export zf-val zf-pi)\n(define zf-val 42)\n(define zf-pi 3.5)\n";
+    CHECK(write_mod(mod_dir, "zfmod.aura", zf_body), "write zero-function module");
+    auto load_zf = [&]() {
+        ::aura::config::test_setenv("AURA_PATH", mod_dir.c_str(), 1);
+        CompilerService cs;
+        std::string out = with_stdout_capture([&] {
+            auto req = cs.eval("(require \"zfmod\" all:)");
+            if (!req || (is_error(*req) && !is_string(*req)))
+                return;
+            (void)cs.eval("(begin (display zf-val) (display \":\") (display zf-pi) (newline))");
+        });
+        ::aura::config::test_unsetenv("AURA_PATH");
+        return out;
+    };
+    const std::size_t before = count_cache_files(cache_dir);
+    const std::string cold = load_zf();
+    CHECK(cold.find("42:3.5") != std::string::npos, "I2 zf cold prints 42:3.5");
+    const std::size_t mid = count_cache_files(cache_dir);
+    CHECK(mid == before + 1, "I2 zf cold writes .abfc for zero-function module");
+    const std::string warm = load_zf();
+    CHECK(warm.find("42:3.5") != std::string::npos, "I2 zf warm prints 42:3.5");
+    CHECK(count_cache_files(cache_dir) == mid, "I2 zf warm hits without rewriting");
+}
+
+// Issue #6100 (I2): expanded hygienic macro AST round-trip + corrupted/v6
+// cache safe fallback to source parse.
+static void ac_i2_macro_and_corrupt_fallback(const std::string& cache_dir,
+                                             const std::string& mod_dir) {
+    std::println("\n--- #6100 I2: expanded macro AST + corrupt/old-version fallback ---");
+    const char* mac_body = R"((export mac-twice)
+(define-hygienic-macro (add-twice x) (+ x x))
+(define (mac-twice n) (add-twice (+ n 1)))
+)";
+    CHECK(write_mod(mod_dir, "macmod.aura", mac_body), "write macro module");
+    auto load_mac = [&]() {
+        ::aura::config::test_setenv("AURA_PATH", mod_dir.c_str(), 1);
+        CompilerService cs;
+        std::string out = with_stdout_capture([&] {
+            auto req = cs.eval("(require \"macmod\" all:)");
+            if (!req || (is_error(*req) && !is_string(*req)))
+                return;
+            (void)cs.eval("(begin (display (mac-twice 20)) (newline))");
+        });
+        ::aura::config::test_unsetenv("AURA_PATH");
+        return out;
+    };
+    const std::string cold = load_mac();
+    CHECK(cold.find("42") != std::string::npos, "I2 macro cold returns 42");
+    const std::string warm = load_mac();
+    CHECK(warm.find("42") != std::string::npos, "I2 macro warm returns 42");
+
+    // Corrupt all macmod .abfc files with truncated bytes -> must safely fall back & rewrite.
+    std::error_code ec;
+    int corrupted = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(cache_dir, ec)) {
+        if (!entry.is_regular_file() || entry.path().extension() != ".abfc")
+            continue;
+        if (entry.path().filename().string().find("macmod") != std::string::npos) {
+            std::ofstream out(entry.path(), std::ios::binary | std::ios::trunc);
+            out.write("AURACACH\x06\x00\x00\x00truncated", 21);
+            ++corrupted;
+        }
+    }
+    CHECK(corrupted >= 1, "I2 found macmod .abfc to corrupt");
+    const std::string recovered = load_mac();
+    CHECK(recovered.find("42") != std::string::npos, "I2 corrupt cache safely falls back to 42");
+    const std::string post_warm = load_mac();
+    CHECK(post_warm.find("42") != std::string::npos, "I2 rewritten v7 cache hits cleanly");
+}
+
 } // namespace
 
 int run_test_module_disk_cache() {
@@ -246,6 +321,8 @@ int run_test_module_disk_cache() {
     ac4_warm_literals(mod_dir);
     ac5_multi_define_pools(mod_dir);
     ac_deep_path_hits_cache(modules_dir);
+    ac_i2_zero_function_module_caches(modules_dir, mod_dir);
+    ac_i2_macro_and_corrupt_fallback(modules_dir, mod_dir);
     ::aura::config::test_unsetenv("XDG_CACHE_HOME");
     std::error_code ec;
     std::filesystem::remove_all(cache_dir, ec);

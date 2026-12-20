@@ -2307,6 +2307,7 @@ public:
         // IR cache references arena-allocated FlatAST data;
         // must be cleared after arena reset to avoid dangling pointers.
         ir_cache_.clear();
+        lazy_ir_cache_.clear();
         ir_cache_strings_.clear();
         // Issue #1258: force full dirty on ir_cache_v2_ SoA entries
         // before clear so any concurrent reader sees dirty (not stale
@@ -2401,6 +2402,7 @@ public:
             entry.mark_all_blocks_dirty();
         }
         ir_cache_.clear();
+        lazy_ir_cache_.clear();
         ir_cache_strings_.clear();
         ir_cache_v2_.clear();
         jit_program_memo_.reset();
@@ -2621,7 +2623,7 @@ public:
     // bindings, OR ir_cache_v2_ (post-mutate define cache). Counting v2 hits
     // measures how often define-cache avoids tree-walker fallback.
     [[nodiscard]] bool name_in_ir_define_cache(const std::string& name) const {
-        if (ir_cache_.count(name) || ir_value_cell_bindings_.count(name))
+        if (has_ir_cached_(name) || ir_value_cell_bindings_.count(name))
             return true;
         if (ir_cache_v2_.count(name)) {
             metrics_.tree_walker_define_cache_hits.fetch_add(1, std::memory_order_relaxed);
@@ -3739,6 +3741,7 @@ public:
                 // clean generation (the freshness consults only refused a
                 // v2 row that is PRESENT and dirty, not one that is gone).
                 ir_cache_.erase(it->first);
+                lazy_ir_cache_.erase(it->first);
                 ir_cache_bridge_.erase(it->first);
                 ir_cache_strings_.erase(it->first);
                 it = ir_cache_v2_.erase(it);
@@ -3762,6 +3765,7 @@ public:
             shape_fnkey_names_.erase(shape::make_fn_key(session_id_, victim->first));
             // Issue #4528: same-generation invalidate (see the dirty arm).
             ir_cache_.erase(victim->first);
+            lazy_ir_cache_.erase(victim->first);
             ir_cache_bridge_.erase(victim->first);
             ir_cache_strings_.erase(victim->first);
             ir_cache_v2_.erase(victim);
@@ -5943,20 +5947,23 @@ public:
             // sync_workspace_value_cells_from_env.
             // Mirror cache_define output into v2 (dep_graph populate may have
             // left a source-only shell that previously blocked heavy populate).
+            (void)materialize_ir_cached_(name);
             if (auto cit = ir_cache_.find(name); cit != ir_cache_.end()) {
                 std::vector<aura::ir::ClosureBridgeData> bridge_bundle;
                 if (auto bt = ir_cache_bridge_.find(name); bt != ir_cache_bridge_.end())
                     bridge_bundle = bt->second;
                 std::vector<std::string> strings_bundle;
-                if (auto st = ir_cache_strings_.find(name); st != ir_cache_strings_.end())
-                    strings_bundle = st->second;
+                if (auto st = ir_cache_strings_.find(name);
+                    st != ir_cache_strings_.end() && st->second)
+                    strings_bundle = *st->second;
                 store_define_v2(name, canonical, std::move(cit->second), std::move(bridge_bundle),
                                 std::move(strings_bundle), ir_sample_epoch);
                 auto vit = ir_cache_v2_.find(name);
                 if (vit != ir_cache_v2_.end()) {
                     ir_cache_[name] = vit->second.irs;
                     ir_cache_bridge_[name] = vit->second.bridges;
-                    ir_cache_strings_[name] = vit->second.strings;
+                    ir_cache_strings_[name] =
+                        std::make_shared<const std::vector<std::string>>(vit->second.strings);
                 }
             } else {
                 auto& entry = ir_cache_v2_[name];
@@ -6612,6 +6619,7 @@ public:
 
         for (auto& fname : to_remove) {
             ir_cache_.erase(fname);
+            lazy_ir_cache_.erase(fname);
             ir_cache_bridge_.erase(fname);
             ir_cache_strings_.erase(fname);
             // Issue #4091: drop the FnKey → name side index row.
@@ -6784,7 +6792,14 @@ public:
         aura::ast::FlatAST* flat = nullptr;
         aura::ast::StringPool* pool = nullptr;
         aura::ast::NodeId expanded = aura::ast::NULL_NODE;
+        std::shared_ptr<void> preloaded_cache;
     };
+
+    // Issue #6100 (I2): pre-parse .abfc v7 lookup before parse_to_flat.
+    bool try_preload_module_cache(const std::string& path, const std::string& source,
+                                  aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+                                  bool& out_expanded_valid, aura::ast::NodeId& out_expanded,
+                                  std::shared_ptr<void>& out_handle);
 
     // Parse module content and cache all top-level defines in ir_cache_.
     // Called by Evaluator after each successful module load. `parsed` is
@@ -7699,6 +7714,7 @@ public:
     }
 
     void snapshot_ir_for_disk(const std::string& name) {
+        (void)materialize_ir_cached_(name);
         auto it = ir_cache_.find(name);
         if (it == ir_cache_.end() || it->second.empty())
             return;
@@ -7718,7 +7734,7 @@ public:
         // the gate for the run and re-take it for the binding writes.
         IrGateLock4709 ir_gate(ir_cache_gate_);
         relock_ir_gate_(ir_gate); // #4765
-        auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+        auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
         auto ir_mod = lower_to_ir_with_cache_tracked(
@@ -7973,7 +7989,7 @@ public:
     bool bind_define_env_only(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                               aura::ast::NodeId expanded_root, const std::string& name_str) {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
-        auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+        auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
         auto ir_mod = lower_to_ir_with_cache_tracked(
@@ -7988,7 +8004,7 @@ public:
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         const auto saved_root = flat.root;
         flat.root = expanded_root;
-        auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+        auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
         auto ir_mod = lower_to_ir_with_cache_tracked(
@@ -9913,7 +9929,7 @@ public:
     void set_workspace_tree(void* wt) { evaluator_.set_workspace_tree(wt); }
 
     // Return current number of cached define functions
-    std::size_t cached_function_count() const { return ir_cache_.size(); }
+    std::size_t cached_function_count() const { return ir_cache_.size() + lazy_ir_cache_.size(); }
 
     // Inspect support: expose last parsed AST (for --inspect typecheck etc.)
     const aura::ast::FlatAST& last_flat() const { return *current_ast_; }
@@ -9952,7 +9968,7 @@ public:
     // Check if a cached function exists
     bool has_cached_function(const std::string& name) const {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
-        return ir_cache_.find(name) != ir_cache_.end();
+        return has_ir_cached_(name);
     }
 
     // ---- Phase 5: serve integration (define/exec JSON protocol) ----
@@ -11278,7 +11294,7 @@ private:
             return std::nullopt;
         // Only short-circuit when this is a known define (ir_cache or
         // ir_define map) — leave pure TW lambdas / primitives to normal IR.
-        const bool known_define = ir_cache_.count(name) > 0 || ir_cache_v2_.count(name) > 0 ||
+        const bool known_define = has_ir_cached_(name) || ir_cache_v2_.count(name) > 0 ||
                                   ir_define_env_bindings_.count(name) > 0;
         if (!known_define)
             return std::nullopt;
@@ -11683,6 +11699,69 @@ private:
                        aura::core::TransparentStringHash, std::equal_to<>>
         ir_cache_;
 
+    // Issue #6100 (I2): lazy per-bundle IR materialization from mmapped .abfc v7.
+    // Warm module load registers only the compact bundle index here (<1ms total)
+    // and decodes a bundle on first lookup in ir_cache_.
+    struct LazyIrEntry {
+        std::shared_ptr<aura::compiler::cache::MappedCache> cache;
+        std::size_t bundle_idx = 0;
+    };
+    std::unordered_map<std::string, LazyIrEntry, aura::core::TransparentStringHash, std::equal_to<>>
+        lazy_ir_cache_;
+
+    [[nodiscard]] bool has_ir_cached_(std::string_view name) const {
+        return ir_cache_.find(name) != ir_cache_.end() ||
+               lazy_ir_cache_.find(name) != lazy_ir_cache_.end();
+    }
+
+    [[nodiscard]] bool ir_cache_any_empty_() const noexcept {
+        return ir_cache_.empty() && lazy_ir_cache_.empty();
+    }
+
+    bool materialize_ir_cached_(std::string_view name) {
+        if (ir_cache_.find(name) != ir_cache_.end())
+            return true;
+        const auto lit = lazy_ir_cache_.find(name);
+        if (lit == lazy_ir_cache_.end())
+            return false;
+        auto entry = std::move(lit->second);
+        const std::string key = lit->first;
+        lazy_ir_cache_.erase(lit);
+        if (!entry.cache)
+            return false;
+        std::vector<aura::ir::IRFunction> bundle;
+        if (!entry.cache->load_ir_bundle(entry.bundle_idx, bundle) || bundle.empty())
+            return false;
+        ir_cache_[key] = std::move(bundle);
+        ir_cache_strings_[key] = entry.cache->ir_strings_shared();
+        return true;
+    }
+
+    void materialize_ir_for_ast_(const ast::FlatAST& flat, const ast::StringPool& pool,
+                                 ast::NodeId root) {
+        if (lazy_ir_cache_.empty() || root == ast::NULL_NODE || root >= flat.size())
+            return;
+        std::vector<ast::NodeId> stack;
+        stack.push_back(root);
+        while (!stack.empty()) {
+            const auto id = stack.back();
+            stack.pop_back();
+            if (id == ast::NULL_NODE || id >= flat.size() || flat.is_free_slot(id))
+                continue;
+            const auto nv = flat.get(id);
+            if (nv.tag == ast::NodeTag::Variable && nv.sym_id != ast::INVALID_SYM) {
+                const auto vname = pool.resolve(nv.sym_id);
+                if (!vname.empty() && lazy_ir_cache_.find(vname) != lazy_ir_cache_.end()) {
+                    (void)materialize_ir_cached_(vname);
+                    if (lazy_ir_cache_.empty())
+                        return;
+                }
+            }
+            for (const auto cid : nv.children)
+                stack.push_back(cid);
+        }
+    }
+
     // Issue #272 Cycle 4: pre-bind IR snapshots for disk cache serialization.
     // Captured in cache_define immediately after ir_cache_ is populated,
     // before IRInterpreter env binding can alias/mutate live IR state.
@@ -11702,8 +11781,9 @@ private:
     std::mutex impact_func_mtx_;
     std::shared_ptr<const std::unordered_set<std::size_t>> pending_impact_func_indices_;
     // String pool cached alongside ir_cache_ (same keys).
-    std::unordered_map<std::string, std::vector<std::string>, aura::core::TransparentStringHash,
-                       std::equal_to<>>
+    // Issue #6100 (I2): shared_ptr eliminates O(F*S) per-function copies.
+    std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
+                       aura::core::TransparentStringHash, std::equal_to<>>
         ir_cache_strings_;
 
     // Issue #272: persistent IR runtimes for function-define env bindings.
@@ -12272,7 +12352,7 @@ private:
     void track_define_dependencies(const std::string& def_name, aura::ast::FlatAST& flat,
                                    aura::ast::StringPool& pool) {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
-        if (ir_cache_.empty())
+        if (ir_cache_any_empty_())
             return;
 
         struct DepWalker {
@@ -12291,7 +12371,7 @@ private:
                     // Don't record self-reference. Idempotence + lock
                     // live inside record_dependency (#687 + #1376) —
                     // never touch dep_graph_ directly from this walker.
-                    if (name_str != def_name && self->ir_cache_.count(name_str)) {
+                    if (name_str != def_name && self->has_ir_cached_(name_str)) {
                         self->record_dependency(def_name, name_str);
                     }
                 }
@@ -12471,13 +12551,15 @@ private:
         std::vector<std::string>* cache_hits, const Primitives* primitives,
         const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                                  aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge,
-        const std::unordered_map<std::string, std::vector<std::string>,
+        const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                                  aura::core::TransparentStringHash, std::equal_to<>>* cache_strings,
         const std::string* self_name, const aura::core::TypeRegistry* /*type_reg*/ = nullptr,
         const std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
                                  std::equal_to<>>* value_cells = nullptr,
         std::uint32_t narrowing_evidence = 0) {
         metrics_.hotpath_lowering_calls.fetch_add(1, std::memory_order_relaxed);
+        if (cache == &ir_cache_ && !lazy_ir_cache_.empty())
+            materialize_ir_for_ast_(flat, pool, flat.root);
         install_lowering_compiler_core_hooks();
         auto mod = aura::compiler::lower_to_ir_with_cache(
             flat, pool, arena_, cache, cache_hits, primitives, cache_bridge, cache_strings,

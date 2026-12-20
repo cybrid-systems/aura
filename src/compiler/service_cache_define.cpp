@@ -20,7 +20,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                          const std::string& name_str, bool bind_in_env,
                                          const std::string& module_name) {
     IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
-    bool is_redefine = ir_cache_.count(name_str) > 0;
+    bool is_redefine = has_ir_cached_(name_str);
 
     // === Level 2: Type check via TypeCheckWrap pass ===
     {
@@ -248,6 +248,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         // until a lower that did not embed a stale v1 callee.
         if (refused_stale_callee_4513) {
             ir_cache_.erase(name_str);
+            lazy_ir_cache_.erase(name_str);
             ir_cache_bridge_.erase(name_str);
             ir_cache_strings_.erase(name_str);
         }
@@ -258,7 +259,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         return evaluator_.eval_flat(flat, pool, expanded_root, evaluator_.top_env());
     }
 
-    auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+    auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_bridge_ptr = ir_cache_bridge_.empty() ? nullptr : &ir_cache_bridge_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     std::vector<std::string> cache_hits;
@@ -330,7 +331,8 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     ir_disk_snapshots_[name_str] = disk_bundle_for(name_str, bundle);
     ir_cache_[name_str] = std::move(bundle);
     ir_cache_bridge_[name_str] = std::move(bridge_bundle);
-    ir_cache_strings_[name_str] = ir_mod.string_pool;
+    ir_cache_strings_[name_str] =
+        std::make_shared<const std::vector<std::string>>(ir_mod.string_pool);
     store_function_source_(name_str, std::string(source));
     module_functions_[module_name].push_back(name_str);
 

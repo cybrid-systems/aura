@@ -703,18 +703,23 @@ CompilerService::CompilerService()
     aura::messaging::g_session_exists = [](const std::string& id) -> bool {
         return CompilerService::lookup(id) != nullptr;
     };
+    // Issue #6100 (I2): pre-parse .abfc v7 lookup (skips parse_to_flat + macro_expand_all).
+    evaluator_.set_module_cache_preload_callback(
+        [this](const std::string& path, const std::string& source, aura::ast::FlatAST& flat,
+               aura::ast::StringPool& pool, bool& out_expanded_valid,
+               aura::ast::NodeId& out_expanded, std::shared_ptr<void>& out_handle) {
+            return try_preload_module_cache(path, source, flat, pool, out_expanded_valid,
+                                            out_expanded, out_handle);
+        });
+
     // Cache module defines in IR after each import (incl. recursive fns)
     evaluator_.set_module_loaded_callback(
         [this](const std::string& content, const std::string& path, aura::compiler::Env* module_env,
-               aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId expanded) {
-            // Issue #5488: the three prerequisites (named-let/value-define
-            // FnCheck scopes, and the #4618/#4372 body gate on the lowering and
-            // disk-hit paths) are fixed. Default remains the tree-walker face
-            // until the performance issue decides whether module IR should be
-            // default; AURA_MODULE_IR_BIND=1 exercises the binding.
+               aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId expanded,
+               std::shared_ptr<void> preloaded_cache) {
             const bool bind_module_env = std::getenv("AURA_MODULE_IR_BIND") != nullptr;
-            // Issue #5539: this is the parse load_module_file just finished.
-            ModuleSourceAst parsed{flat, pool, expanded};
+            // Issue #5539 / #6100: hand over the AST and any preloaded .abfc handle.
+            ModuleSourceAst parsed{flat, pool, expanded, std::move(preloaded_cache)};
             cache_module(content, path, bind_module_env ? module_env : nullptr, &parsed);
         });
 

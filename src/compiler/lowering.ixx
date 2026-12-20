@@ -127,7 +127,7 @@ export struct LoweringState {
     const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge =
         nullptr;
-    const std::unordered_map<std::string, std::vector<std::string>,
+    const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_strings =
         nullptr;
     // Issue #272 Cycle 3: top-level value defines bound via IR (name → cell index).
@@ -531,7 +531,7 @@ export aura::ir::IRModule lower_to_ir_with_cache(
     const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge =
         nullptr,
-    const std::unordered_map<std::string, std::vector<std::string>,
+    const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_strings =
         nullptr,
     const std::string* self_name = nullptr, const aura::core::TypeRegistry* type_reg = nullptr,
@@ -584,7 +584,7 @@ export aura::diag::LowerResult<aura::ir::IRModule> lower_to_ir_with_cache_result
     const std::unordered_map<std::string, std::vector<aura::ir::ClosureBridgeData>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_bridge =
         nullptr,
-    const std::unordered_map<std::string, std::vector<std::string>,
+    const std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>,
                              aura::core::TransparentStringHash, std::equal_to<>>* cache_strings =
         nullptr,
     const std::string* self_name = nullptr, const aura::core::TypeRegistry* type_reg = nullptr,

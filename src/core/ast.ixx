@@ -222,9 +222,9 @@ export enum class NodeTag : std::uint32_t {
 // add_node; reset() / clear() clears the whole field.
 export enum class SummaryFlag : std::uint32_t {
     None = 0,
-    HasMacroDef = 1u << 0,          // NodeTag::MacroDef → tree-walker fallback
-    HasDefineType = 1u << 1,        // NodeTag::DefineType → tree-walker fallback
-    HasDefineModule = 1u << 2,      // NodeTag::DefineModule → tree-walker fallback
+    HasMacroDef = 1u << 0u,         // NodeTag::MacroDef → tree-walker fallback
+    HasDefineType = 1u << 1u,       // NodeTag::DefineType → tree-walker fallback
+    HasDefineModule = 1u << 2u,     // NodeTag::DefineModule → tree-walker fallback
     HasLambdaDotted = 1u << 3,      // Lambda with int_value!=0 (dotted rest param)
     HasTypeAnnotVar = 1u << 4,      // TypeAnnotation with int_value!=0 (3-arg form)
     HasSet = 1u << 5,               // NodeTag::Set (set! special form)
@@ -318,18 +318,22 @@ public:
         // only a genuinely new name takes the write lock (and re-probes,
         // since another writer may have inserted it in between).
         {
-            std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
-            if (auto hit = probe_unlocked(s))
-                return *hit;
+            const std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
+            if (ro_span_.empty()) {
+                if (const auto hit = probe_unlocked(s))
+                    return *hit;
+            }
         }
-        std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+        const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+        if (!ro_span_.empty())
+            materialize_ro_buf_unlocked_();
 
-        auto hash = hash_str(s);
-        auto mask = hash_capacity_ - 1;
+        const auto hash = hash_str(s);
+        const auto mask = hash_capacity_ - 1;
         auto idx = hash & mask;
 
         while (hash_tbl_[idx] != INVALID_SYM) {
-            auto existing = hash_tbl_[idx];
+            const auto existing = hash_tbl_[idx];
             // Use resolve_unlocked here — intern() already holds the
             // write_lock, so calling resolve() would deadlock trying to
             // re-acquire the same shared_mutex as a shared_lock.
@@ -352,26 +356,105 @@ public:
         return offset;
     }
 
+    // Issue #6100 (I2): bulk-intern an indexed string table under one write
+    // lock with a single pre-sized hash table allocation (zero lock/rehash
+    // churn when restoring a module StringPool from .abfc v7).
+    template <typename Getter>
+    std::vector<SymId> bulk_intern(const Getter& getter, std::uint32_t count) {
+        std::vector<SymId> out(count, INVALID_SYM);
+        if (count == 0)
+            return out;
+        const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+        if (!ro_span_.empty())
+            materialize_ro_buf_unlocked_();
+        const std::uint64_t need_entries = static_cast<std::uint64_t>(entry_count_) + count;
+        std::uint32_t target_cap = hash_capacity_ > 64 ? hash_capacity_ : 64;
+        while (static_cast<std::uint64_t>(target_cap) < need_entries * 2 &&
+               target_cap <= (1u << 29u)) {
+            target_cap *= 2;
+        }
+        if (target_cap > hash_capacity_)
+            rehash(target_cap);
+
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const std::string_view str = getter(i);
+            if (str.empty()) {
+                out[i] = 0;
+                continue;
+            }
+            const auto hash = hash_str(str);
+            const auto mask = hash_capacity_ - 1;
+            auto idx = hash & mask;
+            bool found = false;
+            while (hash_tbl_[idx] != INVALID_SYM) {
+                const auto existing = hash_tbl_[idx];
+                if (resolve_unlocked(existing) == str) {
+                    out[i] = existing;
+                    found = true;
+                    break;
+                }
+                idx = (idx + 1) & mask;
+            }
+            if (!found) {
+                const auto offset = push_entry(str);
+                hash_tbl_[idx] = offset;
+                ++entry_count_;
+                if (entry_count_ * 2 > hash_capacity_)
+                    rehash(hash_capacity_ * 2);
+                out[i] = offset;
+            }
+        }
+        return out;
+    }
+
+    // Issue #6100 (I2): zero-copy read-only bind over an mmapped .abfc v7
+    // raw StringPool buffer. resolve() reads resolve_snap_ lock-free with
+    // zero allocations or hashing; any subsequent intern()/find_by_name()
+    // materializes buf_ and hash_tbl_ transparently.
+    [[nodiscard]] bool empty_for_readonly_bind() const noexcept {
+        return ro_span_.empty() && entry_count_ == 0 && buf_.size() == kEntryHeader + 1;
+    }
+
+    bool bind_readonly_buf(const char* data, std::size_t size,
+                           std::shared_ptr<const void> pin) noexcept {
+        if (data == nullptr || size < kEntryHeader + 1 || !pin)
+            return false;
+        const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+        ro_pin_ = std::move(pin);
+        ro_span_ = std::span<const char>(data, size);
+        resolve_snap_.data.store(data, std::memory_order_release);
+        resolve_snap_.size.store(size, std::memory_order_release);
+        return true;
+    }
+
+    [[nodiscard]] std::span<const char> raw_buf_view() const noexcept {
+        if (!ro_span_.empty())
+            return ro_span_;
+        return {buf_.data(), buf_.size()};
+    }
+
     // Resolve a SymId back to string_view. Issue #6073: lock-free read
     // against retired-buffer snapshot (append-only; old backing buffers stay
     // alive until ~StringPool() so concurrent intern() never invalidates an
     // active reader or returned string_view). Falls back to shared_lock only
     // before the snapshot is initialized (e.g. immediately after copy/move).
-    std::string_view resolve(SymId id) const {
+    std::string_view resolve(SymId sym_id) const {
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
         const std::size_t snap_size = resolve_snap_.size.load(std::memory_order_acquire);
         const char* const snap_data = resolve_snap_.data.load(std::memory_order_acquire);
         if (snap_data != nullptr) [[likely]] {
-            if (static_cast<std::size_t>(id) + kEntryHeader > snap_size)
+            const std::span<const char> snap_span(snap_data, snap_size);
+            if (static_cast<std::size_t>(sym_id) + kEntryHeader > snap_span.size())
                 return {};
-            const char* const entry_ptr = snap_data + id;
-            const auto entry_len = load_entry_len(entry_ptr);
-            if (static_cast<std::size_t>(id) + kEntryHeader + entry_len > snap_size)
+            const auto entry_slice = snap_span.subspan(sym_id);
+            const auto entry_len = load_entry_len(entry_slice.data());
+            if (static_cast<std::size_t>(sym_id) + kEntryHeader + entry_len > snap_span.size())
                 return {};
-            return std::string_view(entry_ptr + kEntryHeader, entry_len);
+            const auto text_slice = entry_slice.subspan(kEntryHeader, entry_len);
+            return std::string_view(text_slice.data(), text_slice.size());
         }
         const std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
-        return resolve_unlocked(id);
+        return resolve_unlocked(sym_id);
     }
 
     // Issue #372: reverse name → SymId lookup.
@@ -399,6 +482,15 @@ public:
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
         if (s.empty())
             return SymId{0};
+        if (!ro_span_.empty()) {
+            read_lock.unlock();
+            {
+                const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+                if (!ro_span_.empty())
+                    materialize_ro_buf_unlocked_();
+            }
+            read_lock.lock();
+        }
         auto hash = hash_str(s);
         auto mask = hash_capacity_ - 1;
         auto idx = hash & mask;
@@ -578,6 +670,7 @@ public:
     void reset() {
         resolve_snap_.size.store(0, std::memory_order_release);
         retire_current_snap();
+        ro_span_ = {};
         buf_.clear();
         push_entry(std::string_view{});
         hash_tbl_.clear();
@@ -608,6 +701,8 @@ public:
     };
     [[nodiscard]] std::shared_ptr<const Image> capture_image() {
         std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+        if (!ro_span_.empty())
+            materialize_ro_buf_unlocked_();
         auto img = std::make_shared<Image>();
         const Image* base = image_base_.get();
         img->buf =
@@ -690,13 +785,60 @@ private:
         }
     }
 
+    void materialize_ro_buf_unlocked_() const {
+        if (ro_span_.empty())
+            return;
+        const auto src_span = ro_span_;
+        buf_.assign(src_span.begin(), src_span.end());
+        // Count entries to pre-size hash_tbl_ in one shot.
+        std::uint32_t cnt = 0;
+        std::size_t pos = kEntryHeader + 1; // skip sentinel at offset 0
+        while (pos + kEntryHeader <= src_span.size()) {
+            const auto entry_slice = src_span.subspan(pos);
+            const auto len = load_entry_len(entry_slice.data());
+            if (pos + kEntryHeader + len + 1 > src_span.size())
+                break;
+            ++cnt;
+            pos += kEntryHeader + len + 1;
+        }
+        std::uint32_t target_cap = 64;
+        while (static_cast<std::uint64_t>(target_cap) < static_cast<std::uint64_t>(cnt) * 2 &&
+               target_cap <= (1u << 29u)) {
+            target_cap *= 2;
+        }
+        hash_tbl_.assign(target_cap, INVALID_SYM);
+        hash_capacity_ = target_cap;
+        entry_count_ = 0;
+        const auto mask = hash_capacity_ - 1;
+        pos = kEntryHeader + 1;
+        while (pos + kEntryHeader <= src_span.size()) {
+            const auto entry_slice = src_span.subspan(pos);
+            const auto len = load_entry_len(entry_slice.data());
+            if (pos + kEntryHeader + len + 1 > src_span.size())
+                break;
+            const auto text_slice = entry_slice.subspan(kEntryHeader, len);
+            const std::string_view entry_view(text_slice.data(), text_slice.size());
+            auto idx = hash_str(entry_view) & mask;
+            while (hash_tbl_[idx] != INVALID_SYM)
+                idx = (idx + 1) & mask;
+            hash_tbl_[idx] = static_cast<SymId>(pos);
+            ++entry_count_;
+            pos += kEntryHeader + len + 1;
+        }
+        ro_span_ = {};
+        // Keep ro_pin_ alive until ~StringPool so any concurrent lock-free
+        // resolve() reader that sampled ro_span_ stays safe (#6073).
+    }
+
     // Backing store: contiguous null-terminated strings
-    cow::TrackedColumn<char> buf_;
+    mutable cow::TrackedColumn<char> buf_;
 
     // Open-addressing hash table (SymId → offset into buf_)
-    cow::TrackedColumn<SymId> hash_tbl_;
-    std::uint32_t hash_capacity_ = 0;
-    std::uint32_t entry_count_ = 0;
+    mutable cow::TrackedColumn<SymId> hash_tbl_;
+    mutable std::uint32_t hash_capacity_ = 0;
+    mutable std::uint32_t entry_count_ = 0;
+    mutable std::span<const char> ro_span_{};
+    std::shared_ptr<const void> ro_pin_;
     // Issue #6073: lock-free resolve() snapshot. Writers (holding mtx_
     // uniquely or constructing/resetting) append to snap_cur_ and publish
     // (data, size) with release ordering. Growth retires old backing buffers
@@ -2070,6 +2212,8 @@ public:
         // the old buffer moves to the graveyard — alive for in-flight
         // readers, reclaimed at ~FlatAST / cap-erase under this exclusive
         // section.
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         if (children_.size() == children_.capacity()) {
             std::vector<PersistentChildVector<NodeId>> children_grown;
             children_grown.reserve(children_.capacity() * 2 + 4);
@@ -2220,6 +2364,49 @@ public:
     // leaving aliased PCV slots sharing one control block (#300).
     cow::TrackedColumn<PersistentChildVector<NodeId>, std::vector<PersistentChildVector<NodeId>>>
         children_;
+    // Issue #6100 (I2): optional zero-copy read-only view over an mmapped .abfc v7
+    // cache. Pinned by cache_pin_; any structural write materializes children_.
+    std::shared_ptr<const void> cache_pin_;
+    std::span<const std::uint32_t> ro_child_offsets_{};
+    std::span<const std::uint32_t> ro_child_counts_{};
+    std::span<const NodeId> ro_child_data_{};
+    std::size_t ro_child_node_count_ = 0;
+    std::size_t ro_total_children_ = 0;
+
+    [[nodiscard]] std::size_t children_col_size_() const noexcept {
+        return ro_child_node_count_ > 0 ? ro_child_node_count_ : children_.size();
+    }
+
+    [[nodiscard]] std::span<const NodeId> node_children_span_(NodeId node_id) const noexcept {
+        if (ro_child_node_count_ > 0) {
+            if (node_id >= ro_child_node_count_)
+                return {};
+            return ro_child_data_.subspan(ro_child_offsets_[node_id], ro_child_counts_[node_id]);
+        }
+        if (node_id >= children_.size())
+            return {};
+        return {children_[node_id].data(), children_[node_id].size()};
+    }
+
+    void materialize_ro_children_() {
+        if (ro_child_node_count_ == 0)
+            return;
+        children_.resize(ro_child_node_count_);
+        for (std::size_t idx = 0; idx < ro_child_node_count_; ++idx) {
+            const auto off = ro_child_offsets_[idx];
+            const auto cnt = ro_child_counts_[idx];
+            if (cnt > 0 && static_cast<std::size_t>(off) + cnt <= ro_child_data_.size()) {
+                const auto child_slice = ro_child_data_.subspan(off, cnt);
+                children_[idx] =
+                    PersistentChildVector<NodeId>(child_slice.begin(), child_slice.end());
+            }
+        }
+        ro_child_offsets_ = {};
+        ro_child_counts_ = {};
+        ro_child_data_ = {};
+        ro_child_node_count_ = 0;
+        ro_total_children_ = 0;
+    }
     // Issue #2959 fix: graveyard for children_ buffers swapped out by
     // restore_children_locked. Lock-free get() readers copy PCV handles
     // out of the buffer without holding any lock (seqlock fast path);
@@ -3969,6 +4156,12 @@ public:
         , float_val_(std::move(other.float_val_))
         , sym_id_(std::move(other.sym_id_))
         , children_(std::move(other.children_))
+        , cache_pin_(std::move(other.cache_pin_))
+        , ro_child_offsets_(std::exchange(other.ro_child_offsets_, {}))
+        , ro_child_counts_(std::exchange(other.ro_child_counts_, {}))
+        , ro_child_data_(std::exchange(other.ro_child_data_, {}))
+        , ro_child_node_count_(std::exchange(other.ro_child_node_count_, 0))
+        , ro_total_children_(std::exchange(other.ro_total_children_, 0))
         , children_retired_(std::move(other.children_retired_))
         , parent_(std::move(other.parent_))
         , incoming_parent_edges_(std::move(other.incoming_parent_edges_))
@@ -4098,6 +4291,12 @@ public:
             float_val_ = std::move(other.float_val_);
             sym_id_ = std::move(other.sym_id_);
             children_ = std::move(other.children_);
+            cache_pin_ = std::move(other.cache_pin_);
+            ro_child_offsets_ = std::exchange(other.ro_child_offsets_, {});
+            ro_child_counts_ = std::exchange(other.ro_child_counts_, {});
+            ro_child_data_ = std::exchange(other.ro_child_data_, {});
+            ro_child_node_count_ = std::exchange(other.ro_child_node_count_, 0);
+            ro_total_children_ = std::exchange(other.ro_total_children_, 0);
             children_retired_ = std::move(other.children_retired_);
             parent_ = std::move(other.parent_);
             incoming_parent_edges_ = std::move(other.incoming_parent_edges_);
@@ -4234,6 +4433,12 @@ public:
         , float_val_(other.float_val_)
         , sym_id_(other.sym_id_)
         , children_(other.children_)
+        , cache_pin_(other.cache_pin_)
+        , ro_child_offsets_(other.ro_child_offsets_)
+        , ro_child_counts_(other.ro_child_counts_)
+        , ro_child_data_(other.ro_child_data_)
+        , ro_child_node_count_(other.ro_child_node_count_)
+        , ro_total_children_(other.ro_total_children_)
         , parent_(other.parent_)
         , incoming_parent_edges_(other.incoming_parent_edges_)
         , incoming_parent_index_dirty_(
@@ -5601,7 +5806,7 @@ public:
         // node. Fail closed to the same default NodeView as the
         // stale-NodeId path instead of reading past a lagging column.
         if (id >= tag_.size() || id >= int_val_.size() || id >= float_val_.size() ||
-            id >= sym_id_.size() || id >= children_.size() || id >= param_begin_.size() ||
+            id >= sym_id_.size() || id >= children_col_size_() || id >= param_begin_.size() ||
             id >= param_count_.size()) {
             // Defensive: stale or invalid NodeId. Return a default
             // NodeView (empty spans, NULL_NODE-like values). The
@@ -5643,7 +5848,7 @@ public:
             // callers can read it without a separate flat.type_id()
             // lookup. Same value as flat.type_id(id).
             .type_id = id < type_id_.size() ? type_id_[id] : 0u,
-            .children = std::span<const NodeId>(children_[id].data(), children_[id].size()),
+            .children = node_children_span_(id),
             // Issue #2451: read begin/count under post-parse contract
             // (pair published with count last after arena fill).
             .params = std::span(param_data_.data() + param_begin_[id], param_count_[id]),
@@ -5669,7 +5874,7 @@ public:
     // first. Bound every column this view indexes.
     NodeView assemble_nodeview_core(NodeId node) const {
         if (node >= tag_.size() || node >= int_val_.size() || node >= float_val_.size() ||
-            node >= sym_id_.size() || node >= children_.size() || node >= param_begin_.size() ||
+            node >= sym_id_.size() || node >= children_col_size_() || node >= param_begin_.size() ||
             node >= param_count_.size()) {
             return NodeView{
                 .id = node,
@@ -5695,7 +5900,7 @@ public:
             .line = 0,
             .col = 0,
             .type_id = 0u,
-            .children = std::span<const NodeId>(children_[node].data(), children_[node].size()),
+            .children = node_children_span_(node),
             .params = std::span(param_data_.data() + param_begin_[node], param_count_[node]),
             .param_annotations =
                 std::span(param_annot_data_.data() + param_begin_[node], param_count_[node]),
@@ -6250,18 +6455,7 @@ public:
         // want to count how often callers probe with bad ids
         // (cheap error metric).
         children_call_count_.fetch_add(1, std::memory_order_relaxed);
-        if (id >= children_.size())
-            return {};
-        // WARNING (Issue #370 / #2036): the returned std::span borrows
-        // the underlying storage. If callers cache this span
-        // across mutations (set_child / insert_child /
-        // remove_child / rollback_to_size), the span WILL
-        // dangle when the storage's last shared_ptr is
-        // released. Prefer children_safe / children_default
-        // (SafePCVSpan) for multi-round AI agent loops; reserve
-        // raw children(id) for single-statement use within the
-        // same mutation boundary.
-        return std::span<const NodeId>(children_[id].data(), children_[id].size());
+        return node_children_span_(id);
     }
 
     // Issue #370: lifetime-pinned accessor. Returns a
@@ -6276,6 +6470,15 @@ public:
         children_safe_view_count_.fetch_add(1, std::memory_order_relaxed);
         pcv_pin_count_.fetch_add(1, std::memory_order_relaxed);
         children_column_soa_hits_.fetch_add(1, std::memory_order_relaxed);
+        if (ro_child_node_count_ > 0) {
+            if (id >= ro_child_node_count_)
+                return {};
+            const auto child_span = node_children_span_(id);
+            const auto ng = (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
+            return SafePCVSpan<NodeId>(child_span, static_cast<std::uint32_t>(id),
+                                       static_cast<std::uint64_t>(generation_),
+                                       wrap_epoch_.load(std::memory_order_relaxed), ng);
+        }
         if (id >= children_.size())
             return {};
         auto keep = share_storage(children_[id]);
@@ -6396,6 +6599,15 @@ public:
     void sync_dense_columns_from_pcv() const {
         dense_columns_pcv_sync_total_.fetch_add(1, std::memory_order_relaxed);
         child_data_.clear();
+        if (ro_child_node_count_ > 0) {
+            child_begin_.assign(ro_child_offsets_.begin(), ro_child_offsets_.end());
+            child_count_.assign(ro_child_counts_.begin(), ro_child_counts_.end());
+            child_cap_.assign(ro_child_counts_.begin(), ro_child_counts_.end());
+            child_data_.assign(ro_child_data_.begin(), ro_child_data_.end());
+            dense_child_live_ = ro_total_children_;
+            dense_dirty_ = false;
+            return;
+        }
         child_begin_.assign(children_.size(), 0);
         child_count_.assign(children_.size(), 0);
         child_cap_.assign(children_.size(), 0);
@@ -6620,6 +6832,8 @@ public:
     // mutation, use insert_child / remove_child / set_child
     // (which return a new PCV and assign back to children_[id]).
     std::span<const NodeId> children_mutable(NodeId id) {
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         if (id >= children_.size())
             return {};
         return std::span<const NodeId>(children_[id].data(), children_[id].size());
@@ -7073,7 +7287,9 @@ public:
     // When a snapshot still aliases storage, cow_* falls back to with_* COW
     // and flatast_locked_move_out_cow_total bumps (#2906 AC3 correctness).
     void set_child_locked(NodeId id, std::uint32_t idx, NodeId child, bool keep_caller_edge = false)
-        pre(id < children_.size()) {
+        pre(id < children_col_size_()) {
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         contract_assert(id < children_.size());
         auto list = std::move(children_[id]);
         if (idx >= list.size()) {
@@ -7138,6 +7354,8 @@ public:
         }
     }
     void insert_child_locked(NodeId id, std::uint32_t idx, NodeId child) {
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         auto pos = std::min(static_cast<std::uint32_t>(children_[id].size()), idx);
         // Issue #1689: shift indices of edges at/after pos before insert
         // (reads children_[id] while still installed).
@@ -7189,6 +7407,8 @@ public:
         }
     }
     void remove_child_locked(NodeId id, std::uint32_t idx) {
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         if (idx >= children_[id].size())
             return;
         auto cid = children_[id][idx];
@@ -7238,7 +7458,7 @@ public:
     }
 
     // Issue #2418: ACQUIRES(structural_mtx_) only — never nests metadata.
-    void set_child(NodeId id, std::uint32_t idx, NodeId child) pre(id < children_.size()) {
+    void set_child(NodeId id, std::uint32_t idx, NodeId child) pre(id < children_col_size_()) {
         // Issue #222: acquire the structural mutation guard. The
         // guard's dtor bumps generation_ + releases the lock.
         // Issue #1624: Contracts on public structural mutate entry.
@@ -7253,7 +7473,7 @@ public:
     // set_child() drops the caller's edge and leaves the caller
     // holding a node with no owner.
     void set_child_keep_caller_edge(NodeId id, std::uint32_t idx, NodeId child)
-        pre(id < children_.size()) {
+        pre(id < children_col_size_()) {
         StructuralMutationGuard guard(this);
         set_child_locked(id, idx, child, /*keep_caller_edge=*/true);
     }
@@ -7357,6 +7577,19 @@ public:
         // wholesale) — same reader discipline as get_soa_safe. Single-
         // threaded callers pay one uncontended shared lock.
         SoAReadGuard guard(this);
+        if (ro_child_node_count_ > 0) {
+            std::vector<PersistentChildVector<NodeId>> out(ro_child_node_count_);
+            for (std::size_t idx = 0; idx < ro_child_node_count_; ++idx) {
+                const auto off = ro_child_offsets_[idx];
+                const auto cnt = ro_child_counts_[idx];
+                if (cnt > 0 && static_cast<std::size_t>(off) + cnt <= ro_child_data_.size()) {
+                    const auto child_slice = ro_child_data_.subspan(off, cnt);
+                    out[idx] =
+                        PersistentChildVector<NodeId>(child_slice.begin(), child_slice.end());
+                }
+            }
+            return out;
+        }
         return children_.view(); // vector copy ctor; each PCV is shared_ptr copy
     }
 
@@ -7399,6 +7632,8 @@ public:
     // bidirectional canary) before the lock is released by the outer
     // StructuralMutationGuard.
     void restore_children_locked(std::vector<PersistentChildVector<NodeId>>&& snapshot) {
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         // Issue #487: pad the snapshot up to children_'s current
         // size before the move. Without padding, if the in-flight
         // mutation added nodes (e.g. set-code inside a MutationBoundary
@@ -8485,6 +8720,12 @@ public:
         int_val_.clear();
         float_val_.clear();
         sym_id_.clear();
+        ro_child_offsets_ = {};
+        ro_child_counts_ = {};
+        ro_child_data_ = {};
+        ro_child_node_count_ = 0;
+        ro_total_children_ = 0;
+        cache_pin_.reset();
         children_.clear();
         // Issue #3402: drop the dense mirror; next children_columnar
         // rebuilds from children_ (now empty).
@@ -8902,6 +9143,233 @@ public:
     //
     // v1 omits side-data (mutation_log_, match_info_, region_by_*,
     // root stay default). v2 includes all five fields.
+    // Issue #6100 (I2): bulk column-copy restore from mmap'd .abfc v7 cache
+    // directly into a freshly constructed module-arena FlatAST (skips parser).
+    struct CacheBulkMatchEntry {
+        NodeId node_id = NULL_NODE;
+        bool has_wildcard = false;
+        std::vector<SymId> used_constructors;
+        std::vector<SymId> candidate_constructors;
+    };
+
+    struct CacheBulkData {
+        std::uint32_t num_nodes = 0;
+        NodeId root = NULL_NODE;
+        const std::uint8_t* tags = nullptr;
+        const std::int64_t* int_vals = nullptr;
+        const double* float_vals = nullptr;
+        const SymId* sym_ids = nullptr; // already mapped to StringPool SymIds
+        const std::uint32_t* child_counts = nullptr;
+        const NodeId* child_data = nullptr;
+        std::size_t total_children = 0;
+        const NodeId* parents = nullptr;
+        const std::uint32_t* param_begins = nullptr;
+        const std::uint32_t* param_counts = nullptr;
+        const SymId* param_data = nullptr; // already mapped to StringPool SymIds
+        const NodeId* param_annot_data = nullptr;
+        std::size_t total_params = 0;
+        const std::uint32_t* cap_require_counts = nullptr;
+        const std::uint32_t* lines = nullptr;
+        const std::uint32_t* cols = nullptr;
+        const std::uint32_t* name_lines = nullptr;
+        const std::uint32_t* name_cols = nullptr;
+        const std::uint8_t* markers = nullptr;
+        const std::uint32_t* provenances = nullptr;
+        const std::uint32_t* type_ids = nullptr;
+        const std::vector<CacheBulkMatchEntry>* match_entries = nullptr;
+        // Issue #6100 (I2): when cache_pin and child_offsets are provided, bind
+        // SoA columns directly as zero-copy read-only views over the mmapped .abfc.
+        const std::uint32_t* tags_u32 = nullptr;
+        const std::uint32_t* child_offsets = nullptr;
+        std::shared_ptr<const void> cache_pin;
+    };
+
+    void bulk_load_from_cache(const CacheBulkData& data) {
+        const std::size_t count = data.num_nodes;
+        if (count == 0)
+            return;
+
+        static_assert(sizeof(NodeTag) == sizeof(std::uint32_t));
+        const bool zero_copy = (data.cache_pin != nullptr && data.child_offsets != nullptr &&
+                                data.tags_u32 != nullptr);
+
+        // Tags (AtomicTrackedColumn) + linear ops count + Define version minting.
+        {
+            std::uint64_t linear_live = 0;
+            if (zero_copy) {
+                cache_pin_ = data.cache_pin;
+                const auto* tag_ptr = reinterpret_cast<const NodeTag*>(data.tags_u32);
+                const std::span<const NodeTag> tag_span(tag_ptr, count);
+                for (std::size_t idx = 0; idx < count; ++idx) {
+                    const auto tag_val = tag_span[idx];
+                    if (is_linear_op_tag(tag_val))
+                        ++linear_live;
+                    if (tag_val == NodeTag::Define)
+                        mint_define_ver(static_cast<NodeId>(idx));
+                }
+                tag_.bind_readonly(tag_ptr, count);
+            } else {
+                const std::span<const std::uint8_t> tags_span(data.tags, count);
+                std::vector<NodeTag> tag_tmp(count);
+                for (std::size_t idx = 0; idx < count; ++idx) {
+                    const auto tag_val = static_cast<NodeTag>(tags_span[idx]);
+                    tag_tmp[idx] = tag_val;
+                    if (is_linear_op_tag(tag_val))
+                        ++linear_live;
+                    if (tag_val == NodeTag::Define)
+                        mint_define_ver(static_cast<NodeId>(idx));
+                }
+                tag_.assign_from_raw(tag_tmp.data(), count);
+            }
+            linear_ops_live_.store(linear_live, std::memory_order_relaxed);
+        }
+
+        const auto bind_or_copy_col = [count, zero_copy](auto& col, const auto* src) {
+            using T = typename std::remove_reference_t<decltype(col)>::value_type;
+            if constexpr (requires { col.bind_readonly(src, count); }) {
+                if (zero_copy) {
+                    if (src != nullptr)
+                        col.bind_readonly(src, count);
+                    else
+                        col.bind_readonly_fill(T{}, count);
+                } else if (src != nullptr) {
+                    col.assign_from_raw(src, count);
+                } else {
+                    const std::vector<T> zeros(count, T{});
+                    col.assign_from_raw(zeros.data(), count);
+                }
+            } else {
+                col.resize(count);
+                if (src != nullptr)
+                    std::memcpy(col.data(), src, count * sizeof(T));
+            }
+        };
+
+        bind_or_copy_col(int_val_, data.int_vals);
+        bind_or_copy_col(float_val_, data.float_vals);
+        bind_or_copy_col(sym_id_, data.sym_ids);
+        bind_or_copy_col(parent_, data.parents);
+        bind_or_copy_col(param_begin_, data.param_begins);
+        bind_or_copy_col(param_count_, data.param_counts);
+        bind_or_copy_col(cap_require_count_, data.cap_require_counts);
+        bind_or_copy_col(line_, data.lines);
+        bind_or_copy_col(col_, data.cols);
+        bind_or_copy_col(name_line_, data.name_lines);
+        bind_or_copy_col(name_col_, data.name_cols);
+        bind_or_copy_col(provenance_, data.provenances);
+        bind_or_copy_col(type_id_, data.type_ids);
+
+        marker_.resize(count);
+        if (data.markers != nullptr) {
+            static_assert(sizeof(SyntaxMarker) == sizeof(std::uint8_t));
+            std::memcpy(marker_.data(), data.markers, count);
+        }
+
+        // Children: zero-copy read-only mmap view when pinned, else PCV build.
+        if (zero_copy) {
+            children_.clear();
+            ro_child_offsets_ = std::span<const std::uint32_t>(data.child_offsets, count);
+            ro_child_counts_ = std::span<const std::uint32_t>(data.child_counts, count);
+            ro_child_data_ = std::span<const NodeId>(data.child_data, data.total_children);
+            ro_child_node_count_ = count;
+            ro_total_children_ = data.total_children;
+        } else {
+            ro_child_offsets_ = {};
+            ro_child_counts_ = {};
+            ro_child_data_ = {};
+            ro_child_node_count_ = 0;
+            ro_total_children_ = 0;
+            children_.resize(count);
+            const std::span<const std::uint32_t> counts_span(data.child_counts, count);
+            const std::span<const NodeId> child_data_span(data.child_data, data.total_children);
+            std::size_t child_off = 0;
+            for (std::size_t idx = 0; idx < count; ++idx) {
+                const auto cnt = counts_span[idx];
+                if (cnt > 0 && child_off + cnt <= child_data_span.size()) {
+                    const auto child_slice = child_data_span.subspan(child_off, cnt);
+                    children_[idx] =
+                        PersistentChildVector<NodeId>(child_slice.begin(), child_slice.end());
+                }
+                child_off += cnt;
+            }
+        }
+
+        param_data_.resize(data.total_params);
+        if (data.total_params > 0 && data.param_data != nullptr) {
+            std::memcpy(param_data_.data(), data.param_data, data.total_params * sizeof(SymId));
+        }
+        param_annot_data_.resize(data.total_params);
+        if (data.total_params > 0 && data.param_annot_data != nullptr) {
+            std::memcpy(param_annot_data_.data(), data.param_annot_data,
+                        data.total_params * sizeof(NodeId));
+        }
+
+        // Parallel metadata/cache columns initialized to default values.
+        if (zero_copy) {
+            type_cache_gen_.bind_readonly_fill(0u, count);
+            type_cache_binding_gen_.bind_readonly_fill(0u, count);
+            schema_cache_.bind_readonly_fill(0u, count);
+            {
+                const std::unique_lock<std::shared_mutex> dirty_wlock(
+                    dirty_column_mtx_.mutable_get());
+                dirty_.bind_readonly_fill(0u, count);
+                ppa_dirty_.bind_readonly_fill(0u, count);
+                verify_dirty_.bind_readonly_fill(0u, count);
+                verification_dirty_.bind_readonly_fill(0u, count);
+                macro_dirty_.bind_readonly_fill(0u, count);
+            }
+            node_gen_.bind_readonly_fill(generation_, count);
+        } else {
+            {
+                const std::vector<std::uint32_t> zeros_u32(count, 0);
+                type_cache_gen_.assign_from_raw(zeros_u32.data(), count);
+                type_cache_binding_gen_.assign_from_raw(zeros_u32.data(), count);
+                schema_cache_.assign_from_raw(zeros_u32.data(), count);
+            }
+            {
+                const std::unique_lock<std::shared_mutex> dirty_wlock(
+                    dirty_column_mtx_.mutable_get());
+                const std::vector<std::uint8_t> zeros(count, 0);
+                dirty_.assign_from_raw(zeros.data(), count);
+                ppa_dirty_.assign_from_raw(zeros.data(), count);
+                verify_dirty_.assign_from_raw(zeros.data(), count);
+                verification_dirty_.assign_from_raw(zeros.data(), count);
+                macro_dirty_.assign_from_raw(zeros.data(), count);
+            }
+            {
+                const std::vector<std::uint16_t> gens(count, generation_);
+                node_gen_.assign_from_raw(gens.data(), count);
+            }
+        }
+        error_kind_.assign(count, 0);
+        occ_stale_.assign(count, 0);
+        let_bind_cells_.assign(count, 0);
+        value_cache_.assign(count, kNotCached);
+        node_first_mutation_.assign(count, 0);
+        last_seen_epoch_.assign(count, 0);
+
+        if (data.match_entries != nullptr && !data.match_entries->empty()) {
+            for (const auto& entry : *data.match_entries) {
+                if (entry.node_id < count) {
+                    MatchClauseInfo match_info;
+                    match_info.used_constructors = entry.used_constructors;
+                    match_info.candidate_constructors = entry.candidate_constructors;
+                    match_info.has_wildcard = entry.has_wildcard;
+                    set_match_info(entry.node_id, std::move(match_info));
+                }
+            }
+        }
+
+        root = data.root;
+        incoming_parent_index_dirty_.store(true, std::memory_order_release);
+        tag_arity_index_dirty_.store(true, std::memory_order_release);
+    }
+
+    // Issue #6100 (I2): read-only accessors for .abfc v7 serializer.
+    [[nodiscard]] std::uint32_t cap_require_count_at(NodeId node_id) const noexcept {
+        return node_id < cap_require_count_.size() ? cap_require_count_[node_id] : 0;
+    }
+
     static FlatAST deserialize_soa(const std::vector<char>& buf, std::size_t& pos) {
         FlatAST ast;
         // Issue #5515: the blob is untrusted. need() gates every raw read,
@@ -10077,6 +10545,8 @@ public:
         int_val_.resize(keep_size);
         float_val_.resize(keep_size);
         sym_id_.resize(keep_size);
+        if (ro_child_node_count_ > 0)
+            materialize_ro_children_();
         children_.resize(keep_size);
         param_begin_.resize(keep_size);
         param_count_.resize(keep_size);

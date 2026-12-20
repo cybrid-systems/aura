@@ -787,7 +787,7 @@ namespace aura::compiler {
     }
 
     // ========== IR pipeline (default path for non-define expressions) ==========
-    auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+    auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
     auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
     auto ir_mod = lower_to_ir_with_cache_tracked(
         *flat_ptr, *pool_ptr, arena_, cache_ptr, nullptr, &evaluator_.primitives(), nullptr,
@@ -950,7 +950,7 @@ namespace aura::compiler {
                         auto callee_name = pool_ptr->resolve(callee_v.sym_id);
                         auto cname = std::string(callee_name);
                         // Only block if NOT a cached user-defined function
-                        if (ir_cache_.count(cname) == 0) {
+                        if (!has_ir_cached_(cname)) {
                             skip_jit = true;
                             break;
                         }

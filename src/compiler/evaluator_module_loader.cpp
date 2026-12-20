@@ -1045,22 +1045,34 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         nullptr, "stack-cover-dies-at-return", alloc);
     flat_ptr = mod_arena.create_with_cover<aura::ast::FlatAST>(nullptr,
                                                                "stack-cover-dies-at-return", alloc);
-    // Issue #5374: phase timing (declared at function entry).
-    auto pr = aura::parser::parse_to_flat(content, *flat_ptr, *pool_ptr);
-    if (!pr.success || pr.root == aura::ast::NULL_NODE) {
-        // Issue #5751: the parser's location carries no file (file_id 0),
-        // and file_id 0 formats as the entry program. Name the module that
-        // failed instead: m.aura:5:7, not main.aura:5:7. The module's own
-        // id comes from the same table bind_flat_to_source_file uses below.
-        std::string located = pr.error;
-        if (!pr.errors.empty() && pr.errors.front().location.valid()) {
-            auto first = pr.errors.front();
-            first.location.file_id = aura::diag::register_source_file(resolved, content);
-            located = first.format();
-        }
-        return fail_module_parse(resolved, located);
+    // Issue #6100 (I2): check .abfc v7 disk cache BEFORE parse_to_flat.
+    bool preloaded_ast = false;
+    bool preloaded_expanded_valid = false;
+    aura::ast::NodeId preloaded_expanded = aura::ast::NULL_NODE;
+    std::shared_ptr<void> preloaded_cache;
+    if (module_cache_preload_cb_) {
+        preloaded_ast =
+            module_cache_preload_cb_(resolved, content, *flat_ptr, *pool_ptr,
+                                     preloaded_expanded_valid, preloaded_expanded, preloaded_cache);
     }
-    flat_ptr->root = pr.root;
+    if (!preloaded_ast) {
+        // Issue #5374: phase timing (declared at function entry).
+        auto pr = aura::parser::parse_to_flat(content, *flat_ptr, *pool_ptr);
+        if (!pr.success || pr.root == aura::ast::NULL_NODE) {
+            // Issue #5751: the parser's location carries no file (file_id 0),
+            // and file_id 0 formats as the entry program. Name the module that
+            // failed instead: m.aura:5:7, not main.aura:5:7. The module's own
+            // id comes from the same table bind_flat_to_source_file uses below.
+            std::string located = pr.error;
+            if (!pr.errors.empty() && pr.errors.front().location.valid()) {
+                auto first = pr.errors.front();
+                first.location.file_id = aura::diag::register_source_file(resolved, content);
+                located = first.format();
+            }
+            return fail_module_parse(resolved, located);
+        }
+        flat_ptr->root = pr.root;
+    }
     // Issue #4916: diagnostics produced by this module's code name this
     // file and quote its lines (not the entry file's same line number).
     aura::diag::bind_flat_to_source_file(flat_ptr,
@@ -1142,7 +1154,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         ModuleBaseDirGuard& operator=(ModuleBaseDirGuard&&) = delete;
     } base_dir_guard(*this, resolved);
 
-    auto expanded = aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
+    auto expanded = preloaded_expanded_valid
+                        ? preloaded_expanded
+                        : aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
     const auto mt_expanded = std::chrono::steady_clock::now();
     // Issue #4078: do not eval a refused half-expand. fail_load (below)
     // drops the partial module; the reason string is the existing one.
@@ -1237,7 +1251,8 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     if (module_loaded_cb_) {
         // Issue #5539: hand the AST this load already parsed. cache_module
         // must not parse and expand the same text again.
-        module_loaded_cb_(content, resolved, mod_env, flat_ptr, pool_ptr, expanded);
+        module_loaded_cb_(content, resolved, mod_env, flat_ptr, pool_ptr, expanded,
+                          std::move(preloaded_cache));
     }
     const auto mt_ir_cached = std::chrono::steady_clock::now();
 

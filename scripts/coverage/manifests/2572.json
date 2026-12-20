@@ -8,7 +8,8 @@
       "path": "src/compiler/service_module_io.cpp",
       "contains": [
         "#2572",
-        "ir_cache_strings_[name] = ir_mod.string_pool",
+        "ir_cache_strings_[name] =",
+        "ir_mod.string_pool",
         "cache_module"
       ]
     },

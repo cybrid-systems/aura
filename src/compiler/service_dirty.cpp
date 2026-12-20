@@ -1903,7 +1903,7 @@ void CompilerService::invalidate_function(const std::string& name) {
         const DefineDirtyMaskView* mask_ptr =
             define_mask.block_dirty_per_func ? &define_mask : nullptr;
 
-        auto cache_ptr = ir_cache_.empty() ? nullptr : &ir_cache_;
+        auto cache_ptr = ir_cache_any_empty_() ? nullptr : &ir_cache_;
         auto cache_strings_ptr = ir_cache_strings_.empty() ? nullptr : &ir_cache_strings_;
         std::vector<std::string> cache_hits;
         // Issue #2286: scope the OwnershipEscapeSummary gate by
@@ -1995,7 +1995,8 @@ void CompilerService::invalidate_function(const std::string& name) {
         if (auto vit = ir_cache_v2_.find(dep_name); vit != ir_cache_v2_.end()) {
             ir_cache_[dep_name] = vit->second.irs;
             ir_cache_bridge_[dep_name] = vit->second.bridges;
-            ir_cache_strings_[dep_name] = vit->second.strings;
+            ir_cache_strings_[dep_name] =
+                std::make_shared<const std::vector<std::string>>(vit->second.strings);
         }
         snapshot_ir_for_disk(dep_name);
 
@@ -2691,6 +2692,7 @@ void CompilerService::force_ir_cache_dirty_after_abort() {
         for (const auto& [name4513, entry4513] : ir_cache_v2_) {
             (void)entry4513;
             ir_cache_.erase(name4513);
+            lazy_ir_cache_.erase(name4513);
             ir_cache_bridge_.erase(name4513);
             ir_cache_strings_.erase(name4513);
         }

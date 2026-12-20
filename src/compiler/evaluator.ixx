@@ -1128,7 +1128,7 @@ public:
     // Issue #5532: one reserve for the three binding arrays a call frame
     // grows once per parameter.
     void reserve_bindings(std::size_t n);
-    void set_parent_id(EnvId id) { parent_id_ = id; }
+    void set_parent_id(EnvId pid) { parent_id_ = pid; }
     [[nodiscard]] EnvId parent_id() const { return parent_id_; }
     // Issue #207 / #1482 restore: route through bind_with_linear_state so
     // when pool_ is set the SymId PRIMARY array stays in lockstep with
@@ -1141,9 +1141,9 @@ public:
     // (O(n²) per module load — 1.5 s for a 4 000-name export set).
     // The caller seals the batch in ONE walk (seal_workspace_values),
     // which marks exactly the same values.
-    void bind(std::string_view n, types::EvalValue v, bool seal = true) {
+    void bind(std::string_view name, types::EvalValue val, bool seal = true) {
         // 0 == linear_rt::Untracked (namespace defined later in this module)
-        bind_with_linear_state(n, std::move(v), 0, seal);
+        bind_with_linear_state(name, std::move(val), 0, seal);
     }
     // Issue #1482 restore: wholesale string-binding replace used by
     // materialize_call_env when rehydrating an EnvFrame that still
@@ -3981,12 +3981,25 @@ public:
     // "eval_flat: invalid closure".
     void park_raised_diagnostic(aura::diag::Diagnostic d);
 
-    // Module loaded callback: called after a module file is successfully loaded.
-    using ModuleLoadedFn = std::function<void(
-        const std::string& source, const std::string& path, Env* module_env,
-        aura::ast::FlatAST* flat, aura::ast::StringPool* pool, aura::ast::NodeId expanded)>;
+    // Issue #6100 (I2): pre-parse .abfc v7 cache lookup callback.
+    using ModuleCachePreloadFn = std::function<bool(
+        const std::string& path, const std::string& source, aura::ast::FlatAST& flat,
+        aura::ast::StringPool& pool, bool& out_expanded_valid, aura::ast::NodeId& out_expanded,
+        std::shared_ptr<void>& out_handle)>;
 
-    void set_module_loaded_callback(ModuleLoadedFn cb) { module_loaded_cb_ = std::move(cb); }
+    void set_module_cache_preload_callback(ModuleCachePreloadFn callback) {
+        module_cache_preload_cb_ = std::move(callback);
+    }
+
+    // Module loaded callback: called after a module file is successfully loaded.
+    using ModuleLoadedFn =
+        std::function<void(const std::string& source, const std::string& path, Env* module_env,
+                           aura::ast::FlatAST* flat, aura::ast::StringPool* pool,
+                           aura::ast::NodeId expanded, std::shared_ptr<void> preloaded_cache)>;
+
+    void set_module_loaded_callback(ModuleLoadedFn callback) {
+        module_loaded_cb_ = std::move(callback);
+    }
     // Issue #911 / #1837: type_registry_ is either (a) non-owning
     // external (CompilerService::type_registry_ wired once in the
     // service ctor via set_type_registry(&type_registry_)) or
@@ -9790,6 +9803,7 @@ private:
     // unique_ptr: PrimLatencyStats holds atomics (not movable for vector reallocation).
     std::vector<std::unique_ptr<aura::compiler::render_telemetry::PrimLatencyStats>> prim_latency_;
     std::chrono::steady_clock::time_point last_frame_mark_{};
+    ModuleCachePreloadFn module_cache_preload_cb_;
     ModuleLoadedFn module_loaded_cb_;
     std::unordered_map<std::string, MacroDef, aura::core::TransparentStringHash, std::equal_to<>>
         macros_;
