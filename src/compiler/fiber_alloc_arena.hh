@@ -342,11 +342,10 @@ private:
 // private heap.
 class FiberSlabArena {
 public:
-    // One StringSlotStore block is 512 slots, so the first batch costs the
-    // same storage a single pre-#4714 mint already paid (20 KiB) and the
-    // batch doubles up to kMaxBatch, keeping the amortized claim cost at
-    // 1 lock per kMaxBatch mints for a long-lived fiber.
-    static constexpr std::size_t kFirstBatch = 512;
+    // Issue #6112: the first batch matches the per-worker StringTlab batch
+    // (256 slots) and doubles up to kMaxBatch, keeping short fibers from
+    // reserving a mostly-unused tail while long fibers amortize claims.
+    static constexpr std::size_t kFirstBatch = StringTlabNode::kBatchSlots;
     static constexpr std::size_t kMaxBatch = 8192;
     // Returns the tenant stamp it applied to the batch (0 = never stamped).
     using SlotStamper = std::uint64_t (*)(void* ctx, std::span<const std::uint64_t> slots);
@@ -384,7 +383,10 @@ public:
         ++next_;
         ++minted_;
         aura::core::alloc_account::fiber_bytes().fetch_add(nbytes);
-        fiber_arena_stats::slab_mints().fetch_add(1, std::memory_order_relaxed);
+        if (worker_node_ != nullptr) [[likely]]
+            worker_node_->slab_mints.fetch_add(1, std::memory_order_relaxed);
+        else
+            heap_->note_slab_mint_no_worker();
         return idx;
     }
 
@@ -393,6 +395,7 @@ public:
     [[nodiscard]] std::uint64_t claims() const noexcept { return claims_; }
     [[nodiscard]] std::size_t pending() const noexcept { return slots_.size() - next_; }
     [[nodiscard]] std::uint64_t fiber_id() const noexcept { return fiber_id_; }
+    void attach_worker(StringTlabNode* worker_node) noexcept { worker_node_ = worker_node; }
     // Local index -> shared slot index for the OPEN batch (a closed batch's
     // slots keep their content but are no longer addressable here; they are
     // ordinary shared slots by then). Diagnostics/tests only.
@@ -437,6 +440,31 @@ private:
     //                          compaction an index may name a live string).
     void claim(bool release_tail) {
         std::uint64_t stamp_tenant = 0;
+        if (slots_.empty() && worker_node_ != nullptr) [[likely]] {
+            std::vector<std::uint64_t> got;
+            if (stamp_ == nullptr) {
+                got = heap_->claim_worker_slice_unlocked(worker_node_, batch_);
+                if (got.empty())
+                    got = heap_->claim_worker_slice(worker_node_, batch_,
+                                                    [](std::span<const std::uint64_t>) {});
+            } else {
+                got = heap_->claim_worker_slice(
+                    worker_node_, batch_, [this, &stamp_tenant](std::span<const std::uint64_t> s) {
+                        stamp_tenant = stamp_(ctx_, s);
+                    });
+            }
+            if (!got.empty()) {
+                gen_ = heap_->write_generation();
+                slots_ = std::move(got);
+                next_ = 0;
+                tenant_ = stamp_tenant;
+                if (batch_ < kMaxBatch)
+                    batch_ = std::min(kMaxBatch, batch_ * 2);
+                ++claims_;
+                fiber_arena_stats::slab_claims().fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+        }
         const auto used = release_tail
                               ? std::span<const std::uint64_t>(slots_.data(), next_)
                               : std::span<const std::uint64_t>(slots_.data(), slots_.size());
@@ -467,6 +495,19 @@ private:
     // Close the batch: keep the filled slots (ordinary shared slots now),
     // return the unused tail to the free list, ONE lock for the batch.
     void close_batch() {
+        if (slots_.empty()) {
+            next_ = 0;
+            return;
+        }
+        // Issue #6112: publish/drop hand the closed batch to the worker's
+        // atomic MPSC stack instead of taking the shared heap lock. The
+        // worker's next claim or a GC safepoint absorbs it in bulk.
+        if (worker_node_ != nullptr) [[likely]] {
+            heap_->enqueue_deferred_close(std::move(slots_), next_, unstamp_, ctx_);
+            slots_.clear();
+            next_ = 0;
+            return;
+        }
         const auto filled = std::span<const std::uint64_t>(slots_.data(), next_);
         const auto unused =
             std::span<const std::uint64_t>(slots_.data() + next_, slots_.size() - next_);
@@ -480,6 +521,7 @@ private:
 
     LockedStringHeap* heap_ = nullptr;
     std::uint64_t fiber_id_ = 0;
+    StringTlabNode* worker_node_ = nullptr;
     SlotStamper stamp_ = nullptr;
     SlotStamperVoid unstamp_ = nullptr;
     void* ctx_ = nullptr;
@@ -497,17 +539,23 @@ private:
 // never touch this mutex (same shape as FiberArenaTable above).
 class FiberSlabTable {
 public:
+    static constexpr std::size_t kShardCount = 64;
+    FiberSlabTable()
+        : shards_(kShardCount) {}
+
     FiberSlabArena& get_or_create(std::uint64_t fiber_id, LockedStringHeap& shared,
                                   FiberSlabArena::SlotStamper stamp,
                                   FiberSlabArena::SlotStamperVoid unstamp, void* ctx,
                                   bool* created = nullptr) {
-        std::scoped_lock<std::mutex> g(mu_);
-        auto it = arenas_.find(fiber_id);
-        if (it != arenas_.end())
+        Shard& shard = shard_for(fiber_id);
+        std::scoped_lock<std::mutex> g(shard.mu);
+        auto it = shard.arenas.find(fiber_id);
+        if (it != shard.arenas.end())
             return *it->second;
         auto owned = std::make_unique<FiberSlabArena>(shared, fiber_id, stamp, unstamp, ctx);
+        owned->attach_worker(shared.worker_string_tlab());
         auto* raw = owned.get();
-        arenas_.emplace(fiber_id, std::move(owned));
+        shard.arenas.emplace(fiber_id, std::move(owned));
         // Issue #4854: the caller arms the release at the fiber's body exit.
         if (created)
             *created = true;
@@ -515,16 +563,17 @@ public:
     }
 
     // Remove the arena (publish / exit). The caller owns it afterwards and
-    // runs the (locking) tail release outside this mutex.
+    // runs its tail release outside this shard mutex.
     std::unique_ptr<FiberSlabArena> take(std::uint64_t fiber_id) {
         std::unique_ptr<FiberSlabArena> owned;
         {
-            std::scoped_lock<std::mutex> g(mu_);
-            auto it = arenas_.find(fiber_id);
-            if (it == arenas_.end())
+            Shard& shard = shard_for(fiber_id);
+            std::scoped_lock<std::mutex> g(shard.mu);
+            auto it = shard.arenas.find(fiber_id);
+            if (it == shard.arenas.end())
                 return owned;
             owned = std::move(it->second);
-            arenas_.erase(it);
+            shard.arenas.erase(it);
         }
         // A dropped arena may still be cached by its owning thread; bump
         // the epoch so the next mint re-resolves instead of dereferencing
@@ -534,14 +583,19 @@ public:
     }
 
     [[nodiscard]] FiberSlabArena* find(std::uint64_t fiber_id) {
-        std::scoped_lock<std::mutex> g(mu_);
-        auto it = arenas_.find(fiber_id);
-        return it == arenas_.end() ? nullptr : it->second.get();
+        Shard& shard = shard_for(fiber_id);
+        std::scoped_lock<std::mutex> g(shard.mu);
+        auto it = shard.arenas.find(fiber_id);
+        return it == shard.arenas.end() ? nullptr : it->second.get();
     }
 
     [[nodiscard]] std::size_t size() {
-        std::scoped_lock<std::mutex> g(mu_);
-        return arenas_.size();
+        std::size_t total = 0;
+        for (auto& shard : shards_) {
+            std::scoped_lock<std::mutex> g(shard.mu);
+            total += shard.arenas.size();
+        }
+        return total;
     }
 
     [[nodiscard]] std::uint64_t epoch() const noexcept {
@@ -549,8 +603,17 @@ public:
     }
 
 private:
-    mutable std::mutex mu_;
-    std::unordered_map<std::uint64_t, std::unique_ptr<FiberSlabArena>> arenas_;
+    struct Shard {
+        mutable std::mutex mu;
+        std::unordered_map<std::uint64_t, std::unique_ptr<FiberSlabArena>> arenas;
+    };
+    [[nodiscard]] static std::size_t shard_of(std::uint64_t fiber_id) noexcept {
+        return static_cast<std::size_t>(fiber_id % kShardCount);
+    }
+    [[nodiscard]] Shard& shard_for(std::uint64_t fiber_id) {
+        return shards_.at(shard_of(fiber_id));
+    }
+    std::vector<Shard> shards_;
     std::atomic<std::uint64_t> epoch_{0};
 };
 

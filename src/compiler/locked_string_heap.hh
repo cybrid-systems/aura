@@ -70,10 +70,12 @@
 #include <utility>
 #include <vector>
 
-#include "hash_meta.h"            // Issue #5146: FNV-1a content index
-#include "utf8_scalar.hh"         // Issue #4548: code-point index cache
-#include "core/gc_pause_trace.hh" // Issue #5713: >1 ms SoA/index grow trace
-#include "core/request_arena.hh"  // Issue #5714: request-arena string bulk release
+#include "compiler/worker_tlab_context.hh" // Issue #6112: per-worker TLAB context
+#include "core/region_heap.hh"             // Issue #6112: direct Slab slab/page allocation
+#include "hash_meta.h"                     // Issue #5146: FNV-1a content index
+#include "utf8_scalar.hh"                  // Issue #4548: code-point index cache
+#include "core/gc_pause_trace.hh"          // Issue #5713: >1 ms SoA/index grow trace
+#include "core/request_arena.hh"           // Issue #5714: request-arena string bulk release
 
 namespace aura::compiler {
 
@@ -146,7 +148,7 @@ public:
     static constexpr std::size_t kInlineBytes = 30;
     static constexpr std::size_t kStorageBytes = 40;
 
-    StringSlot() noexcept = default;
+    StringSlot() noexcept { inl_[0] = '\0'; }
     explicit StringSlot(std::string_view s) { assign(s); }
     explicit StringSlot(const std::string& s) { assign(std::string_view(s)); }
     explicit StringSlot(std::string&& s) { assign(std::move(s)); }
@@ -404,7 +406,7 @@ private:
     // release store / CAS is what makes a lazy materialize safe when two
     // readers race (the loser frees its own copy).
     std::atomic<std::string*> long_{nullptr};
-    char inl_[kInlineBytes + 1]{};
+    char inl_[kInlineBytes + 1];
     std::uint8_t len_ = 0;
 };
 
@@ -416,7 +418,7 @@ public:
     using value_type = StringSlot;
     using size_type = std::size_t;
 
-    static constexpr std::size_t kBlockSlotBits = 9; // 512 strings / block
+    static constexpr std::size_t kBlockSlotBits = 9; // 512 strings / block (20 KiB slab)
     static constexpr std::size_t kBlockSlots = std::size_t{1} << kBlockSlotBits;
     static constexpr std::size_t kBlockMask = kBlockSlots - 1;
     static constexpr std::size_t kPageBlockBits = 10; // 1024 blocks / page
@@ -540,13 +542,17 @@ public:
     void resize(size_type n) {
         const size_type cur = size_.load(std::memory_order_relaxed);
         if (n > cur) {
-            for (size_type i = cur; i < n; ++i) {
+            size_type i = cur;
+            while (i < n) {
                 Block* b = ensure_block(i);
                 if (b == nullptr) [[unlikely]] {
                     n = i; // slot space exhausted: publish what exists
                     break;
                 }
-                (*b)[i & kBlockMask].clear();
+                // Fresh Blocks are constructed with empty StringSlots and
+                // shrink already cleared any slot that can be re-grown, so
+                // only block boundaries need touching here (Issue #6112).
+                i = std::min(n, ((i >> kBlockSlotBits) + 1) << kBlockSlotBits);
             }
         } else {
             for (size_type i = n; i < cur; ++i) {
@@ -579,7 +585,7 @@ public:
                     continue;
                 if (blk_idx >= keep_blocks) {
                     std::destroy_at(b);
-                    block_resource()->deallocate(b, sizeof(Block), alignof(Block));
+                    (void)aura::region_heap::global_heap().free_large_direct(b);
                     page->blocks[k].store(nullptr, std::memory_order_release);
                     ++freed_blocks;
                 } else {
@@ -588,7 +594,7 @@ public:
             }
             if (!any_live && page_base_blk >= keep_blocks) {
                 std::destroy_at(page);
-                std::pmr::new_delete_resource()->deallocate(page, sizeof(Page), alignof(Page));
+                (void)aura::region_heap::global_heap().free_large_direct(page);
                 root_[p].store(nullptr, std::memory_order_release);
             }
         }
@@ -667,16 +673,22 @@ private:
             return nullptr;
         Page* page = root_[pg].load(std::memory_order_relaxed);
         if (page == nullptr) {
-            // #4936: pages always come from the default heap resource.
-            page = std::construct_at(static_cast<Page*>(
-                std::pmr::new_delete_resource()->allocate(sizeof(Page), alignof(Page))));
+            // Issue #6112: pages come straight from RegionHeap's L3 direct
+            // slab path (no pmr virtual dispatch / new_delete_resource split,
+            // and no pollution of the L2 region fragmentation histogram).
+            void* page_mem = aura::region_heap::global_heap().alloc_large_direct(sizeof(Page));
+            if (page_mem == nullptr) [[unlikely]]
+                throw std::bad_alloc();
+            page = std::construct_at(static_cast<Page*>(page_mem));
             root_[pg].store(page, std::memory_order_release);
         }
         Block* b = page->blocks[blk & kPageBlockMask].load(std::memory_order_relaxed);
         if (b == nullptr) {
-            std::pmr::memory_resource* const res = block_resource();
-            b = std::construct_at(
-                static_cast<Block*>(res->allocate(sizeof(Block), alignof(Block))));
+            // 512 * 40 B = 20 KiB slab via RegionHeap L3 direct mmap.
+            void* block_mem = aura::region_heap::global_heap().alloc_large_direct(sizeof(Block));
+            if (block_mem == nullptr) [[unlikely]]
+                throw std::bad_alloc();
+            b = std::construct_at(static_cast<Block*>(block_mem));
             page->blocks[blk & kPageBlockMask].store(b, std::memory_order_release);
         }
         return b;
@@ -701,20 +713,14 @@ private:
                 // #4936: both paths now go through one memory resource, so
                 // destroy + deallocate is the single release path.
                 std::destroy_at(b);
-                block_resource()->deallocate(b, sizeof(Block), alignof(Block));
+                (void)aura::region_heap::global_heap().free_large_direct(b);
                 page->blocks[k].store(nullptr, std::memory_order_relaxed);
             }
             std::destroy_at(page);
-            std::pmr::new_delete_resource()->deallocate(page, sizeof(Page), alignof(Page));
+            (void)aura::region_heap::global_heap().free_large_direct(page);
             root_[p].store(nullptr, std::memory_order_relaxed);
         }
         size_.store(0, std::memory_order_release);
-    }
-
-    // Blocks come from res_ when one was supplied, else from the default
-    // heap resource (what plain new/delete used to do).
-    [[nodiscard]] std::pmr::memory_resource* block_resource() const noexcept {
-        return res_ != nullptr ? res_ : std::pmr::new_delete_resource();
     }
 
     std::pmr::memory_resource* res_ = nullptr;
@@ -775,7 +781,20 @@ public:
     LockedStringHeap& operator=(const LockedStringHeap&) = delete;
     LockedStringHeap(LockedStringHeap&&) = delete;
     LockedStringHeap& operator=(LockedStringHeap&&) = delete;
-    ~LockedStringHeap() = default;
+    ~LockedStringHeap() {
+        if (alive_)
+            alive_->store(false, std::memory_order_release);
+        std::lock_guard<std::mutex> lk(string_tlab_mu_);
+        for (auto& node : string_tlab_nodes_) {
+            StringBatchReturn* batch = node ? node->take_returns() : nullptr;
+            while (batch != nullptr) {
+                StringBatchReturn* next = batch->next;
+                delete batch;
+                batch = next;
+            }
+        }
+        string_tlab_nodes_.clear();
+    }
 
     // Issue #4428: called under the lock with the minted index.
     void set_mint_hook(MintHook fn, void* ctx) noexcept {
@@ -799,6 +818,105 @@ public:
     void set_lock_observer(std::atomic<std::uint64_t>* obs) noexcept { lock_observer_ = obs; }
     [[nodiscard]] std::atomic<std::uint64_t>* lock_observer() const noexcept {
         return lock_observer_;
+    }
+    // Issue #6112: per-worker StringTlabNode owned by this heap. The TLS
+    // lookup keeps one node per (heap, worker thread); the heap's registry
+    // lets GC/safepoint drains absorb every worker's MPSC remote returns.
+    [[nodiscard]] StringTlabNode* worker_string_tlab() noexcept {
+        struct TlsEntry {
+            const LockedStringHeap* heap = nullptr;
+            std::shared_ptr<std::atomic<bool>> alive;
+            StringTlabNode* node = nullptr;
+        };
+        static thread_local std::array<TlsEntry, 4> tls{};
+        for (auto& entry : tls) {
+            if (entry.heap == this && entry.alive && entry.alive->load(std::memory_order_acquire))
+                return entry.node;
+        }
+        auto fresh = std::unique_ptr<StringTlabNode>(new (std::nothrow) StringTlabNode());
+        if (!fresh)
+            return nullptr;
+        StringTlabNode* raw = fresh.get();
+        {
+            std::lock_guard<std::mutex> lk(string_tlab_mu_);
+            string_tlab_nodes_.push_back(std::move(fresh));
+        }
+        TlsEntry* slot = nullptr;
+        for (auto& entry : tls) {
+            if (entry.heap == nullptr || !entry.alive ||
+                !entry.alive->load(std::memory_order_acquire)) {
+                slot = &entry;
+                break;
+            }
+        }
+        if (slot == nullptr)
+            slot = &tls[0];
+        *slot = TlsEntry{this, alive_, raw};
+        return raw;
+    }
+    // Issue #6112: hand a closed fiber batch to the worker MPSC stack. The
+    // batch is absorbed later in bulk by the worker's next claim or by a GC
+    // safepoint drain, so publish/drop never take the shared heap lock.
+    // Issue #6112: aggregate per-worker slab mint counters (contention-free
+    // on the mint hot path) plus the fallback global counter.
+    [[nodiscard]] std::uint64_t slab_mint_count() const noexcept {
+        std::uint64_t total = fallback_slab_mints_.load(std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lk(const_cast<std::mutex&>(string_tlab_mu_));
+        for (const auto& node : string_tlab_nodes_) {
+            if (node)
+                total += node->slab_mints.load(std::memory_order_relaxed);
+        }
+        return total;
+    }
+    void note_slab_mint_no_worker() noexcept {
+        fallback_slab_mints_.fetch_add(1, std::memory_order_relaxed);
+    }
+    void enqueue_deferred_close(std::vector<std::uint64_t>&& slots, std::size_t next_index,
+                                void (*unstamp)(void*, std::span<const std::uint64_t>),
+                                void* unstamp_ctx) {
+        if (slots.empty())
+            return;
+        auto* batch = new (std::nothrow) StringBatchReturn();
+        if (batch == nullptr) [[unlikely]] {
+            const auto filled =
+                std::span<const std::uint64_t>(slots.data(), std::min(next_index, slots.size()));
+            const auto unused = std::span<const std::uint64_t>(slots.data() + filled.size(),
+                                                               slots.size() - filled.size());
+            (void)close_claimed_batch(filled, unused,
+                                      [unstamp, unstamp_ctx](std::span<const std::uint64_t> s) {
+                                          if (unstamp)
+                                              unstamp(unstamp_ctx, s);
+                                      });
+            return;
+        }
+        batch->slots = std::move(slots);
+        batch->next_index = next_index;
+        batch->unstamp = unstamp;
+        batch->unstamp_ctx = unstamp_ctx;
+        StringTlabNode* node = worker_string_tlab();
+        if (node == nullptr) [[unlikely]] {
+            StringBatchReturn* raw = batch;
+            auto owned = std::unique_ptr<StringBatchReturn>(raw);
+            const auto filled = std::span<const std::uint64_t>(
+                owned->slots.data(), std::min(owned->next_index, owned->slots.size()));
+            const auto unused = std::span<const std::uint64_t>(owned->slots.data() + filled.size(),
+                                                               owned->slots.size() - filled.size());
+            (void)close_claimed_batch(filled, unused,
+                                      [unstamp, unstamp_ctx](std::span<const std::uint64_t> s) {
+                                          if (unstamp)
+                                              unstamp(unstamp_ctx, s);
+                                      });
+            return;
+        }
+        node->push_return(batch);
+        const auto pending = node->remote_pushed.load(std::memory_order_relaxed) -
+                             node->remote_absorbed.load(std::memory_order_relaxed);
+        if (pending >= 1024) [[unlikely]]
+            drain_deferred_closes();
+    }
+    void drain_deferred_closes() {
+        Guard g(mu_, lock_observer_);
+        drain_deferred_closes_locked_impl();
     }
 
     // The only growth path. Returns the index of the new string.
@@ -911,6 +1029,66 @@ public:
         close_locked(prev_filled, prev_unused, on_unused);
         if (n == 0)
             return out;
+        out = allocate_claimed_slots_locked(n);
+        if (!out.empty())
+            stamp(std::span<const std::uint64_t>(out.data(), out.size()));
+        return out;
+    }
+
+    // Issue #6112: per-worker StringTlab slice. The worker node keeps a
+    // larger claimed pool; a short-lived fiber's first batch is sliced from
+    // it under one shared lock per pool refill instead of one per fiber.
+    // `stamp` runs under the lock for the exact borrowed slice (matching
+    // claim_slots' tenant/owner contract); unused leftovers never stamped.
+    template <class StampFn>
+    std::vector<std::uint64_t> claim_worker_slice(StringTlabNode* node, std::size_t n,
+                                                  StampFn&& stamp) {
+        std::vector<std::uint64_t> out;
+        if (node == nullptr || n == 0)
+            return out;
+        Guard g(mu_, lock_observer_);
+        {
+            std::lock_guard<std::mutex> pl(node->pool_mu);
+            if (node->pool.size() - node->pool_pos < n) {
+                if (node->pool_pos < node->pool.size()) {
+                    const auto rem = std::span<const std::uint64_t>(
+                        node->pool.data() + node->pool_pos, node->pool.size() - node->pool_pos);
+                    close_locked(std::span<const std::uint64_t>{}, rem,
+                                 [](std::span<const std::uint64_t>) {});
+                }
+                node->pool.clear();
+                node->pool_pos = 0;
+                const std::size_t take = std::max(n, StringTlabNode::kPoolSlots);
+                node->pool = allocate_claimed_slots_locked(take);
+                if (node->pool.empty())
+                    return out;
+            }
+            out.assign(node->pool.begin() + static_cast<std::ptrdiff_t>(node->pool_pos),
+                       node->pool.begin() + static_cast<std::ptrdiff_t>(node->pool_pos + n));
+            node->pool_pos += n;
+        }
+        stamp(std::span<const std::uint64_t>(out.data(), out.size()));
+        return out;
+    }
+    // Fast slice borrow for stamp-free heaps: no shared heap lock while the
+    // worker pool already has n slots; empty means the caller must take the
+    // locked refill path above.
+    std::vector<std::uint64_t> claim_worker_slice_unlocked(StringTlabNode* node, std::size_t n) {
+        std::vector<std::uint64_t> out;
+        if (node == nullptr || n == 0)
+            return out;
+        std::lock_guard<std::mutex> pl(node->pool_mu);
+        if (node->pool.size() - node->pool_pos < n)
+            return out;
+        out.assign(node->pool.begin() + static_cast<std::ptrdiff_t>(node->pool_pos),
+                   node->pool.begin() + static_cast<std::ptrdiff_t>(node->pool_pos + n));
+        node->pool_pos += n;
+        return out;
+    }
+
+private:
+    std::vector<std::uint64_t> allocate_claimed_slots_locked(std::size_t n) {
+        std::vector<std::uint64_t> out;
         out.reserve(n);
         // (1) Released slots first: the reclaim proved no live value
         // references them, so they are free for exclusive reuse (#4608).
@@ -923,28 +1101,33 @@ public:
                 slot_free_[idx] = 0;
             set_claimed_locked(idx, true);
             invalidate_cp_index_locked(idx);
-            // A free slot is already unindexed. Drop a stale entry before
-            // the bytes are cleared so a later publish cannot alias them.
             unindex_slot_locked(idx);
             v_.clear_at(idx); // already empty; defensive
             out.push_back(static_cast<std::uint64_t>(idx));
         }
-        // (2) Then the append tail. ensure_block() runs under this lock, so
-        // the owner's later write never allocates and never takes a lock.
-        while (out.size() < n) {
-            const auto idx = v_.size();
-            if (idx >= StringSlotStore::kMaxSlots) [[unlikely]]
-                break;
-            v_.emplace_back(std::string());
-            slot_free_.push_back(0);
-            set_claimed_locked(idx, true);
-            out.push_back(static_cast<std::uint64_t>(idx));
+        // (2) Then the append tail, in one bulk growth. ensure_block() runs
+        // under this lock, so the owner's later write never allocates and
+        // never takes a lock; bulk-resizing claimed_/slot_free_/out avoids
+        // per-slot reallocation and bookkeeping under the shared lock.
+        if (out.size() < n) {
+            const size_type start = v_.size();
+            const size_type add = std::min(n - out.size(), StringSlotStore::kMaxSlots - start);
+            if (add > 0) {
+                v_.resize(start + add);
+                slot_free_.resize(start + add, 0);
+                claimed_.resize(start + add, 0);
+                std::fill(claimed_.begin() + static_cast<std::ptrdiff_t>(start), claimed_.end(),
+                          static_cast<std::uint8_t>(1));
+                const size_t old_out = out.size();
+                out.resize(old_out + add);
+                for (size_type k = 0; k < add; ++k)
+                    out[old_out + k] = static_cast<std::uint64_t>(start + k);
+            }
         }
-        if (!out.empty())
-            stamp(std::span<const std::uint64_t>(out.data(), out.size()));
         return out;
     }
 
+public:
     // Fill a claimed slot WITHOUT the lock: the caller is the slot's only
     // writer (see claim_slots). False when the index was invalidated by a
     // structural write or when its block is missing; `s` is then untouched
@@ -979,22 +1162,68 @@ public:
     }
 
 private:
+    void drain_deferred_closes_locked_impl() {
+        std::lock_guard<std::mutex> lk(string_tlab_mu_);
+        for (auto& up : string_tlab_nodes_) {
+            if (!up)
+                continue;
+            {
+                std::lock_guard<std::mutex> pl(up->pool_mu);
+                if (up->pool_pos < up->pool.size()) {
+                    const auto rem = std::span<const std::uint64_t>(up->pool.data() + up->pool_pos,
+                                                                    up->pool.size() - up->pool_pos);
+                    close_locked(std::span<const std::uint64_t>{}, rem,
+                                 [](std::span<const std::uint64_t>) {});
+                }
+                up->pool.clear();
+                up->pool_pos = 0;
+            }
+            StringBatchReturn* batch = up->take_returns();
+            while (batch != nullptr) {
+                StringBatchReturn* next = batch->next;
+                const std::size_t next_index = std::min(batch->next_index, batch->slots.size());
+                const auto filled = std::span<const std::uint64_t>(batch->slots.data(), next_index);
+                const auto unused = std::span<const std::uint64_t>(
+                    batch->slots.data() + next_index, batch->slots.size() - next_index);
+                const auto unstamp = batch->unstamp;
+                void* const unstamp_ctx = batch->unstamp_ctx;
+                (void)close_locked(filled, unused,
+                                   [unstamp, unstamp_ctx](std::span<const std::uint64_t> s) {
+                                       if (unstamp)
+                                           unstamp(unstamp_ctx, s);
+                                   });
+                up->remote_absorbed.fetch_add(1, std::memory_order_relaxed);
+                delete batch;
+                batch = next;
+            }
+        }
+    }
+
     template <class OnRelease>
     std::size_t close_locked(std::span<const std::uint64_t> filled,
                              std::span<const std::uint64_t> unused, OnRelease&& on_unused) {
+        size_type max_filled = 0;
+        bool any_filled = false;
+        for (const auto raw : filled) {
+            const auto i = static_cast<size_type>(raw);
+            if (i < v_.size() && i < claimed_.size()) {
+                if (!any_filled || i > max_filled)
+                    max_filled = i;
+                any_filled = true;
+            }
+        }
+        if (any_filled && mint_serial_.size() <= max_filled)
+            mint_serial_.resize(max_filled + 1, 0);
         for (const auto raw : filled) {
             const auto i = static_cast<size_type>(raw);
             if (i < v_.size() && i < claimed_.size())
                 claimed_[i] = 0;
             // Published now: the bytes are a real string. Index after the
             // claim bit drops, or find_content skips the slot as claimed.
-            index_slot_locked(i);
-            {
-                const auto serial = ++mint_serial_next_;
-                if (mint_serial_.size() <= i)
-                    mint_serial_.resize(i + 1, 0);
-                mint_serial_[i] = serial;
-            }
+            if (!(arena_owned_hook_ != nullptr && arena_owned_hook_(arena_owned_ctx_, raw)))
+                index_slot_locked(i);
+            if (i < mint_serial_.size())
+                mint_serial_[i] = ++mint_serial_next_;
             if (publish_hook_)
                 publish_hook_(publish_ctx_, static_cast<std::uint64_t>(i));
         }
@@ -1031,6 +1260,7 @@ public:
     // door: takes the lock and counts, so it is O(heap) — never hot path.
     [[nodiscard]] std::size_t claimed_live_count() const {
         Guard g(mu_, lock_observer_);
+        const_cast<LockedStringHeap*>(this)->drain_deferred_closes_locked_impl();
         std::size_t n = 0;
         for (const auto c : claimed_)
             if (c)
@@ -1123,6 +1353,7 @@ public:
 
     [[nodiscard]] std::vector<std::uint8_t> free_slot_snapshot() const {
         Guard g(mu_, lock_observer_);
+        const_cast<LockedStringHeap*>(this)->drain_deferred_closes_locked_impl();
         return slot_free_;
     }
 
@@ -1130,6 +1361,7 @@ public:
     // capacity to avoid per-cycle mmap/page-fault pauses on multi-million heaps.
     void free_slot_snapshot_into(std::vector<std::uint8_t>& out) const {
         Guard g(mu_, lock_observer_);
+        const_cast<LockedStringHeap*>(this)->drain_deferred_closes_locked_impl();
         out.assign(slot_free_.begin(), slot_free_.end());
     }
 
@@ -1239,6 +1471,7 @@ public:
         size_type keep = 0;
         {
             Guard g(mu_, lock_observer_);
+            drain_deferred_closes_locked_impl();
             if (v_.size() != marked_strings || v_.size() <= 1)
                 return 0;
             keep = v_.size();
@@ -1299,7 +1532,10 @@ public:
     }
 
     // Number of slots currently on the free list (reusable).
-    [[nodiscard]] size_type free_slot_count() const noexcept { return free_slots_.size(); }
+    [[nodiscard]] size_type free_slot_count() const noexcept {
+        const_cast<LockedStringHeap*>(this)->drain_deferred_closes();
+        return free_slots_.size();
+    }
     // Slots that still hold a string (the heap high-water mark minus
     // the free ones).
     [[nodiscard]] size_type live_slot_count() const noexcept {
@@ -1490,6 +1726,7 @@ public:
     // shrink drops the free slots past the new end.
     void resize(size_type n) {
         Guard g(mu_, lock_observer_);
+        drain_deferred_closes_locked_impl();
         write_gen_.fetch_add(1, std::memory_order_release);
         const auto old = v_.size();
         if (n < old) {
@@ -1544,6 +1781,7 @@ public:
     }
     void clear() noexcept {
         Guard g(mu_, lock_observer_);
+        drain_deferred_closes_locked_impl();
         write_gen_.fetch_add(1, std::memory_order_release);
         v_.clear();
         slot_free_.clear();
@@ -1564,6 +1802,7 @@ public:
     // already dropped the dead ones), so the free list is reset.
     void replace(Vec&& v) {
         Guard g(mu_, lock_observer_);
+        drain_deferred_closes_locked_impl();
         write_gen_.fetch_add(1, std::memory_order_release);
         v_.assign(std::move(v));
         slot_free_.assign(v_.size(), 0);
@@ -1951,6 +2190,11 @@ private:
     std::recursive_mutex* mu_ = nullptr;
     // Issue #4714: lock-observation hook (null = unmeasured).
     std::atomic<std::uint64_t>* lock_observer_ = nullptr;
+    // Issue #6112: per-worker string TLAB nodes + liveness token.
+    std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+    std::vector<std::unique_ptr<StringTlabNode>> string_tlab_nodes_;
+    mutable std::mutex string_tlab_mu_;
+    std::atomic<std::uint64_t> fallback_slab_mints_{0};
     MintHook hook_ = nullptr;
     void* hook_ctx_ = nullptr;
     PublishHook publish_hook_ = nullptr;

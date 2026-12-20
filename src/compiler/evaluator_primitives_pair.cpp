@@ -1356,6 +1356,35 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
          primitive_error_counter](std::span<const EvalValue> a) {
             // Issue #5790: see ShareFiberPrivateString.
             ShareFiberPrivateString share_intern;
+            // Issue #6112: inside a fiber body with tenant stamps inactive,
+            // concatenate from the stable lock-free slot views and route the
+            // result through the worker/per-fiber string TLAB (no shared
+            // alloc_storage_lock_ serialization across workers).
+            if (ev.tenant_stamps_observable() == false && ev.current_fiber_mint_id() != 0 &&
+                !aura::req_arena::global_alloc_suppressed()) {
+                bool all_strings = true;
+                std::size_t total = 0;
+                for (const auto& v : a) {
+                    if (!is_string(v)) {
+                        all_strings = false;
+                        break;
+                    }
+                    const auto idx = as_string_idx(v);
+                    if (idx < string_heap.size())
+                        total += string_heap.view_at(idx).size();
+                }
+                if (all_strings) {
+                    std::string result;
+                    result.reserve(total);
+                    for (const auto& v : a) {
+                        const auto idx = as_string_idx(v);
+                        if (idx < string_heap.size())
+                            result.append(string_heap.view_at(idx));
+                    }
+                    return make_string(
+                        static_cast<std::uint64_t>(ev.push_string_heap(std::move(result))));
+                }
+            }
             // Issue #2651: overnight multi-agent long-context pads call
             // string-append heavily under fiber fanout. Unlocked push_back
             // races pmr::vector / monotonic_buffer_resource → SIGSEGV in

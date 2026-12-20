@@ -2368,6 +2368,98 @@ static void ac_float_pool_reclaim() {
           "float AC3: the runtime pool owns the free list");
 }
 
+
+// Issue #6112: worker StringTlab MPSC remote return under concurrent
+// fiber-slab claim/publish, and unified WorkerTlabContext handles.
+static void ac6112_worker_tlab_and_mpsc_returns() {
+    std::println("\n--- #6112: worker StringTlab MPSC returns + unified context ---");
+    {
+        auto& c1 = aura::compiler::worker_tlab_context(nullptr, 0);
+        auto& c2 = aura::compiler::worker_tlab_context(nullptr, 0);
+        CHECK(&c1 == &c2, "6112: WorkerTlabContext is thread-local and stable");
+        CHECK(c1.cell_ids.size() == aura::compiler::WorkerTlabContext::kCellTlabBatch,
+              "6112: unified context carries cell TLAB capacity");
+    }
+    std::recursive_mutex mu;
+    aura::compiler::LockedStringHeap heap(std::pmr::new_delete_resource(), &mu);
+    aura::compiler::FiberSlabTable table;
+    constexpr int kThreads = 8;
+    constexpr int kFibers = 64;
+    constexpr int kPer = 64;
+    std::atomic<int> errors{0};
+    std::array<aura::compiler::StringTlabNode*, kThreads> worker_nodes{};
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (int t = 0; t < kThreads; ++t) {
+        threads.emplace_back([&, t]() {
+            worker_nodes[static_cast<std::size_t>(t)] = heap.worker_string_tlab();
+            for (int f = 0; f < kFibers; ++f) {
+                const std::uint64_t fid = static_cast<std::uint64_t>(t * 1000 + f + 1);
+                bool created = false;
+                auto& arena = table.get_or_create(fid, heap, nullptr, nullptr, nullptr, &created);
+                if (!created) {
+                    errors.fetch_add(1, std::memory_order_relaxed);
+                    continue;
+                }
+                for (int i = 0; i < kPer; ++i) {
+                    std::string s = "t" + std::to_string(t) + "-f" + std::to_string(f) + "-i" +
+                                    std::to_string(i);
+                    auto idx = arena.mint(s);
+                    if (!idx) {
+                        errors.fetch_add(1, std::memory_order_relaxed);
+                        break;
+                    }
+                }
+                auto owned = table.take(fid);
+                if (!owned) {
+                    errors.fetch_add(1, std::memory_order_relaxed);
+                    continue;
+                }
+                auto out = owned->publish();
+                if (out.size() != static_cast<std::size_t>(kPer)) {
+                    errors.fetch_add(1, std::memory_order_relaxed);
+                    continue;
+                }
+                for (int i = 0; i < kPer; ++i) {
+                    const std::string want = "t" + std::to_string(t) + "-f" + std::to_string(f) +
+                                             "-i" + std::to_string(i);
+                    if (heap.view_at(out[static_cast<std::size_t>(i)]) != want)
+                        errors.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        });
+    }
+    for (auto& th : threads)
+        th.join();
+    CHECK(errors.load() == 0, "6112: 8-thread fiber slab mint/publish content intact");
+    CHECK(table.size() == 0, "6112: FiberSlabTable drained all fibers");
+    CHECK(heap.claimed_live_count() == 0,
+          "6112: deferred MPSC close drain leaves no claimed slots");
+    CHECK(heap.free_slot_count() > 0, "6112: unused tails returned to the free list");
+    std::uint64_t pushed = 0;
+    std::uint64_t absorbed = 0;
+    for (auto* node : worker_nodes) {
+        if (node == nullptr) {
+            errors.fetch_add(1, std::memory_order_relaxed);
+            continue;
+        }
+        pushed += node->remote_pushed.load();
+        absorbed += node->remote_absorbed.load();
+    }
+    CHECK(errors.load() == 0, "6112: concurrent get_or_create/take all succeeded");
+    CHECK(pushed > 0, "6112: publish batches flowed through the worker MPSC return stack");
+    CHECK(absorbed > 0, "6112: MPSC batches were absorbed in bulk");
+
+    // Source-level direct RegionHeap bridge + PMR-free block allocation.
+    const auto src = read_file("src/compiler/locked_string_heap.hh");
+    CHECK(src.find("alloc_large_direct(sizeof(Block)") != std::string::npos,
+          "6112: StringSlotStore blocks allocate directly from RegionHeap");
+    CHECK(src.find("alloc_large_direct(sizeof(Page)") != std::string::npos,
+          "6112: StringSlotStore pages allocate directly from RegionHeap");
+    CHECK(src.find("block_resource()") == std::string::npos,
+          "6112: StringSlotStore no longer splits blocks through PMR resources");
+}
+
 int run_test_pmr_alloc_fiber_safe() {
     // #4474/#5292 assert the static #6080 trigger formula; the SLO pacer
     // (#6091) is a process-global multiplier with its own tests.
@@ -2405,6 +2497,7 @@ int run_test_pmr_alloc_fiber_safe() {
     ac4714s_string_space_accessor();
     ac4717_concurrent_mint_read();
     ac4714r2_production_mint_no_lock();
+    ac6112_worker_tlab_and_mpsc_returns();
     ac5292_fiber_dead_heap_window();
     ac_float_pool_reclaim();
     std::println("\n=== #2651/#2997: {} passed, {} failed ===", g_passed, g_failed);

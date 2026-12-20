@@ -16,22 +16,23 @@ module;
 #include "serve/gc_coordinator.h"
 #include "serve/fiber.h" // Issue #3438: scoped linear drain (g_current_fiber)
 #include "core/gc_hooks.h"
-#include "core/gc_pause_trace.hh"        // Issue #5713: runtime STW & >1 ms grow pause trace
-#include "core/gc_slo_pacer.hh"          // Issue #6091: SLO-driven adaptive GC pacer
-#include "core/heap_budget.hh"           // Issue #6091: RSS/heap-budget watermark
-#include "core/request_arena.hh"         // Issue #5714: request-level bump arena
-#include "compiler/gc_work_packet.hh"    // Issue #5740: work-packet parallel mark
-#include "compiler/gc_mark_table.hh"     // Review R1: MarkTable concept / ByteMarkTable
-#include "compiler/value_tags.h"         // Issue #4532: is_ffi_closure_id
-#include "compiler/hotness.hh"           // Issue #6025: lazy decay tick
-#include "core/provenance_tracker.hh"    // Issue #2026 / #2197: validate_linear_provenance
-#include "coercion_provenance_policy.hh" // Issue #2197: note_provenance_miss force-audit
-#include "lock_order_audit.h"            // Issue #2354: Closures rank
-#include "fiber_result_roots.hh"         // Issue #4710: fiber:join result roots
-#include "fiber_overlay_roots.hh"        // Issue #4849: pending COW overlay roots
-#include "metrics_intern_roots.hh"       // #5065: interned engine:metrics key strings
-#include "codec_inflight_roots.hh"       // #5294: channel codec values under construction
-#include "typed_mutation_audit.h"        // Issue #2984: compact vs proof linear_root_count
+#include "core/gc_pause_trace.hh"          // Issue #5713: runtime STW & >1 ms grow pause trace
+#include "core/gc_slo_pacer.hh"            // Issue #6091: SLO-driven adaptive GC pacer
+#include "core/heap_budget.hh"             // Issue #6091: RSS/heap-budget watermark
+#include "core/request_arena.hh"           // Issue #5714: request-level bump arena
+#include "compiler/gc_work_packet.hh"      // Issue #5740: work-packet parallel mark
+#include "compiler/gc_mark_table.hh"       // Review R1: MarkTable concept / ByteMarkTable
+#include "compiler/value_tags.h"           // Issue #4532: is_ffi_closure_id
+#include "compiler/worker_tlab_context.hh" // Issue #6112: unified worker TLAB context
+#include "compiler/hotness.hh"             // Issue #6025: lazy decay tick
+#include "core/provenance_tracker.hh"      // Issue #2026 / #2197: validate_linear_provenance
+#include "coercion_provenance_policy.hh"   // Issue #2197: note_provenance_miss force-audit
+#include "lock_order_audit.h"              // Issue #2354: Closures rank
+#include "fiber_result_roots.hh"           // Issue #4710: fiber:join result roots
+#include "fiber_overlay_roots.hh"          // Issue #4849: pending COW overlay roots
+#include "metrics_intern_roots.hh"         // #5065: interned engine:metrics key strings
+#include "codec_inflight_roots.hh"         // #5294: channel codec values under construction
+#include "typed_mutation_audit.h"          // Issue #2984: compact vs proof linear_root_count
 
 module aura.compiler.evaluator;
 
@@ -7289,6 +7290,7 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     if (gc_tlab_enabled_5740() && !inc_gc_starting_.load(std::memory_order_relaxed) &&
         (!check_quota || !prim_heap_quota_pairs_active())) {
         PairTlabNode* tlab = tls_pair_tlab_5740.get_or_create(this, pair_tlab_registry_);
+        ::aura::compiler::worker_tlab_context(this, instance_id_).pair_tlab_node = tlab;
         const bool tlab_stamps = tenant_stamps_observable();
         const auto tlab_want_stamp = tlab_stamps ? capability_tenant_id_ + 1 : 0;
         tlab->lock();

@@ -440,6 +440,11 @@ public:
     // Direct inlinable entry point for core runtime heaps and TLABs (#6110):
     // the hot path only touches the worker TCache and the embedded region
     // header for the user-live counter.
+    // Issue #6112: direct L3 mmap/munmap slab path for core heaps whose
+    // granularity is a small fixed block (e.g. StringSlotStore) and must keep
+    // the L2 region fragmentation profile untouched.
+    void* alloc_large_direct(std::size_t bytes) noexcept { return alloc_large(bytes); }
+    bool free_large_direct(void* ptr) noexcept { return free_large(ptr); }
     void* alloc_direct(std::size_t bytes, std::size_t align = 16) noexcept {
         if (is_destroyed())
             return std::malloc(bytes > 0 ? bytes : 16);

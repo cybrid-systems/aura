@@ -9012,24 +9012,20 @@ private:
             const auto cell_id = static_cast<std::size_t>(req_frame->cell_tlab_take());
             return publish_cell(cell_id);
         }
-        // Issue #6075: per-worker 64-cell TLAB for non-RequestArena paths
-        // (eliminates per-cell alloc_storage_lock_ contention across fibers).
-        static constexpr std::size_t kWorkerCellTlabBatch = 64;
-        struct WorkerCellTlab {
-            const Evaluator* owner = nullptr;
-            std::uint64_t instance = 0;
-            std::uint64_t epoch = 0;
-            std::array<std::size_t, kWorkerCellTlabBatch> ids{};
-            std::size_t count = 0;
-        };
-        static thread_local WorkerCellTlab wtlab;
+        // Issue #6075 / #6112: per-worker 64-cell TLAB inside the unified
+        // WorkerTlabContext (shares the cache line with the string/pair TLAB
+        // handles; GC safepoint invalidates via cell_tlab_epoch_).
+        constexpr std::size_t kWorkerCellTlabBatch =
+            ::aura::compiler::WorkerTlabContext::kCellTlabBatch;
+        ::aura::compiler::WorkerTlabContext& wtlab =
+            ::aura::compiler::worker_tlab_context(this, instance_id_);
         const bool ephemeral_thread_body = is_ephemeral_fiber_thread();
         const std::uint64_t cur_epoch = cell_tlab_epoch_.load(std::memory_order_acquire);
         const bool inc_active_fast = inc_gc_active_.load(std::memory_order_acquire);
         if (req_frame == nullptr && !ephemeral_thread_body && !inc_active_fast &&
             wtlab.owner == this && wtlab.instance == instance_id_ && wtlab.epoch == cur_epoch &&
-            wtlab.count > 0) {
-            const auto cell_id = wtlab.ids.at(--wtlab.count);
+            wtlab.cell_count > 0) {
+            const auto cell_id = wtlab.cell_ids.at(--wtlab.cell_count);
             if (cell_id < cells_.size())
                 return publish_cell(cell_id);
         }
@@ -9079,12 +9075,11 @@ private:
         if (req_frame == nullptr && !ephemeral_thread_body && !inc_active_locked) {
             if (wtlab.owner != this || wtlab.instance != instance_id_ ||
                 wtlab.epoch != locked_epoch) {
-                wtlab.owner = this;
-                wtlab.instance = instance_id_;
-                wtlab.epoch = locked_epoch;
-                wtlab.count = 0;
+                const auto string_node = wtlab.string_node;
+                const auto pair_node = wtlab.pair_tlab_node;
+                wtlab.reset_for(this, instance_id_, locked_epoch, string_node, pair_node);
             }
-            while (wtlab.count < kWorkerCellTlabBatch && !cell_reuse_eval_.empty()) {
+            while (wtlab.cell_count < kWorkerCellTlabBatch && !cell_reuse_eval_.empty()) {
                 const auto cell_id = cell_reuse_eval_.back();
                 cell_reuse_eval_.pop_back();
                 if (cell_id >= cells_.size())
@@ -9096,10 +9091,10 @@ private:
                 cell_linear_moved_.clear(cell_id);
                 clear_workspace_cell_bit(cell_id);
                 cells_.set_owner(cell_id, 0);
-                wtlab.ids.at(wtlab.count++) = cell_id;
+                wtlab.cell_ids.at(wtlab.cell_count++) = cell_id;
             }
-            if (wtlab.count > 0) {
-                const auto cell_id = wtlab.ids.at(--wtlab.count);
+            if (wtlab.cell_count > 0) {
+                const auto cell_id = wtlab.cell_ids.at(--wtlab.cell_count);
                 return publish_cell(cell_id);
             }
         }
@@ -15845,6 +15840,8 @@ public:
             ::aura::compiler::FiberSlabArena* arena = nullptr;
         };
         static thread_local TlsSlab tls;
+        ::aura::compiler::WorkerTlabContext& wtc =
+            ::aura::compiler::worker_tlab_context(this, instance_id_);
         const auto epoch = fiber_slab_arenas_.epoch();
         if (tls.owner != this || tls.instance != instance_id_ || tls.fiber_id != fiber_id ||
             tls.epoch != epoch) [[unlikely]] {
@@ -15854,6 +15851,7 @@ public:
             tls.fiber_id = fiber_id;
             tls.epoch = epoch;
             bool created = false;
+            wtc.string_node = string_heap_.worker_string_tlab();
             tls.arena =
                 &fiber_slab_arenas_.get_or_create(fiber_id, string_heap_, &fiber_slab_stamp_thunk,
                                                   &fiber_slab_unstamp_thunk, this, &created);
@@ -15909,7 +15907,7 @@ public:
         return fiber_arena_stats::slab_claims().load(std::memory_order_relaxed);
     }
     [[nodiscard]] std::uint64_t fiber_slab_mints() const noexcept {
-        return fiber_arena_stats::slab_mints().load(std::memory_order_relaxed);
+        return string_heap_.slab_mint_count();
     }
     [[nodiscard]] std::uint64_t fiber_slab_publish_locks() const noexcept {
         return fiber_arena_stats::slab_publish_locks().load(std::memory_order_relaxed);
