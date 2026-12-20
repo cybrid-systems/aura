@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1007 | Preferred destination suites |
-| **Total scanned** | **1007** | |
+| `tests/core/test_*.cpp` | 1008 | Preferred destination suites |
+| **Total scanned** | **1008** | |
 
 ### Related artifacts
 
@@ -36,7 +36,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 112 | 112 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 295 | 295 | P0 — high volume; strong domain suite foothold |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 296 | 296 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
@@ -941,6 +941,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_quote_datum_forms.cpp`
 - `tests/core/test_raii_guard_flatast_lifetime.cpp`
 - `tests/core/test_raw_pointer_safety.cpp`
+- `tests/compiler/test_rebind_dual_version.cpp`
 - `tests/compiler/test_rebind_fanin_sig_stable.cpp`
 - `tests/compiler/test_rebind_grant.cpp`
 - `tests/compiler/test_rebind_new_body_hygiene.cpp`
@@ -1350,13 +1351,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (295)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (296)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (295)
+#### domain/ (296)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/compiler/test_adaptive_runtime.cpp` (—) [domain_suite, theme_compiler] — Issue #6032: selective invalidation keeps unrelated units and halves heat.
@@ -1579,6 +1580,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_query_by_marker_provenance.cpp` (—) [domain_suite, theme_compiler] — AC1: all 3 individual primitives are registered and return schema=2242
 - `tests/compiler/test_query_mutate_consistency.cpp` (—) [domain_suite, theme_compiler] — test_query_mutate_consistency.cpp — Issue #1374:
 - `tests/compiler/test_query_result_full_provenance.cpp` (—) [large, domain_suite, theme_compiler] — tests/compiler/test_query_result_full_provenance.cpp --
+- `tests/compiler/test_rebind_dual_version.cpp` (—) [domain_suite, theme_compiler] — table, in-flight call safety, #6032 precise invalidation, offload:*
 - `tests/compiler/test_rebind_fanin_sig_stable.cpp` (—) [domain_suite, theme_compiler] — AC1: same-signature rebind skips unchanged cone nodes (query counters),
 - `tests/compiler/test_rebind_grant.cpp` (—) [domain_suite, theme_compiler] — Issue #5885: `--grant mutate:rebind` admits that one op and nothing else.
 - `tests/compiler/test_rebind_parse_failure_no_leak.cpp` (—) [domain_suite, theme_compiler] — AC1: rebind parse-error path cites #2791 + free_orphan_nodes_from

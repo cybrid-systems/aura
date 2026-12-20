@@ -32,6 +32,8 @@ module;
 #include "compiler/aot_host_abi.h"         // Issue #5561: rebind clears the host slot
 #include "compiler/aura_snapshot_abi.hh"   // Issue #5237: single-source C ABI snapshots
 #include "compiler/adaptive_jit.hh"        // Issue #6027: graph invalidation (global fragment)
+#include "compiler/dual_version_table.hh"  // Issue #6105: dual-version atomic function table
+#include "compiler/module_fingerprint.hh"  // Issue #6105: normalized body/interface fingerprint
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -290,6 +292,47 @@ namespace {
             return false;
         int budget = 8192;
         return rebind_subtree_same(flat, pool, def.child(0), new_value, budget);
+    }
+
+    // Issue #6105 (I7): normalized interface signature hash for a Define value
+    // node (strips lambda body implementation details & parameter names).
+    void hash_rebind_annotation_subtree(const aura::ast::FlatAST& flat,
+                                        const aura::ast::StringPool& pool, aura::ast::NodeId node,
+                                        std::uint64_t& h, int& budget) {
+        if (node == aura::ast::NULL_NODE || node >= flat.size() || flat.is_free_slot(node) ||
+            --budget < 0) {
+            aura::compiler::fingerprint::mix_u64(h, 0);
+            return;
+        }
+        const auto v = flat.get(node);
+        aura::compiler::fingerprint::mix_u64(h, static_cast<std::uint64_t>(v.tag));
+        if (v.sym_id != aura::ast::INVALID_SYM)
+            aura::compiler::fingerprint::mix_bytes(h, pool.resolve(v.sym_id));
+        aura::compiler::fingerprint::mix_u64(h, static_cast<std::uint64_t>(v.children.size()));
+        for (std::uint32_t i = 0; i < v.children.size(); ++i)
+            hash_rebind_annotation_subtree(flat, pool, v.child(i), h, budget);
+    }
+
+    [[nodiscard]] std::uint64_t rebind_interface_hash(const aura::ast::FlatAST& flat,
+                                                      const aura::ast::StringPool& pool,
+                                                      aura::ast::NodeId value_node) {
+        std::uint64_t h = aura::compiler::fingerprint::kFnvOffsetBasis;
+        if (value_node == aura::ast::NULL_NODE || value_node >= flat.size() ||
+            flat.is_free_slot(value_node))
+            return h;
+        const auto v = flat.get(value_node);
+        aura::compiler::fingerprint::mix_u64(h, static_cast<std::uint64_t>(v.tag));
+        if (v.tag == aura::ast::NodeTag::Lambda) {
+            aura::compiler::fingerprint::mix_u64(h, static_cast<std::uint64_t>(v.params.size()));
+            aura::compiler::fingerprint::mix_u64(
+                h, static_cast<std::uint64_t>(v.param_annotations.size()));
+            int budget = 512;
+            for (const auto ann : v.param_annotations)
+                hash_rebind_annotation_subtree(flat, pool, ann, h, budget);
+        } else {
+            aura::compiler::fingerprint::mix_u64(h, static_cast<std::uint64_t>(v.marker));
+        }
+        return h;
     }
 
     // Issue #270: verify a node is still attached under its parent.
@@ -4341,6 +4384,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             // the last rebind was a no-op on the running program. Focus makes
             // the wrapper's reinstall bind this define (and its callers) from
             // the current body, exactly like the real-rebind path.
+            if (aura::compiler::rebind_rt::fast_path_enabled())
+                aura::compiler::rebind_rt::DualVersionTable::global().note_same_body_cutoff();
             ev.note_rebind_light_focus(name);
             ev.defines_bound_flat_ = ev.workspace_flat_;
             (void)ev.commit_pending_workspace_source_patch();
@@ -4356,6 +4401,17 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         // skip flag keeps commit_panic_checkpoint off that same walk.
         ev.arm_rebind_precise_deopt();
         ev.arm_rebind_skip_bridge_bump();
+
+        std::uint64_t old_iface_hash_6105 = 0;
+        std::uint64_t new_iface_hash_6105 = 0;
+        if (ev.workspace_pool_ && aura::compiler::rebind_rt::fast_path_enabled()) {
+            const auto old_def_v = flat.get(old_define);
+            if (!old_def_v.children.empty()) {
+                old_iface_hash_6105 =
+                    rebind_interface_hash(flat, *ev.workspace_pool_, old_def_v.child(0));
+            }
+            new_iface_hash_6105 = rebind_interface_hash(flat, *ev.workspace_pool_, new_value);
+        }
 
         std::uint64_t cone_log_before_4682 = 0;
         if (auto err = RegSplitParts::rebind_link_new_body(ev, flat, old_define, new_value, a, name,
@@ -4373,6 +4429,28 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             return *err;
 
         RegSplitParts::rebind_refresh_env(ev, flat, name, new_value, old_define);
+
+        // Issue #6105 (I7): publish committed version to BEAM-style dual-version
+        // atomic function table, trigger #6032 precise invalidation via offload:*,
+        // and reclaim drained old versions (#6034).
+        if (aura::compiler::rebind_rt::fast_path_enabled()) {
+            aura::compiler::rebind_rt::PublishRequest pub_req;
+            pub_req.name = name;
+            pub_req.interface_hash = new_iface_hash_6105;
+            pub_req.body_hash =
+                aura::compiler::fingerprint::compute_body_hash(ev.string_at(code_idx));
+            pub_req.interface_changed = (old_iface_hash_6105 != new_iface_hash_6105);
+            if (auto bound = ev.top_env().lookup_binding(name); bound && types::is_cell(*bound)) {
+                const auto ci = types::as_cell_id(*bound);
+                if (ci < ev.cells().size()) {
+                    const EvalValue cur_val = ev.cells()[ci];
+                    pub_req.value_bits = static_cast<std::uint64_t>(cur_val.val);
+                }
+            }
+            if (pub_req.interface_changed && ev.get_dependents_fn_)
+                pub_req.callers = ev.get_dependents_fn_(name);
+            (void)aura::compiler::rebind_rt::DualVersionTable::global().publish(pub_req);
+        }
 
         // Env refresh / nested eval_flat must not fail-close a rebind
         // that already passed finish_mutate_hard_gate. Nested Guard
@@ -6610,9 +6688,14 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
             if (focus.empty())
                 return;
             ev.bind_workspace_lambda_via_ir(focus);
+            const bool skip_clean_callers =
+                aura::compiler::rebind_rt::fast_path_enabled() && ev.is_define_dirty_fn_ != nullptr;
             for (const auto& c : callers) {
-                if (!c.empty() && c != focus)
+                if (!c.empty() && c != focus) {
+                    if (skip_clean_callers && !ev.is_define_dirty_fn_(c))
+                        continue;
                     ev.bind_workspace_lambda_via_ir(c);
+                }
             }
             ev.disarm_rebind_light_path();
             done = true;
