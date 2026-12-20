@@ -3604,6 +3604,13 @@ struct Evaluator::IncGcState {
     // Incremental sweep cursor & running totals.
     SweepStage sweep_stage = SweepStage::Cells;
     std::size_t sweep_cursor = 0;
+    // Issue #6060: allocation counters snapshotted when SweepStage::Cells
+    // finishes refilling cell_reuse_eval_. If a multi-slice sweep yields in a
+    // later stage and the mutator consumes freshly swept cells before finalize,
+    // carry those post-cell-sweep allocations forward instead of zeroing them.
+    bool cells_swept_this_cycle = false;
+    std::uint32_t allocs_at_cells_swept = 0;
+    std::uint64_t bytes_at_cells_swept = 0;
     std::size_t live_pairs = 0;
     // Issue #5744: sticky-mark-bit generational collector state.
     bool card_registered = false;
@@ -4993,9 +5000,18 @@ void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (index < st->seen_ev_cell.size())
-        st->seen_ev_cell[index] = 1;
-    cells_.set_slot_mark(index, 1);
+    // Once SweepStage::Cells has already passed index, the slot cannot be
+    // swept again in this cycle; stamping seen_ev_cell[index] = 1 here would
+    // falsely promote a brand-new young cell to sticky-old for all subsequent
+    // minor cycles until the next full GC.
+    const bool cell_sweep_passed =
+        st->phase == IncGcState::Phase::Sweeping &&
+        (st->sweep_stage != SweepStage::Cells || index < st->sweep_cursor);
+    if (!cell_sweep_passed) {
+        if (index < st->seen_ev_cell.size())
+            st->seen_ev_cell[index] = 1;
+        cells_.set_slot_mark(index, 1);
+    }
     if (index < cells_.size())
         inc_gc_satb_push(cells_.load_slot(CellSlotId::from_size(index)));
 }
@@ -5605,6 +5621,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     ? aura_gc_sweep_published_closure_hi()
                                     : closure_id_watermark();
         st.mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+        st.cells_swept_this_cycle = false;
+        st.allocs_at_cells_swept = 0;
+        st.bytes_at_cells_swept = 0;
         st.cycle_gc_us = 0;
         st.marked_count = 0;
 
@@ -6642,6 +6661,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                     cells_.refresh_live_counts();
                     cells_.reclaim_empty_blocks();
                     st.sticky_old_cells = st.live_cells;
+                    st.cells_swept_this_cycle = true;
+                    st.allocs_at_cells_swept =
+                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                    st.bytes_at_cells_swept =
+                        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
                     inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Pairs);
                     st.sweep_cursor = 0;
                 }
@@ -6788,8 +6812,20 @@ bool Evaluator::reclaim_tw_incremental_step(
                     promote_tail(st.seen_float, st.n_floats);
                     promote_tail(st.seen_jit_string, st.n_jit_strings);
                     promote_tail(st.seen_hash, st.n_hashes);
-                    file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
-                    file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
+                    const auto cur_allocs =
+                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                    const auto cur_bytes =
+                        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+                    const std::uint32_t carry_allocs =
+                        (st.cells_swept_this_cycle && cur_allocs > st.allocs_at_cells_swept)
+                            ? static_cast<std::uint32_t>(cur_allocs - st.allocs_at_cells_swept)
+                            : 0u;
+                    const std::uint64_t carry_bytes =
+                        (st.cells_swept_this_cycle && cur_bytes > st.bytes_at_cells_swept)
+                            ? (cur_bytes - st.bytes_at_cells_swept)
+                            : 0ull;
+                    file_heap_allocs_since_reclaim_.store(carry_allocs, std::memory_order_relaxed);
+                    file_heap_bytes_since_reclaim_.store(carry_bytes, std::memory_order_relaxed);
                     const std::size_t minor_freed = st.freed_pairs + st.freed_vecs +
                                                     st.freed_strings + st.freed_cells +
                                                     st.freed_floats;
@@ -6990,8 +7026,20 @@ bool Evaluator::reclaim_tw_incremental_step(
                         }
                     }
 
-                    file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
-                    file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
+                    const auto cur_allocs =
+                        file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
+                    const auto cur_bytes =
+                        file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
+                    const std::uint32_t carry_allocs =
+                        (st.cells_swept_this_cycle && cur_allocs > st.allocs_at_cells_swept)
+                            ? static_cast<std::uint32_t>(cur_allocs - st.allocs_at_cells_swept)
+                            : 0u;
+                    const std::uint64_t carry_bytes =
+                        (st.cells_swept_this_cycle && cur_bytes > st.bytes_at_cells_swept)
+                            ? (cur_bytes - st.bytes_at_cells_swept)
+                            : 0ull;
+                    file_heap_allocs_since_reclaim_.store(carry_allocs, std::memory_order_relaxed);
+                    file_heap_bytes_since_reclaim_.store(carry_bytes, std::memory_order_relaxed);
                     const std::size_t dead_pairs = reclaim_dead_slots(st.n_pairs, st.live_pairs);
                     const std::size_t dead_high_water =
                         dead_pairs + reclaim_dead_slots(st.n_vecs, st.live_vecs) +
