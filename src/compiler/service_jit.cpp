@@ -14,6 +14,7 @@ module;
 #include "compiler/value_tags.h"             // kSpecial*, AURA_V_*
 #include "compiler/jit_assumptions.hh"       // jit_assume
 #include "compiler/adaptive_jit.hh"          // Issue #6027: compiled units
+#include "compiler/tier_bandit.hh"           // Issue #6106: compile latency feedback
 #include "core/workspace_epoch.hh"           // current_mutation_epoch
 #include "lock_order_audit.h"                // lock_order
 
@@ -321,7 +322,19 @@ CompilerService::try_jit_execute(aura::ir::IRModule& ir_mod,
                 }
             }
             if (!fn_ptr) {
+                const auto jit_t0 = std::chrono::steady_clock::now();
                 fn_ptr = jit_.compile(flat_fn);
+                const auto jit_us = static_cast<std::uint32_t>(
+                    std::min<std::int64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                               std::chrono::steady_clock::now() - jit_t0)
+                                               .count(),
+                                           60'000'000));
+                if (fn_ptr && jit_us > 0) {
+                    const std::uint64_t bkey =
+                        static_cast<std::uint64_t>(std::hash<std::string_view>{}(ir_fn.name));
+                    tier_bandit::global_router().note_compile_time(
+                        bkey, std::chrono::microseconds{jit_us});
+                }
                 // Issue #1512: mirror AuraJIT coverage masks.
                 metrics_.jit_opcode_covered_mask.store(
                     jit_.metrics().opcode_covered_mask.load(std::memory_order_relaxed),

@@ -9,6 +9,7 @@ module;
 #include "compiler/adaptive_jit.hh"    // Issue #6027: compiled-unit key/deps
 #include "compiler/jit_assumptions.hh" // Issue #6027: DefineVersion dependency snapshot
 #include "compiler/tier_policy.hh"     // Issue #6029: tier promotion policy
+#include "compiler/tier_bandit.hh"     // Issue #6106: online cost model / UCB Bandit router
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh" // Issue #6036: persistent cache records/seeds
 #include <cstdio>                         // Issue #6030: tier2 spec trace
@@ -1047,11 +1048,54 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
     tier_inputs.queue_depth = static_cast<std::uint32_t>(
         std::min<std::size_t>(adaptive::compile_queue().queued(), 0xffffffffu));
     const auto tier_decision = tier_policy::decide_tier(tier_inputs);
-    job->adaptive_key.tier = (aura::compiler::adaptive::adaptive_enabled() &&
-                              (slot.force_tier2.load(std::memory_order_acquire) ||
-                               (tier_decision.promote && tier_decision.target_tier == 2)))
-                                 ? 2
-                                 : 1;
+    // Issue #6106 (I8): Online cost model / UCB Bandit tiered compilation router.
+    if (::aura::compiler::jit_cache::disk_cache_enabled()) {
+        static std::atomic<bool> bandit_weights_loaded{false};
+        if (!bandit_weights_loaded.exchange(true, std::memory_order_relaxed)) {
+            (void)tier_bandit::global_router().load_weights_from_cache(
+                ::aura::compiler::jit_cache::global_disk_cache());
+        }
+    }
+    const std::uint64_t bandit_fn_key =
+        job->adaptive_key.source_id ^ (static_cast<std::uint64_t>(f.hot_body_id) << 17u);
+    tier_bandit::TierFeatures bandit_features;
+    std::uint32_t ir_ops = 0;
+    std::uint32_t loop_depth = 0;
+    for (std::size_t bi = 0; bi < f.blocks.size(); ++bi) {
+        const auto& blk = f.blocks[bi];
+        ir_ops += static_cast<std::uint32_t>(blk.instructions.size());
+        for (const auto& ins : blk.instructions) {
+            if (ins.opcode == Op::Jump && ins.operands[0] <= bi)
+                loop_depth = std::min<std::uint32_t>(loop_depth + 1u, 8u);
+            else if (ins.opcode == Op::Branch && (ins.operands[1] <= bi || ins.operands[2] <= bi))
+                loop_depth = std::min<std::uint32_t>(loop_depth + 1u, 8u);
+        }
+    }
+    bandit_features.ir_ops = ir_ops;
+    bandit_features.loop_depth = loop_depth;
+    bandit_features.hist_calls = tier_inputs.calls;
+    if (::aura::compiler::jit_cache::disk_cache_enabled() &&
+        ::aura::compiler::jit_cache::global_disk_cache().has_hot_profile_seed(
+            name, ::aura::compiler::pure_init::current_config_bits())) {
+        bandit_features.hist_calls = std::max<std::uint32_t>(bandit_features.hist_calls, 256u);
+    }
+    bandit_features.last_compile_us =
+        tier_bandit::global_router().lookup_last_compile_us(bandit_fn_key);
+    bandit_features.is_startup_once =
+        evaluator_.in_startup_phase() && tier_inputs.calls <= 1u && loop_depth == 0u;
+    const bool force_t2 = slot.force_tier2.load(std::memory_order_acquire);
+    const auto bandit_outcome = tier_bandit::global_router().route(
+        bandit_fn_key, bandit_features, tier_decision.promote && tier_decision.target_tier == 2);
+    if (!force_t2 && bandit_outcome.startup_skipped)
+        return tier_refuse_4682("bandit: startup-once function routed to FastBaseline");
+    const bool bandit_wants_offload =
+        bandit_outcome.decision == tier_bandit::TierDecision::AsyncLlvmOffload;
+    job->adaptive_key.tier =
+        (aura::compiler::adaptive::adaptive_enabled() &&
+         (force_t2 ||
+          (tier_decision.promote && tier_decision.target_tier == 2 && bandit_wants_offload)))
+            ? 2
+            : 1;
     job->adaptive_key.spec_hash = 0;
     auto add_adaptive_dep = [&](std::string_view dep_name) {
         if (dep_name.empty() || dep_name.starts_with("__"))

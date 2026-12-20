@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1008 | Preferred destination suites |
-| **Total scanned** | **1008** | |
+| `tests/core/test_*.cpp` | 1009 | Preferred destination suites |
+| **Total scanned** | **1009** | |
 
 ### Related artifacts
 
@@ -40,7 +40,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
-| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 92 | 92 | P2 — link-profile heavy; migrate AC smoke first |
+| `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 93 | 93 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 138 | 138 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 94 | 94 | P3 — review case-by-case |
@@ -1131,6 +1131,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_tenant_scope_fiber_mandate.cpp`
 - `tests/orch/test_tenant_scope_soft.cpp`
 - `tests/compiler/test_test_strategy.cpp`
+- `tests/compiler/test_tier_bandit.cpp`
 - `tests/compiler/test_tier_dispatch.cpp`
 - `tests/compiler/test_tier_ineligible_cache.cpp`
 - `tests/compiler/test_tier_policy.cpp`
@@ -1902,13 +1903,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_symbol_eq.cpp` (—) [domain_suite, theme_compiler] — AC1: (eq? 'commit 'commit) → #t  (interned short-str cache)
 - `tests/compiler/test_unquote_splicing_hygiene.cpp` (—) [large, domain_suite, theme_compiler] — AC1: pre_scan cites #2807; unquote-splicing boundary + metric
 
-### `jit_incremental` — JIT / AOT / incremental relower (92)
+### `jit_incremental` — JIT / AOT / incremental relower (93)
 
 **Target:** domain suite for incremental_*; keep heavy JIT in issue bundles
 
 **Priority:** P2 — link-profile heavy; migrate AC smoke first
 
-#### domain/ (92)
+#### domain/ (93)
 
 - `tests/compiler/test_adaptive_cascade_depth_partial_thr.cpp` (—) [domain_suite, theme_compiler] — AC1: After enough samples, high cascade-depth raises the threshold.
 - `tests/compiler/test_adaptive_partial_relower_threshold.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Cold-start stays at default 8 until enough samples
@@ -1999,6 +2000,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_storm_isolation.cpp` (—) [domain_suite, theme_compiler] — too — "prefer per-region hard too" per the issue AC2 note).
 - `tests/compiler/test_tco_arg_base_oob.cpp` (—) [domain_suite, theme_compiler] — AC1: source bounds-checks arg_base+count vs local_count; cites #2832
 - `tests/compiler/test_tco_dead_block_accumulation.cpp` (—) [domain_suite, theme_compiler] — AC1: source has sweep_dead_blocks + tco_dead_block_total; cites #2831
+- `tests/compiler/test_tier_bandit.cpp` (—) [domain_suite, theme_compiler] — compilation router: O(1) lookup, < 50 KB stats table, startup-once filter,
 - `tests/compiler/test_typechecker_incremental_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — tests/compiler/test_typechecker_incremental_batch.cpp — typechecker_incremental pair dup-merge
 - `tests/compiler/test_workload_adaptive_relower.cpp` (—) [domain_suite, theme_compiler] — AC1: default base=8 compatible with #2032 (no forced signals)
 - `tests/compiler/test_write_string_escape.cpp` (—) [domain_suite, theme_compiler] — AC1: (write "a\"b") → "a\"b" under default JIT path

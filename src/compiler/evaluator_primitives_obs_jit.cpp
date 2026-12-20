@@ -25,6 +25,7 @@ module;
 #include "compiler/jit_assumptions.hh"     // Issue #4569: assumption invalidation surface
 #include "compiler/hotness.hh"             // Issue #6025: unified hotness counters
 #include "compiler/adaptive_jit.hh"        // Issue #6027: jit:units stats view
+#include "compiler/tier_bandit.hh"         // Issue #6106: bandit router stats
 #include "compiler/hot_update_registry.hh" // Issue #2690: pending recovery drain counters
 #include "core/capability_model.hh"        // Issue #2688: capability hard-fiber / grant epoch
 #include "compiler/value_tags.h"
@@ -192,6 +193,7 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
     ObservabilityPrims::register_stats_impl("jit:adaptive", [&ev](const auto&) -> EvalValue {
         const auto st = aura::compiler::hotness::table().snapshot();
         const auto ad = aura::compiler::adaptive::adaptive_stats();
+        const auto bd = aura::compiler::tier_bandit::global_router().stats();
         const auto q = static_cast<std::int64_t>(0);
         (void)q;
         std::vector<std::pair<std::string, EvalValue>> kv = {
@@ -233,6 +235,15 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             {"adaptive-disk-hits", make_int(static_cast<std::int64_t>(ad.disk_hits))},
             {"adaptive-disk-misses", make_int(static_cast<std::int64_t>(ad.disk_misses))},
             {"adaptive-disk-corrupt", make_int(static_cast<std::int64_t>(ad.disk_corrupt))},
+            {"bandit-decisions", make_int(static_cast<std::int64_t>(bd.decisions))},
+            {"bandit-offload", make_int(static_cast<std::int64_t>(bd.offload_decisions))},
+            {"bandit-baseline", make_int(static_cast<std::int64_t>(bd.baseline_decisions))},
+            {"bandit-startup-skipped",
+             make_int(static_cast<std::int64_t>(bd.startup_once_skipped))},
+            {"bandit-ucb-explorations", make_int(static_cast<std::int64_t>(bd.ucb_explorations))},
+            {"bandit-fallbacks", make_int(static_cast<std::int64_t>(bd.fallback_decisions))},
+            {"bandit-reward-updates", make_int(static_cast<std::int64_t>(bd.reward_updates))},
+            {"bandit-table-bytes", make_int(static_cast<std::int64_t>(bd.table_bytes))},
         };
         return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
                                                         query_hash_capacity_for(kv.size()), kv);
