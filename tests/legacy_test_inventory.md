@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-20 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-21 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1009 | Preferred destination suites |
-| **Total scanned** | **1009** | |
+| `tests/core/test_*.cpp` | 1010 | Preferred destination suites |
+| **Total scanned** | **1010** | |
 
 ### Related artifacts
 
@@ -39,7 +39,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 296 | 296 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
-| `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
+| `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 63 | 63 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 93 | 93 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 138 | 138 | P2 — often thin schema probes; collapse into obs matrix |
@@ -493,6 +493,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_eval_parse_error_face.cpp`
 - `tests/compiler/test_eval_quoted_datum.cpp`
 - `tests/compiler/test_eval_relower_hotpath.cpp`
+- `tests/compiler/test_evo_speculative.cpp`
 - `tests/compiler/test_evolution_audit_decision_forensic.cpp`
 - `tests/compiler/test_exhausted_min_dirty_reemit.cpp`
 - `tests/orch/test_failure_policy_bridge.cpp`
@@ -1832,13 +1833,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_type_registry_ownership.cpp` (—) [small, domain_suite, theme_core] — Issue #1835/#1837 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_walk_runtime.cpp` (—) [domain_suite, theme_compiler] — AC1: a Let whose value is Linear is discovered by name, including when
 
-### `edsl_hygiene` — EDSL / macro hygiene / reflect (62)
+### `edsl_hygiene` — EDSL / macro hygiene / reflect (63)
 
 **Target:** tests/core/test_macro_reflect_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P1 — domain hygiene suite exists
 
-#### domain/ (62)
+#### domain/ (63)
 
 - `tests/reflect/test_ast_pod_reflect_b3.cpp` (—) [domain_suite, theme_reflect] — Wave B3: small AST public PODs via auto_serialize / to_json.
 - `tests/core/test_aura_core_embed.cpp` (—) [domain_suite, theme_core] — fiber_context) — no aura_test_objects, no evaluator, no reflect. It proves
@@ -1850,6 +1851,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_emit_soa_source_marker_propagation.cpp` (—) [domain_suite, theme_compiler] — AC1: add_instruction + emit pass source_marker; columns + view API
 - `tests/reflect/test_enum_name_table_c1.cpp` (—) [domain_suite, theme_reflect] — Wave C1: generic enum_name_table API across several domain enums.
 - `tests/reflect/test_error_merr.cpp` (—) [small, domain_suite, theme_reflect] — test_error_merr.cpp — Pilot for centralized make_merr (refactor Step 0.1+)
+- `tests/compiler/test_evo_speculative.cpp` (—) [domain_suite, theme_compiler] — test_evo_speculative.cpp - Issue #6108 (I10): Agent/EDSL evolution canonical
 - `tests/reflect/test_flat_instr_reflect_b2.cpp` (—) [domain_suite, theme_reflect] — Wave B2: FlatInstruction auto_serialize round-trip + IR field overlap.
 - `tests/compiler/test_gensym_ceiling_serial_drift.cpp` (—) [domain_suite, theme_compiler] — AC1: rename_binding_pre cites #2811; ceiling before hyg_ctr++; drift metric
 - `tests/reflect/test_hygiene_diagnostic.cpp` (—) [domain_suite, theme_reflect] — AC1: (query:hygiene-diagnostic node-id) returns structured hash schema 2167

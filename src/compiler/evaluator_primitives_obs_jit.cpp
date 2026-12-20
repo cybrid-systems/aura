@@ -26,6 +26,7 @@ module;
 #include "compiler/hotness.hh"             // Issue #6025: unified hotness counters
 #include "compiler/adaptive_jit.hh"        // Issue #6027: jit:units stats view
 #include "compiler/tier_bandit.hh"         // Issue #6106: bandit router stats
+#include "compiler/evo_speculative.hh"     // Issue #6108: evo speculative stats
 #include "compiler/hot_update_registry.hh" // Issue #2690: pending recovery drain counters
 #include "core/capability_model.hh"        // Issue #2688: capability hard-fiber / grant epoch
 #include "compiler/value_tags.h"
@@ -194,6 +195,7 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
         const auto st = aura::compiler::hotness::table().snapshot();
         const auto ad = aura::compiler::adaptive::adaptive_stats();
         const auto bd = aura::compiler::tier_bandit::global_router().stats();
+        const auto es = aura::compiler::evo_spec::SpeculativeEngine::global().stats();
         const auto q = static_cast<std::int64_t>(0);
         (void)q;
         std::vector<std::pair<std::string, EvalValue>> kv = {
@@ -244,6 +246,12 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             {"bandit-fallbacks", make_int(static_cast<std::int64_t>(bd.fallback_decisions))},
             {"bandit-reward-updates", make_int(static_cast<std::int64_t>(bd.reward_updates))},
             {"bandit-table-bytes", make_int(static_cast<std::int64_t>(bd.table_bytes))},
+            {"evo-spec-submitted", make_int(static_cast<std::int64_t>(es.candidates_submitted))},
+            {"evo-spec-reused", make_int(static_cast<std::int64_t>(es.defs_reused_from_parent))},
+            {"evo-spec-memo-hits", make_int(static_cast<std::int64_t>(es.defs_memo_hits))},
+            {"evo-spec-recompiled", make_int(static_cast<std::int64_t>(es.defs_recompiled))},
+            {"evo-spec-rollbacks", make_int(static_cast<std::int64_t>(es.candidates_rolled_back))},
+            {"evo-spec-live-bytes", make_int(static_cast<std::int64_t>(es.live_candidate_bytes))},
         };
         return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
                                                         query_hash_capacity_for(kv.size()), kv);

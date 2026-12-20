@@ -32,8 +32,9 @@ module;
 #include "compiler/aot_host_abi.h"         // Issue #5561: rebind clears the host slot
 #include "compiler/aura_snapshot_abi.hh"   // Issue #5237: single-source C ABI snapshots
 #include "compiler/adaptive_jit.hh"        // Issue #6027: graph invalidation (global fragment)
-#include "compiler/dual_version_table.hh"  // Issue #6105: dual-version atomic function table
-#include "compiler/module_fingerprint.hh"  // Issue #6105: normalized body/interface fingerprint
+#include "compiler/dual_version_table.hh"
+#include "compiler/evo_speculative.hh"    // Issue #6105: dual-version atomic function table
+#include "compiler/module_fingerprint.hh" // Issue #6105: normalized body/interface fingerprint
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -4438,7 +4439,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
             pub_req.name = name;
             pub_req.interface_hash = new_iface_hash_6105;
             pub_req.body_hash =
-                aura::compiler::fingerprint::compute_body_hash(ev.string_at(code_idx));
+                aura::compiler::evo_spec::canonical_ast_fingerprint(ev.string_at(code_idx));
             pub_req.interface_changed = (old_iface_hash_6105 != new_iface_hash_6105);
             if (auto bound = ev.top_env().lookup_binding(name); bound && types::is_cell(*bound)) {
                 const auto ci = types::as_cell_id(*bound);

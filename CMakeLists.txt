@@ -113,6 +113,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/super_bundle.cpp
     src/compiler/dual_version_table.cpp
     src/compiler/tier_bandit.cpp
+    src/compiler/evo_speculative.cpp
     src/compiler/evaluator_pure_init.cpp
     src/offload/offload_pool.cpp # Issue #6028: compile queue uses offload pool
  src/offload/offload_quota.cpp # Issue #4885: offload ResourceQuota adapter
@@ -3714,6 +3715,9 @@ add_dependencies(all_test_issue_targets test_rebind_dual_version)
 aura_add_issue_test(test_tier_bandit)
 aura_issue_test_link_light(test_tier_bandit)
 add_dependencies(all_test_issue_targets test_tier_bandit)
+aura_add_issue_test(test_evo_speculative)
+aura_issue_test_link_light(test_evo_speculative)
+add_dependencies(all_test_issue_targets test_evo_speculative)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)
