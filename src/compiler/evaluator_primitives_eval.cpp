@@ -2025,6 +2025,10 @@ void RegSplitParts::register_eval_current_primitive(PrimRegistrar add, Evaluator
             if (!replay_io && expanded != aura::ast::NULL_NODE &&
                 !flat->has_dirty_subtree(expanded) && ev.last_eval_current_result_ &&
                 gen == ev.last_eval_current_generation_) {
+                // The workspace hold above bumped the content epoch; this
+                // cache hit does not rebuild the top-level closures, so
+                // restamp them before returning.
+                ev.restamp_top_workspace_closures_current_epoch();
                 return *ev.last_eval_current_result_;
             }
         }

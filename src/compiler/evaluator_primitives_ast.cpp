@@ -931,6 +931,11 @@ void RegSplitParts::ast_restore_finalize(Evaluator& ev, AstRestoreState& state) 
             }
         }
     }
+    // Issue #5477: the restore guard bumped the content epoch. Unchanged
+    // defines keep their existing top_env closures; restamp them so a
+    // no-op or repeated restore does not leave every call stale.
+    if (ev.workspace_flat_)
+        ev.restamp_top_workspace_closures_current_epoch();
 }
 
 // Issue #5032: set-code fallback phase of ast:restore, with the #4729

@@ -2564,6 +2564,11 @@ export struct Closure {
         ~std::uint64_t{0}; // NOLINT(misc-non-private-member-variables-in-classes)
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
     std::uint64_t workspace_epoch = kNoWorkspaceEpoch;
+    // Issue #5477: node generation of the workspace body this closure was
+    // built from. If the epoch moved but this node is still live at the
+    // same generation, the body was not replaced or recycled.
+    // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+    std::uint16_t workspace_body_gen = 0;
     // Issue #6025: unified hotness unit key provenance (source AST uid,
     // define SymId if named by a top-level define, source node id).
     // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
@@ -2616,6 +2621,7 @@ export struct Closure {
         , must_deopt_before_next_call(o.must_deopt_before_next_call)
         , linear_state(o.linear_state)
         , workspace_epoch(o.workspace_epoch)
+        , workspace_body_gen(o.workspace_body_gen)
         , hot_source_id(o.hot_source_id)
         , hot_define_sym(o.hot_define_sym)
         , hot_source_node(o.hot_source_node)
@@ -2624,6 +2630,7 @@ export struct Closure {
         o.must_deopt_before_next_call = false;
         o.linear_state = 0;
         o.workspace_epoch = kNoWorkspaceEpoch;
+        o.workspace_body_gen = 0;
         o.package_frame = 0;
     }
     Closure& operator=(Closure&& o) noexcept {
@@ -2642,6 +2649,7 @@ export struct Closure {
             must_deopt_before_next_call = o.must_deopt_before_next_call;
             linear_state = o.linear_state;
             workspace_epoch = o.workspace_epoch;
+            workspace_body_gen = o.workspace_body_gen;
             hot_source_id = o.hot_source_id;
             hot_define_sym = o.hot_define_sym;
             hot_source_node = o.hot_source_node;
@@ -2650,6 +2658,7 @@ export struct Closure {
             o.must_deopt_before_next_call = false;
             o.linear_state = 0;
             o.workspace_epoch = kNoWorkspaceEpoch;
+            o.workspace_body_gen = 0;
             o.package_frame = 0;
         }
         return *this;
@@ -2664,6 +2673,7 @@ export struct Closure {
         pool = nullptr;
         owner_arena = nullptr;
         workspace_epoch = kNoWorkspaceEpoch;
+        workspace_body_gen = 0;
     }
 
     [[nodiscard]] bool lifetime_valid_for_views() const noexcept { return lifetime_version != 0; }
@@ -4252,7 +4262,8 @@ public:
         // this thread fails closed (AdmissionRejected:
         // nested-mutate-under-eval-current) instead of re-locking the
         // non-recursive workspace_mtx_ (EDEADLK).
-        explicit WorkspaceUniqueIfNeeded(Evaluator& ev, bool eval_current_pin = false) {
+        explicit WorkspaceUniqueIfNeeded(Evaluator& ev, bool eval_current_pin = false,
+                                         bool bump_workspace_epoch = true) {
             // Guard exclusive (TLS depth, #2738) or an outer (eval-current)
             // unique pin (#5366). eval-current holds workspace_mtx_ and
             // records the pin, but it is not a MutationBoundary, so a nested
@@ -4291,7 +4302,8 @@ public:
             // Issue #5477: a fresh workspace hold is a structural-change
             // point (set-code / eval-current's macro expansion / relower);
             // publish it before the caller writes.
-            ev.note_workspace_mutation_begin();
+            if (bump_workspace_epoch)
+                ev.note_workspace_mutation_begin();
             if (eval_current_pin) {
                 Evaluator::note_eval_current_shared_enter();
                 pin_armed_ = true;
@@ -10739,7 +10751,10 @@ private:
     // the caller executes the old child id: the caller now fails closed
     // instead of running the node that landed in that slot.
     std::atomic<std::uint64_t> workspace_mutation_epoch_{0};
+    std::atomic<std::uint64_t> workspace_mutation_writer_{0};
+    static std::uint64_t workspace_eval_token() noexcept;
     void note_workspace_mutation_begin() noexcept {
+        workspace_mutation_writer_.store(workspace_eval_token(), std::memory_order_release);
         // seq_cst: paired with FlatAST::enter_body_reader/body_reader_count
         // (the writer bumps, then allocators consult the reader count).
         workspace_mutation_epoch_.fetch_add(1, std::memory_order_seq_cst);
@@ -24088,6 +24103,10 @@ private:
     // Issue #5411: failed mutate:rebind rolls back the target define only,
     // so unrelated runtime cells (counters, RNG, entities) survive.
     void rebind_workspace_define_after_rollback(const std::string& name) noexcept;
+    // Issue #5477: a workspace hold bumps the content epoch; closures over
+    // an unchanged workspace flat that were not rebuilt (rollback or an
+    // eval-current cache hit) must adopt the current epoch.
+    void restamp_top_workspace_closures_current_epoch() noexcept;
     // Issue #4368: workspace :switch shares top_env. Re-eval the flat just
     // activated. Do not restamp free slots — that resurrects a cycle after
     // restore + delete + create and the walk never returns.

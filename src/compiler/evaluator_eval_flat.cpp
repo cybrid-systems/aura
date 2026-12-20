@@ -1638,6 +1638,7 @@ struct TwCallMeta {
     std::uint8_t linear_state = 0;
     bool must_deopt_before_next_call = false;
     std::uint64_t workspace_epoch = Closure::kNoWorkspaceEpoch;
+    std::uint16_t workspace_body_gen = 0;
     // Issue #5700: package that defined the closure. The inline call does
     // not go through apply_closure, so the continued body reads this.
     std::uint16_t package_frame = 0;
@@ -1667,6 +1668,7 @@ struct TwCallMeta {
         c.linear_state = linear_state;
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
+        c.workspace_body_gen = workspace_body_gen;
         c.package_frame = package_frame;
         c.hot_source_id = hot_source_id;
         c.hot_define_sym = hot_define_sym;
@@ -1691,6 +1693,7 @@ struct TwCallMeta {
         c.linear_state = linear_state;
         c.must_deopt_before_next_call = must_deopt_before_next_call;
         c.workspace_epoch = workspace_epoch;
+        c.workspace_body_gen = workspace_body_gen;
         c.package_frame = package_frame;
         c.hot_source_id = hot_source_id;
         c.hot_define_sym = hot_define_sym;
@@ -1710,6 +1713,7 @@ struct TwCallMeta {
         linear_state = c.linear_state;
         must_deopt_before_next_call = c.must_deopt_before_next_call;
         workspace_epoch = c.workspace_epoch;
+        workspace_body_gen = c.workspace_body_gen;
         package_frame = c.package_frame;
         hot_source_id = c.hot_source_id;
         hot_define_sym = c.hot_define_sym;
@@ -1900,6 +1904,7 @@ namespace {
         dst.linear_state = src.linear_state;
         dst.must_deopt_before_next_call = src.must_deopt_before_next_call;
         dst.workspace_epoch = src.workspace_epoch;
+        dst.workspace_body_gen = src.workspace_body_gen;
         dst.package_frame = src.package_frame;
         dst.hot_source_id = src.hot_source_id;
         dst.hot_define_sym = src.hot_define_sym;
@@ -11574,9 +11579,21 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                 !eval_current_holds_shared_pin()) {
                                 aura::ast::FlatAST::enter_body_reader();
                                 ws_hold.on = true;
-                                if (cl_ref.workspace_epoch !=
-                                    workspace_mutation_epoch_.load(std::memory_order_acquire))
-                                    return std::nullopt;
+                                const auto live_ws_epoch =
+                                    workspace_mutation_epoch_.load(std::memory_order_acquire);
+                                if (cl_ref.workspace_epoch != live_ws_epoch) {
+                                    const bool same_executor =
+                                        workspace_mutation_writer_.load(
+                                            std::memory_order_acquire) == workspace_eval_token();
+                                    const bool body_ok =
+                                        cl_ref.workspace_body_gen != 0 &&
+                                        cl_ref.body_id < cl_ref.flat->size() &&
+                                        !cl_ref.flat->is_free_slot(cl_ref.body_id) &&
+                                        cl_ref.flat->node_gen_for(cl_ref.body_id) ==
+                                            cl_ref.workspace_body_gen;
+                                    if (!same_executor && !body_ok)
+                                        return std::nullopt;
+                                }
                             }
                             const auto body_tag = cl_ref.flat->tag(cl_ref.body_id);
                             const bool tier_ok =
@@ -11959,8 +11976,17 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
             aura::ast::FlatAST::enter_body_reader();
             ws_hold.on = true;
-            if (cl_ref.workspace_epoch != workspace_mutation_epoch_.load(std::memory_order_acquire))
-                return std::nullopt;
+            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+            if (cl_ref.workspace_epoch != live_ws_epoch) {
+                const bool same_executor = workspace_mutation_writer_.load(
+                                               std::memory_order_acquire) == workspace_eval_token();
+                const bool body_ok =
+                    cl_ref.workspace_body_gen != 0 && cl_ref.body_id < cl_ref.flat->size() &&
+                    !cl_ref.flat->is_free_slot(cl_ref.body_id) &&
+                    cl_ref.flat->node_gen_for(cl_ref.body_id) == cl_ref.workspace_body_gen;
+                if (!same_executor && !body_ok)
+                    return std::nullopt;
+            }
         }
         const auto cl_body_tag_check = cl_ref.flat->tag(cl_ref.body_id);
         if ((tw_tier_hook_4682_ && tw_tier_ctx_4682_ != nullptr) && !mslot->tier_ineligible &&
@@ -15358,44 +15384,56 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 cur.ws_reader_flat = cl.flat;
                 just_registered = true;
             }
-            if (just_registered &&
-                cl.workspace_epoch != workspace_mutation_epoch_.load(std::memory_order_acquire)) {
-                // Issue #5477 follow-up: the epoch moved before this reader
-                // registered, so the writer may already have recycled the
-                // body. Drop the reader before retrying. The previous retry
-                // kept it, the nested inline saw ws_reader_flat already set,
-                // skipped this check, and executed the recycled slots (dist
-                // x86_64: `(rebinder N)` with no stale diagnostic). Wait
-                // until the cell publishes a different closure, then
-                // handshake that one. Arguments are not evaluated yet.
-                aura::ast::FlatAST::exit_body_reader();
-                cur.ws_reader_flat = nullptr;
-                static thread_local int t_ws_inline_retry_5477 = 0;
-                if (t_ws_inline_retry_5477 < 4) {
-                    struct RetryPop {
-                        int& depth;
-                        ~RetryPop() { --depth; }
-                    } retry_pop{t_ws_inline_retry_5477};
-                    ++t_ws_inline_retry_5477;
-                    const auto stale_cid = cid;
-                    for (int spin = 0; spin < 500; ++spin) {
-                        yield_for_rebind_publish_5477(spin);
-                        auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
-                        if (!fresh_fn || !is_closure(*fresh_fn))
+            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+            if (just_registered && cl.workspace_epoch != live_ws_epoch) {
+                const bool same_executor = workspace_mutation_writer_.load(
+                                               std::memory_order_acquire) == workspace_eval_token();
+                const bool body_ok = cl.workspace_body_gen != 0 && cl.body_id < cl.flat->size() &&
+                                     !cl.flat->is_free_slot(cl.body_id) &&
+                                     cl.flat->node_gen_for(cl.body_id) == cl.workspace_body_gen;
+                if (same_executor || body_ok) {
+                    // A same-executor mutation (#5477), or a body node that
+                    // survived the epoch bump (same slot and generation),
+                    // does not require failing this call closed.
+                    cl.workspace_epoch = live_ws_epoch;
+                } else {
+                    // Issue #5477 follow-up: the epoch moved before this reader
+                    // registered, so the writer may already have recycled the
+                    // body. Drop the reader before retrying. The previous retry
+                    // kept it, the nested inline saw ws_reader_flat already set,
+                    // skipped this check, and executed the recycled slots (dist
+                    // x86_64: `(rebinder N)` with no stale diagnostic). Wait
+                    // until the cell publishes a different closure, then
+                    // handshake that one. Arguments are not evaluated yet.
+                    aura::ast::FlatAST::exit_body_reader();
+                    cur.ws_reader_flat = nullptr;
+                    static thread_local int t_ws_inline_retry_5477 = 0;
+                    if (t_ws_inline_retry_5477 < 4) {
+                        struct RetryPop {
+                            int& depth;
+                            ~RetryPop() { --depth; }
+                        } retry_pop{t_ws_inline_retry_5477};
+                        ++t_ws_inline_retry_5477;
+                        const auto stale_cid = cid;
+                        for (int spin = 0; spin < 500; ++spin) {
+                            yield_for_rebind_publish_5477(spin);
+                            auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
+                            if (!fresh_fn || !is_closure(*fresh_fn))
+                                break;
+                            if (as_closure_id(*fresh_fn) == stale_cid)
+                                continue;
+                            TwPinResult pin_fresh(fresh_fn);
+                            auto retried = eval_flat_on_closure(cur, v, eval_env, fresh_fn, callee);
+                            if (retried.kind != FlatStep::Kind::Fall)
+                                return retried;
                             break;
-                        if (as_closure_id(*fresh_fn) == stale_cid)
-                            continue;
-                        TwPinResult pin_fresh(fresh_fn);
-                        auto retried = eval_flat_on_closure(cur, v, eval_env, fresh_fn, callee);
-                        if (retried.kind != FlatStep::Kind::Fall)
-                            return retried;
-                        break;
+                        }
                     }
+                    return FlatStep::ret(std::unexpected(Diagnostic{
+                        ErrorKind::StaleWorkspace,
+                        "stale workspace: the definition changed before the call — retry the form "
+                        "(or re-run (eval-current))"}));
                 }
-                return FlatStep::ret(std::unexpected(Diagnostic{
-                    ErrorKind::StaleWorkspace,
-                    "stale workspace: the definition changed before the call — retry the form "
-                    "(or re-run (eval-current))"}));
             }
         }
         // Evaluate ALL args before overwriting tail_env.
@@ -18998,9 +19036,18 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
                 auto it = sh.map.find(rcid);
                 if (it != sh.map.end()) {
                     const auto& cl = it->second;
+                    // Issue #5477: a rollback bumps the workspace epoch and
+                    // restores the body in place. The old closure still
+                    // names the same body node but its epoch is behind;
+                    // calling it would fail closed as stale, so rebuild it.
+                    const bool ws_epoch_fresh =
+                        cl.flat != workspace_flat_ ||
+                        cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
+                        cl.workspace_epoch ==
+                            workspace_mutation_epoch_.load(std::memory_order_acquire);
                     reuse = cl.flat == f && cl.body_id == want_body &&
                             cl.lifetime_valid_for_views() && !cl.must_deopt_before_next_call &&
-                            cl.linear_state == 0;
+                            cl.linear_state == 0 && ws_epoch_fresh;
                 }
             }
             if (reuse) {
@@ -21100,6 +21147,36 @@ void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
     }
 }
 
+// Issue #5477: adopt the live workspace epoch on top_env closures that
+// still point at the current workspace flat after a hold bumped the epoch
+// without rebuilding them (rollback restore or eval-current cache hit).
+void Evaluator::restamp_top_workspace_closures_current_epoch() noexcept {
+    if (!workspace_flat_)
+        return;
+    const auto live_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+    for (const auto& kv : top_env().bindings_with_names()) {
+        types::EvalValue v = kv.second;
+        if (types::is_cell(v)) {
+            const auto ci = types::as_cell_id(v);
+            if (ci >= cells().size())
+                continue;
+            v = cells()[static_cast<std::size_t>(ci)];
+        }
+        if (!types::is_closure(v))
+            continue;
+        const auto cid = types::as_closure_id(v);
+        auto& shard = closures_shards_[closures_shard_index(cid)];
+        std::unique_lock<std::shared_mutex> wlock(shard.mu);
+        auto it = shard.map.find(cid);
+        if (it != shard.map.end() && it->second.lifetime_valid_for_views() &&
+            it->second.flat == workspace_flat_) {
+            it->second.workspace_epoch = live_epoch;
+            if (it->second.body_id < workspace_flat_->size())
+                it->second.workspace_body_gen = workspace_flat_->node_gen_for(it->second.body_id);
+        }
+    }
+}
+
 // Issue #5411 / #4682: a failed mutate:rebind must not re-evaluate the
 // target from the script env. rebind_refresh_env runs only after every gate,
 // and sync_workspace_value_cells does not overwrite bindings, so the
@@ -21109,6 +21186,12 @@ void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
 // fall back to primitive bindings (tc_prim_base_env_4682). Keep the old cell.
 void Evaluator::rebind_workspace_define_after_rollback(const std::string& name) noexcept {
     (void)name;
+    // Issue #5477: the failed boundary bumped the workspace content epoch,
+    // and its rollback restored the FlatAST in place. The pre-mutation
+    // top_env closures still name the restored bodies, so re-evaluation is
+    // unnecessary (#5411: it would lose script-env shadowing); restamp their
+    // workspace epoch instead so the next call does not fail closed as stale.
+    restamp_top_workspace_closures_current_epoch();
 }
 
 namespace {

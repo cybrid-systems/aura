@@ -6711,7 +6711,11 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
     // take the eval-current shape for it: the mutation lock, the exclusive
     // workspace lock, and the pin that fail-closes a nested mutate. A
     // nested call adopts the boundary it runs in.
-    Evaluator::WorkspaceUniqueIfNeeded reinstall_lock(ev, /*eval_current_pin=*/true);
+    // Issue #5477: this hold only installs IR closures over an already
+    // published workspace body; it must not bump the content epoch again
+    // after a rollback/rebind restored closures under the guard's epoch.
+    Evaluator::WorkspaceUniqueIfNeeded reinstall_lock(ev, /*eval_current_pin=*/true,
+                                                      /*bump_workspace_epoch=*/false);
     if (ev.rebind_light_path()) {
         const std::string focus = ev.rebind_light_focus();
         std::vector<std::string> callers;
