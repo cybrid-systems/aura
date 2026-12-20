@@ -331,6 +331,11 @@ CASES = (
         "SLO-driven adaptive GC pacer default-on metrics and fallback switch",
         "alloc_stats.Issue6091SloAdaptivePacerTests.test_slo_pacer_default_on_and_fallback_switch",
     ),
+    (
+        6095,
+        "GlobalAllocGuard literal intern bypasses arena-owned fiber slab & arena-off no-hang",
+        "alloc_stats.Issue6095RequestArenaStringLiteralTests.test_fiber_slab_literal_intern_and_arena_off_6095",
+    ),
 )
 
 

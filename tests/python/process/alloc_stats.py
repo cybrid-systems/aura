@@ -3105,3 +3105,76 @@ class Issue6091SloAdaptivePacerTests(unittest.TestCase):
         self.assertEqual(d_off.get("SLO_STEPS"), 0, d_off)
         self.assertEqual(d_off.get("SLO_MULT"), 100, d_off)
         self.assertEqual(d_off.get("TOTAL"), 60 * 1500, d_off)
+
+
+class Issue6095RequestArenaStringLiteralTests(unittest.TestCase):
+    """Issue #6095/#6097: GlobalAllocGuard string literal intern must not use
+    an arena-owned fiber slab slot, and AURA_REQUEST_ARENA=0 must not hang."""
+
+    def _run_prog(self, prog: str, extra_env: dict[str, str]) -> str:
+        with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as sf:
+            sf.write(prog)
+            src_path = sf.name
+        try:
+            env = dict(os.environ)
+            env["AURA_SANDBOX"] = "off"
+            env["AURA_PIPELINE_STRICT"] = "0"
+            env["AURA_PATH"] = str(ROOT / "lib")
+            env.update(extra_env)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=60,
+            )
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            return r.stdout
+        finally:
+            os.unlink(src_path)
+
+    def test_fiber_slab_literal_intern_and_arena_off_6095(self) -> None:
+        prog = """
+(define (check-literal first-run)
+  (let ((i 0) (acc ""))
+    (while (< i 96)
+      (set! acc (string-append "req-tmp-" (number->string i)))
+      (set! i (+ i 1)))
+    (let ((expected (string-append "policy-set-" "literal-6095")))
+      (if (string=? expected "policy-set-literal-6095")
+          (if first-run
+              (let ((j 0))
+                (while (< j 96)
+                  (set! acc (string-append "req-flush-" (number->string j)))
+                  (set! j (+ j 1)))
+                1)
+              1)
+          0))))
+
+(define (run-worker id)
+  (let ((ok 0) (r 0))
+    (while (< r 6)
+      (let ((res (with-request-arena (lambda () (check-literal (= r 0))))))
+        (set! ok (+ ok res)))
+      (set! r (+ r 1)))
+    ok))
+
+(let ((f1 (fiber:spawn (lambda () (run-worker 1))))
+      (f2 (fiber:spawn (lambda () (run-worker 2))))
+      (f3 (fiber:spawn (lambda () (run-worker 3))))
+      (f4 (fiber:spawn (lambda () (run-worker 4)))))
+  (let ((total (+ (fiber:join f1) (fiber:join f2) (fiber:join f3) (fiber:join f4))))
+    (display "OK_TOTAL=") (display total) (newline)))
+"""
+        out_on = self._run_prog(
+            prog,
+            {
+                "AURA_REQUEST_ARENA": "1",
+                "AURA_ARENA_POISON": "1",
+                "AURA_GC_INCREMENTAL": "1",
+            },
+        )
+        self.assertIn("OK_TOTAL=24", out_on, out_on)
+
+        out_off = self._run_prog(prog, {"AURA_REQUEST_ARENA": "0"})
+        self.assertIn("OK_TOTAL=24", out_off, out_off)

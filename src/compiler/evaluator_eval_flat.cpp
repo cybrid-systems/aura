@@ -4358,17 +4358,20 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
     } else {
         feedback::note_call_current(static_cast<std::uint32_t>(cid));
     }
-    auto fb = feedback::enter_named(key, name, argc);
-    if (!args)
+    bool fb_on = false;
+    feedback::Row* arg_row = feedback::enter_named_fast(key, name, argc, fb_on);
+    if (!args || arg_row == nullptr)
         return;
-    if (!profile_on && (!fb.on || !fb.row))
+    if (!profile_on && !fb_on)
         return;
-    feedback::Row* arg_row = fb.row;
-    if (arg_row == nullptr)
-        arg_row = fb.arg_row != nullptr ? fb.arg_row : feedback::args_row(key, name, argc);
-    if (arg_row == nullptr)
+    if (!fb_on && profile_on && arg_row->args_saturated.load(std::memory_order_relaxed) != 0)
         return;
     for (std::uint32_t i = 0; i < argc; ++i) {
+        if (!fb_on && profile_on &&
+            arg_row->arg_lat.at(i).load(std::memory_order_relaxed) == feedback::kOther &&
+            arg_row->arg_val_state.at(i).load(std::memory_order_relaxed) ==
+                feedback::kValStateMulti)
+            continue;
         const EvalValue& v = args[i];
         std::uint8_t lat = feedback::kOther;
         if (is_int(v))
@@ -4376,39 +4379,40 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
         else if (is_float(v))
             lat = feedback::kFloat;
         if (!profile_on) {
-            feedback::note_arg(fb.row, 0, {i, 0, lat});
+            feedback::note_arg(arg_row, 0, {i, 0, lat});
             continue;
         }
         const auto sample = feedback_value_sample(v, ev);
-        if (fb.on && fb.row == arg_row)
-            feedback::note_arg(fb.row, 0, {i, 0, lat}, &sample);
+        if (fb_on)
+            feedback::note_arg(arg_row, 0, {i, 0, lat}, &sample);
         else
             feedback::note_arg_profile(arg_row, {i, 0, lat}, &sample);
     }
+    if (!fb_on && profile_on)
+        (void)feedback::row_args_saturated(arg_row, argc);
 }
 
-// Issue #5838 + #4568: fast epoch-gated feedback check for hot closures.
-// Issue #6026: argument/value profiling survives entry-budget cooling, so
-// this path still forwards late type/value changes to args_row.
+// Issue #5838 + #4568 + #6096: fast epoch-gated feedback check for hot closures.
+// Issue #6026: argument/value profiling survives entry-budget cooling until all
+// user arguments reach terminal (Other, Multi); once saturated, fb_cooled_epoch
+// restores the 2-instruction fast path.
 static inline void feedback_enter_call_hot_5838(std::uint64_t cid, std::string_view name,
                                                 const EvalValue* args, std::uint32_t nargs,
                                                 std::uint64_t& fb_cooled_epoch, const Evaluator* ev,
                                                 const hotness::UnitKey& callee_unit,
                                                 std::string_view define_name) {
+    const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
+    if (fb_cooled_epoch == ep && !feedback::caller_recording()) [[likely]]
+        return;
+    feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
+    const auto* key =
+        aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
     if (!feedback::detail::profile_enabled()) {
-        const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
-        const auto* cur = feedback::detail::tls_slot().cur;
-        if (fb_cooled_epoch == ep && (cur == nullptr || cur->known_off)) [[likely]]
-            return;
-        feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
-        const auto* key = aura::core::pointer_from_address_bits<const void*>(
-            static_cast<std::uintptr_t>(cid) + 1u);
         if (feedback::known_off(key))
             fb_cooled_epoch = ep;
-        return;
+    } else if (feedback::known_off_and_saturated(key, nargs)) {
+        fb_cooled_epoch = ep;
     }
-    (void)fb_cooled_epoch;
-    feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
 }
 
 namespace {

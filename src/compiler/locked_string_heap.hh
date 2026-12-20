@@ -759,6 +759,11 @@ public:
     // incremental cycle: a slot claimed before the cycle started is skipped
     // by the sweep while claimed, then becomes visible only here.
     using PublishHook = void (*)(void* ctx, std::uint64_t idx) noexcept;
+    // Issue #6095: called under the heap lock to test whether a slot is
+    // owned by a live RequestArena frame. Arena-owned slots are ephemeral
+    // and bulk-freed on frame exit, so they must never enter or be returned
+    // from the cross-fiber global content dedup index.
+    using ArenaOwnedHook = bool (*)(void* ctx, std::uint64_t idx) noexcept;
 
     LockedStringHeap() = default;
     explicit LockedStringHeap(std::pmr::memory_resource* r)
@@ -780,6 +785,10 @@ public:
     void set_publish_hook(PublishHook fn, void* ctx) noexcept {
         publish_hook_ = fn;
         publish_ctx_ = ctx;
+    }
+    void set_arena_owned_hook(ArenaOwnedHook fn, void* ctx) noexcept {
+        arena_owned_hook_ = fn;
+        arena_owned_ctx_ = ctx;
     }
     [[nodiscard]] std::recursive_mutex* mutex() const noexcept { return mu_; }
 
@@ -1828,7 +1837,8 @@ private:
             if (e.state != 1 || e.hash != h)
                 continue;
             const auto idx = static_cast<size_type>(e.idx);
-            if (idx >= v_.size() || slot_is_free(idx) || slot_is_claimed(idx))
+            if (idx >= v_.size() || slot_is_free(idx) || slot_is_claimed(idx) ||
+                slot_is_arena_owned(idx))
                 continue;
             if (v_.view_at(idx) == s)
                 return const_cast<ContentEnt*>(&e);
@@ -1879,8 +1889,14 @@ private:
             slot_chain_[idx] = 0;
     }
 
+    [[nodiscard]] bool slot_is_arena_owned(size_type idx) const noexcept {
+        return arena_owned_hook_ != nullptr &&
+               arena_owned_hook_(arena_owned_ctx_, static_cast<std::uint64_t>(idx));
+    }
+
     void index_slot_locked(size_type idx) {
-        if (idx >= v_.size() || slot_is_free(idx) || slot_is_claimed(idx))
+        if (idx >= v_.size() || slot_is_free(idx) || slot_is_claimed(idx) ||
+            slot_is_arena_owned(idx))
             return;
         if (idx > static_cast<size_type>(std::numeric_limits<std::uint32_t>::max()))
             return;
@@ -1939,6 +1955,8 @@ private:
     void* hook_ctx_ = nullptr;
     PublishHook publish_hook_ = nullptr;
     void* publish_ctx_ = nullptr;
+    ArenaOwnedHook arena_owned_hook_ = nullptr;
+    void* arena_owned_ctx_ = nullptr;
     std::vector<std::uint64_t> mint_serial_;
     std::uint64_t mint_serial_next_ = 0;
     // Issue #4608: reusable slots (the reclaim hands the slots it

@@ -197,6 +197,52 @@ int main() {
         CHECK(mt.arg_lat[0] == fb::kOther, "Other never narrows back after contention");
     }
 
+    // 6. Issue #6096: 512-slot direct-mapped named TLS cache (>16 distinct
+    // functions) + args_saturated cooling fast-path + epoch invalidation.
+    {
+        constexpr int kNumFns = 64;
+        std::array<int, kNumFns> keys{};
+        std::vector<std::string> names;
+        names.reserve(kNumFns);
+        for (int i = 0; i < kNumFns; ++i) {
+            names.push_back("ut_fast6096_" + std::to_string(i));
+            fb::reset_name(names.back());
+        }
+        const ValueSample s1 = tagged_int(42);
+        const ValueSample s2{};
+        for (int round = 0; round < 80; ++round) {
+            for (int i = 0; i < kNumFns; ++i) {
+                bool on = false;
+                fb::Row* row = fb::enter_named_fast(&keys[i], names[i], 1, on);
+                if (row != nullptr) {
+                    if (on)
+                        fb::note_arg(row, 0, {0, 0, fb::kFixnum}, &s1);
+                    else
+                        fb::note_arg_profile(row, {0, 0, fb::kFixnum}, &s1);
+                }
+            }
+        }
+        // Cooled, but arg 0 is still monomorphic fixnum/single -> NOT saturated.
+        CHECK(fb::known_off(&keys[0]), "#6096: named row cools after entry budget");
+        CHECK(!fb::known_off_and_saturated(&keys[0], 1),
+              "#6096: monomorphic cooled row is not marked saturated");
+        // Now feed terminal (Other, Multi) to all 64 functions.
+        for (int i = 0; i < kNumFns; ++i) {
+            bool on = false;
+            fb::Row* row = fb::enter_named_fast(&keys[i], names[i], 1, on);
+            if (row != nullptr) {
+                fb::note_arg_profile(row, {0, 0, fb::kOther}, &s2);
+                (void)fb::row_args_saturated(row, 1);
+            }
+        }
+        CHECK(fb::known_off_and_saturated(&keys[0], 1) &&
+                  fb::known_off_and_saturated(&keys[kNumFns - 1], 1),
+              "#6096: terminal cooled rows mark args_saturated across 64 functions");
+        // Epoch bump via reset_name invalidates named TLS cache.
+        fb::reset_name(names[0]);
+        CHECK(!fb::known_off(&keys[0]), "#6096: reset_name invalidates named TLS cache");
+    }
+
     std::println("test_feedback_profile_6026: {}/{} passed", g_passed, g_passed + g_failed);
     return g_failed == 0 ? 0 : 1;
 }

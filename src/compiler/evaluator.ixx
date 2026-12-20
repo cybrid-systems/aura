@@ -13429,11 +13429,19 @@ public:
             ev->note_inrange_string_mint(static_cast<std::size_t>(idx));
         return ev->capability_tenant_id_ + 1;
     }
+    // Issue #6095: called under alloc_storage_lock_ by LockedStringHeap to
+    // keep RequestArena-owned string slots out of the global content index.
+    [[nodiscard]] bool is_string_arena_owned(std::size_t idx) const noexcept {
+        return idx < string_arena_owner_.size() && string_arena_owner_[idx] != 0;
+    }
     static void fiber_slab_unstamp_thunk(void* ctx, std::span<const std::uint64_t> slots) noexcept {
         auto* ev = static_cast<Evaluator*>(ctx);
-        for (const auto idx : slots)
+        for (const auto idx : slots) {
             if (idx < ev->string_slot_tenants_.size())
                 ev->string_slot_tenants_[idx] = 0;
+            if (idx < ev->string_arena_owner_.size())
+                ev->string_arena_owner_[idx] = 0;
+        }
     }
     // Issue #4428: record the executing tenant on a string intern.
     // Caller holds alloc_storage_lock_. Encoding matches the pair mint.
@@ -15569,11 +15577,17 @@ public:
         // #2651/#4543 contract: string_heap_.mint() takes alloc_storage_lock_
         // for the append, stamps the #4428 tenant record and returns the
         // index in one critical section.
-        if (const auto fid = current_fiber_mint_id(); fid != 0) {
-            std::string copy(s);
-            const auto idx = fiber_slab_mint(fid, copy);
-            if (idx != kNoFiberSlot)
-                return static_cast<std::int32_t>(idx);
+        // Issue #6095: a fiber's pre-claimed slab batch may have been stamped
+        // with an enclosing RequestArena frame id at claim_slots() time. Under
+        // GlobalAllocGuard (e.g., permanent AST string literal intern caches),
+        // bypass the slab so the minted slot is globally owned (owner = 0).
+        if (!aura::req_arena::global_alloc_suppressed()) {
+            if (const auto fid = current_fiber_mint_id(); fid != 0) {
+                std::string copy(s);
+                const auto idx = fiber_slab_mint(fid, copy);
+                if (idx != kNoFiberSlot)
+                    return static_cast<std::int32_t>(idx);
+            }
         }
         // Issue #5636: the CLI thread backend keeps aura_fiber_current_id at
         // 0, so the slab is skipped. The bytes still belong to that body.
@@ -15586,10 +15600,12 @@ public:
         note_sticky_young_string_alloc();
         // Same routing for the rvalue door; the slab fill is a swap, so `s`
         // survives untouched when the slab declines the mint.
-        if (const auto fid = current_fiber_mint_id(); fid != 0) {
-            const auto idx = fiber_slab_mint(fid, s);
-            if (idx != kNoFiberSlot)
-                return static_cast<std::int32_t>(idx);
+        if (!aura::req_arena::global_alloc_suppressed()) {
+            if (const auto fid = current_fiber_mint_id(); fid != 0) {
+                const auto idx = fiber_slab_mint(fid, s);
+                if (idx != kNoFiberSlot)
+                    return static_cast<std::int32_t>(idx);
+            }
         }
         if (aura_fiber_body_active() != 0)
             aura::core::alloc_account::fiber_bytes().fetch_add(

@@ -764,6 +764,10 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
         cache[idx] = hit;
         return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(hit));
     }
+    // Issue #6095: jit_to_eval_cache_6009 persists across requests on this
+    // thread, so cached JIT->eval strings must be globally owned (never tied
+    // to a transient RequestArena frame).
+    aura::req_arena::GlobalAllocGuard global_jit_str_guard;
     auto new_idx = eval_heap.mint(content_sv);
     if (cache.size() >= 4096)
         cache.clear();

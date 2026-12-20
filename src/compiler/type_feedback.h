@@ -31,6 +31,7 @@
 #include <format>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -126,6 +127,10 @@ struct Row {
     std::atomic<std::uint32_t> entries{0};
     std::atomic<std::uint32_t> back_edges{0};
     std::atomic<std::uint8_t> cooled{0};
+    // Issue #6096: monotone 0->1 flag set once all user args (0..arg_count-1)
+    // have reached terminal (kOther, kValStateMulti) so cooled hot calls can
+    // skip per-call argument/value profiling completely.
+    std::atomic<std::uint8_t> args_saturated{0};
 };
 
 struct BlockSite {
@@ -177,24 +182,28 @@ struct CallTarget {
 
 namespace detail {
 
-    struct Table {
-        std::mutex mu;
-        std::atomic<std::uint64_t> epoch{1};
-        std::unordered_map<std::string, std::shared_ptr<Row>> rows;
+    struct StringViewHash {
+        using is_transparent = void;
+        std::size_t operator()(std::string_view view) const noexcept {
+            return std::hash<std::string_view>{}(view);
+        }
+        std::size_t operator()(const std::string& str) const noexcept {
+            return std::hash<std::string_view>{}(str);
+        }
     };
 
-    // Multi-function enter cache. The old single slot remembered only
-    // the last function, so a hot call loop that alternates between a
-    // few defines (step -> collide -> road-height -> ...) missed on
-    // every call and paid enter_slow's lock + string-key lookup each
-    // time. The cache holds the last kEnterCacheSize distinct functions
-    // per thread; a hit is a pointer-compare scan, no lock, no hash.
-    // Slots are replaced round-robin. Every lookup is validated against
-    // the table epoch, so a rebind/reset (epoch bump) invalidates all
-    // slots at once; the table mutex keeps a replaced Row alive through
-    // any concurrent scan. AURA_FEEDBACK_TLS_CACHE=0 restores the single
-    // slot.
+    struct Table {
+        mutable std::shared_mutex mu;
+        std::atomic<std::uint64_t> epoch{1};
+        std::unordered_map<std::string, std::shared_ptr<Row>, StringViewHash, std::equal_to<>> rows;
+    };
+
+    // Multi-function enter cache. IR entries store block bases; named TW
+    // closures use a separate 512-slot direct-mapped cache (#6096) so large
+    // servers with hundreds of active defines do not thrash into table.mu.
+    // AURA_FEEDBACK_TLS_CACHE=0 restores the single slot for both caches.
     inline constexpr std::uint32_t kEnterCacheSize = 16;
+    inline constexpr std::uint32_t kNamedCacheSize = 512;
 
     struct TlsEntry {
         const void* key = nullptr;
@@ -205,15 +214,25 @@ namespace detail {
         bool known_off = false;
     };
 
+    struct NamedTlsEntry {
+        const void* key = nullptr;
+        std::shared_ptr<Row> row;
+        bool known_off = false;
+    };
+
     struct Tls {
         // The active entry: enter publishes the callee here so
         // note_call_current / note_loop_edge keep reading the current
         // function, exactly as with the old single slot.
         TlsEntry* cur = nullptr;
+        Row* cur_row = nullptr;
+        bool* cur_known_off = nullptr;
         std::uint64_t epoch = 0;
         std::array<TlsEntry, kEnterCacheSize> entries{};
         std::uint32_t next = 0;
         std::uint32_t used = 0;
+        std::array<NamedTlsEntry, kNamedCacheSize> named_entries{};
+        bool named_dirty = false;
     };
 
     // One row map for the interpreter, the tree walker, and query:.
@@ -293,6 +312,62 @@ namespace detail {
                 return &entry;
         }
         return nullptr;
+    }
+
+    inline std::uint32_t named_cache_mask() noexcept {
+        static const std::uint32_t mask = [] {
+            const char* raw = ::aura::config::raw(::aura::config::Key::AURA_FEEDBACK_TLS_CACHE);
+            if (raw != nullptr && *raw == '0')
+                return 0u;
+            return kNamedCacheSize - 1u;
+        }();
+        return mask;
+    }
+
+    inline std::uint32_t named_cache_slot(const void* key, std::uint32_t mask) noexcept {
+        const auto bits = aura::core::address_bits(key);
+        return static_cast<std::uint32_t>((bits ^ (bits >> 7u) ^ (bits >> 15u)) & mask);
+    }
+
+    inline void reset_tls_for_epoch(Tls& tls, std::uint64_t epoch) noexcept {
+        for (std::uint32_t index = 0; index < tls.used; ++index)
+            tls.entries.at(index) = TlsEntry{};
+        tls.used = 0;
+        tls.next = 0;
+        if (tls.named_dirty) {
+            for (auto& named_entry : tls.named_entries)
+                named_entry = NamedTlsEntry{};
+            tls.named_dirty = false;
+        }
+        tls.cur = nullptr;
+        tls.cur_row = nullptr;
+        tls.cur_known_off = nullptr;
+        tls.epoch = epoch;
+    }
+
+    inline NamedTlsEntry* named_cache_find(const void* key) noexcept {
+        auto& tls = tls_slot();
+        if (tls.epoch != table().epoch.load(std::memory_order_acquire))
+            return nullptr;
+        const std::uint32_t slot = named_cache_slot(key, named_cache_mask());
+        NamedTlsEntry& entry = tls.named_entries.at(slot);
+        if (entry.key == key && entry.row != nullptr)
+            return &entry;
+        return nullptr;
+    }
+
+    inline NamedTlsEntry* publish_named_tls(const void* key, const std::shared_ptr<Row>& row) {
+        auto& tls = tls_slot();
+        const std::uint64_t epoch = table().epoch.load(std::memory_order_acquire);
+        if (tls.epoch != epoch)
+            reset_tls_for_epoch(tls, epoch);
+        const std::uint32_t slot = named_cache_slot(key, named_cache_mask());
+        NamedTlsEntry& entry = tls.named_entries.at(slot);
+        entry.key = key;
+        entry.row = row;
+        entry.known_off = false;
+        tls.named_dirty = true;
+        return &entry;
     }
 
     inline std::uint32_t entry_budget() noexcept {
@@ -392,6 +467,49 @@ namespace detail {
         return row;
     }
 
+    inline void drop_anonymous_over_cap(Table& table) {
+        if (table.rows.size() <= 256)
+            return;
+        for (auto iterator = table.rows.begin(); iterator != table.rows.end();) {
+            if (iterator->first.starts_with('#'))
+                iterator = table.rows.erase(iterator);
+            else
+                ++iterator;
+        }
+    }
+
+    inline std::shared_ptr<Row> lookup_or_create_row(const EnterInfo& info) {
+        auto& tbl = table();
+        const std::uint32_t capped_sites =
+            info.site_count > kMaxSites ? kMaxSites : info.site_count;
+        std::string_view const name_view(info.name != nullptr ? info.name : "", info.name_len);
+        const bool is_pub = public_name(name_view);
+        std::string anon_key;
+        std::string_view lookup_key = name_view;
+        if (!is_pub) {
+            anon_key = std::format("#{:x}", aura::core::address_bits(info.key));
+            lookup_key = anon_key;
+        }
+        {
+            std::shared_lock const rlock(tbl.mu);
+            auto const entry = tbl.rows.find(lookup_key);
+            if (entry != tbl.rows.end() && entry->second->fingerprint == info.fingerprint &&
+                entry->second->site_count == capped_sites)
+                return entry->second;
+        }
+        std::unique_lock const wlock(tbl.mu);
+        drop_anonymous_over_cap(tbl);
+        auto const entry = tbl.rows.find(lookup_key);
+        if (entry != tbl.rows.end() && entry->second->fingerprint == info.fingerprint &&
+            entry->second->site_count == capped_sites)
+            return entry->second;
+        std::string key_str = is_pub ? std::string(name_view) : std::move(anon_key);
+        auto row = make_row(info, key_str);
+        tbl.rows[std::move(key_str)] = row;
+        tbl.epoch.fetch_add(1, std::memory_order_release);
+        return row;
+    }
+
     inline void fill_rec(Recorder& recorder, TlsEntry& entry) noexcept {
         recorder.hold = entry.row;
         recorder.row = entry.row.get();
@@ -424,11 +542,7 @@ namespace detail {
             }
         } else {
             // Table changed: every cached row may be stale. Drop them all.
-            for (std::uint32_t index = 0; index < tls.used; ++index)
-                tls.entries.at(index) = TlsEntry{};
-            tls.used = 0;
-            tls.next = 0;
-            tls.epoch = epoch;
+            reset_tls_for_epoch(tls, epoch);
         }
         if (entry == nullptr) {
             const std::uint32_t capacity = enter_cache_size();
@@ -445,24 +559,44 @@ namespace detail {
         for (std::uint32_t index = 0; index < info.nblocks && index < kMaxBlocks; ++index)
             entry->bases.at(index) = info.bases.at(index);
         tls.cur = entry;
+        tls.cur_row = entry->row.get();
+        tls.cur_known_off = &entry->known_off;
     }
 
-    inline void drop_anonymous_over_cap(Table& table) {
-        if (table.rows.size() <= 256)
-            return;
-        for (auto iterator = table.rows.begin(); iterator != table.rows.end();) {
-            if (iterator->first.starts_with('#'))
-                iterator = table.rows.erase(iterator);
-            else
-                ++iterator;
-        }
-    }
 
 } // namespace detail
 
 inline bool known_off(const void* key) noexcept {
+    if (detail::NamedTlsEntry const* named_entry = detail::named_cache_find(key);
+        named_entry != nullptr)
+        return named_entry->known_off;
     detail::TlsEntry const* entry = detail::cache_find(key);
     return entry != nullptr && entry->known_off;
+}
+
+inline bool row_args_saturated(Row* row, std::uint32_t argc) noexcept {
+    if (row == nullptr)
+        return false;
+    if (row->args_saturated.load(std::memory_order_relaxed) != 0)
+        return true;
+    const std::uint32_t lim = argc > kMaxUserArgs ? kMaxUserArgs : argc;
+    for (std::uint32_t index = 0; index < lim; ++index) {
+        if (row->arg_lat.at(index).load(std::memory_order_relaxed) != kOther ||
+            row->arg_val_state.at(index).load(std::memory_order_relaxed) != kValStateMulti)
+            return false;
+    }
+    row->args_saturated.store(1, std::memory_order_relaxed);
+    return true;
+}
+
+inline bool known_off_and_saturated(const void* key, std::uint32_t argc) noexcept {
+    if (detail::NamedTlsEntry const* named_entry = detail::named_cache_find(key);
+        named_entry != nullptr && named_entry->known_off && named_entry->row != nullptr)
+        return row_args_saturated(named_entry->row.get(), argc);
+    if (detail::TlsEntry const* entry = detail::cache_find(key);
+        entry != nullptr && entry->known_off && entry->row != nullptr)
+        return row_args_saturated(entry->row.get(), argc);
+    return false;
 }
 
 inline bool fast_hit(const void* key) noexcept {
@@ -477,34 +611,63 @@ inline Recorder enter_fast(const void* key) noexcept {
     detail::fill_rec(recorder, *entry);
     if (!recorder.on)
         recorder.nblocks = 0;
-    detail::tls_slot().cur = entry;
+    auto& tls = detail::tls_slot();
+    tls.cur = entry;
+    tls.cur_row = entry->row.get();
+    tls.cur_known_off = &entry->known_off;
     return recorder;
 }
 
 inline Recorder enter_slow(const EnterInfo& info) {
     Recorder recorder;
-    auto& table = detail::table();
-    std::shared_ptr<Row> row;
-    {
-        std::scoped_lock const lock(table.mu);
-        detail::drop_anonymous_over_cap(table);
-        const std::string key = detail::map_key(info);
-        auto const entry = table.rows.find(key);
-        if (entry == table.rows.end() || entry->second->fingerprint != info.fingerprint ||
-            entry->second->site_count !=
-                (info.site_count > kMaxSites ? kMaxSites : info.site_count)) {
-            row = detail::make_row(info, key);
-            table.rows[key] = row;
-            table.epoch.fetch_add(1, std::memory_order_release);
-        } else {
-            row = entry->second;
-        }
-    }
+    std::shared_ptr<Row> const row = detail::lookup_or_create_row(info);
     detail::publish_tls(info, row);
     detail::fill_rec(recorder, *detail::tls_slot().cur);
     if (!recorder.on)
         recorder.nblocks = 0;
     return recorder;
+}
+
+// Issue #6096: zero-refcount, O(1) direct-mapped TLS entry for named TW
+// closures. The returned Row* stays alive inside TLS for the current epoch.
+inline Row* enter_named_fast(const void* key, std::string_view name, std::uint32_t argc,
+                             bool& is_on) {
+    is_on = false;
+    if (key == nullptr || !detail::public_name(name))
+        return nullptr;
+    detail::NamedTlsEntry* entry = detail::named_cache_find(key);
+    if (entry == nullptr) {
+        EnterInfo info;
+        info.key = key;
+        info.name = name.data();
+        info.name_len = static_cast<std::uint32_t>(name.size());
+        info.arg_count = argc;
+        info.site_count = 1;
+        info.fingerprint = 1;
+        info.nblocks = 1;
+        info.bases.at(0) = 0;
+        std::shared_ptr<Row> const row = detail::lookup_or_create_row(info);
+        entry = detail::publish_named_tls(key, row);
+    }
+    Row* row = entry->row.get();
+    if (row == nullptr)
+        return nullptr;
+    auto& tls = detail::tls_slot();
+    if (entry->known_off) {
+        tls.cur = nullptr;
+        tls.cur_row = row;
+        tls.cur_known_off = &entry->known_off;
+        return row;
+    }
+    const auto entries = row->entries.fetch_add(1, std::memory_order_relaxed);
+    const bool cooled = row->cooled.load(std::memory_order_relaxed) != 0;
+    is_on = !cooled && entries < detail::entry_budget();
+    if (!is_on)
+        entry->known_off = true;
+    tls.cur = nullptr;
+    tls.cur_row = row;
+    tls.cur_known_off = &entry->known_off;
+    return row;
 }
 
 // Tree walker: one synthetic site per named closure. The key is the
@@ -741,26 +904,24 @@ inline void note_call_target(Row const* row, std::uint32_t site,
 // for the polymorphic query (two targets, or the megamorphic bit).
 inline bool caller_recording() noexcept {
     auto const& tls = detail::tls_slot();
-    detail::TlsEntry const* entry = tls.cur;
-    if (entry == nullptr || entry->row == nullptr || entry->known_off)
+    if (tls.cur_row == nullptr || tls.cur_known_off == nullptr || *tls.cur_known_off)
         return false;
     if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
         return false;
-    return entry->row->cooled.load(std::memory_order_relaxed) == 0;
+    return tls.cur_row->cooled.load(std::memory_order_relaxed) == 0;
 }
 
 inline void note_call_current(const CallTarget& target) noexcept {
     auto const& tls = detail::tls_slot();
-    detail::TlsEntry* entry = tls.cur;
-    if (entry == nullptr || entry->row == nullptr || entry->known_off)
+    if (tls.cur_row == nullptr || tls.cur_known_off == nullptr || *tls.cur_known_off)
         return;
     if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
         return;
-    if (entry->row->cooled.load(std::memory_order_relaxed) != 0) {
-        entry->known_off = true;
+    if (tls.cur_row->cooled.load(std::memory_order_relaxed) != 0) {
+        *tls.cur_known_off = true;
         return;
     }
-    note_call_target(entry->row.get(), 0, target);
+    note_call_target(tls.cur_row, 0, target);
 }
 
 inline void note_call_current(std::uint32_t target_id) noexcept {
@@ -774,19 +935,18 @@ inline void note_call_current(std::uint32_t target_id) noexcept {
 // this is a TLS flag check.
 inline void note_loop_edge() noexcept {
     auto const& tls = detail::tls_slot();
-    detail::TlsEntry* entry = tls.cur;
-    if (entry == nullptr || entry->row == nullptr || entry->known_off)
+    if (tls.cur_row == nullptr || tls.cur_known_off == nullptr || *tls.cur_known_off)
         return;
     if (tls.epoch != detail::table().epoch.load(std::memory_order_acquire))
         return;
-    if (entry->row->cooled.load(std::memory_order_relaxed) != 0) {
-        entry->known_off = true;
+    if (tls.cur_row->cooled.load(std::memory_order_relaxed) != 0) {
+        *tls.cur_known_off = true;
         return;
     }
-    const auto edges = entry->row->back_edges.fetch_add(1, std::memory_order_relaxed) + 1;
+    const auto edges = tls.cur_row->back_edges.fetch_add(1, std::memory_order_relaxed) + 1;
     if (edges >= detail::back_edge_budget()) {
-        entry->row->cooled.store(1, std::memory_order_relaxed);
-        entry->known_off = true;
+        tls.cur_row->cooled.store(1, std::memory_order_relaxed);
+        *tls.cur_known_off = true;
     }
 }
 
@@ -809,7 +969,7 @@ inline void reset_name(std::string_view name) {
     if (name.empty())
         return;
     auto& table = detail::table();
-    std::scoped_lock const lock(table.mu);
+    std::unique_lock const lock(table.mu);
     bool dropped = false;
     for (auto iterator = table.rows.begin(); iterator != table.rows.end();) {
         if (detail::name_matches(iterator->first, name) ||
@@ -864,8 +1024,8 @@ inline std::shared_ptr<Row> find_row(std::string_view name) {
     if (name.empty())
         return nullptr;
     auto& table = detail::table();
-    std::scoped_lock const lock(table.mu);
-    auto const entry = table.rows.find(std::string(name));
+    std::shared_lock const lock(table.mu);
+    auto const entry = table.rows.find(name);
     if (entry != table.rows.end())
         return entry->second;
     for (auto& [row_name, row] : table.rows) {
@@ -880,7 +1040,7 @@ inline std::vector<RowSnapshot> snapshot_all() {
     std::vector<std::shared_ptr<Row>> rows;
     {
         auto& table = detail::table();
-        std::scoped_lock const lock(table.mu);
+        std::shared_lock const lock(table.mu);
         rows.reserve(table.rows.size());
         for (auto& [row_name, row] : table.rows) {
             (void)row_name;
@@ -989,7 +1149,7 @@ inline std::string render(std::string_view name) {
     std::vector<std::shared_ptr<Row>> hits;
     {
         auto& table = detail::table();
-        std::scoped_lock const lock(table.mu);
+        std::shared_lock const lock(table.mu);
         for (auto& [row_name, row] : table.rows) {
             if (row == nullptr)
                 continue;
@@ -1157,8 +1317,8 @@ inline bool shape_map_from_feedback(std::string_view fn_name, std::span<const Ar
     std::shared_ptr<Row> row;
     {
         auto& table = detail::table();
-        std::scoped_lock const lock(table.mu);
-        auto const entry = table.rows.find(std::string(fn_name));
+        std::shared_lock const lock(table.mu);
+        auto const entry = table.rows.find(fn_name);
         if (entry == table.rows.end()) {
             for (auto& [row_name, candidate] : table.rows) {
                 if (detail::name_matches(row_name, fn_name) ||

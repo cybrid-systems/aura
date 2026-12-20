@@ -615,6 +615,10 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
 
 // Suppresses request-arena tagging inside a scope (e.g., permanent AST string
 // literal intern caches, module tables, or during escape promotion).
+[[nodiscard]] inline bool global_alloc_suppressed() noexcept {
+    return active_stack().global_alloc_suppress > 0;
+}
+
 struct GlobalAllocGuard {
     RequestArenaStack* stack = nullptr;
     GlobalAllocGuard() noexcept
