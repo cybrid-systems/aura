@@ -5,6 +5,7 @@
 module;
 
 #include "runtime_shared.h"
+#include "core/boot_timing.hh"    // Issue #6099: exclusive module/boot timing
 #include "core/runtime_config.hh" // Issue #5374: AURA_MOD_TIMING knob
 
 module aura.compiler.evaluator;
@@ -341,7 +342,7 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
                     ev.top_.bind(name, val, /*seal=*/false);
             }
         };
-        const bool inj_timing = ::aura::config::flag(::aura::config::Key::AURA_MOD_TIMING);
+        const bool inj_timing = ::aura::boot_timing::enabled();
         const auto inj_t0 = std::chrono::steady_clock::now();
         std::size_t inj_n = 0;
         if (prefix.empty()) {
@@ -386,12 +387,12 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
             }
         }
         if (inj_timing) {
-            // Issue #5374: the injection cost is the second half of a
-            // require's cost (the module load itself is the first half).
+            // Issue #5374 / #6099: record injection cost, caller, and prefix
+            // mode, and attribute nested injections out of parent eval_self.
             const auto inj_us = std::chrono::duration_cast<std::chrono::microseconds>(
                                     std::chrono::steady_clock::now() - inj_t0)
                                     .count();
-            std::println(std::cerr, "[inj-timing] {} binds={} inject={}us", path, inj_n, inj_us);
+            ::aura::boot_timing::record_inject(path, inj_n, inj_us, !prefix.empty());
         }
         return make_bool(true);
     });

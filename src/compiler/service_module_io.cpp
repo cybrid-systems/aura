@@ -4,6 +4,7 @@
 
 module;
 
+#include "core/boot_timing.hh"             // Issue #6099: cache hit/miss reporting
 #include "core/transparent_string_hash.hh" // TransparentStringHash
 #include <sys/stat.h>
 #include <unistd.h>
@@ -29,6 +30,7 @@ void CompilerService::cache_module(const std::string& content, const std::string
     if (!disk_path.empty())
         disk_cached = aura::compiler::cache::open_cache(disk_path);
     const bool disk_hit = disk_cached.valid() && disk_cached.has_ir();
+    ::aura::boot_timing::record_ir_cache_hit(disk_hit);
     std::unordered_set<std::string> disk_lowered;
     if (disk_hit) {
         // Group the whole bundle before inserting it. A disk snapshot names

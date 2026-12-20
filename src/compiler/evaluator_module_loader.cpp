@@ -22,6 +22,7 @@ module;
 #include "compiler/package_caps.hh"     // #5700: package stamp and allow-native
 #include "observability/aura_probes.hh" // Issue #5409: USDT require_eval probes
 
+#include "core/boot_timing.hh"
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
 
@@ -844,8 +845,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // (monotonic-ms) can never see it — the cost only shows up as "the
     // process printed nothing for seconds". AURA_MOD_TIMING=1 prints one
     // line per module with the phase split.
-    const bool mod_timing = ::aura::config::flag(::aura::config::Key::AURA_MOD_TIMING);
+    const bool mod_timing = ::aura::boot_timing::enabled();
     const auto mt_t0 = std::chrono::steady_clock::now();
+    ::aura::boot_timing::ModuleScope mod_timing_scope(mod_timing, path);
     // Issue #5197: record this module's exports in a fresh set. The
     // parent's in-flight set is saved and restored on every return
     // (success, fail_module_load, cache hit, refuse). A fresh set is
@@ -927,6 +929,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         resolved = resolve_module_path(gated);
     if (resolved.empty())
         return fail_unresolved_module(path, host_policy, gated);
+    mod_timing_scope.set_resolved_path(resolved);
     // #5710: a forwarded std name warns on every first use, cache hit or not.
     // #5814: deny mode fails the require before the module is evaluated.
     const auto stop_if_denied = [&](std::optional<std::string> denied) -> bool {
@@ -1241,23 +1244,17 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     ingest_loaded_module_type_sigs(resolved, mod_env);
 
     if (mod_timing) {
-        // Issue #5374: phase split for one module load. `read` covers the
-        // path resolve + file read + arena setup, `parse` the parse,
-        // `expand` the macro expansion, `eval` the module body (this is
-        // where a nested require injects its exports), `seal` the export
-        // filter + workspace seal, `ir` the CompilerService IR cache.
-        // This load's AST is handed over, so the cache does not parse again.
+        // Issue #5374 / #6099: exclusive/inclusive phase split for one module
+        // load. Nested module loads and nested require injections are
+        // subtracted from eval_incl to yield eval_self.
         const auto us = [](auto a, auto b) {
             return std::chrono::duration_cast<std::chrono::microseconds>(b - a).count();
         };
         const auto mt_done = std::chrono::steady_clock::now();
-        std::println(std::cerr,
-                     "[mod-timing] {} read={}us parse={}us expand={}us eval={}us seal={}us "
-                     "ir={}us publish={}us total={}us",
-                     resolved, us(mt_t0, mt_read), us(mt_read, mt_parsed),
-                     us(mt_parsed, mt_expanded), us(mt_expanded, mt_evaled),
-                     us(mt_evaled, mt_sealed), us(mt_sealed, mt_ir_cached),
-                     us(mt_ir_cached, mt_done), us(mt_t0, mt_done));
+        mod_timing_scope.finish(resolved, us(mt_t0, mt_read), us(mt_read, mt_parsed),
+                                us(mt_parsed, mt_expanded), us(mt_expanded, mt_evaled),
+                                us(mt_evaled, mt_sealed), us(mt_sealed, mt_ir_cached),
+                                us(mt_ir_cached, mt_done), us(mt_t0, mt_done));
     }
 
     erase_loading_module(resolved);

@@ -33,6 +33,7 @@ module;
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include "core/boot_timing.hh"
 #include <cstdio>
 #include "runtime_shared.h"
 #include "observability_metrics.h"
@@ -1803,6 +1804,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 ::close(fd);
                 return make_void();
             }
+            ::aura::boot_timing::mark_first_listen();
             stamp_minted_fd_tenant(ev, fd);
             return types::make_int(static_cast<std::int64_t>(fd));
         });

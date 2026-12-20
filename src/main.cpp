@@ -1,4 +1,5 @@
 #include "core/escape_analysis.hh" // Issue #5735: --dump-ir escape annotations
+#include "core/boot_timing.hh"
 #include "core/runtime_config.hh"
 #include <chrono>
 #include <csignal>
@@ -4913,6 +4914,7 @@ static int emit_c_translation(int argc, char** argv) {
         return 1;
     }
     aura::compiler::CompilerService cs;
+    ::aura::boot_timing::mark_evaluator_ready();
     std::string input;
     std::string out_path;
     std::string origin = "<stdin>";
@@ -6697,6 +6699,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     const std::string& preset_4912 = launch.preset_4912;
     const bool quiet_4912 = launch.quiet_4912;
     aura::compiler::CompilerService cs;
+    ::aura::boot_timing::mark_evaluator_ready();
     // Issue #4864: the oneshot file / expression face is the SAME script face
     // as --load (#4848), not the production serve pipeline. The pack default
     // (Forbidden) vetoed ordinary forms the IR path cannot express
@@ -6817,6 +6820,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // any form runs. The banner is the one stderr line for this launch.
     if (const int soft_rc = apply_oneshot_soft_session(cs, launch); soft_rc != 0)
         return soft_rc;
+    ::aura::boot_timing::mark_sandbox_ready();
 
     // Issue #5894: prod grants mutate:rebind and refuses set-code, so a
     // file / -e / --load program has to enter the rebind workspace here.
@@ -6891,6 +6895,10 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
         }
     }
     auto eval_program = [&]() {
+        ::aura::boot_timing::mark_entry_eval_start();
+        struct EntryEvalEndGuard {
+            ~EntryEvalEndGuard() noexcept { ::aura::boot_timing::mark_entry_eval_end(); }
+        } entry_eval_end_guard;
         if (const int forced = eval_oneshot_force_soa(cs, all_input, stop_first_4909,
                                                       oneshot_toplevel_hof_5334(all_input));
             forced >= 0) {
@@ -9398,8 +9406,11 @@ int main(int argc, char* argv[]) {
     }
     (void)::mallopt(M_ARENA_MAX, arena_max);
 #endif
+    ::aura::boot_timing::mark_process_entry();
     try {
-        return aura_main(argc, argv);
+        const int rc = aura_main(argc, argv);
+        ::aura::boot_timing::emit_exit_timeline_once();
+        return rc;
     } catch (const std::exception& e) {
         ::aura::core::eprintln_nothrow("aura: fatal: uncaught exception: {}", e.what());
     } catch (...) {
