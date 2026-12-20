@@ -810,8 +810,8 @@ EvalResult Evaluator::eval_module_body_with_pure_init(aura::ast::FlatAST& flat,
     StringSet seen_defines;
     std::vector<bool> is_pure_define(form_count, false);
     std::vector<std::string> define_names(form_count);
-    std::vector<aura::ast::SymId> define_sym_ids(form_count, aura::ast::INVALID_SYM);
-    std::size_t pure_count = 0;
+    std::vector<std::pair<std::size_t, std::string>> pure_defines;
+    bool duplicate_define = false;
 
     for (std::size_t idx = 0; idx < form_count; ++idx) {
         const auto fid = forms[idx];
@@ -826,6 +826,8 @@ EvalResult Evaluator::eval_module_body_with_pure_init(aura::ast::FlatAST& flat,
         if (name.empty())
             continue;
         const bool first_def = seen_defines.insert(name).second;
+        if (!first_def)
+            duplicate_define = true;
         const auto rhs_id = node.child(0);
         if (rhs_id == aura::ast::NULL_NODE || rhs_id >= flat.size())
             continue;
@@ -850,47 +852,18 @@ EvalResult Evaluator::eval_module_body_with_pure_init(aura::ast::FlatAST& flat,
                               empty_lex)) {
             is_pure_define[idx] = true;
             define_names[idx] = name;
-            define_sym_ids[idx] = node.sym_id;
             pure_local_vars.insert(name);
-            ++pure_count;
+            pure_defines.emplace_back(idx, name);
         }
     }
 
-    if (pure_count == 0) {
+    // A duplicate top-level define name would make warm capture/restore
+    // ambiguous; leave such modules on the ordinary evaluator path.
+    if (pure_defines.empty() || duplicate_define) {
         return eval_flat(flat, pool, expanded, mod_env);
     }
+    const std::size_t pure_count = pure_defines.size();
 
-    // Issue #6102 compatibility: whole-Begin evaluation pre-binds every
-    // top-level define before running bodies, so closures defined before a
-    // later helper still capture a live cell. The per-form snapshot path must
-    // preserve that invariant; otherwise exported closures lose later
-    // private helpers when apply_module_export_filter trims the module env.
-    std::unordered_set<std::string> prebound_names;
-    for (std::size_t idx = 0; idx < form_count; ++idx) {
-        const auto fid = forms[idx];
-        if (fid == aura::ast::NULL_NODE || fid >= flat.size() || flat.is_free_slot(fid))
-            continue;
-        const auto node = flat.get_core(fid);
-        if (node.tag != aura::ast::NodeTag::Define || node.sym_id == aura::ast::INVALID_SYM)
-            continue;
-        const std::string name(pool.resolve(node.sym_id));
-        if (name.empty() || !prebound_names.insert(name).second)
-            continue;
-        const auto rhs_id = node.child(0);
-        if (rhs_id != aura::ast::NULL_NODE && rhs_id < flat.size() && !flat.is_free_slot(rhs_id)) {
-            const auto rhs_node = flat.get_core(rhs_id);
-            if (rhs_node.tag == aura::ast::NodeTag::Variable &&
-                pool.resolve(rhs_node.sym_id) == name)
-                continue; // `(define name name)` aliases a parent primitive/export
-        }
-        if (mod_env.lookup_binding(name))
-            continue;
-        const auto cell_idx = alloc_cell(types::make_void());
-        note_cell_nil_assigned(cell_idx);
-        auto bind_guard = mod_env.lock_bindings_exclusive();
-        mod_env.set_pool(&pool);
-        mod_env.bind_symid(node.sym_id, types::make_cell(cell_idx));
-    }
 
     // 2. Lookup content-addressed pure-init snapshot on disk.
     pure_init::KeyInputs key_inputs;
@@ -915,60 +888,63 @@ EvalResult Evaluator::eval_module_body_with_pure_init(aura::ast::FlatAST& flat,
         }
     }
 
-    // 3. Evaluate top-level forms in exact source order, skipping pure defines that hit snapshot.
-    types::EvalValue last_val = types::make_void();
-    std::vector<pure_init::SnapshotEntry> recorded_entries;
-    if (!snapshot_hit)
+    // 3. Evaluate the whole module Begin with letrec multi-define semantics.
+    // Warm pure defines are skipped through a Define-node restore map so
+    // forward references and sibling-cell closure capture stay identical.
+    std::unordered_map<aura::ast::NodeId, const pure_init::SerializedValue*> restore_map;
+    if (snapshot_hit) {
+        restore_map.reserve(hit_by_form.size());
+        for (const auto& [form_idx, entry_ptr] : hit_by_form)
+            restore_map.emplace(forms[form_idx], &entry_ptr->value);
+    }
+    const auto* prev_restore_flat = pure_init_restore_flat_;
+    const auto* prev_restore_map = pure_init_restore_map_;
+    pure_init_restore_flat_ = &flat;
+    pure_init_restore_map_ = restore_map.empty() ? nullptr : &restore_map;
+
+    auto eval_result = eval_flat(flat, pool, expanded, mod_env);
+    pure_init_restore_flat_ = prev_restore_flat;
+    pure_init_restore_map_ = prev_restore_map;
+    if (!eval_result || (types::is_error(*eval_result) && !types::is_string(*eval_result)))
+        return eval_result;
+
+    if (!snapshot_hit) {
+        std::vector<pure_init::SnapshotEntry> recorded_entries;
         recorded_entries.reserve(pure_count);
-
-    for (std::size_t idx = 0; idx < form_count; ++idx) {
-        if (snapshot_hit) {
-            if (const auto hit_it = hit_by_form.find(idx); hit_it != hit_by_form.end()) {
-                types::EvalValue restored;
-                if (deserialize_pure_value_iterative(hit_it->second->value, restored)) {
-                    const auto existing = mod_env.lookup_binding(define_names[idx]);
-                    if (existing && types::is_cell(*existing)) {
-                        const auto cell_idx = types::as_cell_id(*existing);
-                        store_cell_value(cell_idx, restored);
-                        if (types::is_void(restored))
-                            note_cell_nil_assigned(cell_idx);
-                    } else {
-                        const auto cell_idx = alloc_cell(restored);
-                        if (types::is_void(restored))
-                            note_cell_nil_assigned(cell_idx);
-                        auto bind_guard = mod_env.lock_bindings_exclusive();
-                        mod_env.set_pool(&pool);
-                        if (define_sym_ids[idx] != aura::ast::INVALID_SYM)
-                            mod_env.bind_symid(define_sym_ids[idx], types::make_cell(cell_idx));
-                        else
-                            mod_env.bind(define_names[idx], types::make_cell(cell_idx));
-                    }
-                    last_val = restored;
+        for (const auto& [idx, name] : pure_defines) {
+            auto bound = mod_env.lookup_local_binding(name);
+            if (!bound)
+                continue;
+            types::EvalValue actual = *bound;
+            if (types::is_cell(actual)) {
+                const auto ci = types::as_cell_id(actual);
+                if (ci >= cells_.size())
                     continue;
-                }
+                actual = cells_.load_slot(CellSlotId::from_size(ci));
             }
-        }
-
-        auto step_res = eval_flat(flat, pool, forms[idx], mod_env);
-        if (!step_res)
-            return step_res;
-        if (types::is_error(*step_res) && !types::is_string(*step_res))
-            return step_res;
-        last_val = *step_res;
-
-        if (!snapshot_hit && is_pure_define[idx]) {
             pure_init::SnapshotEntry entry;
             entry.form_index = static_cast<std::uint32_t>(idx);
-            entry.name = define_names[idx];
-            if (serialize_pure_value_iterative(*step_res, entry.value))
+            entry.name = name;
+            if (serialize_pure_value_iterative(actual, entry.value))
                 recorded_entries.push_back(std::move(entry));
         }
+        if (!recorded_entries.empty())
+            (void)pure_init::global_snapshot_cache().store(key_inputs, recorded_entries);
     }
+    return eval_result;
+}
 
-    if (!snapshot_hit && !recorded_entries.empty()) {
-        (void)pure_init::global_snapshot_cache().store(key_inputs, recorded_entries);
-    }
-    return last_val;
+std::optional<types::EvalValue> Evaluator::restore_pure_init_define(const aura::ast::FlatAST& flat,
+                                                                    aura::ast::NodeId define_id) {
+    if (pure_init_restore_flat_ != &flat || pure_init_restore_map_ == nullptr)
+        return std::nullopt;
+    const auto it = pure_init_restore_map_->find(define_id);
+    if (it == pure_init_restore_map_->end() || it->second == nullptr)
+        return std::nullopt;
+    types::EvalValue restored;
+    if (!deserialize_pure_value_iterative(*it->second, restored))
+        return std::nullopt;
+    return restored;
 }
 
 } // namespace aura::compiler

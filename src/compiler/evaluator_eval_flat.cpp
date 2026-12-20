@@ -13400,6 +13400,24 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     if (p)
         me.set_pool(p);
 
+    // Issue #6102: Pure-Init warm restore. The module body still runs as
+    // one Begin; a pure define with a snapshot entry binds the restored value
+    // instead of re-evaluating its initializer.
+    if (pure_init_restore_flat_ == f) {
+        if (auto restored = restore_pure_init_define(*f, v.id)) {
+            const EvalValue& value = *restored;
+            auto ci = alloc_cell(value);
+            if (is_void(value))
+                note_cell_nil_assigned(ci);
+            auto bind_guard = me.lock_bindings_exclusive();
+            if (v.sym_id != aura::ast::INVALID_SYM)
+                me.bind_symid(v.sym_id, make_cell(ci));
+            else
+                me.bind(name, make_cell(ci));
+            return FlatStep::ret(value);
+        }
+    }
+
     // Check if already bound as a cell — update existing cell to maintain
     // sequential define chains across multiple eval calls
     // Use lookup_binding to get the raw cell sentinel (not dereferenced value)
@@ -13430,7 +13448,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_define(EvalFlatCursor& cur,
     }
     // Issue #2872: only commit the cell after RHS succeeds.
     // Re-define: leave prior cell untouched on failure.
-    if (existing && is_cell(*existing)) {
+    // Issue #6101: a primitive shadow imported through a module view must
+    // create/update a local binding instead of overwriting the provider
+    // module's cell; eval-current's prim-shadow drop then reveals the
+    // intact module export / primitive.
+    const bool primitive_view_only = eval_env.lookup_primitive(name).has_value() &&
+                                     !eval_env.lookup_own_binding(name).has_value();
+    if (existing && is_cell(*existing) && !primitive_view_only) {
         auto ci = as_cell_id(*existing);
         // Issue #5314: remember a module import before this child define
         // overwrites the shared cell. A parent define is left to the
@@ -18964,6 +18988,20 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
                     }
                 }
             }
+            if (!existing_ci && !mutable_env.lookup_primitive(d.first).has_value()) {
+                // Issue #6101: an imported name lives in an export view, not
+                // in local bindings_. Reuse that cell (and snapshot it for the
+                // child-workspace rollback path #5314) instead of stacking a
+                // fresh shadow cell that persists across workspace switches.
+                // Primitive-named defines keep a local shadow so eval-current
+                // can drop it without mutating a provider module's cell.
+                if (auto imported = mutable_env.lookup_export_views(d.first);
+                    imported && is_cell(*imported)) {
+                    existing_ci = as_cell_id(*imported);
+                    if (&eval_env == &top_)
+                        snapshot_shadowed_import_cell_5314(d.first, *existing_ci);
+                }
+            }
             if (existing_ci) {
                 cell_ids.push_back(*existing_ci);
                 continue;
@@ -19088,6 +19126,16 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
             !dr || (is_error(*dr) && !is_string(*dr))) {
             rollback_still_void_defs();
             return FlatStep::ret(dr);
+        }
+        // Issue #6102: Pure-Init warm restore fills the pre-allocated cell
+        // and skips the initializer while preserving letrec sibling cells.
+        if (pure_init_restore_flat_ == f) {
+            if (auto restored = restore_pure_init_define(*f, v.child(letrec_idx[i]))) {
+                (void)cells_.store_slot(CellSlotId::from_size(cell_ids[i]), *restored);
+                if ((aura_gc_barrier_load() & kAuraGcBarrierCard) != 0) [[unlikely]]
+                    gc_card_mark_cell(cell_ids[i], *restored);
+                continue;
+            }
         }
         // Issue #4354: bare alias written before the
         // lambda redefinition captures the pre-group value.

@@ -47,6 +47,11 @@ CASES = (
         "export_contracts.TestExportContracts5198.test_require_overwrite_warns_and_still_loads",
     ),
     (
+        6101,
+        "test_nested_module_imports_do_not_warn_overwrite",
+        "export_contracts.TestExportContracts5198.test_nested_module_imports_do_not_warn_overwrite",
+    ),
+    (
         5198,
         "test_require_same_module_twice_does_not_warn",
         "export_contracts.TestExportContracts5198.test_require_same_module_twice_does_not_warn",

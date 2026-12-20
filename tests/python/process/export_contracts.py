@@ -136,6 +136,15 @@ class TestExportContracts5198(unittest.TestCase):
         )
         self.assertIn("warning:", p.stderr)
 
+    def test_nested_module_imports_do_not_warn_overwrite(self) -> None:
+        # A module's own require of std/list then std/math must not surface
+        # overwrite warnings for the user; only top-level requires warn.
+        p = _run('(require "std/moead" all:)\n(display (moead:help)) (newline)\n')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("std/moead", p.stdout)
+        self.assertNotIn("sum was already defined", p.stderr)
+        self.assertNotIn("product was already defined", p.stderr)
+
     def test_require_same_module_twice_does_not_warn(self) -> None:
         p = _run('(require "std/list" all:)\n(require "std/list" all:)\n(display (iota 5 1)) (newline)\n')
         self.assertEqual(p.returncode, 0, p.stderr)

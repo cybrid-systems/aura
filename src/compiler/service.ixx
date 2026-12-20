@@ -9059,12 +9059,10 @@ public:
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
             }
-            const auto prev_calls = slot.calls.fetch_add(1, std::memory_order_relaxed);
-            const bool prewarm_seeded =
-                prev_calls == 0 && ::aura::compiler::jit_cache::disk_cache_enabled() &&
-                ::aura::compiler::jit_cache::global_disk_cache().has_hot_profile_seed(
-                    name, ::aura::compiler::pure_init::current_config_bits());
-            if (!prewarm_seeded && prev_calls + 1 < tier_jit_hot_4682_())
+            // Issue #6102: promote at the same call threshold on cold and
+            // warm runs; promoting at call 1 from a hot seed compiled from
+            // pre-feedback IR missed the object stored by the warmed cold run.
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
             if (tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
                 slot.state.store(3, std::memory_order_release);
@@ -9160,12 +9158,10 @@ public:
         if (!fn) {
             if (slot.state.load(std::memory_order_acquire) != 0)
                 return std::nullopt;
-            const auto prev_calls = slot.calls.fetch_add(1, std::memory_order_relaxed);
-            const bool prewarm_seeded =
-                prev_calls == 0 && ::aura::compiler::jit_cache::disk_cache_enabled() &&
-                ::aura::compiler::jit_cache::global_disk_cache().has_hot_profile_seed(
-                    name, ::aura::compiler::pure_init::current_config_bits());
-            if (!prewarm_seeded && prev_calls + 1 < tier_jit_hot_4682_())
+            // Issue #6102: promote at the same call threshold on cold and
+            // warm runs; promoting at call 1 from a hot seed compiled from
+            // pre-feedback IR missed the object stored by the warmed cold run.
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
             // Issue #4682: the IR body names its own recursion with a
             // MakeClosure of its function id, so the snapshot needs a private

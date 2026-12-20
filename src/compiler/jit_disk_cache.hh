@@ -64,6 +64,8 @@ public:
     // Issue #6102 (I4): function-level hot-seed preheating so warm starts
     // bypass cold-start warm-up delay and load #6037 native objects immediately.
     bool has_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits);
+    bool lookup_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
+                                 std::string& out_profile_desc);
     bool record_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
                                  std::string_view profile_desc);
     std::size_t prewarm_module_seeds(std::span<const std::string> fn_names,

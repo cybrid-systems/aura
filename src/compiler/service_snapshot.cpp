@@ -1070,6 +1070,34 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         add_adaptive_dep(fv);
     job->adaptive_profile_hash =
         job->feedback_profile ? std::hash<std::string_view>{}(job->feedback_profile->name) : 0;
+    // Issue #6102: on a prewarmed first call there is no live feedback row
+    // yet; recover the profile hash recorded with the hot seed so the object
+    // cache key matches the cold run that stored the native artifact.
+    if (job->adaptive_profile_hash == 0 && ::aura::compiler::jit_cache::disk_cache_enabled()) {
+        std::string hot_seed;
+        if (::aura::compiler::jit_cache::global_disk_cache().lookup_hot_profile_seed(
+                name, ::aura::compiler::pure_init::current_config_bits(), hot_seed)) {
+            constexpr std::string_view kPrefix = "profile=";
+            if (hot_seed.starts_with(kPrefix)) {
+                const auto rest = std::string_view(hot_seed).substr(kPrefix.size());
+                const auto colon = rest.find(':');
+                const auto first = rest.substr(0, colon);
+                if (!first.empty()) {
+                    std::uint64_t parsed = 0;
+                    bool ok = true;
+                    for (const char ch : first) {
+                        if (ch < '0' || ch > '9') {
+                            ok = false;
+                            break;
+                        }
+                        parsed = parsed * 10u + static_cast<std::uint64_t>(ch - '0');
+                    }
+                    if (ok)
+                        job->adaptive_profile_hash = parsed;
+                }
+            }
+        }
+    }
     job->adaptive_ast_hash = std::hash<std::string_view>{}(name);
     // Issue #6036/#6037: persistent cache key uses cross-process content
     // hashes (never raw DefineVersion numbers) plus target/build/ABI bits.

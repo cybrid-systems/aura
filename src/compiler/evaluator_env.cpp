@@ -955,6 +955,17 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
 // Issue #1860: pre-#1860 walked parent_ with no depth guard —
 // a cyclic parent_ chain stack-overflowed the C++ call stack.
 // Share aura_env_lookup_depth_slot / MAX_ENV_DEPTH with Env::lookup (#1858/#2650).
+std::optional<EvalValue> Env::lookup_own_binding(std::string_view n) const {
+    ensure_name_mirror();
+    if (!env_lookup_enter())
+        return std::nullopt;
+    EnvLookupDepthGuard dec(true);
+    auto bind_guard = lock_bindings_shared();
+    if (auto slot = find_name_slot(n))
+        return bindings_[*slot].second;
+    return std::nullopt;
+}
+
 std::optional<EvalValue> Env::lookup_binding(std::string_view n) const {
     ensure_name_mirror();
     // #1860 depth guard. #5639: index is authoritative once built (#4350).

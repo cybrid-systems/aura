@@ -355,6 +355,14 @@ bool DiskCache::has_hot_profile_seed(std::string_view fn_name, std::uint32_t con
     return found;
 }
 
+bool DiskCache::lookup_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
+                                        std::string& out_profile_desc) {
+    if (fn_name.empty() || max_bytes_ == 0)
+        return false;
+    const auto key = compute_hot_seed_key(fn_name, config_bits);
+    return lookup_profile_seed(key, out_profile_desc);
+}
+
 bool DiskCache::record_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
                                         std::string_view profile_desc) {
     if (fn_name.empty() || max_bytes_ == 0)

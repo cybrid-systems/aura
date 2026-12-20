@@ -108,7 +108,7 @@ void Evaluator::warn_import_overwrite(Env* env, const std::string& name,
     // the warnings are suppressed.
     if (env == nullptr || name.empty())
         return;
-    const bool quiet = suppress_import_warnings_;
+    const bool quiet = suppress_import_warnings_ || env != &top_env();
     const std::string label = primitives_detail::import_module_label(module_path);
     // Bindings are cells. A re-export may be a fresh cell holding the same
     // closure (module-get) or the original cell (import). Compare the value
@@ -323,8 +323,10 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
         if (export_tbl) {
             // Issue #5198 / #5238: 保留跨模块覆盖告警与核心原语覆盖告警（仅检查本模块自身导出，
             // 且同一 (table, prefix) 已挂载在同一 env 上时跳过重复检查）。
-            if (!ev.suppress_import_warnings_ &&
-                !inject->has_mounted_export_view(export_tbl.get(), prefix)) {
+            // Issue #6101: suppress_import_warnings_ only silences printing;
+            // warn_import_overwrite still records the origin so a later
+            // user require can name the module that first installed the name.
+            if (!inject->has_mounted_export_view(export_tbl.get(), prefix)) {
                 auto check_warn = [&](const std::string& name, const EvalValue& val,
                                       const std::string& origin_mod) {
                     if (auto old = inject->lookup_local_binding(name); !(old && *old == val))

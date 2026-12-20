@@ -1338,6 +1338,8 @@ public:
         pre(!n.empty());
     // Look up the raw binding without dereferencing cells (returns cell sentinel as-is)
     std::optional<types::EvalValue> lookup_binding(std::string_view n) const pre(!n.empty());
+    // Issue #6101: local bindings_ only (no export view, no parent walk).
+    std::optional<types::EvalValue> lookup_own_binding(std::string_view n) const pre(!n.empty());
     std::optional<PrimFn> lookup_primitive(std::string_view n) const {
         return primitives_ ? primitives_->lookup(n) : std::nullopt;
     }
@@ -10037,6 +10039,16 @@ private:
     std::unordered_set<const Env*> export_listed_envs_;
     // Issue #6101: 模块 Env → 不可变 ExportTable 缓存
     std::unordered_map<const Env*, std::shared_ptr<ExportTable>> module_export_tables_;
+    // Issue #6102: Pure-Init warm restore map (Define node id -> serialized
+    // value) applied while the module body evaluates as one Begin so letrec
+    // multi-define semantics and closure sibling-cell capture stay intact.
+    // Deserialization is lazy at the Define site so restored heap values are
+    // rooted in their module cell before any later allocation can trigger GC.
+    const ast::FlatAST* pure_init_restore_flat_ = nullptr;
+    const std::unordered_map<ast::NodeId, const pure_init::SerializedValue*>*
+        pure_init_restore_map_ = nullptr;
+    [[nodiscard]] std::optional<types::EvalValue>
+    restore_pure_init_define(const aura::ast::FlatAST& flat, aura::ast::NodeId define_id);
     std::shared_ptr<ExportTable> build_export_table(const std::string& resolved_path, Env* mod_env);
     std::shared_ptr<const ExportTable> export_table_for_module(Env* mod_env,
                                                                const std::string& path);

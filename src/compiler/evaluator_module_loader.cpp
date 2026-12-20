@@ -1285,8 +1285,6 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         modules_.push_back(mod_env);
         module_cache_[resolved] = mod_idx;
         module_arena_ptrs_[resolved] = &mod_arena;
-        if (mod_env != nullptr)
-            module_export_tables_[mod_env] = build_export_table(resolved, mod_env);
     }
     // Issue #1668: do not string_heap_.push_back(resolved) — display name
     // lives in module_names_; the bare heap push never captured an index
@@ -1311,6 +1309,15 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         // must not parse and expand the same text again.
         module_loaded_cb_(content, resolved, mod_env, flat_ptr, pool_ptr, expanded,
                           std::move(preloaded_cache));
+    }
+    // Issue #6101/#5464: cache_module publishes IR closures into the module
+    // env; build the export table after it so require mounts those IR
+    // closures (not the tree-walker closures installed by eval_flat).
+    if (mod_env != nullptr) {
+        auto tbl = build_export_table(resolved, mod_env);
+        aura::compiler::lock_order::AuditScope lo_module(aura::compiler::lock_order::Level::Module);
+        std::unique_lock<std::shared_mutex> mod_lock(module_mtx_);
+        module_export_tables_[mod_env] = std::move(tbl);
     }
     const auto mt_ir_cached = std::chrono::steady_clock::now();
 
