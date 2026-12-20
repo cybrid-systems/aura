@@ -38,6 +38,7 @@ inline std::atomic<std::uint64_t> g_module_epoch_arenas_created_total{0};
 inline std::atomic<std::uint64_t> g_module_epoch_arenas_released_total{0};
 inline std::atomic<std::uint64_t> g_module_epoch_arenas_live{0};
 inline std::atomic<std::uint64_t> g_module_epoch_snapshots_sealed_total{0};
+inline std::atomic<std::uint64_t> g_module_epoch_persistent_total{0};
 
 struct ModuleEpochStats {
     std::uint32_t epoch = 0;
@@ -47,11 +48,12 @@ struct ModuleEpochStats {
     std::size_t capacity_bytes = 0;
     std::size_t used_bytes = 0;
     std::uint64_t allocations = 0;
+    bool persistent = false;
 };
 
 class ModuleEpochArena {
 public:
-    inline static constexpr std::size_t kInitialBlockBytes = 64uz * 1024;
+    inline static constexpr std::size_t kInitialBlockBytes = 4uz * 1024;
     inline static constexpr std::size_t kPageAlignment = 4096;
 
     ModuleEpochArena(std::string module_key, std::uint32_t epoch)
@@ -150,6 +152,24 @@ public:
         g_module_epoch_snapshots_sealed_total.fetch_add(1, std::memory_order_relaxed);
     }
 
+    // Issue #6107: startup epochs promote to the persistent generation at the
+    // end of the explicit startup phase without copying their RegionHeap slabs.
+    void mark_startup_origin() noexcept { startup_origin_.store(true, std::memory_order_release); }
+
+    [[nodiscard]] bool startup_origin() const noexcept {
+        return startup_origin_.load(std::memory_order_acquire);
+    }
+
+    void promote_persistent() noexcept {
+        if (persistent_.exchange(true, std::memory_order_acq_rel))
+            return;
+        g_module_epoch_persistent_total.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] bool persistent() const noexcept {
+        return persistent_.load(std::memory_order_acquire);
+    }
+
     // Plain offset-free span view of a sealed allocation. Returns an empty
     // span before seal or when the range is not owned by this arena.
     template <typename T>
@@ -189,6 +209,7 @@ public:
             out.capacity_bytes += block.size;
         out.used_bytes = requested_bytes_.load(std::memory_order_relaxed);
         out.allocations = allocations_.load(std::memory_order_relaxed);
+        out.persistent = persistent();
         return out;
     }
 
@@ -236,6 +257,8 @@ private:
     std::uint32_t epoch_ = 0;
     std::atomic<std::uint32_t> refs_{1};
     std::atomic<bool> sealed_{false};
+    std::atomic<bool> persistent_{false};
+    std::atomic<bool> startup_origin_{false};
     mutable std::mutex mu_;
     std::vector<Block> blocks_;
     std::byte* last_alloc_ = nullptr;

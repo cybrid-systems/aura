@@ -1055,6 +1055,12 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // Issue #6113: create the module revision epoch now; a failed parse/load
     // drops it through reset_module, and a successful load seals it below.
     (void)arena_group_->begin_module_epoch(resolved);
+    // Issue #6107: snapshot startup heap high-waters for the module's
+    // persistent region descriptor (records are retired on gc_module).
+    const std::size_t startup_pair_begin = pairs_.size();
+    const std::size_t startup_cell_begin = cells_.size();
+    const std::size_t startup_string_begin = string_heap_.size();
+    const std::size_t startup_vector_begin = vector_heap_.size();
     auto alloc = mod_arena.allocator();
     aura::ast::StringPool* pool_ptr = nullptr;
     aura::ast::FlatAST* flat_ptr = nullptr;
@@ -1290,6 +1296,12 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // Issue #6113: this module revision is complete — seal the epoch arena.
     // A later reload after gc_module starts a fresh epoch; snapshots of this
     // revision keep its backing regions alive until their references drop.
+    if (in_startup_phase()) {
+        note_startup_module_loaded(resolved, content.size(), &mod_arena, mod_env,
+                                   startup_pair_begin, pairs_.size(), startup_cell_begin,
+                                   cells_.size(), startup_string_begin, string_heap_.size(),
+                                   startup_vector_begin, vector_heap_.size());
+    }
     arena_group_->note_module_epoch_source(resolved, content.size());
     arena_group_->seal_module_epoch(resolved);
 
@@ -1390,6 +1402,7 @@ bool Evaluator::gc_module(const std::string& path) {
     // longer need to call env->~Env() manually here — that was the
     // pre-#131 band-aid and would now double-destroy.
     aura::diag::unbind_source_file_flats(cache_key); // Issue #4916
+    retire_startup_module(cache_key);
     arena_group_->reset_module(cache_key);
 
     // Clear the module slot. Swap-with-last keeps indices stable for

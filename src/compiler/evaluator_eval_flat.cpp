@@ -3013,6 +3013,13 @@ void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
 }
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
+    // Issue #6107: startup phase defers all young/full GC; the arena is
+    // promoted once at phase end and normal reclamation resumes.
+    if (in_startup_phase()) [[unlikely]]
+        return;
+    if (startup_phase_touched_.load(std::memory_order_acquire) &&
+        !startup_phase_promoted_.load(std::memory_order_acquire))
+        promote_startup_phase_();
     // Issue #5743: the LBO baseline allocates without ever collecting.
     if (gc_alloc_only()) [[unlikely]]
         return;
@@ -3912,6 +3919,11 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
 // by the trigger above and an explicit (gc-heap) under --load. True = the
 // mark/sweep ran; false = it stood down (gate held, uncertified body, knob).
 bool Evaluator::reclaim_tw_unreachable_now() {
+    if (in_startup_phase())
+        return false;
+    if (startup_phase_touched_.load(std::memory_order_acquire) &&
+        !startup_phase_promoted_.load(std::memory_order_acquire))
+        promote_startup_phase_();
     // Issue #5927: test-only injection to prove the forced-reclaim flag is
     // reset by RAII when this call unwinds with std::bad_alloc.
     if (std::exchange(t_inject_badalloc_on_reclaim, false))

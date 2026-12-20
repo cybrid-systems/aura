@@ -20,6 +20,7 @@ module;
 #include "core/gc_slo_pacer.hh"            // Issue #6091: SLO-driven adaptive GC pacer
 #include "core/heap_budget.hh"             // Issue #6091: RSS/heap-budget watermark
 #include "core/request_arena.hh"           // Issue #5714: request-level bump arena
+#include "core/startup_arena.hh"           // Issue #6107: startup persistent bump arena
 #include "compiler/gc_work_packet.hh"      // Issue #5740: work-packet parallel mark
 #include "compiler/gc_mark_table.hh"       // Review R1: MarkTable concept / ByteMarkTable
 #include "compiler/value_tags.h"           // Issue #4532: is_ffi_closure_id
@@ -1273,6 +1274,11 @@ void Evaluator::collect_compiler_managed_gc_roots(std::vector<std::int64_t>& clo
 static int run_envframe_lifetime_guard_compact_sweep_helper(Evaluator& ev);
 
 Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
+    if (in_startup_phase())
+        return {};
+    if (startup_phase_touched_.load(std::memory_order_acquire) &&
+        !startup_phase_promoted_.load(std::memory_order_acquire))
+        promote_startup_phase_();
     inc_gc_abort();
     // Issue #3679: EnvFrame Guard/scan moved below (post-compact, before restamp).
     // Issue #1732: typed CompactSweepResult (by value) — no void* cast
@@ -2335,6 +2341,11 @@ static std::uint64_t mints_for_burst_double(std::uint64_t mints_since_mark, std:
 }
 
 bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
+    if (in_startup_phase())
+        return false;
+    if (startup_phase_touched_.load(std::memory_order_acquire) &&
+        !startup_phase_promoted_.load(std::memory_order_acquire))
+        promote_startup_phase_();
     // Same destructive-GC predicate as compact_sweep. Do not also skip on
     // mutation_boundary_depth: a boundary held across cs.eval would disable
     // file-mode reclaim for the whole program.
@@ -3671,6 +3682,11 @@ std::uint8_t Evaluator::inc_gc_phase_probe() const noexcept {
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {
+    if (in_startup_phase())
+        return false;
+    if (startup_phase_touched_.load(std::memory_order_acquire) &&
+        !startup_phase_promoted_.load(std::memory_order_acquire))
+        promote_startup_phase_();
     // Issue #5923: aborting the incremental cycle before the stand-down
     // checks discarded a viable cycle whenever a full reclaim was then
     // refused (defer/codec roots). Abort only after the full cycle commits.
@@ -5053,6 +5069,8 @@ bool Evaluator::reclaim_tw_incremental_step(
     constexpr std::size_t kIncrementalPairSeenHeadroom = 256uz * 1024;
     out_cycle_done = false;
     out_cycle_gc_us = 0;
+    if (in_startup_phase())
+        return false;
 
     if (aura::gc_hooks::should_defer_destructive_gc())
         (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();
@@ -8839,6 +8857,99 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
     // 3. Record stats, high-promotion diagnostics, poison bump chunks, pop frame.
     aura::req_arena::finish_and_pop_frame(frame, reclaimed, promote_dur_us);
     return result;
+}
+
+// Issue #6107: startup-phase persistent bump arena lifecycle.
+void Evaluator::begin_startup_phase() {
+    startup_phase_active_.store(true, std::memory_order_release);
+    startup_phase_promoted_.store(false, std::memory_order_release);
+    startup_phase_touched_.store(true, std::memory_order_release);
+    startup_arena_.begin_phase();
+    ::aura::core::begin_startup_phase();
+}
+
+void Evaluator::end_startup_phase() {
+    startup_phase_active_.store(false, std::memory_order_release);
+    if (::aura::core::startup_phase_active())
+        ::aura::core::end_startup_phase();
+    promote_startup_phase_();
+}
+
+[[nodiscard]] bool Evaluator::in_startup_phase() const noexcept {
+    return startup_phase_active_.load(std::memory_order_acquire) ||
+           ::aura::core::startup_phase_active();
+}
+
+[[nodiscard]] bool Evaluator::startup_phase_promoted() const noexcept {
+    return startup_phase_promoted_.load(std::memory_order_acquire);
+}
+
+[[nodiscard]] std::uint64_t Evaluator::startup_gc_trigger_count() const noexcept {
+    return startup_gc_trigger_count_.load(std::memory_order_acquire);
+}
+
+[[nodiscard]] std::uint64_t Evaluator::startup_promoted_slabs() const noexcept {
+    return startup_promoted_slabs_.load(std::memory_order_acquire);
+}
+
+[[nodiscard]] std::uint64_t Evaluator::startup_arena_used_bytes() const noexcept {
+    return startup_arena_.used_bytes();
+}
+
+[[nodiscard]] std::size_t Evaluator::startup_module_record_count() const noexcept {
+    return startup_module_records_.size();
+}
+
+void Evaluator::note_startup_module_loaded(const std::string& key, std::size_t source_bytes,
+                                           const void* module_arena, const void* module_env,
+                                           std::size_t pair_begin, std::size_t pair_end,
+                                           std::size_t cell_begin, std::size_t cell_end,
+                                           std::size_t string_begin, std::size_t string_end,
+                                           std::size_t vector_begin, std::size_t vector_end) {
+    if (!in_startup_phase())
+        return;
+    auto* record = startup_arena_.create<aura::core::StartupModuleRecord>();
+    if (record == nullptr)
+        return;
+    record->module_epoch = arena_group_ ? arena_group_->module_epoch_id(key) : 0;
+    record->source_bytes = source_bytes;
+    record->module_arena = module_arena;
+    record->module_env = module_env;
+    record->pair_begin = pair_begin;
+    record->pair_end = pair_end;
+    record->cell_begin = cell_begin;
+    record->cell_end = cell_end;
+    record->string_begin = string_begin;
+    record->string_end = string_end;
+    record->vector_begin = vector_begin;
+    record->vector_end = vector_end;
+    startup_module_records_[key] = record;
+    startup_phase_touched_.store(true, std::memory_order_release);
+}
+
+void Evaluator::retire_startup_module(const std::string& key) {
+    const auto found = startup_module_records_.find(key);
+    if (found == startup_module_records_.end())
+        return;
+    if (found->second != nullptr) {
+        found->second->retired = true;
+        startup_arena_.note_retired(sizeof(aura::core::StartupModuleRecord));
+    }
+    startup_module_records_.erase(found);
+}
+
+void Evaluator::promote_startup_phase_() {
+    if (!startup_phase_touched_.load(std::memory_order_acquire) ||
+        startup_phase_promoted_.exchange(true, std::memory_order_acq_rel))
+        return;
+    startup_arena_.seal_and_promote();
+    const auto pair_slabs = pairs_.mark_persistent_slabs_below(pairs_.size());
+    const auto cell_slabs = cells_.mark_persistent_slabs_below(cells_.size());
+    startup_promoted_slabs_.store(pair_slabs + cell_slabs, std::memory_order_release);
+    if (arena_group_)
+        (void)arena_group_->promote_startup_epochs();
+    tw_closure_allocs_.store(0, std::memory_order_relaxed);
+    reset_file_heap_allocs_since_reclaim();
 }
 
 } // namespace aura::compiler

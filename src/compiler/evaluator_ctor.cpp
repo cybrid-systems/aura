@@ -25,7 +25,8 @@ module;
 // not in evaluator.ixx's global fragment).
 #include "compiler/agent_name_table.h"
 #include "compiler/handoff_token_stash.hh"
-#include "core/ownership.hh" // #4936 opaque_ptr
+#include "core/ownership.hh"     // #4936 opaque_ptr
+#include "core/startup_arena.hh" // Issue #6107: explicit startup phase
 
 module aura.compiler.evaluator;
 
@@ -132,6 +133,10 @@ extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
 }
 
 Evaluator::Evaluator() {
+    if (::aura::core::startup_phase_active()) {
+        startup_phase_touched_.store(true, std::memory_order_release);
+        startup_arena_.begin_phase();
+    }
     // Issue #6111: mirror cell pins into the CellHeap slab header pin bits.
     gc_pin_registry_->attach_mirror(this, &Evaluator::pin_mirror_thunk);
     // Issue #5518 phase 2: publish this evaluator to the allocation-time

@@ -13,6 +13,7 @@
 
 #include "core/epoch_arena.hh"
 #include "core/region_heap.hh"
+#include "core/startup_arena.hh"
 
 #include <array>
 #include <atomic>
@@ -374,10 +375,72 @@ bool test_module_epoch_arena() {
     std::println("PASS: ModuleEpochArena seal/spans/refcount/RegionHeap release");
     return true;
 }
+
+bool test_startup_bump_arena() {
+    const auto promos_before =
+        aura::core::g_startup_arena_promotions_total.load(std::memory_order_relaxed);
+    const auto freed_before =
+        aura::core::g_startup_arena_freed_bytes_total.load(std::memory_order_relaxed);
+    aura::core::begin_startup_phase();
+    if (!aura::core::startup_phase_active()) {
+        std::println("FAIL: startup phase flag did not activate");
+        return false;
+    }
+    {
+        aura::core::StartupBumpArena arena;
+        arena.begin_phase();
+        auto* record = arena.create<aura::core::StartupModuleRecord>();
+        if (record == nullptr) {
+            std::println("FAIL: StartupBumpArena create returned null");
+            return false;
+        }
+        record->module_epoch = 42;
+        record->source_bytes = 4096;
+        auto* payload = static_cast<std::byte*>(arena.allocate(1024, 64));
+        if (payload == nullptr || (reinterpret_cast<std::uintptr_t>(payload) % 64) != 0) {
+            std::println("FAIL: StartupBumpArena aligned allocation");
+            return false;
+        }
+        std::memset(payload, 0x5a, 1024);
+        arena.seal_and_promote();
+        const auto stats = arena.stats();
+        if (!stats.sealed || !stats.persistent || stats.allocations != 2 ||
+            stats.used_bytes < 1024 ||
+            aura::core::g_startup_arena_promotions_total.load(std::memory_order_relaxed) !=
+                promos_before + 1) {
+            std::println("FAIL: StartupBumpArena stats use={} allocs={} sealed={} persistent={}",
+                         stats.used_bytes, stats.allocations, stats.sealed, stats.persistent);
+            return false;
+        }
+        if (arena.allocate(16, 8) != nullptr) {
+            std::println("FAIL: sealed StartupBumpArena accepted allocation");
+            return false;
+        }
+        arena.note_retired(sizeof(aura::core::StartupModuleRecord));
+        const auto retired = arena.stats();
+        if (retired.retired_records != 1 || retired.retired_bytes == 0) {
+            std::println("FAIL: StartupBumpArena retired accounting");
+            return false;
+        }
+    }
+    aura::core::end_startup_phase();
+    if (aura::core::startup_phase_active()) {
+        std::println("FAIL: startup phase flag did not clear");
+        return false;
+    }
+    const auto freed_after =
+        aura::core::g_startup_arena_freed_bytes_total.load(std::memory_order_relaxed);
+    if (freed_after <= freed_before) {
+        std::println("FAIL: StartupBumpArena RegionHeap blocks were not released");
+        return false;
+    }
+    std::println("PASS: StartupBumpArena bump/seal/promote/retire RegionHeap release");
+    return true;
+}
 } // namespace
 
 int main() {
-    const bool ok =
-        test_cross_thread_steal_chaos() && test_l1_l2_l3_and_reuse() && test_module_epoch_arena();
+    const bool ok = test_cross_thread_steal_chaos() && test_l1_l2_l3_and_reuse() &&
+                    test_module_epoch_arena() && test_startup_bump_arena();
     return ok ? 0 : 1;
 }

@@ -194,6 +194,32 @@ public:
         return n;
     }
 
+    // Issue #6107: startup-phase cell slabs promote to the persistent epoch.
+    std::size_t mark_persistent_slabs_below(std::size_t slot_limit) noexcept {
+        const std::size_t limit = std::min(slot_limit, kMaxCells);
+        const std::size_t blocks_to_mark = (limit + kBlockSize - 1) >> kBlockShift;
+        std::size_t marked = 0;
+        for (std::size_t block_index = 0; block_index < blocks_to_mark && block_index < kMaxBlocks;
+             ++block_index) {
+            Block* block = blocks_[block_index].load(std::memory_order_acquire);
+            if (block == nullptr || block->header.epoch_persistent())
+                continue;
+            block->header.mark_epoch_persistent();
+            ++marked;
+        }
+        return marked;
+    }
+
+    [[nodiscard]] std::size_t persistent_slab_count() const noexcept {
+        std::size_t count = 0;
+        for (const auto& slot : blocks_) {
+            const Block* block = slot.load(std::memory_order_acquire);
+            if (block != nullptr && block->header.epoch_persistent())
+                ++count;
+        }
+        return count;
+    }
+
     // ── Issue #6111: GC-aware slab header surface ───────────────────────────
     // Full-sweep fast path: scan each cell slab's owner/free bitmaps and
     // entries in 64-slot words. `is_pinned(idx)` is consulted only for dead

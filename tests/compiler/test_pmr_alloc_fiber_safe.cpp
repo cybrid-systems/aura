@@ -27,6 +27,7 @@
 #include "compiler/prim_heap_quota.hh"
 #include "compiler/runtime_shared.h" // float-pool high-water (aura_jit_float_pool_size)
 #include "core/epoch_arena.hh"       // Issue #6113: module epoch arena counters
+#include "core/startup_arena.hh"     // Issue #6107: startup persistent arena record
 #include "core/runtime_config.hh"    // 2026-12-09: test_setenv for the memo cap
 
 #include <array>
@@ -2645,6 +2646,70 @@ static void ac6113_epoch_and_recyclable_memory() {
     }
 }
 
+// Issue #6107: explicit startup phase defers GC, bumps module metadata into the
+// persistent arena, promotes slabs and module epochs once, and retires module
+// records on gc_module while post-startup modules stay ordinary epochs.
+static void ac6107_startup_persistent_bump() {
+    std::println("\n--- #6107: startup-phase persistent bump arena ---");
+    const auto path = "/tmp/aura_6107_startup_" +
+                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+                      ".aura";
+    {
+        std::ofstream mod(path);
+        mod << "(export m)\n(define (m x) (+ x 1))\n";
+    }
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    const auto resolved = ev.resolve_module_path(path);
+    CHECK(!resolved.empty(), "6107: temp module path resolves");
+    ev.begin_startup_phase();
+    CHECK(ev.in_startup_phase(), "6107: startup phase explicit flag active");
+    const auto runs_before = ev.file_heap_reclaim_runs_for_test();
+    const auto loaded = ev.load_module_file(resolved);
+    CHECK(is_module(loaded), "6107: startup module load returns module value");
+    CHECK(ev.startup_module_record_count() >= 1,
+          "6107: startup module records persistent region descriptor");
+    const auto loop = cs.eval("(define keep (let loop ((i 0) (acc '())) "
+                              "(if (< i 20000) (loop (+ i 1) (cons i acc)) acc))) "
+                              "(length keep)");
+    CHECK(loop && is_int(*loop) && as_int(*loop) == 20000, "6107: startup workload evaluates");
+    CHECK(ev.file_heap_reclaim_runs_for_test() == runs_before,
+          "6107: startup phase defers GC reclamation");
+    CHECK(ev.startup_gc_trigger_count() == 0, "6107: startup GC trigger count is zero");
+
+    ev.end_startup_phase();
+    CHECK(!ev.in_startup_phase(), "6107: startup phase ends explicitly");
+    CHECK(ev.startup_phase_promoted(), "6107: startup arena promoted once");
+    CHECK(ev.startup_arena_used_bytes() >= sizeof(aura::core::StartupModuleRecord),
+          "6107: startup bump arena records promoted bytes");
+    CHECK(ev.startup_promoted_slabs() >= 1, "6107: startup slabs marked persistent");
+    CHECK(ev.startup_gc_trigger_count() == 0, "6107: zero startup GC triggers after promotion");
+    auto* epoch = ev.arena_group().module_epoch_arena(resolved);
+    CHECK(epoch != nullptr && epoch->sealed() && epoch->persistent(),
+          "6107: startup module epoch promoted persistent");
+    CHECK(ev.reclaim_tw_unreachable_now(), "6107: post-startup reclaim resumes");
+    CHECK(ev.gc_module(resolved), "6107: startup module unloads after promotion");
+    CHECK(ev.startup_module_record_count() == 0,
+          "6107: startup module record retired on gc_module");
+
+    const auto dynamic_path =
+        "/tmp/aura_6107_dynamic_" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".aura";
+    {
+        std::ofstream mod(dynamic_path);
+        mod << "(export d)\n(define (d x) (+ x 2))\n";
+    }
+    const auto dynamic_resolved = ev.resolve_module_path(dynamic_path);
+    const auto dynamic_loaded = ev.load_module_file(dynamic_resolved);
+    CHECK(is_module(dynamic_loaded), "6107: dynamic require after startup loads");
+    auto* dynamic_epoch = ev.arena_group().module_epoch_arena(dynamic_resolved);
+    CHECK(dynamic_epoch != nullptr && dynamic_epoch->sealed() && !dynamic_epoch->persistent(),
+          "6107: post-startup dynamic module stays ordinary epoch");
+    CHECK(ev.gc_module(dynamic_resolved), "6107: dynamic module unloads");
+    std::remove(path.c_str());
+    std::remove(dynamic_path.c_str());
+}
+
 int run_test_pmr_alloc_fiber_safe() {
     // #4474/#5292 assert the static #6080 trigger formula; the SLO pacer
     // (#6091) is a process-global multiplier with its own tests.
@@ -2684,6 +2749,7 @@ int run_test_pmr_alloc_fiber_safe() {
     ac4714r2_production_mint_no_lock();
     ac6112_worker_tlab_and_mpsc_returns();
     ac6113_epoch_and_recyclable_memory();
+    ac6107_startup_persistent_bump();
     ac5292_fiber_dead_heap_window();
     ac_float_pool_reclaim();
     std::println("\n=== #2651/#2997: {} passed, {} failed ===", g_passed, g_failed);

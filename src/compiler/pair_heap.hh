@@ -73,6 +73,33 @@ public:
         return allocated_blocks_.load(std::memory_order_acquire) * kBlockSize;
     }
 
+    // Issue #6107: startup-phase slabs promote to the persistent generation
+    // without copying; module unload drops roots and full GC reclaims slots.
+    std::size_t mark_persistent_slabs_below(std::size_t slot_limit) noexcept {
+        const std::size_t limit = std::min(slot_limit, kMaxSlots);
+        const std::size_t blocks_to_mark = (limit + kBlockSize - 1) >> kBlockShift;
+        std::size_t marked = 0;
+        for (std::size_t block_index = 0; block_index < blocks_to_mark && block_index < kMaxBlocks;
+             ++block_index) {
+            Block* block = blocks_[block_index].load(std::memory_order_acquire);
+            if (block == nullptr || block->header.epoch_persistent())
+                continue;
+            block->header.mark_epoch_persistent();
+            ++marked;
+        }
+        return marked;
+    }
+
+    [[nodiscard]] std::size_t persistent_slab_count() const noexcept {
+        std::size_t count = 0;
+        for (const auto& slot : blocks_) {
+            const Block* block = slot.load(std::memory_order_acquire);
+            if (block != nullptr && block->header.epoch_persistent())
+                ++count;
+        }
+        return count;
+    }
+
     // Fail-closed slot access (2026-12-09 review).
     [[nodiscard]] static constexpr bool slot_in_range(std::size_t idx) noexcept {
         return idx < kMaxSlots;

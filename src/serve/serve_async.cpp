@@ -1,5 +1,6 @@
 // serve/serve_async.cpp — Async serve mode implementation
 #include "core/runtime_config.hh"
+#include "core/startup_arena.hh" // Issue #6107: explicit startup phase
 #include "serve_async.h"
 #include "offload/offload_job.h"
 #include "offload/offload_service.h"
@@ -1625,6 +1626,7 @@ void run_serve_async(int num_workers) {
     }
 
     // 7. Run the scheduler
+    ::aura::core::end_startup_phase();
     sched.run();
     aura::offload::uninstall_ext_offload_park();
     aura::offload::OffloadService::instance().stop();
@@ -1904,6 +1906,7 @@ void run_serve_async_bench(const std::string& file_path, int num_workers) {
         0);
 
     // 6. Run the scheduler
+    ::aura::core::end_startup_phase();
     sched.run();
     uninstall_script_scheduler_bridges();
     g_serve_async_bench_failed.store(bench_failed.load(std::memory_order_acquire),

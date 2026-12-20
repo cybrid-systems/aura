@@ -1,6 +1,7 @@
 #include "core/escape_analysis.hh" // Issue #5735: --dump-ir escape annotations
 #include "core/boot_timing.hh"
 #include "core/runtime_config.hh"
+#include "core/startup_arena.hh" // Issue #6107: explicit startup phase
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
@@ -6897,7 +6898,10 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     auto eval_program = [&]() {
         ::aura::boot_timing::mark_entry_eval_start();
         struct EntryEvalEndGuard {
-            ~EntryEvalEndGuard() noexcept { ::aura::boot_timing::mark_entry_eval_end(); }
+            ~EntryEvalEndGuard() noexcept {
+                ::aura::boot_timing::mark_entry_eval_end();
+                ::aura::core::end_startup_phase();
+            }
         } entry_eval_end_guard;
         if (const int forced = eval_oneshot_force_soa(cs, all_input, stop_first_4909,
                                                       oneshot_toplevel_hof_5334(all_input));
@@ -6912,6 +6916,9 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
             recover_oneshot_eval_error(cs, all_input, exprs, stop_first_4909, err, r.error());
         }
     };
+    // Issue #6107: the startup phase covers evaluator/stdio/module bootstrap;
+    // steady-state program/fiber execution must resume normal GC scheduling.
+    cs.evaluator().end_startup_phase();
     // Issue #5919: `--fiber-backend=scheduler` (or AURA_FIBER_BACKEND)
     // evaluates the script as one scheduler fiber, so fiber:spawn builds an
     // M:N fiber instead of one OS thread per body. The main thread runs the
@@ -8612,6 +8619,7 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     // 0, so every harness that spawns Aura read a failed run as success.
     // #4465's file-mode gate is armed for the same root eval.
     cs.set_require_failure_is_diagnostic(true);
+    cs.evaluator().end_startup_phase();
     const char* strict_env = ::aura::config::raw(::aura::config::Key::AURA_PIPELINE_STRICT);
     const std::string_view strict_v =
         strict_env ? std::string_view(strict_env) : std::string_view{};
@@ -9407,8 +9415,10 @@ int main(int argc, char* argv[]) {
     (void)::mallopt(M_ARENA_MAX, arena_max);
 #endif
     ::aura::boot_timing::mark_process_entry();
+    ::aura::core::begin_startup_phase();
     try {
         const int rc = aura_main(argc, argv);
+        ::aura::core::end_startup_phase();
         ::aura::boot_timing::emit_exit_timeline_once();
         return rc;
     } catch (const std::exception& e) {

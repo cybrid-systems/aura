@@ -31,6 +31,7 @@ module;
 #include "core/arena_auto_policy_stats.h"
 #include "core/gc_hooks.h"
 #include "core/region_heap.hh"               // Issue #5738: regionized heap & page return
+#include "core/startup_arena.hh"             // Issue #6107: startup persistent bump arena
 #include "core/densify_consistency_report.h" // Issue #2368: DensifyRemapPairingResult
 #include "core/resource_quota.hh"            // Issue #1579
 #include "prim_heap_quota.hh"                // Issue #2916: pair/string/vector soft quotas
@@ -7899,9 +7900,29 @@ public:
     [[nodiscard]] std::uint64_t file_heap_bytes_since_reclaim() const noexcept {
         return file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed);
     }
+    // Issue #6107: explicit startup phase (process start -> entry eval end /
+    // first listen) defers GC and promotes startup allocations once.
+    void begin_startup_phase();
+    void end_startup_phase();
+    [[nodiscard]] bool in_startup_phase() const noexcept;
+    [[nodiscard]] bool startup_phase_promoted() const noexcept;
+    [[nodiscard]] std::uint64_t startup_gc_trigger_count() const noexcept;
+    [[nodiscard]] std::uint64_t startup_promoted_slabs() const noexcept;
+    [[nodiscard]] std::uint64_t startup_arena_used_bytes() const noexcept;
+    [[nodiscard]] std::size_t startup_module_record_count() const noexcept;
+    void note_startup_module_loaded(const std::string& key, std::size_t source_bytes,
+                                    const void* module_arena, const void* module_env,
+                                    std::size_t pair_begin, std::size_t pair_end,
+                                    std::size_t cell_begin, std::size_t cell_end,
+                                    std::size_t string_begin, std::size_t string_end,
+                                    std::size_t vector_begin, std::size_t vector_end);
+    void retire_startup_module(const std::string& key);
+    void promote_startup_phase_();
     // Issue #4599 follow-up: the per-opcode call site checks the same
     // counters the function opens with, so an idle trip is two loads.
     [[nodiscard]] bool tw_reclaim_due() const noexcept {
+        if (in_startup_phase()) [[unlikely]]
+            return false;
         if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
             return file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
                        inc_next_slice_alloc_.load(std::memory_order_relaxed) ||
@@ -12459,6 +12480,14 @@ private:
     // Issue #4525: file-mode reclaim run count (spike/benchmark observability;
     // counts completed whole-heap marks in reclaim_tw_unreachable).
     std::atomic<std::uint64_t> file_heap_reclaim_runs_{0};
+    // Issue #6107: startup-phase persistence state and module records.
+    std::atomic<bool> startup_phase_active_{false};
+    std::atomic<bool> startup_phase_promoted_{false};
+    std::atomic<bool> startup_phase_touched_{false};
+    std::atomic<std::uint64_t> startup_gc_trigger_count_{0};
+    std::atomic<std::uint64_t> startup_promoted_slabs_{0};
+    aura::core::StartupBumpArena startup_arena_;
+    std::unordered_map<std::string, aura::core::StartupModuleRecord*> startup_module_records_;
     // Issue #4459: tree-walker Lambda / named-let allocations since
     // the last file-mode sweep. alloc_cell also bumps the heap counter.
     std::atomic<std::uint32_t> tw_closure_allocs_{0};

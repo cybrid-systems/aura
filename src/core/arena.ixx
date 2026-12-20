@@ -26,6 +26,7 @@ module;
 #include "core/arena_auto_policy_stats.h"
 #include "core/densify_consistency_report.h" // Issue #2973 pre-densify counters
 #include "core/epoch_arena.hh"               // Issue #6113: per-module immutable epoch arena
+#include "core/startup_arena.hh"             // Issue #6107: explicit startup phase flag
 #include "core/lifetime_consistency_proof.hh" // Issue #3308: stamp LCP BEFORE post_moving_live_canaries_.clear()
 #include "core/moving_cover_probe.h" // Issue #3633: root-remap covered-old probe (window-exit reconciliation)
 #include "core/moving_densify_health.hh" // Issue #3123 production auto-arm + clear reason
@@ -6042,6 +6043,8 @@ public:
             return *found->second;
         auto arena = ModuleEpochArenaPtr(
             ModuleEpochArena::create(std::string(name), next_module_epoch_id_++));
+        if (::aura::core::startup_phase_active())
+            arena->mark_startup_origin();
         const auto inserted = module_epochs_.emplace(std::string(name), std::move(arena)).first;
         return *inserted->second;
     }
@@ -6070,12 +6073,33 @@ public:
             found->second->seal();
     }
 
+    // Issue #6107: promote every sealed module epoch created during the
+    // startup phase to the persistent generation in one zero-copy pass.
+    std::size_t promote_startup_epochs() noexcept {
+        const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        std::size_t promoted = 0;
+        for (const auto& entry : module_epochs_) {
+            if (!entry.second || !entry.second->startup_origin() || !entry.second->sealed() ||
+                entry.second->persistent())
+                continue;
+            entry.second->promote_persistent();
+            ++promoted;
+        }
+        return promoted;
+    }
+
     [[nodiscard]] ModuleEpochArena* module_epoch_arena(std::string_view name) const noexcept {
         const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
         const auto found = module_epochs_.find(name);
         if (found == module_epochs_.end())
             return nullptr;
         return found->second.get();
+    }
+
+    [[nodiscard]] bool module_epoch_is_persistent(std::string_view name) const noexcept {
+        const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        const auto found = module_epochs_.find(name);
+        return found != module_epochs_.end() && found->second && found->second->persistent();
     }
 
     [[nodiscard]] std::uint32_t module_epoch_id(std::string_view name) const noexcept {

@@ -27,6 +27,7 @@ struct alignas(64) GcSlabHeader {
     static constexpr std::size_t kSlots = 4096;
     static constexpr std::size_t kWords = kSlots / 64;
     static constexpr std::size_t kMask = kSlots - 1;
+    static constexpr std::uint32_t kEpochPersistent = std::uint32_t{1} << 0;
 
     std::array<std::atomic<std::uint64_t>, kWords> mark_bits{};
     std::array<std::atomic<std::uint64_t>, kWords> free_bits{};
@@ -128,6 +129,14 @@ struct alignas(64) GcSlabHeader {
         return live_count.load(std::memory_order_acquire) == 0 &&
                pin_count.load(std::memory_order_acquire) == 0 &&
                tlab_leases.load(std::memory_order_acquire) == 0;
+    }
+
+    void mark_epoch_persistent() noexcept {
+        epoch_flags.fetch_or(kEpochPersistent, std::memory_order_acq_rel);
+    }
+
+    [[nodiscard]] bool epoch_persistent() const noexcept {
+        return (epoch_flags.load(std::memory_order_acquire) & kEpochPersistent) != 0;
     }
 };
 

@@ -860,6 +860,38 @@ EvalResult Evaluator::eval_module_body_with_pure_init(aura::ast::FlatAST& flat,
         return eval_flat(flat, pool, expanded, mod_env);
     }
 
+    // Issue #6102 compatibility: whole-Begin evaluation pre-binds every
+    // top-level define before running bodies, so closures defined before a
+    // later helper still capture a live cell. The per-form snapshot path must
+    // preserve that invariant; otherwise exported closures lose later
+    // private helpers when apply_module_export_filter trims the module env.
+    std::unordered_set<std::string> prebound_names;
+    for (std::size_t idx = 0; idx < form_count; ++idx) {
+        const auto fid = forms[idx];
+        if (fid == aura::ast::NULL_NODE || fid >= flat.size() || flat.is_free_slot(fid))
+            continue;
+        const auto node = flat.get_core(fid);
+        if (node.tag != aura::ast::NodeTag::Define || node.sym_id == aura::ast::INVALID_SYM)
+            continue;
+        const std::string name(pool.resolve(node.sym_id));
+        if (name.empty() || !prebound_names.insert(name).second)
+            continue;
+        const auto rhs_id = node.child(0);
+        if (rhs_id != aura::ast::NULL_NODE && rhs_id < flat.size() && !flat.is_free_slot(rhs_id)) {
+            const auto rhs_node = flat.get_core(rhs_id);
+            if (rhs_node.tag == aura::ast::NodeTag::Variable &&
+                pool.resolve(rhs_node.sym_id) == name)
+                continue; // `(define name name)` aliases a parent primitive/export
+        }
+        if (mod_env.lookup_binding(name))
+            continue;
+        const auto cell_idx = alloc_cell(types::make_void());
+        note_cell_nil_assigned(cell_idx);
+        auto bind_guard = mod_env.lock_bindings_exclusive();
+        mod_env.set_pool(&pool);
+        mod_env.bind_symid(node.sym_id, types::make_cell(cell_idx));
+    }
+
     // 2. Lookup content-addressed pure-init snapshot on disk.
     pure_init::KeyInputs key_inputs;
     key_inputs.module_path = resolved_path;
@@ -894,10 +926,16 @@ EvalResult Evaluator::eval_module_body_with_pure_init(aura::ast::FlatAST& flat,
             if (const auto hit_it = hit_by_form.find(idx); hit_it != hit_by_form.end()) {
                 types::EvalValue restored;
                 if (deserialize_pure_value_iterative(hit_it->second->value, restored)) {
-                    const auto cell_idx = alloc_cell(restored);
-                    if (types::is_void(restored))
-                        note_cell_nil_assigned(cell_idx);
-                    {
+                    const auto existing = mod_env.lookup_binding(define_names[idx]);
+                    if (existing && types::is_cell(*existing)) {
+                        const auto cell_idx = types::as_cell_id(*existing);
+                        store_cell_value(cell_idx, restored);
+                        if (types::is_void(restored))
+                            note_cell_nil_assigned(cell_idx);
+                    } else {
+                        const auto cell_idx = alloc_cell(restored);
+                        if (types::is_void(restored))
+                            note_cell_nil_assigned(cell_idx);
                         auto bind_guard = mod_env.lock_bindings_exclusive();
                         mod_env.set_pool(&pool);
                         if (define_sym_ids[idx] != aura::ast::INVALID_SYM)
