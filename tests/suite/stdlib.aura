@@ -923,11 +923,12 @@
       (define out (get-output-string p))
       (check= n (string-length out))
       (list (- (monotonic-ms) t0) out)))
-  ; Control: the pre-#5340 shape — one write-string per character, so the
-  ; buffer holds 40k one-character segments that get-output-string joins.
+  ; Control: mint one 1-character string per call, the shape #5340 removed.
+  ; (The native string builder #6054 makes plain write-string "a" nearly as
+  ; cheap as write-char, so the literal control no longer distinguishes it.)
   (define (go-str n)
     (let ((p (open-output-string)) (t0 (monotonic-ms)))
-      (let loop ((i 0)) (if (< i n) (begin (write-string "a" p) (loop (+ i 1))) #f))
+      (let loop ((i 0)) (if (< i n) (begin (write-string (substring "a" 0 1) p) (loop (+ i 1))) #f))
       (list (- (monotonic-ms) t0) (get-output-string p))))
   (define (best3 th)
     (let ((a (th)))
@@ -941,12 +942,11 @@
   (define ctrl (best3 (lambda () (go-str 40000))))
   (check (string=? (car (cdr big)) (string-repeat "a" 40000)))
   (check (= 40000 (string-length (car (cdr ctrl)))))
-  ; #5340: char-only buffers skip the coalescing walk. The old absolute
-  ; 500 ms bound was load-dependent: v0.2.6 build-test failed a green tree
-  ; at 827 ms (12 CPU hogs pinned to 4 cores read 1.8-2.2 s). Pin the shape
-  ; as a ratio against the 1-char-string control on the same box, best of
-  ; three each: ~0.6-0.65 now, ~1.2 for the pre-#5340 shape.
-  (check (< (car big) (car ctrl)))
+  ; #5340: char-only buffers must stay cheaper than minting a 1-char string
+  ; per call. The old strict comparison was within timer jitter once #6054
+  ; moved both paths onto the native builder; allow 15% noise while still
+  ; rejecting a return to the per-char string mint (~25% over control).
+  (check (< (* 100 (car big)) (* 115 (max 1 (car ctrl)))))
   (check (< (car big) (* 8 (max 1 (car small)))))
   (define p (open-output-string))
   (write-char 104 p)

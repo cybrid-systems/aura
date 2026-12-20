@@ -61,6 +61,7 @@ extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" std::uint32_t aura_pair_roots_depth();
 extern "C" std::uint64_t aura_pair_jit_base();
 extern "C" int aura_fiber_bodies_running_other() noexcept;
+extern "C" bool aura_gc_pending_reclaim() noexcept;
 extern "C" int aura_tw_blocked_wait_collect_active() noexcept;
 extern "C" int aura_tw_blocked_wait_keep_pairs_active() noexcept;
 extern "C" std::uint64_t aura_pair_jit_high_water();
@@ -4969,7 +4970,7 @@ bool Evaluator::inc_gc_in_root_scan() const noexcept {
 
 bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
     const IncGcState* st = inc_gc_.get();
-    if (st == nullptr || !sticky_eval_enabled() || gc_verify_enabled())
+    if (st == nullptr || !sticky_eval_enabled() || gc_verify_enabled() || aura_gc_pending_reclaim())
         return false;
     if (st->phase == IncGcState::Phase::RootScan)
         return st->minor_cycle;
@@ -5025,8 +5026,8 @@ void Evaluator::inc_gc_abort() noexcept {
 bool Evaluator::reclaim_tw_incremental_step(
     std::span<const Env* const> stack_envs, std::span<const types::EvalValue> held,
     std::uint64_t slice_start_us, std::int64_t slice_wall_start_ms, std::uint64_t slice_budget_us,
-    bool have_roots, bool more_root_chunks, bool remark_roots_complete, bool& out_cycle_done,
-    std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
+    bool have_roots, bool more_root_chunks, bool remark_roots_complete, bool force_full_cycle,
+    bool& out_cycle_done, std::uint64_t& out_cycle_gc_us, TwSweepDeferred* deferred) {
     // Pair TLAB reservations can run ahead of the heap snapshot between GC
     // slices; keep enough mark-bitmap headroom that a fresh pair always gets
     // its seen bit at mint time instead of accumulating an unmarked prefix
@@ -5480,7 +5481,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         constexpr std::uint32_t kStickyMaxMinorStreak = 8;
         constexpr std::uint32_t kStickyClosureFullThreshold = 2048;
         bool run_minor = false;
-        if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() &&
+        if (sticky_eval_enabled() && st.sticky_valid && !gc_verify_enabled() && !force_full_cycle &&
             st.sticky_minor_streak < kStickyMaxMinorStreak &&
             tw_closure_allocs_.load(std::memory_order_relaxed) < kStickyClosureFullThreshold) {
             const bool card_overflow =
@@ -6695,6 +6696,24 @@ bool Evaluator::reclaim_tw_incremental_step(
                 // and preserve sticky old marks for the next minor cycle.
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
+                    // Newborn slots allocated above this cycle's snapshot are
+                    // not visited by the minor sweep ranges. Promote any 2-bit
+                    // marks they carry to old (1) now: leaving a 2 into the
+                    // next minor cycle makes mark_value treat the object as
+                    // already traced, skipping its children and card scan.
+                    auto promote_tail = [](std::vector<std::uint8_t>& seen, std::size_t snapshot) {
+                        for (std::size_t i = snapshot; i < seen.size(); ++i) {
+                            if (seen[i] == 2)
+                                seen[i] = 1;
+                        }
+                    };
+                    promote_tail(st.seen_pair, st.n_pairs);
+                    promote_tail(st.seen_vec, st.n_vecs);
+                    promote_tail(st.seen_ev_cell, st.n_cells);
+                    promote_tail(st.seen_string, st.n_strings);
+                    promote_tail(st.seen_float, st.n_floats);
+                    promote_tail(st.seen_jit_string, st.n_jit_strings);
+                    promote_tail(st.seen_hash, st.n_hashes);
                     file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
                     file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
                     const std::size_t minor_freed = st.freed_pairs + st.freed_vecs +

@@ -3684,9 +3684,10 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
     // Issue #5761: a finished incremental cycle unlinks closures after the
     // parked threads are released. The freelist was settled inside the slice.
     TwSweepDeferred deferred_frees;
-    const bool stepped = reclaim_tw_incremental_step(
-        envs, held, gc_slice_start_us, trace_total_wall_start_ms, budget_us, needs_roots,
-        more_root_chunks, remark_roots_complete, cycle_done, cycle_gc_us, &deferred_frees);
+    const bool stepped =
+        reclaim_tw_incremental_step(envs, held, gc_slice_start_us, trace_total_wall_start_ms,
+                                    budget_us, needs_roots, more_root_chunks, remark_roots_complete,
+                                    had_pending, cycle_done, cycle_gc_us, &deferred_frees);
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();

@@ -2369,6 +2369,9 @@ static void ac_float_pool_reclaim() {
 }
 
 int run_test_pmr_alloc_fiber_safe() {
+    // #4474/#5292 assert the static #6080 trigger formula; the SLO pacer
+    // (#6091) is a process-global multiplier with its own tests.
+    ::aura::config::test_setenv("AURA_GC_SLO_PACE", "0", 1);
     // TEMPORARY local experiment (reverted before the commit): run only the
     // #4714 Row 2 block, which the full TSan run cannot reach past the
     // pre-existing #4474 r3 multi-million-live-heap AC.

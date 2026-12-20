@@ -220,6 +220,10 @@ bool GCCollector::collect() {
             roots.compiler_closure_roots.size() + roots.compiler_env_roots.size());
         metrics_.root_count.store(static_cast<int64_t>(trace_root_total),
                                   std::memory_order_relaxed);
+        // Sub-microsecond root scans round to 0 on steady_clock; keep the
+        // metric positive when a callback actually supplied roots.
+        if (roots_us == 0 && trace_root_total > 0)
+            roots_us = 1;
         metrics_.root_collect_us.fetch_add(roots_us, std::memory_order_relaxed);
         aura::gc_trace::record_stw_phase("roots", "serve_gc", trace_roots_start_us,
                                          trace_roots_end_us, trace_roots_wall_start_ms,
