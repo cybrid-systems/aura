@@ -3014,9 +3014,19 @@ void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
 
 void Evaluator::maybe_reclaim_tw_unreachable() {
     // Issue #6107: startup phase defers all young/full GC; the arena is
-    // promoted once at phase end and normal reclamation resumes.
-    if (in_startup_phase()) [[unlikely]]
-        return;
+    // promoted once at phase end and normal reclamation resumes. A long
+    // script that outgrows the startup budget ends the phase explicitly
+    // instead of starving GC.
+    if (in_startup_phase()) [[unlikely]] {
+        constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+        constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                kStartupAllocDeferCap &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) < kStartupByteDeferCap)
+            return;
+        end_startup_phase();
+    }
     if (startup_phase_touched_.load(std::memory_order_acquire) &&
         !startup_phase_promoted_.load(std::memory_order_acquire))
         promote_startup_phase_();
@@ -3919,8 +3929,16 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
 // by the trigger above and an explicit (gc-heap) under --load. True = the
 // mark/sweep ran; false = it stood down (gate held, uncertified body, knob).
 bool Evaluator::reclaim_tw_unreachable_now() {
-    if (in_startup_phase())
-        return false;
+    if (in_startup_phase()) {
+        constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+        constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                kStartupAllocDeferCap &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) < kStartupByteDeferCap)
+            return false;
+        end_startup_phase();
+    }
     if (startup_phase_touched_.load(std::memory_order_acquire) &&
         !startup_phase_promoted_.load(std::memory_order_acquire))
         promote_startup_phase_();

@@ -1274,8 +1274,16 @@ void Evaluator::collect_compiler_managed_gc_roots(std::vector<std::int64_t>& clo
 static int run_envframe_lifetime_guard_compact_sweep_helper(Evaluator& ev);
 
 Evaluator::CompactSweepResult Evaluator::compact_sweep(void* sweep_buffers) {
-    if (in_startup_phase())
-        return {};
+    if (in_startup_phase()) {
+        constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+        constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                kStartupAllocDeferCap &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) < kStartupByteDeferCap)
+            return {};
+        end_startup_phase();
+    }
     if (startup_phase_touched_.load(std::memory_order_acquire) &&
         !startup_phase_promoted_.load(std::memory_order_acquire))
         promote_startup_phase_();
@@ -2341,8 +2349,16 @@ static std::uint64_t mints_for_burst_double(std::uint64_t mints_since_mark, std:
 }
 
 bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
-    if (in_startup_phase())
-        return false;
+    if (in_startup_phase()) {
+        constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+        constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                kStartupAllocDeferCap &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) < kStartupByteDeferCap)
+            return false;
+        end_startup_phase();
+    }
     if (startup_phase_touched_.load(std::memory_order_acquire) &&
         !startup_phase_promoted_.load(std::memory_order_acquire))
         promote_startup_phase_();
@@ -3682,8 +3698,16 @@ std::uint8_t Evaluator::inc_gc_phase_probe() const noexcept {
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                        std::span<const types::EvalValue> held,
                                        TwSweepDeferred* deferred) {
-    if (in_startup_phase())
-        return false;
+    if (in_startup_phase()) {
+        constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+        constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                kStartupAllocDeferCap &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) < kStartupByteDeferCap)
+            return false;
+        end_startup_phase();
+    }
     if (startup_phase_touched_.load(std::memory_order_acquire) &&
         !startup_phase_promoted_.load(std::memory_order_acquire))
         promote_startup_phase_();
@@ -5069,8 +5093,16 @@ bool Evaluator::reclaim_tw_incremental_step(
     constexpr std::size_t kIncrementalPairSeenHeadroom = 256uz * 1024;
     out_cycle_done = false;
     out_cycle_gc_us = 0;
-    if (in_startup_phase())
-        return false;
+    if (in_startup_phase()) {
+        constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+        constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+        if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                kStartupAllocDeferCap &&
+            tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+            file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) < kStartupByteDeferCap)
+            return false;
+        end_startup_phase();
+    }
 
     if (aura::gc_hooks::should_defer_destructive_gc())
         (void)aura::gc_hooks::reconcile_stale_gc_defer_bits();

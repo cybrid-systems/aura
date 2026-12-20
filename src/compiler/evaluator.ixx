@@ -7921,8 +7921,16 @@ public:
     // Issue #4599 follow-up: the per-opcode call site checks the same
     // counters the function opens with, so an idle trip is two loads.
     [[nodiscard]] bool tw_reclaim_due() const noexcept {
-        if (in_startup_phase()) [[unlikely]]
-            return false;
+        if (in_startup_phase()) [[unlikely]] {
+            constexpr std::uint64_t kStartupAllocDeferCap = 1ull << 16;
+            constexpr std::uint64_t kStartupByteDeferCap = 8ull << 20;
+            if (file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) <
+                    kStartupAllocDeferCap &&
+                tw_closure_allocs_.load(std::memory_order_relaxed) < kStartupAllocDeferCap &&
+                file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) <
+                    kStartupByteDeferCap)
+                return false;
+        }
         if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]] {
             return file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
                        inc_next_slice_alloc_.load(std::memory_order_relaxed) ||
