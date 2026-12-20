@@ -306,6 +306,10 @@ extern "C" std::uint64_t aura_jit_string_pool_mint_limit();
 extern "C" std::uint64_t aura_jit_string_pool_release_unmarked_range(
     const std::vector<std::uint8_t>& seen, const std::vector<std::uint8_t>& free_at_mark,
     std::uint64_t mint_limit, std::size_t begin_idx, std::size_t end_idx, std::uint64_t* out_freed);
+// Issue #6109: refresh mint_serial on a live JIT string pool slot after
+// storing it into a registered root slot so concurrent GC sweep cannot
+// reclaim it across the JIT/evaluator boundary.
+extern "C" void aura_jit_string_pool_touch(std::int64_t val) noexcept;
 
 // Issue #5715: process-wide SATB write-barrier hook for incremental tri-color GC.
 // SSOT definitions live in runtime_ssot.cpp (libaura_tl_arena.so).
@@ -561,6 +565,8 @@ extern "C" void aura_note_arena_pair(std::int64_t id, PairSlot* slot);
 // live pair.
 extern "C" void aura_jit_frame_enter();
 extern "C" void aura_jit_frame_leave();
+extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count);
+extern "C" void aura_pair_roots_pop();
 std::uint64_t aura_jit_frames_active();
 
 // Slot free list for reclaimed JIT heap pairs (thread-local: a slot freed by

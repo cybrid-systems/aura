@@ -9306,20 +9306,45 @@ public:
             return self_cell_id == UINT32_MAX ||
                    (self_cell_id < self_cells.size() && self_cells[self_cell_id] == self_word);
         };
+        // Issue #6109: root locals AND the return slot across the entire
+        // convert_str_for_jit -> fn -> convert_str_for_eval boundary so
+        // concurrent GC cannot sweep live JIT string pool slots in flight.
+        const std::uint32_t root_count =
+            std::max<std::uint32_t>(slot.local_count, static_cast<std::uint32_t>(args.size())) + 1U;
+        const std::uint32_t ret_slot = root_count - 1U;
         std::int64_t stack_locals[32];
         std::vector<std::int64_t> heap_locals;
         std::int64_t* locals = stack_locals;
-        if (slot.local_count > 32) {
-            heap_locals.assign(slot.local_count, 0);
+        if (root_count > 32) {
+            heap_locals.assign(root_count, 0);
             locals = heap_locals.data();
         } else {
-            for (std::uint32_t i = 0; i < slot.local_count; ++i)
+            for (std::uint32_t i = 0; i < root_count; ++i)
                 stack_locals[i] = 0;
         }
+        struct TierRootGuard6109 {
+            const std::int64_t* slots;
+            std::uint32_t count;
+            TierRootGuard6109(const std::int64_t* s, std::uint32_t n) noexcept
+                : slots(s)
+                , count(n) {
+                aura_jit_frame_enter();
+                aura_pair_roots_push(slots, count);
+            }
+            ~TierRootGuard6109() {
+                aura_pair_roots_pop();
+                aura_jit_frame_leave();
+            }
+            TierRootGuard6109(const TierRootGuard6109&) = delete;
+            TierRootGuard6109& operator=(const TierRootGuard6109&) = delete;
+        } tier_root_guard{locals, root_count};
         for (std::size_t i = 0; i < args.size(); ++i) {
-            locals[i] = types::is_string(args[i])
-                            ? convert_str_for_jit(args[i].val, &evaluator_.primitives())
-                            : args[i].val;
+            const std::int64_t v = types::is_string(args[i])
+                                       ? convert_str_for_jit(args[i].val, &evaluator_.primitives())
+                                       : args[i].val;
+            std::atomic_ref<std::int64_t>(locals[i]).store(v, std::memory_order_seq_cst);
+            if (types::is_string(args[i]))
+                aura_jit_string_pool_touch(v);
         }
         (void)aura_jit_take_prologue_deopt_sentinel();
         aura_jit_set_linear_env_none();
@@ -9332,6 +9357,9 @@ public:
         aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
         const std::int64_t prev_self = aura_jit_exchange_native_self_id(self_word.val);
         const std::int64_t raw = fn(locals, slot.arg_count);
+        std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_seq_cst);
+        if (is_str_val(raw))
+            aura_jit_string_pool_touch(raw);
         (void)aura_jit_exchange_native_self_id(prev_self);
         aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
         const bool deopted = aura_jit_take_prologue_deopt_sentinel() != 0;

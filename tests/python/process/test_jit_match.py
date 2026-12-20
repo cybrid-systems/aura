@@ -66,6 +66,11 @@ CASES = (
         "jit_let.TestIssue5175JitLetBinding.test_jit_string_pool_memory_is_bounded",
     ),
     (
+        6109,
+        "test_jit_string_trim_concurrent_gc_roots",
+        "jit_let.TestIssue5175JitLetBinding.test_jit_string_trim_concurrent_gc_roots",
+    ),
+    (
         5176,
         "test_jit_display_matches_interpreter",
         "jit_compound.TestIssue5176JitCompoundDisplay.test_jit_display_matches_interpreter",

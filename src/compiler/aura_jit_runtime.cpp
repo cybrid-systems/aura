@@ -328,6 +328,7 @@ using JitStringChunk = std::array<JitStringSlot, kStrChunkSize>;
 std::array<std::atomic<JitStringChunk*>, kStrMaxChunks> g_string_chunks{};
 std::atomic<std::size_t> g_string_pool_size{0};
 std::atomic<std::uint64_t> g_string_mint_serial_next{0};
+std::atomic<std::uint64_t> g_string_sweep_prev_mint_limit{0};
 std::atomic<std::uint64_t> g_string_pool_reset_epoch{1};
 std::vector<std::size_t> g_string_free_list;
 std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
@@ -9733,11 +9734,38 @@ extern "C" std::uint64_t aura_jit_string_pool_mint_limit() {
     return g_string_mint_serial_next.load(std::memory_order_acquire);
 }
 
+extern "C" void aura_jit_string_pool_touch(std::int64_t val) noexcept {
+    if (!aura::compiler::types::is_string_raw_v2(val))
+        return;
+    const auto idx = static_cast<std::size_t>(aura::compiler::types::string_idx_raw_v2(val));
+    if (idx >= g_string_pool_size.load(std::memory_order_acquire))
+        return;
+    if (auto* slot = jit_string_slot_ptr(idx);
+        slot != nullptr && slot->on_freelist.load(std::memory_order_acquire) == 0) {
+        slot->mint_serial.store(g_string_mint_serial_next.fetch_add(1, std::memory_order_relaxed) +
+                                    1,
+                                std::memory_order_release);
+    }
+}
+
 extern "C" std::uint64_t
 aura_jit_string_pool_release_unmarked_range(const std::vector<std::uint8_t>& seen,
                                             const std::vector<std::uint8_t>& free_at_mark,
                                             std::uint64_t mint_limit, std::size_t begin_idx,
                                             std::size_t end_idx, std::uint64_t* out_freed) {
+    // Issue #6109: 1-cycle grace bound. Only sweep slots whose mint_serial <=
+    // the previous cycle's mint_limit while advancing the watermark to
+    // mint_limit. Closes the register-handoff window between JIT emit_ret
+    // (aura_pair_roots_pop) and tier_run_4682_ storing rv into its rooted
+    // return slot, while keeping #6013 memory bounded.
+    const std::uint64_t prev_limit =
+        g_string_sweep_prev_mint_limit.exchange(mint_limit, std::memory_order_acq_rel);
+    const std::uint64_t sweep_limit = std::min(mint_limit, prev_limit);
+    if (sweep_limit == 0) {
+        if (out_freed != nullptr)
+            *out_freed = 0;
+        return 0;
+    }
     const std::size_t cur_size = g_string_pool_size.load(std::memory_order_acquire);
     const std::size_t n = std::min({end_idx, seen.size(), cur_size});
     std::vector<std::size_t> newly_freed;
@@ -9751,7 +9779,7 @@ aura_jit_string_pool_release_unmarked_range(const std::vector<std::uint8_t>& see
             continue;
         if (slot->on_freelist.load(std::memory_order_acquire) != 0)
             continue;
-        if (slot->mint_serial.load(std::memory_order_acquire) > mint_limit)
+        if (slot->mint_serial.load(std::memory_order_acquire) > sweep_limit)
             continue;
         // Erase from intern shard BEFORE taking g_string_pool_mtx (zero nested locks).
         if (slot->text.size() <= kStrInternMaxBytes) {
@@ -9760,7 +9788,7 @@ aura_jit_string_pool_release_unmarked_range(const std::vector<std::uint8_t>& see
                 (kStrInternShards - 1);
             auto& shard = g_string_intern.shard(shard_idx);
             std::scoped_lock slock(shard.mtx);
-            if (slot->mint_serial.load(std::memory_order_acquire) > mint_limit)
+            if (slot->mint_serial.load(std::memory_order_acquire) > sweep_limit)
                 continue;
             auto intern_it = shard.map.find(slot->text);
             if (intern_it != shard.map.end() && intern_it->second == i)
@@ -9903,6 +9931,7 @@ void aura_reset_runtime() {
     // Issue #1306/#1307: lock pools during clear.
     {
         g_string_pool_reset_epoch.fetch_add(1, std::memory_order_release);
+        g_string_sweep_prev_mint_limit.store(0, std::memory_order_release);
         g_string_intern.clear(); // Issue #2577 / #6064
         std::scoped_lock lock(g_string_pool_mtx);
         const std::size_t old_n = g_string_pool_size.exchange(0, std::memory_order_acq_rel);

@@ -131,6 +131,80 @@ class TestIssue5175JitLetBinding(unittest.TestCase):
         self.assertEqual(out.strip(), "19", err[-800:])
         self.assertLess(peak_kb, 160 * 1024, f"JIT string pool VmHWM={peak_kb} KiB")
 
+    def test_jit_string_trim_concurrent_gc_roots(self) -> None:
+        # Issue #6109: tier_run_4682_ must root JIT string args and return
+        # values across convert_str_for_jit -> fn -> convert_str_for_eval so
+        # concurrent GC cannot reclaim live JIT string pool slots mid-call.
+        src = """(require "std/string" all:)
+(define *fail* (atomic:counter 0))
+(define *done* (atomic:counter 0))
+(define *stop* #f)
+(define *queries* (vector "退款多久到账" "安装需要预约" "保修范围" "投诉怎么处理" "订单查询"))
+
+(let spawn-gc ((g 0))
+  (if (< g 3)
+      (begin
+        (fiber:spawn
+          (lambda ()
+            (let loop ((i 0))
+              (if *stop*
+                  #t
+                  (begin
+                    (let inner ((j 0) (acc (list)))
+                      (if (>= j 3000)
+                          #t
+                          (let ((h (hash "k" (string-append "gc-" (number->string (+ i j))) "n" j)))
+                            (inner (+ j 1) (cons h acc)))))
+                    (fiber:sleep 1)
+                    (loop (+ i 1)))))))
+        (spawn-gc (+ g 1)))
+      #t))
+
+(define (worker wid)
+  (let loop ((i 0))
+    (if (>= i 20000)
+        (atomic:add! *done* 1)
+        (let* ((s (vector-ref *queries* (modulo (+ wid i) 5)))
+               (t (string-trim s)))
+          (if (or (not (string? t)) (not (string=? t s)))
+              (atomic:add! *fail* 1)
+              #f)
+          (loop (+ i 1))))))
+
+(let spawn ((w 0))
+  (if (< w 6)
+      (begin (fiber:spawn (lambda () (worker w)))
+             (spawn (+ w 1)))
+      #t))
+
+(let wait ((k 0))
+  (if (< (atomic:counter-value *done*) 6)
+      (begin (fiber:sleep 10) (wait (+ k 1)))
+      (begin
+        (set! *stop* #t)
+        (display (string-append "DONE fails=" (number->string (atomic:counter-value *fail*))))
+        (newline))))
+"""
+        env = os.environ.copy()
+        for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT"):
+            env.pop(key, None)
+        env["AURA_RUNTIME_DIR"] = str(ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "repro_6109.aura"
+            path.write_text(src, encoding="utf-8")
+            res = subprocess.run(
+                [str(AURA_BIN), str(path)],
+                cwd=tmp,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        self.assertEqual(res.returncode, 0, res.stderr[-800:])
+        self.assertNotIn("AURA CRASH", res.stderr)
+        self.assertEqual(res.stdout.strip(), "DONE fails=0", res.stderr[-800:])
+
     def test_jit_values_match_interpreter(self) -> None:
         for src in CASES:
             with self.subTest(src=src):
