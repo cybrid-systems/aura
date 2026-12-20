@@ -709,9 +709,12 @@ inline void reset_residual_castop_persist_for_test() noexcept {
 // allocation; empty → 0 so DeadCoercionPass takes full-scan or soft-empty path.
 [[nodiscard]] inline std::size_t type_ir_union_cone_size() noexcept {
     std::size_t ir_n = 0;
-    for (NodeId d : g_global_dirty.dirty_nodes()) {
-        if (!is_ast_dep_node(d))
-            ++ir_n;
+    {
+        const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
+        for (NodeId d : g_global_dirty.dirty_nodes()) {
+            if (!is_ast_dep_node(d))
+                ++ir_n;
+        }
     }
     return t_last_type_cone_ast.size() + ir_n;
 }
@@ -720,6 +723,7 @@ inline void reset_residual_castop_persist_for_test() noexcept {
 [[nodiscard]] inline bool type_ir_union_cone_nonempty() noexcept {
     if (!t_last_type_cone_ast.empty())
         return true;
+    const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
     return !g_global_dirty.dirty_nodes().empty();
 }
 
@@ -736,9 +740,12 @@ inline void reset_residual_castop_persist_for_test() noexcept {
 inline void pull_cascade_ast_dirty_into(std::vector<NodeId>& out) {
     // Issue #4682 fix 1: tagged AST-dep ids live in the sparse set; skip
     // the dense scan of dirty_nodes() (same ids, no vector copy).
-    for (NodeId d : g_global_dirty.sparse) {
-        if (is_ast_dep_node(d))
-            out.push_back(decode_ast_dep_node(d));
+    {
+        const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
+        for (NodeId d : g_global_dirty.sparse) {
+            if (is_ast_dep_node(d))
+                out.push_back(decode_ast_dep_node(d));
+        }
     }
     // Also scan pending pipeline cascade roots not yet flushed.
     for (NodeId r : t_pipeline_cascade_roots()) {
@@ -754,6 +761,7 @@ inline void pull_cascade_ast_dirty_into(std::vector<NodeId>& out) {
 // empty span → zero cost (AC4).
 // Returns number of distinct AST nodes mirrored.
 inline std::size_t mirror_type_affected_to_cascade(std::span<const NodeId> affected_ast) {
+    const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
     // Issue #4682 fix 1: the previous cone's AST-dep marks were set only so
     // the pipeline / reverse pull of THAT mutation saw them. Nothing ever
     // cleared them, so every later infer_flat_partial pulled the cone of
@@ -865,6 +873,7 @@ inline std::size_t expand_adt_enclosing_parent_into_cone(NodeId parent) {
 inline std::size_t force_dead_coercion_elim_into_cone(std::span<const NodeId> elim_ast) {
     if (elim_ast.empty())
         return 0; // Quiet: no elim → zero extra
+    const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
     using aura::compiler::typed_audit::AuditStrategy;
     using aura::compiler::typed_audit::get_strategy;
     using aura::compiler::typed_audit::production_defaults_active;
@@ -906,6 +915,7 @@ inline std::size_t force_dead_coercion_elim_into_cone(std::span<const NodeId> el
 inline std::size_t force_residual_castop_blocks_into_cone(std::span<const NodeId> encoded_blocks) {
     if (encoded_blocks.empty())
         return 0;
+    const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
     using aura::compiler::typed_audit::AuditStrategy;
     using aura::compiler::typed_audit::get_strategy;
     using aura::compiler::typed_audit::production_defaults_active;
@@ -938,6 +948,7 @@ inline std::size_t force_residual_castop_blocks_into_cone(std::span<const NodeId
 // (AST dep mark or IR block mark) — i.e. the type∪IR union cone still
 // reaches those sites, so the next remutate re-enters typecheck.
 [[nodiscard]] inline bool residual_persist_sites_durable() noexcept {
+    const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
     for (NodeId nid : t_residual_castop_ast) {
         if (nid != 0 && g_global_dirty.is_dirty(encode_ast_dep_node(nid)))
             return true;

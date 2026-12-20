@@ -3550,6 +3550,7 @@ struct Evaluator::IncGcState {
     std::size_t live_pairs = 0;
     // Issue #5744: sticky-mark-bit generational collector state.
     bool card_registered = false;
+    bool pair_sweep_deferred = false;
     bool sticky_valid = false;
     bool minor_cycle = false;
     std::uint32_t sticky_minor_streak = 0;
@@ -4274,10 +4275,11 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         // high-water survives until its exit mark (#4758/#5292); other
         // object classes still reclaim.
         const bool defer_pair_sweep = aura_tw_blocked_wait_collect_active() != 0 &&
-                                      aura_tw_blocked_wait_keep_pairs_active() != 0 &&
-                                      aura_fiber_bodies_running_other() > 0;
+                                      aura_tw_blocked_wait_keep_pairs_active() != 0;
         const auto pair_n = std::min(n_pairs, pairs_.size());
         if (defer_pair_sweep) {
+            if (inc_gc_ != nullptr)
+                inc_gc_->pair_sweep_deferred = true;
             live_pairs = pair_n;
             for (std::size_t i = 0; i < pair_n; ++i) {
                 if (seen_pair[i] || pair_arena_owner_.get(i) != 0) {
@@ -5237,6 +5239,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     std::scoped_lock lock(alloc_storage_lock_);
                     drain_all_pair_tlabs_locked();
                     st.n_pairs = pairs_.size();
+                    st.pair_sweep_deferred = false;
                     st.sticky_prev_pair_hi = sticky_pair_hi_.load(std::memory_order_relaxed);
                     sticky_pair_hi_.store(st.n_pairs, std::memory_order_relaxed);
                     st.sticky_new_live_pairs = 0;
@@ -6233,10 +6236,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::scoped_lock lock(alloc_storage_lock_);
                 const std::size_t pair_n = std::min(st.n_pairs, pairs_.size());
                 if (aura_tw_blocked_wait_collect_active() != 0 &&
-                    aura_tw_blocked_wait_keep_pairs_active() != 0 &&
-                    aura_fiber_bodies_running_other() > 0) {
+                    aura_tw_blocked_wait_keep_pairs_active() != 0) {
                     // Mid-body join-wait collection (#5761): retain pair slots
-                    // for the running body's exit mark (#4758/#5292).
+                    // for the running body's exit mark (#4758/#5292). Keep the
+                    // slots young/unclassified and force the next cycle full so
+                    // the exit mark counts the whole dead high-water.
+                    st.pair_sweep_deferred = true;
                     st.live_pairs = pair_n;
                     st.sticky_old_pairs = pair_n;
                     st.sticky_new_live_pairs = 0;
@@ -6744,7 +6749,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.sticky_prev_hash_mint_limit = st.hash_mint_limit;
                 st.sticky_prev_float_mint_limit = st.float_mint_limit;
                 ++st.sticky_minor_streak;
-                st.sticky_valid = true;
+                st.sticky_valid = !st.pair_sweep_deferred;
                 st.minor_cycle = false;
                 inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_release);
@@ -7034,7 +7039,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         for (std::size_t blk = nb_beg; blk <= nb_end; ++blk)
                             sticky_pair_young_blocks_.mark_dirty(blk << 12);
                     }
-                    st.sticky_valid = true;
+                    st.sticky_valid = !st.pair_sweep_deferred;
                     st.sticky_minor_streak = 0;
                     st.set_card_active(true);
                     gc_sticky_full_cycles_.fetch_add(1, std::memory_order_relaxed);
