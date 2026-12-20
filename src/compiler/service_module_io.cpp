@@ -7,6 +7,7 @@ module;
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh"
 #include "compiler/module_fingerprint.hh"
+#include "compiler/super_bundle.hh"
 #include "core/boot_timing.hh"             // Issue #6099: cache hit/miss reporting
 #include "core/sandbox.hh"                 // Issue #6100: macro fingerprint sandbox state
 #include "core/transparent_string_hash.hh" // TransparentStringHash
@@ -104,6 +105,86 @@ namespace {
 
 } // namespace
 
+
+namespace {
+    aura::compiler::bundle::SuperBundleReader::DecodeFn make_super_bundle_decoder() {
+        return [](const void* data, std::size_t size,
+                  std::shared_ptr<const void> backing_pin) -> std::shared_ptr<void> {
+            auto mc = std::make_shared<aura::compiler::cache::MappedCache>(
+                aura::compiler::cache::open_cache_from_memory(data, size, std::move(backing_pin),
+                                                              /*load_ir_now=*/false));
+            if (!mc->valid() || !mc->has_v7_ast())
+                return nullptr;
+            (void)mc->load_ir_index();
+            return mc;
+        };
+    }
+} // namespace
+
+void CompilerService::ensure_super_bundle_loaded_() {
+    if (super_bundle_init_attempted_)
+        return;
+    super_bundle_init_attempted_ = true;
+    if (!super_bundle_enabled())
+        return;
+    const auto bpath = super_bundle_path();
+    if (bpath.empty())
+        return;
+    const auto cfg_bits = ::aura::compiler::pure_init::current_config_bits();
+    if (!super_bundle_reader_.open(bpath, sanitized_build_sha_(), cfg_bits,
+                                   /*allow_readonly_deploy=*/true)) {
+        return;
+    }
+    super_bundle_reader_.start_wave_predecode(make_super_bundle_decoder());
+}
+
+bool CompilerService::flush_super_bundle(bool read_only_deploy, const std::string& explicit_path) {
+    if (!super_bundle_enabled())
+        return false;
+    const auto records = coload_tracker_.snapshot();
+    if (records.empty())
+        return false;
+    const std::string target_bundle = explicit_path.empty() ? super_bundle_path() : explicit_path;
+    if (target_bundle.empty())
+        return false;
+    if (explicit_path.empty() && !ensure_cache_dir())
+        return false;
+    if (explicit_path.empty()) {
+        const auto prof_path = coload_profile_path();
+        if (!prof_path.empty())
+            (void)aura::compiler::bundle::save_coload_profile(prof_path, records);
+    }
+    const bool built = aura::compiler::bundle::build_super_bundle(
+        target_bundle, records, sanitized_build_sha_(),
+        ::aura::compiler::pure_init::current_config_bits(), read_only_deploy);
+    if (built) {
+        coload_tracker_.mark_clean();
+        metrics_.super_bundle_rebuilds.fetch_add(1, std::memory_order_relaxed);
+    }
+    return built;
+}
+
+void CompilerService::maybe_flush_super_bundle_on_exit_() {
+    if (!super_bundle_enabled() || !coload_tracker_.dirty())
+        return;
+    if (super_bundle_reader_.valid() && super_bundle_reader_.is_read_only())
+        return;
+    if (const char* env = std::getenv("AURA_SUPER_BUNDLE_PATH"); env != nullptr && env[0] != '\0') {
+        // Explicit deployment bundle path is treated as read-only unless
+        // explicitly rebuilt via flush_super_bundle().
+        return;
+    }
+    const auto records = coload_tracker_.snapshot();
+    if (records.empty())
+        return;
+    const auto st = super_bundle_reader_.stats();
+    const bool needs_rebuild =
+        !st.open || st.misses > 0 || records.size() > static_cast<std::size_t>(st.entry_count);
+    if (!needs_rebuild)
+        return;
+    (void)flush_super_bundle(/*read_only_deploy=*/false);
+}
+
 bool CompilerService::try_preload_module_cache(const std::string& path, const std::string& source,
                                                aura::ast::FlatAST& flat,
                                                aura::ast::StringPool& pool,
@@ -117,13 +198,35 @@ bool CompilerService::try_preload_module_cache(const std::string& path, const st
         env != nullptr && env[0] == '0' && env[1] == '\0') {
         return false;
     }
-    const auto disk_path = module_cache_path(path, source);
-    if (disk_path.empty())
-        return false;
-    auto mc = std::make_shared<aura::compiler::cache::MappedCache>(
-        aura::compiler::cache::open_cache(disk_path, /*load_ir=*/false));
-    if (!mc->valid() || !mc->has_v7_ast())
-        return false;
+
+    std::shared_ptr<aura::compiler::cache::MappedCache> mc;
+    // Issue #6104 (I6): check single-mmap .abfb super-bundle first (with
+    // wave-parallel offload:* pre-decoding) to avoid per-module open/mmap.
+    ensure_super_bundle_loaded_();
+    if (super_bundle_reader_.valid()) {
+        const auto body_hash = aura::compiler::fingerprint::compute_body_hash(source);
+        bool was_predecoded = false;
+        auto decoded = super_bundle_reader_.lookup(path, body_hash, make_super_bundle_decoder(),
+                                                   &was_predecoded);
+        if (decoded != nullptr) {
+            mc = std::static_pointer_cast<aura::compiler::cache::MappedCache>(std::move(decoded));
+            metrics_.super_bundle_hits.fetch_add(1, std::memory_order_relaxed);
+            if (was_predecoded)
+                metrics_.super_bundle_predecode_hits.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            metrics_.super_bundle_misses.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    if (!mc || !mc->valid() || !mc->has_v7_ast()) {
+        const auto disk_path = module_cache_path(path, source);
+        if (disk_path.empty())
+            return false;
+        mc = std::make_shared<aura::compiler::cache::MappedCache>(
+            aura::compiler::cache::open_cache(disk_path, /*load_ir=*/false));
+        if (!mc->valid() || !mc->has_v7_ast())
+            return false;
+    }
     // If the cached AST contains MacroDef nodes under an active sandbox or a
     // mismatched macro fingerprint, fall back to source parse + macro_expand_all
     // so capability/hygiene gates run identically (#2023 / #4389).
@@ -182,6 +285,13 @@ void CompilerService::cache_module(const std::string& content, const std::string
     // Issue #5539 / #6100: on a disk hit with no module env, all lowered IR
     // bundles are already registered above — skip redundant AST scanning and
     // per-define re-checks.
+    if (disk_hit) {
+        const auto body_hash = disk_mc->body_hash() != 0
+                                   ? disk_mc->body_hash()
+                                   : aura::compiler::fingerprint::compute_body_hash(content);
+        coload_tracker_.record(path, disk_path, body_hash, disk_mc->interface_hash());
+    }
+
     if (disk_hit && module_env == nullptr) {
         if (!disk_lowered.empty()) {
             auto shared_src = std::make_shared<const std::string>(content);
@@ -683,9 +793,11 @@ void CompilerService::cache_module(const std::string& content, const std::string
         wopts.macro_fingerprint = current_macro_expand_fingerprint();
         wopts.interface_hash = mod_fp.interface_hash;
         wopts.body_hash = mod_fp.body_hash;
-        aura::compiler::cache::write_cache(disk_path, flat, pool, flat.root, 0,
-                                           disk_mod.functions.empty() ? nullptr : &disk_mod,
-                                           nullptr, &wopts);
+        if (aura::compiler::cache::write_cache(disk_path, flat, pool, flat.root, 0,
+                                               disk_mod.functions.empty() ? nullptr : &disk_mod,
+                                               nullptr, &wopts)) {
+            coload_tracker_.record(path, disk_path, mod_fp.body_hash, mod_fp.interface_hash);
+        }
     }
 }
 

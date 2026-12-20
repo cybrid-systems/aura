@@ -98,12 +98,20 @@ public:
 
 private:
     friend MappedCache open_cache(const std::string& path, bool load_ir);
+    friend MappedCache open_cache_from_memory(const void* data, std::size_t size,
+                                              std::shared_ptr<const void> backing_pin,
+                                              bool load_ir);
     friend bool setup_pointers(MappedCache& cache);
+    friend bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t size,
+                                              bool load_ir_now);
 
     void copy_pointers(const MappedCache& other);
 
-    void* data_ = nullptr; // mmap base
+    void* data_ = nullptr; // mmap base or slice base inside backing_pin_
     std::size_t file_size_ = 0;
+    // Issue #6104 (I6): when non-null, data_ is a read-only slice inside a
+    // shared .abfb super-bundle mapping; destructor releases pin instead of munmap.
+    std::shared_ptr<const void> backing_pin_;
 
     // Pointers into mmap region (set by open_cache)
     const CacheHeader* header_ = nullptr;
@@ -219,6 +227,12 @@ export bool write_cache(const std::string& path, const FlatAST& flat, const Stri
 
 // Open a cache file via mmap (zero-copy read).
 export MappedCache open_cache(const std::string& path, bool load_ir = true);
+
+// Issue #6104 (I6): Open a MappedCache directly from a read-only memory slice
+// inside a shared .abfb super-bundle mapping (zero extra open/stat/mmap).
+export MappedCache open_cache_from_memory(const void* data, std::size_t size,
+                                          std::shared_ptr<const void> backing_pin,
+                                          bool load_ir = true);
 
 // Delete a cache file.
 export bool remove_cache(const std::string& path);

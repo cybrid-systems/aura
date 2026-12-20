@@ -74,6 +74,7 @@ module;
 #include "compiler/adaptive_jit.hh"       // Issue #6027: compiled units + dependency graph
 #include "compiler/jit_disk_cache.hh"     // Issue #6037: persistent native object cache
 #include "compiler/pure_init_snapshot.hh" // Issue #6102: Pure-Init & unified config_bits
+#include "compiler/super_bundle.hh"       // Issue #6104: Co-Load Super-Bundle (.abfb)
 #include "spec_jit_controller.h"
 #include "hash_meta.h"                     // FNV constants (#901)
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
@@ -3027,6 +3028,43 @@ public:
         if (dir.empty())
             return {};
         return dir + "module_fingerprints.idx";
+    }
+
+    static std::string sanitized_build_sha_() {
+        std::string sha = AURA_BUILD_GIT_SHA;
+        for (auto& c : sha) {
+            const bool hex =
+                (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+            if (!hex)
+                c = '_';
+        }
+        return sha.empty() ? std::string("unknown") : sha;
+    }
+
+    static bool super_bundle_enabled() {
+        if (const char* env = std::getenv("AURA_SUPER_BUNDLE");
+            env != nullptr && env[0] == '0' && env[1] == '\0') {
+            return false;
+        }
+        return true;
+    }
+
+    static std::string super_bundle_path() {
+        if (const char* env = std::getenv("AURA_SUPER_BUNDLE_PATH");
+            env != nullptr && env[0] != '\0') {
+            return std::string(env);
+        }
+        const auto dir = module_cache_dir();
+        if (dir.empty())
+            return {};
+        return dir + "super_bundle_" + sanitized_build_sha_() + ".abfb";
+    }
+
+    static std::string coload_profile_path() {
+        const auto dir = module_cache_dir();
+        if (dir.empty())
+            return {};
+        return dir + "coload_profile_" + sanitized_build_sha_() + ".prof";
     }
 
     bool save_module_fingerprint_index() const;
@@ -6872,6 +6910,13 @@ public:
                                   aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                   bool& out_expanded_valid, aura::ast::NodeId& out_expanded,
                                   std::shared_ptr<void>& out_handle);
+
+    // Issue #6104 (I6): Co-Load Super-Bundle (.abfb) flush & observability.
+    bool flush_super_bundle(bool read_only_deploy = false, const std::string& explicit_path = {});
+    [[nodiscard]] aura::compiler::bundle::SuperBundleStats super_bundle_stats() const {
+        return super_bundle_reader_.stats();
+    }
+    void wait_super_bundle_predecode() { super_bundle_reader_.wait_predecode_idle(); }
 
     // Parse module content and cache all top-level defines in ir_cache_.
     // Called by Evaluator after each successful module load. `parsed` is
@@ -12946,6 +12991,10 @@ public:
     CompilerService(CompilerService&&) = delete;
     CompilerService& operator=(CompilerService&&) = delete;
     ~CompilerService() {
+        // Issue #6104 (I6): persist updated co-load super-bundle (atomic rename)
+        // when writable, then drain offload:* pre-decode workers cleanly.
+        maybe_flush_super_bundle_on_exit_();
+        super_bundle_reader_.close();
         // Issue #5636: arenas are still constructed here. No-op unless
         // AURA_ALLOC_TRACE=1.
         evaluator_.alloc_trace_dump();
@@ -16173,6 +16222,13 @@ public:
     // can unregister (the listener captures `this`; leaving it registered after
     // teardown makes any later deopt storm UAF into the freed controller).
     std::uint64_t storm_listener_id_{0};
+
+    // Issue #6104 (I6): Co-Load Super-Bundle (.abfb) tracker & reader.
+    void ensure_super_bundle_loaded_();
+    void maybe_flush_super_bundle_on_exit_();
+    aura::compiler::bundle::CoLoadTracker coload_tracker_;
+    aura::compiler::bundle::SuperBundleReader super_bundle_reader_;
+    bool super_bundle_init_attempted_ = false;
 
     // ── Static registry ──────────────────────────────────────
     // Using Scott Meyer's singletons to avoid ODR issues with module static members

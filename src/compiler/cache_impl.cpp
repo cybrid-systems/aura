@@ -997,6 +997,7 @@ bool setup_pointers(MappedCache& cache) {
 MappedCache::MappedCache(MappedCache&& other) noexcept
     : data_(other.data_)
     , file_size_(other.file_size_)
+    , backing_pin_(std::move(other.backing_pin_))
     , header_(other.header_)
     , ir_functions_(std::move(other.ir_functions_))
     , ir_bundle_index_(std::move(other.ir_bundle_index_))
@@ -1027,10 +1028,11 @@ MappedCache::MappedCache(MappedCache&& other) noexcept
 
 MappedCache& MappedCache::operator=(MappedCache&& other) noexcept {
     if (this != &other) {
-        if (valid())
+        if (valid() && !backing_pin_)
             munmap(data_, file_size_);
         data_ = other.data_;
         file_size_ = other.file_size_;
+        backing_pin_ = std::move(other.backing_pin_);
         header_ = other.header_;
         num_nodes_ = other.num_nodes_;
         copy_pointers(other);
@@ -1106,7 +1108,7 @@ void MappedCache::copy_pointers(const MappedCache& o) {
 }
 
 MappedCache::~MappedCache() {
-    if (valid()) {
+    if (valid() && !backing_pin_) {
         munmap(data_, file_size_);
     }
 }
@@ -1445,6 +1447,60 @@ bool MappedCache::load_ir() {
     return true;
 }
 
+bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t size,
+                                   bool load_ir_now) {
+    if (data == nullptr || size < sizeof(CacheHeader))
+        return false;
+    cache.data_ = data;
+    cache.file_size_ = size;
+    auto* hdr = static_cast<const CacheHeader*>(data);
+    if (cache_validate_header(hdr, cache.file_size_) != 0 || hdr->version != kCacheVersionV7) {
+        cache.data_ = nullptr;
+        cache.file_size_ = 0;
+        return false;
+    }
+
+    cache.header_ = hdr;
+    cache.num_nodes_ = hdr->num_nodes;
+    cache.root_ = static_cast<NodeId>(hdr->content_hash);
+    if (!setup_pointers(cache)) {
+        cache.data_ = nullptr;
+        cache.file_size_ = 0;
+        cache.header_ = nullptr;
+        return false;
+    }
+
+    // Wire up string table
+    std::uint64_t str_end = cache.file_size_;
+    if (hdr->ir_offset > hdr->string_offset && hdr->ir_offset <= cache.file_size_)
+        str_end = hdr->ir_offset;
+    cache.string_section_end_ = str_end;
+    if (hdr->num_strings > 0) {
+        const auto str_off = static_cast<std::uint64_t>(hdr->string_offset);
+        const auto table = 4 + static_cast<std::uint64_t>(hdr->num_strings) * 4;
+        if (str_off > cache.file_size_ || table > cache.file_size_ - str_off) {
+            cache.data_ = nullptr;
+            cache.file_size_ = 0;
+            cache.header_ = nullptr;
+            return false;
+        }
+        auto* sp = static_cast<const std::uint8_t*>(data) + str_off;
+        cache.str_offsets_ = reinterpret_cast<const std::uint32_t*>(sp + 4);
+        cache.str_data_base_ = sp;
+    }
+
+    if (load_ir_now) {
+        if (!cache.load_ir()) {
+            cache.data_ = nullptr;
+            cache.file_size_ = 0;
+            cache.header_ = nullptr;
+            return false;
+        }
+    }
+
+    return true;
+}
+
 MappedCache open_cache(const std::string& path, bool load_ir_now) {
     MappedCache cache;
     if (path.empty() || !cache_parent_trusted(path))
@@ -1467,65 +1523,38 @@ MappedCache open_cache(const std::string& path, bool load_ir_now) {
         ::close(fd);
         return cache;
     }
-    cache.file_size_ = static_cast<std::size_t>(st.st_size);
+    const auto fsize = static_cast<std::size_t>(st.st_size);
 
-    void* data = ::mmap(nullptr, cache.file_size_, PROT_READ, MAP_PRIVATE, fd, 0);
+    void* data = ::mmap(nullptr, fsize, PROT_READ, MAP_PRIVATE, fd, 0);
     ::close(fd);
     if (data == MAP_FAILED) {
-        cache.file_size_ = 0;
         return cache;
     }
 
-    cache.data_ = data;
-    auto* hdr = static_cast<const CacheHeader*>(data);
-    if (cache_validate_header(hdr, cache.file_size_) != 0 || hdr->version != kCacheVersionV7) {
-        ::munmap(data, cache.file_size_);
-        cache.data_ = nullptr;
-        cache.file_size_ = 0;
-        return cache;
-    }
-
-    cache.header_ = hdr;
-    cache.num_nodes_ = hdr->num_nodes;
-    cache.root_ = static_cast<NodeId>(hdr->content_hash);
-    if (!setup_pointers(cache)) {
-        ::munmap(data, cache.file_size_);
-        cache.data_ = nullptr;
-        cache.file_size_ = 0;
-        cache.header_ = nullptr;
+    if (!init_mapped_cache_from_buffer(cache, data, fsize, load_ir_now)) {
+        ::munmap(data, fsize);
         return MappedCache{};
     }
 
-    // Wire up string table
-    std::uint64_t str_end = cache.file_size_;
-    if (hdr->ir_offset > hdr->string_offset && hdr->ir_offset <= cache.file_size_)
-        str_end = hdr->ir_offset;
-    cache.string_section_end_ = str_end;
-    if (hdr->num_strings > 0) {
-        const auto str_off = static_cast<std::uint64_t>(hdr->string_offset);
-        const auto table = 4 + static_cast<std::uint64_t>(hdr->num_strings) * 4;
-        if (str_off > cache.file_size_ || table > cache.file_size_ - str_off) {
-            ::munmap(data, cache.file_size_);
-            cache.data_ = nullptr;
-            cache.file_size_ = 0;
-            cache.header_ = nullptr;
-            return MappedCache{};
-        }
-        auto* sp = static_cast<const std::uint8_t*>(data) + str_off;
-        cache.str_offsets_ = reinterpret_cast<const std::uint32_t*>(sp + 4);
-        cache.str_data_base_ = sp;
-    }
+    return cache;
+}
 
-    if (load_ir_now) {
-        if (!cache.load_ir()) {
-            ::munmap(data, cache.file_size_);
-            cache.data_ = nullptr;
-            cache.file_size_ = 0;
-            cache.header_ = nullptr;
-            return MappedCache{};
-        }
-    }
+extern "C" int aura_open_readonly_nofollow(const char* path) noexcept {
+    if (path == nullptr || path[0] == '\0')
+        return -1;
+    return ::open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+}
 
+MappedCache open_cache_from_memory(const void* data, std::size_t size,
+                                   std::shared_ptr<const void> backing_pin, bool load_ir_now) {
+    MappedCache cache;
+    if (data == nullptr || size < sizeof(CacheHeader) || !backing_pin)
+        return cache;
+    cache.backing_pin_ = std::move(backing_pin);
+    if (!init_mapped_cache_from_buffer(cache, const_cast<void*>(data), size, load_ir_now)) {
+        cache.backing_pin_.reset();
+        return MappedCache{};
+    }
     return cache;
 }
 

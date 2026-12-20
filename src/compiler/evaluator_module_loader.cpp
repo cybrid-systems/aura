@@ -1064,6 +1064,24 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         nullptr, "stack-cover-dies-at-return", alloc);
     flat_ptr = mod_arena.create_with_cover<aura::ast::FlatAST>(nullptr,
                                                                "stack-cover-dies-at-return", alloc);
+    // Issue #6104 (I6): track nested module loading depth for topological waves.
+    struct ModuleLoadScopeGuard {
+        const ModuleLoadScopeFn& cb;
+        bool active = false;
+        explicit ModuleLoadScopeGuard(const ModuleLoadScopeFn& fn)
+            : cb(fn)
+            , active(static_cast<bool>(fn)) {
+            if (active)
+                cb(true);
+        }
+        ~ModuleLoadScopeGuard() {
+            if (active)
+                cb(false);
+        }
+        ModuleLoadScopeGuard(const ModuleLoadScopeGuard&) = delete;
+        ModuleLoadScopeGuard& operator=(const ModuleLoadScopeGuard&) = delete;
+    };
+    ModuleLoadScopeGuard coload_scope_guard(module_load_scope_cb_);
     // Issue #6100 (I2): check .abfc v7 disk cache BEFORE parse_to_flat.
     bool preloaded_ast = false;
     bool preloaded_expanded_valid = false;

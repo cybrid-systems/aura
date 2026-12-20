@@ -133,6 +133,11 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> module_interface_invalidations{0};
     std::atomic<std::uint64_t> module_body_only_recompiles{0};
     std::atomic<std::uint64_t> module_comment_cache_hits{0};
+    // Issue #6104 (I6): Co-Load Super-Bundle (.abfb) & wave-parallel pre-decoding.
+    std::atomic<std::uint64_t> super_bundle_hits{0};
+    std::atomic<std::uint64_t> super_bundle_misses{0};
+    std::atomic<std::uint64_t> super_bundle_predecode_hits{0};
+    std::atomic<std::uint64_t> super_bundle_rebuilds{0};
     // Issue #224: per-block re-lower consumer. The helper
     // relower_define_blocks() consults the per-block bitmask
     // (Issue #196): if zero dirty blocks, the cached IR

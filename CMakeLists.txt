@@ -110,6 +110,7 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/jit_disk_cache.cpp
     src/compiler/pure_init_snapshot.cpp
     src/compiler/module_fingerprint.cpp
+    src/compiler/super_bundle.cpp
     src/compiler/evaluator_pure_init.cpp
     src/offload/offload_pool.cpp # Issue #6028: compile queue uses offload pool
  src/offload/offload_quota.cpp # Issue #4885: offload ResourceQuota adapter
@@ -3702,6 +3703,9 @@ add_dependencies(all_test_issue_targets test_pure_init_snapshot)
 aura_add_issue_test(test_red_green_early_cutoff)
 aura_issue_test_link_light(test_red_green_early_cutoff)
 add_dependencies(all_test_issue_targets test_red_green_early_cutoff)
+aura_add_issue_test(test_super_bundle)
+aura_issue_test_link_light(test_super_bundle)
+add_dependencies(all_test_issue_targets test_super_bundle)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)

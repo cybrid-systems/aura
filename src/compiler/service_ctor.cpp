@@ -703,6 +703,13 @@ CompilerService::CompilerService()
     aura::messaging::g_session_exists = [](const std::string& id) -> bool {
         return CompilerService::lookup(id) != nullptr;
     };
+    // Issue #6104 (I6): track nested module load waves for co-load super-bundle.
+    evaluator_.set_module_load_scope_callback([this](bool enter) {
+        if (enter)
+            coload_tracker_.enter_module();
+        else
+            coload_tracker_.leave_module();
+    });
     // Issue #6100 (I2): pre-parse .abfc v7 lookup (skips parse_to_flat + macro_expand_all).
     evaluator_.set_module_cache_preload_callback(
         [this](const std::string& path, const std::string& source, aura::ast::FlatAST& flat,

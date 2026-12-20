@@ -4101,6 +4101,12 @@ public:
         module_cache_preload_cb_ = std::move(callback);
     }
 
+    // Issue #6104 (I6): optional RAII scope hook for co-load topological wave tracking.
+    using ModuleLoadScopeFn = std::function<void(bool enter)>;
+    void set_module_load_scope_callback(ModuleLoadScopeFn callback) {
+        module_load_scope_cb_ = std::move(callback);
+    }
+
     // Module loaded callback: called after a module file is successfully loaded.
     using ModuleLoadedFn =
         std::function<void(const std::string& source, const std::string& path, Env* module_env,
@@ -9890,6 +9896,7 @@ private:
     std::vector<std::unique_ptr<aura::compiler::render_telemetry::PrimLatencyStats>> prim_latency_;
     std::chrono::steady_clock::time_point last_frame_mark_{};
     ModuleCachePreloadFn module_cache_preload_cb_;
+    ModuleLoadScopeFn module_load_scope_cb_;
     ModuleLoadedFn module_loaded_cb_;
     std::unordered_map<std::string, MacroDef, aura::core::TransparentStringHash, std::equal_to<>>
         macros_;
