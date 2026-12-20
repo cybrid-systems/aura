@@ -1,0 +1,298 @@
+// RegionHeap (#6110) lock-free TCache + cross-thread remote-free chaos test.
+//
+// Covers:
+//   * 8 threads mixing size classes 16B..16KiB plus L3 allocations;
+//   * cross-thread "steal" free handoff (allocate on one worker, free on
+//     another) so the atomic MPSC remote stack is exercised under contention;
+//   * duplicate/live-pointer detection and pattern integrity checks;
+//   * L1 acquire/release, large-block free, snapshot counters, scavenge and
+//     post-reclaim reuse.
+//
+// Pure standard library: includes only the header under test, so it runs
+// under ASan/TSan without module plumbing.
+
+#include "core/region_heap.hh"
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <print>
+#include <random>
+#include <thread>
+#include <unordered_set>
+#include <vector>
+
+namespace {
+
+using aura::region_heap::RegionDesc;
+using aura::region_heap::RegionHeap;
+
+constexpr std::array<std::size_t, 10> kAllocSizes = {16,  32,   64,   128,  256,
+                                                     512, 1024, 4096, 8192, 16384};
+
+struct LiveSet {
+    std::mutex mu;
+    std::unordered_set<void*> ptrs;
+    std::atomic<std::uint64_t> duplicates{0};
+
+    void add(void* p) {
+        const std::scoped_lock lock(mu);
+        if (!ptrs.insert(p).second)
+            duplicates.fetch_add(1, std::memory_order_relaxed);
+    }
+    void remove(void* p) {
+        const std::scoped_lock lock(mu);
+        if (ptrs.erase(p) != 1)
+            duplicates.fetch_add(1, std::memory_order_relaxed);
+    }
+};
+
+struct StealQueue {
+    std::mutex mu;
+    std::deque<std::pair<void*, std::size_t>> items;
+
+    void push(void* p, std::size_t sz) {
+        const std::scoped_lock lock(mu);
+        items.emplace_back(p, sz);
+    }
+    bool pop(void*& p, std::size_t& sz) {
+        const std::scoped_lock lock(mu);
+        if (items.empty())
+            return false;
+        auto front = items.front();
+        items.pop_front();
+        p = front.first;
+        sz = front.second;
+        return true;
+    }
+};
+
+void write_pattern(void* ptr, std::size_t size, std::uint8_t tag) {
+    auto* bytes = static_cast<std::uint8_t*>(ptr);
+    for (std::size_t i = 0; i < size; ++i)
+        bytes[i] = static_cast<std::uint8_t>(tag + (i & 0x3F));
+}
+
+bool check_pattern(const void* ptr, std::size_t size, std::uint8_t tag) {
+    const auto* bytes = static_cast<const std::uint8_t*>(ptr);
+    for (std::size_t i = 0; i < size; ++i) {
+        if (bytes[i] != static_cast<std::uint8_t>(tag + (i & 0x3F)))
+            return false;
+    }
+    return true;
+}
+
+bool test_cross_thread_steal_chaos() {
+    std::println("--- region_heap: cross-thread alloc/free chaos ---");
+    RegionHeap heap;
+    constexpr int kThreads = 8;
+    constexpr int kIters = 30000;
+    LiveSet live;
+    std::array<StealQueue, kThreads> steal;
+    std::atomic<bool> failed{false};
+    std::atomic<std::uint64_t> local_allocs{0};
+    std::atomic<std::uint64_t> steals{0};
+
+    std::vector<std::thread> threads;
+    for (int tid = 0; tid < kThreads; ++tid) {
+        threads.emplace_back([&, tid] {
+            std::mt19937 rng(static_cast<unsigned>(0x6110u + tid));
+            std::array<std::pair<void*, std::size_t>, 64> held{};
+            std::size_t held_n = 0;
+            for (int i = 0; i < kIters; ++i) {
+                // Drain stolen frees addressed to this worker.
+                void* stolen = nullptr;
+                std::size_t stolen_sz = 0;
+                while (steal[tid].pop(stolen, stolen_sz)) {
+                    const auto producer_tag =
+                        static_cast<std::uint8_t>(((tid + kThreads - 1) % kThreads) + 1);
+                    if (!check_pattern(stolen, std::min<std::size_t>(stolen_sz, 64),
+                                       producer_tag)) {
+                        failed.store(true);
+                        break;
+                    }
+                    live.remove(stolen);
+                    heap.free_sized(stolen, stolen_sz);
+                    steals.fetch_add(1, std::memory_order_relaxed);
+                }
+                // Allocate either a small/medium class or an L3 block.
+                const std::size_t sz =
+                    (i % 37 == 0) ? (32uz * 1024) : kAllocSizes[rng() % kAllocSizes.size()];
+                void* p = heap.alloc_direct(sz, 16);
+                if (p == nullptr) {
+                    failed.store(true);
+                    break;
+                }
+                live.add(p);
+                local_allocs.fetch_add(1, std::memory_order_relaxed);
+                write_pattern(p, std::min<std::size_t>(sz, 64), static_cast<std::uint8_t>(tid + 1));
+                if (held_n < held.size()) {
+                    held[held_n++] = {p, sz};
+                } else {
+                    // Hand every third allocation to a neighboring worker.
+                    if ((i % 3) == 0) {
+                        steal[(tid + 1) % kThreads].push(p, sz);
+                    } else {
+                        live.remove(p);
+                        heap.free_sized(p, sz);
+                        held_n = 0;
+                    }
+                }
+                // Periodically flush held slots, some locally, some stolen.
+                if (held_n == held.size()) {
+                    for (std::size_t k = 0; k < held_n; ++k) {
+                        void* hp = held[k].first;
+                        const std::size_t hz = held[k].second;
+                        if ((k + static_cast<std::size_t>(tid)) % 4 == 0) {
+                            steal[(tid + 1) % kThreads].push(hp, hz);
+                        } else {
+                            if (!check_pattern(hp, std::min<std::size_t>(hz, 64),
+                                               static_cast<std::uint8_t>(tid + 1))) {
+                                failed.store(true);
+                            }
+                            live.remove(hp);
+                            heap.free_sized(hp, hz);
+                        }
+                    }
+                    held_n = 0;
+                }
+            }
+            for (std::size_t k = 0; k < held_n; ++k) {
+                live.remove(held[k].first);
+                heap.free_sized(held[k].first, held[k].second);
+            }
+        });
+    }
+    for (auto& th : threads)
+        th.join();
+
+    // Drain any remaining stolen frees to the owning queue or free here.
+    for (int tid = 0; tid < kThreads; ++tid) {
+        void* p = nullptr;
+        std::size_t sz = 0;
+        while (steal[tid].pop(p, sz)) {
+            live.remove(p);
+            heap.free_sized(p, sz);
+        }
+    }
+
+    std::size_t remaining_live = 0;
+    const bool clean_live = [&] {
+        const std::scoped_lock lock(live.mu);
+        remaining_live = live.ptrs.size();
+        return live.ptrs.empty();
+    }();
+    const auto snap_empty = heap.snapshot();
+    if (live.duplicates.load() != 0 || failed.load() || !clean_live) {
+        std::println("FAIL: chaos integrity dup={} failed={} leak={} remaining={}",
+                     live.duplicates.load(), failed.load(), !clean_live, remaining_live);
+        return false;
+    }
+    if (local_allocs.load() < static_cast<std::uint64_t>(kThreads * kIters) || steals.load() == 0) {
+        std::println("FAIL: chaos counters allocs={} steals={}", local_allocs.load(),
+                     steals.load());
+        return false;
+    }
+    // At this point all user objects are freed. Scavenge drains remote frees
+    // and returns pages; live_bytes must drop to zero.
+    (void)heap.scavenge_free_regions(/*force_all=*/true);
+    const auto snap = heap.snapshot();
+    if (snap.live_bytes != 0 || snap.l3_bytes != 0) {
+        std::println("FAIL: post-chaos live_bytes={} l3_before={} l3_after={}", snap.live_bytes,
+                     snap_empty.l3_bytes, snap.l3_bytes);
+        return false;
+    }
+    if (snap.returned_bytes == 0) {
+        std::println("FAIL: no pages returned after chaos (returned={})", snap.returned_bytes);
+        return false;
+    }
+    std::println("PASS: chaos allocs={} steals={} returned_bytes={} superblocks={}",
+                 local_allocs.load(), steals.load(), snap.returned_bytes, snap.superblocks);
+    return true;
+}
+
+bool test_l1_l2_l3_and_reuse() {
+    std::println("--- region_heap: L1/L2/L3 + reclaim reuse ---");
+    RegionHeap heap;
+    RegionDesc* l1 = heap.acquire_l1_region();
+    if (!l1 || l1->base == nullptr || l1->region_bytes == 0) {
+        std::println("FAIL: L1 acquire returned null");
+        return false;
+    }
+    l1->base[0] = 0x5A;
+    if (l1->base[0] != 0x5A) {
+        std::println("FAIL: L1 region not writable");
+        return false;
+    }
+    heap.release_l1_region(l1);
+    RegionDesc* l1b = heap.acquire_l1_region();
+    if (!l1b) {
+        std::println("FAIL: L1 re-acquire failed");
+        return false;
+    }
+    heap.release_l1_region(l1b);
+
+    void* large = heap.alloc_direct(96 * 1024, 16);
+    if (!large) {
+        std::println("FAIL: L3 alloc failed");
+        return false;
+    }
+    std::memset(large, 0x77, 96 * 1024);
+    const auto with_large = heap.snapshot();
+    if (with_large.l3_bytes < 96 * 1024 || with_large.regions_l3 != 1) {
+        std::println("FAIL: L3 snapshot l3_bytes={} regions_l3={}", with_large.l3_bytes,
+                     with_large.regions_l3);
+        return false;
+    }
+    heap.free_sized(large, 96 * 1024);
+    const auto without_large = heap.snapshot();
+    if (without_large.regions_l3 != 0 || without_large.l3_bytes != 0) {
+        std::println("FAIL: L3 free accounting regions={} bytes={}", without_large.regions_l3,
+                     without_large.l3_bytes);
+        return false;
+    }
+
+    // Spike then free: region pages return and a subsequent alloc succeeds.
+    std::vector<void*> ptrs;
+    ptrs.reserve(4096);
+    for (int i = 0; i < 4096; ++i) {
+        void* p = heap.alloc_direct(128, 16);
+        if (!p) {
+            std::println("FAIL: L2 spike alloc failed at {}", i);
+            return false;
+        }
+        ptrs.push_back(p);
+    }
+    for (void* p : ptrs)
+        heap.free_sized(p, 128);
+    (void)heap.scavenge_free_regions(/*force_all=*/true);
+    const auto after = heap.snapshot();
+    if (after.live_bytes != 0 || after.returned_bytes == 0) {
+        std::println("FAIL: reclaim live={} returned={}", after.live_bytes, after.returned_bytes);
+        return false;
+    }
+    void* again = heap.alloc_direct(128, 16);
+    if (!again) {
+        std::println("FAIL: reuse alloc failed");
+        return false;
+    }
+    heap.free_sized(again, 128);
+
+    // Snapshot must scale into exported PMR resource path too.
+    if (heap.snapshot().fragmentation_pct > 100) {
+        std::println("FAIL: fragmentation pct invalid");
+        return false;
+    }
+    std::println("PASS: L1/L2/L3 and reclaim reuse returned_bytes={}", after.returned_bytes);
+    return true;
+}
+
+} // namespace
+
+int main() {
+    const bool ok = test_cross_thread_steal_chaos() && test_l1_l2_l3_and_reuse();
+    return ok ? 0 : 1;
+}

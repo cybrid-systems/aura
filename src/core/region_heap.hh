@@ -1,7 +1,9 @@
-// region_heap.hh — Issue #5738: Regionized heap with 2 MiB THP-aligned
-// superblocks, L1 (fiber/request private) / L2 (size-class shared) / L3 (large
-// object) tiers, MADV_NOHUGEPAGE + MADV_DONTNEED OS page return, SoA tail page
-// decommit, fragmentation histogram, and bounded STW sparse-region evacuation.
+// region_heap.hh — Issue #5738 / #6110: Regionized heap with 2 MiB THP-aligned
+// superblocks, embedded SuperblockHeader metadata, per-worker lock-free TCache,
+// sharded size-class L2 pools, atomic MPSC remote free stacks, L1
+// (fiber/request private) / L3 (large object) tiers, MADV_NOHUGEPAGE +
+// MADV_DONTNEED OS page return, SoA tail page decommit, fragmentation
+// histogram, and bounded STW sparse-region evacuation.
 #ifndef AURA_CORE_REGION_HEAP_HH
 #define AURA_CORE_REGION_HEAP_HH
 
@@ -15,11 +17,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <memory_resource>
 #include <mutex>
+#include <new>
 #include <string_view>
 #include <unordered_map>
-#include <vector>
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <sys/mman.h>
@@ -41,10 +44,17 @@ namespace aura::region_heap {
 inline constexpr std::size_t kOsPageBytes = 4096uz;
 inline constexpr std::size_t kSuperblockBytes = 2uz * 1024 * 1024; // 2 MiB THP boundary
 inline constexpr std::size_t kSuperblockMask = kSuperblockBytes - 1;
+// Issue #6110: embedding metadata in the first 64 KiB of every 2 MiB mapping
+// removes the global base->Superblock hash lookup from the free path.
+inline constexpr std::size_t kMetadataBytes = 64uz * 1024;
+inline constexpr std::size_t kMaxRegionsPerSuperblock =
+    (kSuperblockBytes - kMetadataBytes) / (64uz * 1024);
 inline constexpr std::size_t kNumSizeClasses = 10;
 inline constexpr std::array<std::size_t, kNumSizeClasses> kSizeClasses = {
     32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384};
 inline constexpr std::size_t kMaxSizeClassBytes = kSizeClasses[kNumSizeClasses - 1];
+inline constexpr std::size_t kMaxSuperblocks = 8192; // 16 GiB virtual ceiling
+inline constexpr std::uint64_t kSuperblockMagic = 0xA0A0'6110'5738ULL;
 
 enum class Tier : std::uint8_t {
     Free = 0,
@@ -228,24 +238,37 @@ struct RegionDesc {
     std::uint8_t* base = nullptr;
     std::size_t region_bytes = 0;
     std::uint32_t superblock_id = 0;
-    std::uint16_t slot_size = 0;
-    std::uint8_t size_class = 0;
-    Tier tier = Tier::Free;
-    bool scavenged = false;
-    bool in_full_list = false;
-    std::uint32_t capacity_slots = 0;
-    std::uint32_t bump_cursor = 0;
-    std::uint32_t live_slots = 0;
-    FreeNode* free_head = nullptr;
+    std::atomic<std::uint16_t> slot_size{0};
+    std::atomic<std::uint8_t> size_class{0};
+    std::atomic<Tier> tier{Tier::Free};
+    std::atomic<bool> scavenged{false};
+    std::atomic<bool> in_full_list{false};
+    std::atomic<std::uint32_t> capacity_slots{0};
+    std::atomic<std::uint32_t> bump_cursor{0};
+    std::atomic<std::uint32_t> live_slots{0};
+    // Checked-out slots: allocated, cached in a worker TCache, or queued on
+    // remote_free_head_. Mutated only under the owning size-class shard lock.
+    std::uint32_t checked_out = 0;
+    std::atomic<std::uint64_t> owner_tid{0};
+    FreeNode* free_head = nullptr; // protected by size-class shard lock
+    std::atomic<FreeNode*> remote_free_head{nullptr};
+    std::uint32_t remote_pad = 0;
     RegionDesc* prev = nullptr;
     RegionDesc* next = nullptr;
 };
 
-struct Superblock {
-    std::uint8_t* base = nullptr;
+struct alignas(64) SuperblockHeader {
+    std::uint64_t magic = kSuperblockMagic;
     std::uint32_t id = 0;
-    std::vector<RegionDesc> regions;
+    std::uint32_t num_regions = 0;
+    std::size_t data_offset = kMetadataBytes;
+    std::size_t region_shift = 0;
+    std::size_t region_bytes = 0;
+    RegionDesc regions[kMaxRegionsPerSuperblock];
 };
+
+static_assert(sizeof(SuperblockHeader) <= kMetadataBytes,
+              "#6110: superblock metadata must fit in the embedded first-page header");
 
 struct LargeBlock {
     void* map_base = nullptr;
@@ -303,28 +326,66 @@ struct RegionList {
     }
 };
 
+// Per-worker TCache bin: a fixed stack of free slots with their owning region
+// cached alongside so allocation never needs to touch superblock metadata.
+struct RegionCacheBin {
+    static constexpr std::size_t kCapacity = 64;
+    std::array<FreeNode*, kCapacity> nodes{};
+    std::array<RegionDesc*, kCapacity> regions{};
+    std::size_t count = 0;
+};
+
+class RegionHeap;
+
+struct RegionThreadCache {
+    RegionHeap* heap = nullptr;
+    std::uint64_t worker_id = 0;
+    std::shared_ptr<std::atomic<bool>> alive;
+    std::array<RegionCacheBin, kNumSizeClasses> bins{};
+};
+
+struct RegionTlsHolder {
+    std::array<RegionThreadCache*, 8> caches{};
+    std::size_t count = 0;
+    RegionThreadCache* last = nullptr;
+    ~RegionTlsHolder();
+};
+
+inline RegionTlsHolder& region_tls_holder() noexcept {
+    static thread_local RegionTlsHolder holder;
+    return holder;
+}
+
+
 class RegionHeap {
 public:
     RegionHeap() noexcept
         : region_bytes_(platform::configured_region_bytes())
         , region_shift_(static_cast<std::size_t>(std::countr_zero(region_bytes_)))
-        , regions_per_sb_(kSuperblockBytes / region_bytes_)
-        , base_reserve_bytes_(platform::configured_reserve_bytes()) {}
+        , regions_per_sb_((kSuperblockBytes - kMetadataBytes) / region_bytes_)
+        , base_reserve_bytes_(platform::configured_reserve_bytes())
+        , alive_(std::make_shared<std::atomic<bool>>(true)) {}
 
     ~RegionHeap() {
         destroyed_.store(true, std::memory_order_release);
-        std::scoped_lock lock(mu_);
-        for (auto& [ptr, blk] : large_blocks_)
-            platform::unmap_anonymous(blk.map_base, blk.map_bytes);
-        large_blocks_.clear();
-        for (auto* sb : superblocks_) {
+        if (alive_)
+            alive_->store(false, std::memory_order_release);
+        {
+            std::scoped_lock lock(large_mu_);
+            for (auto& [ptr, blk] : large_blocks_)
+                platform::unmap_anonymous(blk.map_base, blk.map_bytes);
+            large_blocks_.clear();
+        }
+        const std::size_t count = superblock_count_.load(std::memory_order_acquire);
+        for (std::size_t idx = 0; idx < count; ++idx) {
+            SuperblockHeader* sb = superblocks_[idx].load(std::memory_order_relaxed);
             if (sb) {
-                platform::unmap_anonymous(sb->base, kSuperblockBytes);
-                delete sb;
+                std::destroy_at(sb);
+                superblocks_[idx].store(nullptr, std::memory_order_relaxed);
+                platform::unmap_anonymous(sb, kSuperblockBytes);
             }
         }
-        superblocks_.clear();
-        sb_by_base_.clear();
+        superblock_count_.store(0, std::memory_order_relaxed);
     }
 
     RegionHeap(const RegionHeap&) = delete;
@@ -339,52 +400,72 @@ public:
     RegionDesc* acquire_l1_region() noexcept {
         if (is_destroyed())
             return nullptr;
-        std::scoped_lock lock(mu_);
+        std::scoped_lock lock(list_mu_);
         RegionDesc* reg = pop_free_region_locked();
         if (!reg)
             return nullptr;
-        reg->tier = Tier::L1Private;
-        reg->scavenged = false;
-        reg->slot_size = 0;
-        reg->capacity_slots = 0;
-        reg->bump_cursor = 0;
-        reg->live_slots = 1;
+        reg->tier.store(Tier::L1Private, std::memory_order_relaxed);
+        reg->scavenged.store(false, std::memory_order_relaxed);
+        reg->slot_size.store(0, std::memory_order_relaxed);
+        reg->capacity_slots.store(0, std::memory_order_relaxed);
+        reg->bump_cursor.store(0, std::memory_order_relaxed);
+        reg->live_slots.store(1, std::memory_order_relaxed);
+        reg->checked_out = 0;
+        reg->owner_tid.store(0, std::memory_order_relaxed);
+        reg->in_full_list.store(false, std::memory_order_relaxed);
         reg->free_head = nullptr;
-        ++l1_active_count_;
+        (void)reg->remote_free_head.exchange(nullptr, std::memory_order_acquire);
+        l1_active_count_.fetch_add(1, std::memory_order_relaxed);
         return reg;
     }
 
     void release_l1_region(RegionDesc* reg) noexcept {
         if (!reg || is_destroyed())
             return;
-        std::scoped_lock lock(mu_);
-        if (l1_active_count_ > 0)
-            --l1_active_count_;
-        reg->tier = Tier::Free;
-        reg->live_slots = 0;
-        reg->bump_cursor = 0;
+        std::scoped_lock lock(list_mu_);
+        const auto active = l1_active_count_.load(std::memory_order_relaxed);
+        if (active > 0)
+            l1_active_count_.fetch_sub(1, std::memory_order_relaxed);
+        reg->tier.store(Tier::Free, std::memory_order_relaxed);
+        reg->scavenged.store(false, std::memory_order_relaxed);
+        reg->live_slots.store(0, std::memory_order_relaxed);
+        reg->bump_cursor.store(0, std::memory_order_relaxed);
         reg->free_head = nullptr;
+        reg->checked_out = 0;
         free_list_.push_front(reg);
         maybe_scavenge_locked(/*force_all=*/false);
     }
 
     // ── L2 (Size-Class Shared) + L3 (Large Object) Allocate & Free ─────────
-    void* alloc(std::size_t bytes, std::size_t align = 16) noexcept {
+    // Direct inlinable entry point for core runtime heaps and TLABs (#6110):
+    // the hot path only touches the worker TCache and the embedded region
+    // header for the user-live counter.
+    void* alloc_direct(std::size_t bytes, std::size_t align = 16) noexcept {
         if (is_destroyed())
             return std::malloc(bytes > 0 ? bytes : 16);
         const std::size_t eff_bytes = std::max<std::size_t>(bytes, align > 16 ? align : 16);
         if (eff_bytes > kMaxSizeClassBytes || align > kOsPageBytes)
             return alloc_large(bytes);
         const std::size_t sc = size_class_index(eff_bytes);
-        if (sc >= kNumSizeClasses)
+        if (sc >= kNumSizeClasses) [[unlikely]]
             return alloc_large(bytes);
+        RegionThreadCache* tc = get_thread_cache();
+        if (tc == nullptr) [[unlikely]]
+            return alloc_large(bytes);
+        RegionCacheBin& bin = tc->bins[sc];
+        if (bin.count == 0) [[unlikely]] {
+            if (!refill_bin(*tc, sc, bin))
+                return nullptr;
+        }
+        --bin.count;
+        FreeNode* node = bin.nodes[bin.count];
+        RegionDesc* reg = bin.regions[bin.count];
+        reg->live_slots.fetch_add(1, std::memory_order_relaxed);
+        return node;
+    }
 
-        std::scoped_lock lock(mu_);
-        RegionDesc* reg = pick_active_region_locked(sc, /*exclude=*/nullptr,
-                                                    /*prefer_dense=*/false);
-        if (!reg)
-            return nullptr;
-        return alloc_slot_from_region_locked(reg, sc);
+    void* alloc(std::size_t bytes, std::size_t align = 16) noexcept {
+        return alloc_direct(bytes, align);
     }
 
     // Allocate from size-class `sc`, preferring the fullest partial region and
@@ -396,80 +477,115 @@ public:
         if (eff_bytes > kMaxSizeClassBytes)
             return alloc_large(bytes);
         const std::size_t sc = size_class_index(eff_bytes);
-        if (sc >= kNumSizeClasses)
+        if (sc >= kNumSizeClasses) [[unlikely]]
             return alloc_large(bytes);
 
-        std::scoped_lock lock(mu_);
-        RegionDesc* reg = pick_active_region_locked(sc, exclude_region, /*prefer_dense=*/true);
-        if (!reg)
+        std::scoped_lock lock(shard_mu_[sc]);
+        RegionDesc* best = nullptr;
+        int scanned = 0;
+        for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr && scanned < 64;
+             cur = cur->next, ++scanned) {
+            if (cur == exclude_region)
+                continue;
+            if (!best || cur->live_slots.load(std::memory_order_relaxed) >
+                             best->live_slots.load(std::memory_order_relaxed))
+                best = cur;
+        }
+        RegionDesc* reg = best;
+        if (reg == nullptr) {
+            {
+                std::scoped_lock lk(list_mu_);
+                reg = pop_free_region_locked();
+            }
+            if (reg == nullptr)
+                return nullptr;
+            configure_l2_locked(reg, sc);
+            partial_lists_[sc].push_front(reg);
+        } else {
+            (void)drain_remote_region_locked(reg);
+        }
+        FreeNode* node = pop_region_slot_locked(reg);
+        if (node == nullptr) [[unlikely]] {
+            if (reg->checked_out == 0)
+                make_region_free_locked(reg, sc);
             return nullptr;
-        return alloc_slot_from_region_locked(reg, sc);
+        }
+        ++reg->checked_out;
+        reg->live_slots.fetch_add(1, std::memory_order_relaxed);
+        if (!region_has_free_locked(reg)) {
+            if (!reg->in_full_list.load(std::memory_order_relaxed)) {
+                partial_lists_[sc].remove(reg);
+                reg->in_full_list.store(true, std::memory_order_relaxed);
+                full_lists_[sc].push_front(reg);
+            }
+        } else if (reg->in_full_list.load(std::memory_order_relaxed)) {
+            full_lists_[sc].remove(reg);
+            reg->in_full_list.store(false, std::memory_order_relaxed);
+            partial_lists_[sc].push_front(reg);
+        }
+        return node;
     }
 
-    void free_sized(void* ptr, std::size_t size_hint) noexcept {
+    void free_direct(void* ptr, std::size_t size_hint) noexcept {
         if (!ptr)
             return;
         if (is_destroyed())
             return;
         if (size_hint > kMaxSizeClassBytes) {
-            if (free_large(ptr))
-                return;
+            (void)free_large(ptr);
+            return;
         }
-        std::scoped_lock lock(mu_);
         if (size_hint == 0) {
-            auto it = large_blocks_.find(ptr);
-            if (it != large_blocks_.end()) {
-                const LargeBlock blk = it->second;
-                large_blocks_.erase(it);
-                if (l3_live_bytes_ >= blk.map_bytes)
-                    l3_live_bytes_ -= blk.map_bytes;
-                returned_bytes_total_ += blk.map_bytes;
-                returned_pages_total_ += blk.map_bytes / kOsPageBytes;
-                platform::unmap_anonymous(blk.map_base, blk.map_bytes);
-                return;
-            }
-        }
-        RegionDesc* reg = find_region_locked(ptr);
-        if (!reg) {
-            // Fallback: check L3 map if size_hint was smaller than actual L3 allocation.
-            auto it = large_blocks_.find(ptr);
-            if (it != large_blocks_.end()) {
-                const LargeBlock blk = it->second;
-                large_blocks_.erase(it);
-                if (l3_live_bytes_ >= blk.map_bytes)
-                    l3_live_bytes_ -= blk.map_bytes;
-                returned_bytes_total_ += blk.map_bytes;
-                returned_pages_total_ += blk.map_bytes / kOsPageBytes;
-                platform::unmap_anonymous(blk.map_base, blk.map_bytes);
-            }
+            // No size hint: only a large-block lookup is safe without the
+            // slot-size contract.
+            (void)free_large(ptr);
             return;
         }
-        if (reg->tier != Tier::L2Shared)
+        RegionDesc* reg = region_for_ptr(ptr);
+        if (reg == nullptr) [[unlikely]]
             return;
-        const std::size_t sc = reg->size_class;
-        auto* node = static_cast<FreeNode*>(ptr);
-        node->next = reg->free_head;
-        reg->free_head = node;
-        if (reg->live_slots > 0) {
-            --reg->live_slots;
-            if (l2_live_bytes_ >= reg->slot_size)
-                l2_live_bytes_ -= reg->slot_size;
+        if (reg->tier.load(std::memory_order_relaxed) != Tier::L2Shared)
+            return;
+        const std::size_t sc =
+            static_cast<std::size_t>(reg->size_class.load(std::memory_order_relaxed));
+        if (sc >= kNumSizeClasses) [[unlikely]]
+            return;
+        const auto live = reg->live_slots.load(std::memory_order_relaxed);
+        if (live > 0)
+            reg->live_slots.fetch_sub(1, std::memory_order_relaxed);
+        RegionThreadCache* tc = find_thread_cache();
+        if (tc != nullptr && reg->owner_tid.load(std::memory_order_relaxed) == tc->worker_id) {
+            RegionCacheBin& bin = tc->bins[sc];
+            if (bin.count == RegionCacheBin::kCapacity) [[unlikely]] {
+                (void)flush_bin(*tc, sc, bin, RegionCacheBin::kCapacity / 2, /*trigger=*/true);
+            }
+            bin.nodes[bin.count] = static_cast<FreeNode*>(ptr);
+            bin.regions[bin.count] = reg;
+            ++bin.count;
+            return;
         }
-        if (reg->in_full_list) {
-            full_lists_[sc].remove(reg);
-            reg->in_full_list = false;
-            partial_lists_[sc].push_front(reg);
+        // Cross-thread / ownerless free: lock-free MPSC push onto the owning
+        // region's remote stack; the owner drains it on refill or scavenge.
+        FreeNode* node = static_cast<FreeNode*>(ptr);
+        FreeNode* head = reg->remote_free_head.load(std::memory_order_relaxed);
+        do {
+            node->next = head;
+        } while (!reg->remote_free_head.compare_exchange_weak(head, node, std::memory_order_release,
+                                                              std::memory_order_relaxed));
+    }
+
+    void free_sized(void* ptr, std::size_t size_hint) noexcept { free_direct(ptr, size_hint); }
+
+    void free_sized_aligned(void* ptr, std::size_t size_hint, std::size_t alignment) noexcept {
+        if (!ptr)
+            return;
+        if (is_destroyed())
+            return;
+        if (size_hint > kMaxSizeClassBytes || alignment > kOsPageBytes || size_hint == 0) {
+            (void)free_large(ptr);
+            return;
         }
-        if (reg->live_slots == 0) {
-            partial_lists_[sc].remove(reg);
-            reg->tier = Tier::Free;
-            reg->bump_cursor = 0;
-            reg->free_head = nullptr;
-            reg->slot_size = 0;
-            reg->capacity_slots = 0;
-            free_list_.push_front(reg);
-            maybe_scavenge_locked(/*force_all=*/false);
-        }
+        free_direct(ptr, size_hint);
     }
 
     // ── SoA Dead-Tail THP-Safe Page Return ─────────────────────────────────
@@ -483,9 +599,8 @@ public:
 #else
         const std::size_t ret = platform::return_pages_thp_safe(tail_begin, tail_bytes);
         if (ret > 0) {
-            std::scoped_lock lock(mu_);
-            returned_bytes_total_ += ret;
-            returned_pages_total_ += ret / kOsPageBytes;
+            returned_bytes_total_.fetch_add(ret, std::memory_order_relaxed);
+            returned_pages_total_.fetch_add(ret / kOsPageBytes, std::memory_order_relaxed);
         }
         return ret;
 #endif
@@ -496,7 +611,10 @@ public:
     std::size_t scavenge_free_regions(bool force_all = false) noexcept {
         if (is_destroyed())
             return 0;
-        std::scoped_lock lock(mu_);
+        if (RegionThreadCache* tc = find_thread_cache(); tc != nullptr)
+            flush_cache_bins(*tc, /*all=*/true, /*trigger_scavenge=*/false);
+        drain_all_remote_frees();
+        std::scoped_lock lock(list_mu_);
         return maybe_scavenge_locked(force_all);
     }
 
@@ -507,27 +625,30 @@ public:
     [[nodiscard]] const RegionDesc* pick_sparse_evacuation_source() noexcept {
         if (is_destroyed())
             return nullptr;
-        std::scoped_lock lock(mu_);
         const RegionDesc* sparsest = nullptr;
         for (std::size_t sc = 0; sc < kNumSizeClasses; ++sc) {
+            std::scoped_lock lock(shard_mu_[sc]);
             if (partial_lists_[sc].count < 2)
                 continue;
             std::size_t total_spare = 0;
             for (const RegionDesc* cur = partial_lists_[sc].head; cur != nullptr; cur = cur->next) {
-                if (cur->capacity_slots > cur->live_slots)
-                    total_spare += (cur->capacity_slots - cur->live_slots);
+                const auto cap = cur->capacity_slots.load(std::memory_order_relaxed);
+                const auto live = cur->live_slots.load(std::memory_order_relaxed);
+                if (cap > live)
+                    total_spare += (cap - live);
             }
             for (const RegionDesc* cur = partial_lists_[sc].head; cur != nullptr; cur = cur->next) {
-                if (cur->live_slots == 0 || cur->bump_cursor == 0)
+                const auto live = cur->live_slots.load(std::memory_order_relaxed);
+                const auto bump = cur->bump_cursor.load(std::memory_order_relaxed);
+                const auto cap = cur->capacity_slots.load(std::memory_order_relaxed);
+                if (live == 0 || bump == 0)
                     continue;
-                if (cur->live_slots * 2 >= cur->bump_cursor)
+                if (live * 2 >= bump)
                     continue;
-                const std::size_t self_spare = cur->capacity_slots > cur->live_slots
-                                                   ? (cur->capacity_slots - cur->live_slots)
-                                                   : 0;
-                if (total_spare - self_spare < cur->live_slots)
+                const std::size_t self_spare = cap > live ? (cap - live) : 0;
+                if (total_spare - self_spare < live)
                     continue;
-                if (!sparsest || cur->live_slots < sparsest->live_slots)
+                if (!sparsest || live < sparsest->live_slots.load(std::memory_order_relaxed))
                     sparsest = cur;
             }
         }
@@ -545,10 +666,9 @@ public:
     void note_evacuation(std::uint64_t evacuated_objs) noexcept {
         if (evacuated_objs == 0 || is_destroyed())
             return;
-        std::scoped_lock lock(mu_);
-        ++evacuations_total_;
-        evacuated_objs_total_ += evacuated_objs;
-        maybe_scavenge_locked(/*force_all=*/false);
+        evacuations_total_.fetch_add(1, std::memory_order_relaxed);
+        evacuated_objs_total_.fetch_add(evacuated_objs, std::memory_order_relaxed);
+        (void)maybe_scavenge_standalone(/*force_all=*/false);
     }
 
     [[nodiscard]] StatsSnapshot snapshot() const noexcept {
@@ -556,42 +676,46 @@ public:
         out.region_size_bytes = region_bytes_;
         if (is_destroyed())
             return out;
-        std::scoped_lock lock(mu_);
-        out.superblocks = superblocks_.size();
-        out.regions_l1 = l1_active_count_;
-        out.regions_l3 = large_blocks_.size();
-        out.l3_bytes = l3_live_bytes_;
-        out.returned_pages = returned_pages_total_;
-        out.returned_bytes = returned_bytes_total_;
-        out.evacuations_total = evacuations_total_;
-        out.evacuated_objs_total = evacuated_objs_total_;
+        const std::size_t sb_count = superblock_count_.load(std::memory_order_acquire);
+        out.superblocks = sb_count;
+        out.regions_l1 = l1_active_count_.load(std::memory_order_relaxed);
+        {
+            std::scoped_lock lock(large_mu_);
+            out.regions_l3 = large_blocks_.size();
+        }
+        out.l3_bytes = l3_live_bytes_.load(std::memory_order_relaxed);
+        out.returned_pages = returned_pages_total_.load(std::memory_order_relaxed);
+        out.returned_bytes = returned_bytes_total_.load(std::memory_order_relaxed);
+        out.evacuations_total = evacuations_total_.load(std::memory_order_relaxed);
+        out.evacuated_objs_total = evacuated_objs_total_.load(std::memory_order_relaxed);
 
         std::uint64_t l2_committed = 0;
         std::uint64_t l2_live = 0;
-        std::uint64_t l1_committed = l1_active_count_ * region_bytes_;
+        std::uint64_t l1_committed = out.regions_l1 * region_bytes_;
         std::uint64_t free_committed = 0;
 
-        for (const auto* sb : superblocks_) {
+        for (std::size_t si = 0; si < sb_count; ++si) {
+            const auto* sb = superblocks_[si].load(std::memory_order_acquire);
             if (!sb)
                 continue;
-            for (const auto& reg : sb->regions) {
+            for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri) {
+                const auto& reg = sb->regions[ri];
                 ++out.regions_total;
-                if (reg.tier == Tier::L2Shared) {
+                const Tier tier = reg.tier.load(std::memory_order_relaxed);
+                if (tier == Tier::L2Shared) {
                     ++out.regions_l2;
+                    const auto bump = reg.bump_cursor.load(std::memory_order_relaxed);
+                    const auto live = reg.live_slots.load(std::memory_order_relaxed);
+                    const auto slot = reg.slot_size.load(std::memory_order_relaxed);
                     // Demand-paged OS commitment: only pages up to bump_cursor
                     // have been touched and backed by physical RAM.
-                    const std::uint64_t touched =
-                        static_cast<std::uint64_t>(reg.bump_cursor) * reg.slot_size;
+                    const std::uint64_t touched = static_cast<std::uint64_t>(bump) * slot;
                     const std::uint64_t reg_committed = std::min<std::uint64_t>(
                         region_bytes_, (touched + kOsPageBytes - 1) & ~(kOsPageBytes - 1));
                     l2_committed += reg_committed;
-                    const std::uint64_t reg_live =
-                        static_cast<std::uint64_t>(reg.live_slots) * reg.slot_size;
-                    l2_live += reg_live;
+                    l2_live += static_cast<std::uint64_t>(live) * slot;
                     const std::uint64_t pct =
-                        reg.bump_cursor > 0
-                            ? (static_cast<std::uint64_t>(reg.live_slots) * 100) / reg.bump_cursor
-                            : 0;
+                        bump > 0 ? (static_cast<std::uint64_t>(live) * 100) / bump : 0;
                     if (pct < 25)
                         ++out.occ_hist[0];
                     else if (pct < 50)
@@ -600,9 +724,9 @@ public:
                         ++out.occ_hist[2];
                     else
                         ++out.occ_hist[3];
-                } else if (reg.tier == Tier::Free) {
+                } else if (tier == Tier::Free) {
                     ++out.regions_free;
-                    if (reg.scavenged)
+                    if (reg.scavenged.load(std::memory_order_relaxed))
                         ++out.regions_scavenged;
                     else
                         free_committed += region_bytes_;
@@ -610,8 +734,8 @@ public:
             }
         }
 
-        out.committed_bytes = l1_committed + l2_committed + free_committed + l3_live_bytes_;
-        out.live_bytes = l1_committed + l2_live + l3_live_bytes_;
+        out.committed_bytes = l1_committed + l2_committed + free_committed + out.l3_bytes;
+        out.live_bytes = l1_committed + l2_live + out.l3_bytes;
         out.free_bytes =
             (out.committed_bytes > out.live_bytes) ? (out.committed_bytes - out.live_bytes) : 0;
         if (l2_committed > 0) {
@@ -622,75 +746,138 @@ public:
     }
 
 private:
+    friend struct RegionTlsHolder;
+
+    static void destroy_tls_cache(RegionThreadCache* tc) noexcept {
+        if (!tc)
+            return;
+        const bool alive = tc->alive && tc->alive->load(std::memory_order_acquire);
+        if (alive && tc->heap != nullptr) {
+            RegionHeap& heap = *tc->heap;
+            heap.flush_cache_bins(*tc, /*all=*/true, /*trigger_scavenge=*/false);
+            heap.release_worker_regions(tc->worker_id);
+            (void)heap.maybe_scavenge_standalone(/*force_all=*/false);
+        }
+        delete tc;
+    }
+
+    [[nodiscard]] RegionThreadCache* find_thread_cache() noexcept {
+        auto& holder = region_tls_holder();
+        if (RegionThreadCache* last = holder.last; last != nullptr && last->heap == this &&
+                                                   last->alive &&
+                                                   last->alive->load(std::memory_order_acquire))
+            return last;
+        for (std::size_t i = 0; i < holder.count; ++i) {
+            RegionThreadCache* c = holder.caches[i];
+            if (c != nullptr && c->heap == this && c->alive &&
+                c->alive->load(std::memory_order_acquire)) {
+                holder.last = c;
+                return c;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] RegionThreadCache* get_thread_cache() noexcept {
+        if (RegionThreadCache* existing = find_thread_cache())
+            return existing;
+        auto& holder = region_tls_holder();
+        if (holder.count == holder.caches.size()) [[unlikely]] {
+            RegionThreadCache* victim = holder.caches[0];
+            if (holder.last == victim)
+                holder.last = nullptr;
+            for (std::size_t i = 1; i < holder.count; ++i)
+                holder.caches[i - 1] = holder.caches[i];
+            holder.caches[--holder.count] = nullptr;
+            destroy_tls_cache(victim);
+        }
+        auto* cache = new (std::nothrow) RegionThreadCache();
+        if (cache == nullptr)
+            return nullptr;
+        cache->heap = this;
+        cache->worker_id = next_worker_id_.fetch_add(1, std::memory_order_relaxed) + 1;
+        cache->alive = alive_;
+        holder.caches[holder.count++] = cache;
+        holder.last = cache;
+        return cache;
+    }
+
+    [[nodiscard]] RegionDesc* region_for_ptr(const void* ptr) const noexcept {
+        const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
+        const auto sb_base = addr & ~kSuperblockMask;
+        const auto* sb = reinterpret_cast<const SuperblockHeader*>(sb_base);
+        const auto data_start = sb_base + sb->data_offset;
+        if (addr < data_start)
+            return nullptr;
+        const std::size_t rel = static_cast<std::size_t>(addr - data_start);
+        const std::size_t idx = rel >> sb->region_shift;
+        if (idx >= sb->num_regions) [[unlikely]]
+            return nullptr;
+        return const_cast<RegionDesc*>(&sb->regions[idx]);
+    }
+
     void* alloc_large(std::size_t bytes) noexcept {
         const std::size_t req = std::max<std::size_t>(bytes, kOsPageBytes);
         const std::size_t map_bytes = (req + kOsPageBytes - 1) & ~(kOsPageBytes - 1);
         void* ptr = platform::map_anonymous(map_bytes);
         if (!ptr)
             return nullptr;
-        std::scoped_lock lock(mu_);
+        std::scoped_lock lock(large_mu_);
         large_blocks_.emplace(ptr, LargeBlock{ptr, map_bytes, bytes});
-        l3_live_bytes_ += map_bytes;
+        l3_live_bytes_.fetch_add(map_bytes, std::memory_order_relaxed);
         return ptr;
     }
 
     bool free_large(void* ptr) noexcept {
         LargeBlock blk{};
         {
-            std::scoped_lock lock(mu_);
+            std::scoped_lock lock(large_mu_);
             auto it = large_blocks_.find(ptr);
             if (it == large_blocks_.end())
                 return false;
             blk = it->second;
             large_blocks_.erase(it);
-            if (l3_live_bytes_ >= blk.map_bytes)
-                l3_live_bytes_ -= blk.map_bytes;
-            returned_bytes_total_ += blk.map_bytes;
-            returned_pages_total_ += blk.map_bytes / kOsPageBytes;
+            l3_live_bytes_.fetch_sub(blk.map_bytes, std::memory_order_relaxed);
+            returned_bytes_total_.fetch_add(blk.map_bytes, std::memory_order_relaxed);
+            returned_pages_total_.fetch_add(blk.map_bytes / kOsPageBytes,
+                                            std::memory_order_relaxed);
         }
         platform::unmap_anonymous(blk.map_base, blk.map_bytes);
         return true;
     }
 
-    RegionDesc* find_region_locked(const void* ptr) const noexcept {
-        const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
-        const auto sb_base = addr & ~kSuperblockMask;
-        auto it = sb_by_base_.find(sb_base);
-        if (it == sb_by_base_.end())
-            return nullptr;
-        Superblock* sb = it->second;
-        const std::size_t reg_idx = static_cast<std::size_t>(addr - sb_base) >> region_shift_;
-        if (reg_idx >= sb->regions.size())
-            return nullptr;
-        return &sb->regions[reg_idx];
-    }
-
     bool grow_superblock_locked() noexcept {
+        const std::size_t count = superblock_count_.load(std::memory_order_relaxed);
+        if (count >= kMaxSuperblocks) [[unlikely]]
+            return false;
         void* base = platform::map_superblock_2m();
         if (!base)
             return false;
-        auto* sb = new Superblock();
-        sb->base = static_cast<std::uint8_t*>(base);
-        sb->id = static_cast<std::uint32_t>(superblocks_.size());
-        sb->regions.resize(regions_per_sb_);
+        auto* sb = std::construct_at(static_cast<SuperblockHeader*>(base));
+        sb->magic = kSuperblockMagic;
+        sb->id = static_cast<std::uint32_t>(count);
+        sb->num_regions = static_cast<std::uint32_t>(regions_per_sb_);
+        sb->data_offset = kMetadataBytes;
+        sb->region_shift = region_shift_;
+        sb->region_bytes = region_bytes_;
         for (std::size_t idx = 0; idx < regions_per_sb_; ++idx) {
             RegionDesc& reg = sb->regions[idx];
-            reg.base = sb->base + idx * region_bytes_;
+            reg.base = static_cast<std::uint8_t*>(base) + kMetadataBytes + idx * region_bytes_;
             reg.region_bytes = region_bytes_;
             reg.superblock_id = sb->id;
-            reg.tier = Tier::Free;
-            reg.scavenged = true; // Freshly mmap'd pages are uncommitted demand-zero.
+            reg.tier.store(Tier::Free, std::memory_order_relaxed);
+            reg.scavenged.store(true, std::memory_order_relaxed);
             free_list_.push_back(&reg);
         }
-        superblocks_.push_back(sb);
-        sb_by_base_.emplace(reinterpret_cast<std::uintptr_t>(base), sb);
+        superblocks_[count].store(sb, std::memory_order_release);
+        superblock_count_.store(count + 1, std::memory_order_release);
         return true;
     }
 
     RegionDesc* pop_free_region_locked() noexcept {
         // Prefer an already-committed (non-scavenged) free region to avoid page faults.
         for (RegionDesc* cur = free_list_.head; cur != nullptr; cur = cur->next) {
-            if (!cur->scavenged) {
+            if (!cur->scavenged.load(std::memory_order_relaxed)) {
                 free_list_.remove(cur);
                 return cur;
             }
@@ -702,72 +889,306 @@ private:
         return free_list_.pop_front();
     }
 
-    RegionDesc* pick_active_region_locked(std::size_t sc, const RegionDesc* exclude,
-                                          bool prefer_dense) noexcept {
-        RegionDesc* best = nullptr;
-        // Scan partial regions: prefer fullest non-full region (best-fit) to keep
-        // occupancy high and allow sparse regions to drain completely empty.
-        int scanned = 0;
-        const int max_scan = prefer_dense ? 64 : 16;
-        for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr && scanned < max_scan;
-             cur = cur->next, ++scanned) {
-            if (cur == exclude)
-                continue;
-            if (!best || cur->live_slots > best->live_slots)
-                best = cur;
-        }
-        if (best)
-            return best;
-
-        RegionDesc* reg = pop_free_region_locked();
-        if (!reg)
-            return nullptr;
-        reg->tier = Tier::L2Shared;
-        reg->scavenged = false;
-        reg->in_full_list = false;
-        reg->size_class = static_cast<std::uint8_t>(sc);
-        reg->slot_size = static_cast<std::uint16_t>(kSizeClasses[sc]);
-        reg->capacity_slots = static_cast<std::uint32_t>(region_bytes_ / reg->slot_size);
-        reg->bump_cursor = 0;
-        reg->live_slots = 0;
+    void configure_l2_locked(RegionDesc* reg, std::size_t sc) noexcept {
+        reg->tier.store(Tier::L2Shared, std::memory_order_relaxed);
+        reg->scavenged.store(false, std::memory_order_relaxed);
+        reg->in_full_list.store(false, std::memory_order_relaxed);
+        reg->size_class.store(static_cast<std::uint8_t>(sc), std::memory_order_relaxed);
+        const auto slot = kSizeClasses[sc];
+        reg->slot_size.store(static_cast<std::uint16_t>(slot), std::memory_order_relaxed);
+        reg->capacity_slots.store(static_cast<std::uint32_t>(region_bytes_ / slot),
+                                  std::memory_order_relaxed);
+        reg->bump_cursor.store(0, std::memory_order_relaxed);
+        reg->live_slots.store(0, std::memory_order_relaxed);
+        reg->checked_out = 0;
+        reg->owner_tid.store(0, std::memory_order_relaxed);
         reg->free_head = nullptr;
-        partial_lists_[sc].push_front(reg);
-        return reg;
+        (void)reg->remote_free_head.exchange(nullptr, std::memory_order_acquire);
     }
 
-    void* alloc_slot_from_region_locked(RegionDesc* reg, std::size_t sc) noexcept {
-        void* slot = nullptr;
-        if (reg->free_head) {
+    [[nodiscard]] bool region_has_free_locked(const RegionDesc* reg) const noexcept {
+        return reg->free_head != nullptr || reg->bump_cursor.load(std::memory_order_relaxed) <
+                                                reg->capacity_slots.load(std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] FreeNode* pop_region_slot_locked(RegionDesc* reg) noexcept {
+        if (reg->free_head != nullptr) {
             FreeNode* node = reg->free_head;
             reg->free_head = node->next;
-            slot = node;
-        } else if (reg->bump_cursor < reg->capacity_slots) {
-            slot = reg->base + static_cast<std::size_t>(reg->bump_cursor) * reg->slot_size;
-            ++reg->bump_cursor;
+            return node;
+        }
+        const auto bump = reg->bump_cursor.load(std::memory_order_relaxed);
+        const auto cap = reg->capacity_slots.load(std::memory_order_relaxed);
+        if (bump < cap) {
+            reg->bump_cursor.store(bump + 1, std::memory_order_relaxed);
+            const auto slot = reg->slot_size.load(std::memory_order_relaxed);
+            return reinterpret_cast<FreeNode*>(reg->base + static_cast<std::size_t>(bump) * slot);
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] std::uint32_t drain_remote_region_locked(RegionDesc* reg) noexcept {
+        FreeNode* list = reg->remote_free_head.exchange(nullptr, std::memory_order_acquire);
+        if (list == nullptr)
+            return 0;
+        std::uint32_t count = 0;
+        while (list != nullptr) {
+            FreeNode* next = list->next;
+            list->next = reg->free_head;
+            reg->free_head = list;
+            list = next;
+            ++count;
+        }
+        reg->checked_out = reg->checked_out >= count ? (reg->checked_out - count) : 0;
+        return count;
+    }
+
+    void move_to_partial_locked(RegionDesc* reg, std::size_t sc) noexcept {
+        if (!reg->in_full_list.load(std::memory_order_relaxed))
+            return;
+        full_lists_[sc].remove(reg);
+        reg->in_full_list.store(false, std::memory_order_relaxed);
+        partial_lists_[sc].push_front(reg);
+    }
+
+    void move_to_full_locked(RegionDesc* reg, std::size_t sc) noexcept {
+        if (reg->in_full_list.load(std::memory_order_relaxed))
+            return;
+        partial_lists_[sc].remove(reg);
+        reg->in_full_list.store(true, std::memory_order_relaxed);
+        full_lists_[sc].push_front(reg);
+    }
+
+    void make_region_free_locked(RegionDesc* reg, std::size_t sc) noexcept {
+        if (reg->in_full_list.load(std::memory_order_relaxed)) {
+            full_lists_[sc].remove(reg);
+            reg->in_full_list.store(false, std::memory_order_relaxed);
         } else {
-            return nullptr;
-        }
-        ++reg->live_slots;
-        l2_live_bytes_ += reg->slot_size;
-        if (reg->live_slots >= reg->capacity_slots) {
             partial_lists_[sc].remove(reg);
-            reg->in_full_list = true;
-            full_lists_[sc].push_front(reg);
         }
-        return slot;
+        reg->tier.store(Tier::Free, std::memory_order_relaxed);
+        reg->scavenged.store(false, std::memory_order_relaxed);
+        reg->slot_size.store(0, std::memory_order_relaxed);
+        reg->capacity_slots.store(0, std::memory_order_relaxed);
+        reg->bump_cursor.store(0, std::memory_order_relaxed);
+        reg->live_slots.store(0, std::memory_order_relaxed);
+        reg->checked_out = 0;
+        reg->owner_tid.store(0, std::memory_order_relaxed);
+        reg->free_head = nullptr;
+        (void)reg->remote_free_head.exchange(nullptr, std::memory_order_acquire);
+        std::scoped_lock lk(list_mu_);
+        free_list_.push_front(reg);
+    }
+
+    bool refill_bin(RegionThreadCache& tc, std::size_t sc, RegionCacheBin& bin) noexcept {
+        std::unique_lock lock(shard_mu_[sc]);
+        // Drain remote frees sitting on our own full regions first so stolen
+        // frees recycle into this worker's TCache immediately.
+        int drained_scan = 0;
+        for (RegionDesc* cur = full_lists_[sc].head; cur != nullptr && drained_scan < 32;) {
+            RegionDesc* next = cur->next;
+            if (cur->owner_tid.load(std::memory_order_relaxed) == tc.worker_id) {
+                const std::uint32_t moved = drain_remote_region_locked(cur);
+                if (moved > 0) {
+                    if (cur->checked_out == 0) {
+                        make_region_free_locked(cur, sc);
+                    } else if (cur->free_head != nullptr) {
+                        move_to_partial_locked(cur, sc);
+                    }
+                }
+            }
+            cur = next;
+            ++drained_scan;
+        }
+
+        RegionDesc* best = nullptr;
+        int scanned = 0;
+        for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr && scanned < 16;
+             cur = cur->next, ++scanned) {
+            const auto owner = cur->owner_tid.load(std::memory_order_relaxed);
+            if (owner != 0 && owner != tc.worker_id)
+                continue;
+            if (!best || cur->live_slots.load(std::memory_order_relaxed) >
+                             best->live_slots.load(std::memory_order_relaxed))
+                best = cur;
+        }
+        RegionDesc* reg = best;
+        if (reg == nullptr) {
+            {
+                std::scoped_lock lk(list_mu_);
+                reg = pop_free_region_locked();
+            }
+            if (reg != nullptr) {
+                configure_l2_locked(reg, sc);
+                partial_lists_[sc].push_front(reg);
+            }
+        }
+        if (reg == nullptr) {
+            // Out of fresh regions (OOM): share a partial region as a last resort.
+            for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr; cur = cur->next) {
+                reg = cur;
+                break;
+            }
+            if (reg == nullptr)
+                return false;
+        } else if (best != nullptr) {
+            const std::uint32_t moved = drain_remote_region_locked(reg);
+            if (moved > 0 && reg->checked_out == 0) {
+                // Reuse it below as an ordinary active region.
+            }
+        }
+        if (reg->owner_tid.load(std::memory_order_relaxed) == 0)
+            reg->owner_tid.store(tc.worker_id, std::memory_order_release);
+
+        std::size_t took = 0;
+        while (bin.count < RegionCacheBin::kCapacity) {
+            FreeNode* node = pop_region_slot_locked(reg);
+            if (node == nullptr)
+                break;
+            bin.nodes[bin.count] = node;
+            bin.regions[bin.count] = reg;
+            ++bin.count;
+            ++reg->checked_out;
+            ++took;
+        }
+        if (!region_has_free_locked(reg)) {
+            move_to_full_locked(reg, sc);
+        } else {
+            move_to_partial_locked(reg, sc);
+        }
+        return took > 0;
+    }
+
+    bool flush_bin(RegionThreadCache& tc, std::size_t sc, RegionCacheBin& bin, std::size_t n,
+                   bool trigger_scavenge) noexcept {
+        (void)tc;
+        if (bin.count == 0 || n == 0)
+            return false;
+        n = std::min(n, bin.count);
+        bool freed_any = false;
+        {
+            std::unique_lock lock(shard_mu_[sc]);
+            for (std::size_t k = 0; k < n; ++k) {
+                --bin.count;
+                FreeNode* node = bin.nodes[bin.count];
+                RegionDesc* reg = bin.regions[bin.count];
+                if (reg->tier.load(std::memory_order_relaxed) != Tier::L2Shared)
+                    continue;
+                if (reg->checked_out > 0)
+                    --reg->checked_out;
+                if (reg->checked_out == 0) {
+                    make_region_free_locked(reg, sc);
+                    freed_any = true;
+                    continue;
+                }
+                node->next = reg->free_head;
+                reg->free_head = node;
+                if (reg->in_full_list.load(std::memory_order_relaxed))
+                    move_to_partial_locked(reg, sc);
+            }
+        }
+        if (freed_any && trigger_scavenge)
+            (void)maybe_scavenge_standalone(/*force_all=*/false);
+        return freed_any;
+    }
+
+    void flush_cache_bins(RegionThreadCache& tc, bool all, bool trigger_scavenge) noexcept {
+        for (std::size_t sc = 0; sc < kNumSizeClasses; ++sc) {
+            RegionCacheBin& bin = tc.bins[sc];
+            if (bin.count == 0)
+                continue;
+            const std::size_t n = all ? bin.count : (RegionCacheBin::kCapacity / 2);
+            (void)flush_bin(tc, sc, bin, n, trigger_scavenge);
+        }
+    }
+
+    void release_worker_regions(std::uint64_t worker_id) noexcept {
+        const std::size_t sb_count = superblock_count_.load(std::memory_order_acquire);
+        for (std::size_t sc = 0; sc < kNumSizeClasses; ++sc) {
+            std::unique_lock lock(shard_mu_[sc]);
+            for (std::size_t si = 0; si < sb_count; ++si) {
+                auto* sb = superblocks_[si].load(std::memory_order_acquire);
+                if (!sb)
+                    continue;
+                for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri) {
+                    RegionDesc& reg = sb->regions[ri];
+                    if (reg.tier.load(std::memory_order_relaxed) != Tier::L2Shared)
+                        continue;
+                    if (reg.size_class.load(std::memory_order_relaxed) != sc)
+                        continue;
+                    if (reg.owner_tid.load(std::memory_order_relaxed) != worker_id)
+                        continue;
+                    (void)drain_remote_region_locked(&reg);
+                    reg.owner_tid.store(0, std::memory_order_relaxed);
+                    if (reg.checked_out == 0) {
+                        make_region_free_locked(&reg, sc);
+                    } else if (reg.free_head != nullptr) {
+                        move_to_partial_locked(&reg, sc);
+                    }
+                }
+            }
+        }
+    }
+
+    void drain_all_remote_frees() noexcept {
+        const std::size_t sb_count = superblock_count_.load(std::memory_order_acquire);
+        for (std::size_t sc = 0; sc < kNumSizeClasses; ++sc) {
+            std::unique_lock lock(shard_mu_[sc]);
+            for (std::size_t si = 0; si < sb_count; ++si) {
+                auto* sb = superblocks_[si].load(std::memory_order_acquire);
+                if (!sb)
+                    continue;
+                for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri) {
+                    RegionDesc& reg = sb->regions[ri];
+                    if (reg.tier.load(std::memory_order_relaxed) != Tier::L2Shared)
+                        continue;
+                    if (reg.size_class.load(std::memory_order_relaxed) != sc)
+                        continue;
+                    const std::uint32_t moved = drain_remote_region_locked(&reg);
+                    if (moved == 0)
+                        continue;
+                    if (reg.checked_out == 0) {
+                        make_region_free_locked(&reg, sc);
+                    } else if (reg.free_head != nullptr) {
+                        move_to_partial_locked(&reg, sc);
+                    }
+                }
+            }
+        }
+    }
+
+    std::size_t maybe_scavenge_standalone(bool force_all) noexcept {
+        if (is_destroyed())
+            return 0;
+        std::scoped_lock lock(list_mu_);
+        return maybe_scavenge_locked(force_all);
     }
 
     std::size_t maybe_scavenge_locked(bool force_all) noexcept {
         if (!platform::page_return_enabled())
             return 0;
-        const std::size_t live_est =
-            l2_live_bytes_ + l3_live_bytes_ + l1_active_count_ * region_bytes_;
+        std::size_t live_est = l3_live_bytes_.load(std::memory_order_relaxed) +
+                               l1_active_count_.load(std::memory_order_relaxed) * region_bytes_;
+        const std::size_t sb_count = superblock_count_.load(std::memory_order_acquire);
+        for (std::size_t si = 0; si < sb_count; ++si) {
+            const auto* sb = superblocks_[si].load(std::memory_order_acquire);
+            if (!sb)
+                continue;
+            for (std::uint32_t ri = 0; ri < sb->num_regions; ++ri) {
+                const auto& reg = sb->regions[ri];
+                if (reg.tier.load(std::memory_order_relaxed) == Tier::L2Shared) {
+                    live_est +=
+                        static_cast<std::size_t>(reg.live_slots.load(std::memory_order_relaxed)) *
+                        static_cast<std::size_t>(reg.slot_size.load(std::memory_order_relaxed));
+                }
+            }
+        }
         const std::size_t reserve =
             force_all ? region_bytes_ : std::max<std::size_t>(base_reserve_bytes_, live_est / 4);
 
         std::size_t committed_free = 0;
         for (RegionDesc* cur = free_list_.head; cur != nullptr; cur = cur->next) {
-            if (!cur->scavenged)
+            if (!cur->scavenged.load(std::memory_order_relaxed))
                 committed_free += region_bytes_;
         }
         if (committed_free <= reserve)
@@ -776,15 +1197,15 @@ private:
         std::size_t scavenged_bytes = 0;
         for (RegionDesc* cur = free_list_.tail; cur != nullptr && committed_free > reserve;
              cur = cur->prev) {
-            if (cur->scavenged)
+            if (cur->scavenged.load(std::memory_order_relaxed))
                 continue;
             const std::size_t ret = platform::return_pages_thp_safe(cur->base, cur->region_bytes);
-            cur->scavenged = true;
+            cur->scavenged.store(true, std::memory_order_relaxed);
             committed_free -= region_bytes_;
             if (ret > 0) {
                 scavenged_bytes += ret;
-                returned_bytes_total_ += ret;
-                returned_pages_total_ += ret / kOsPageBytes;
+                returned_bytes_total_.fetch_add(ret, std::memory_order_relaxed);
+                returned_pages_total_.fetch_add(ret / kOsPageBytes, std::memory_order_relaxed);
             }
         }
         return scavenged_bytes;
@@ -795,22 +1216,32 @@ private:
     std::size_t regions_per_sb_;
     std::size_t base_reserve_bytes_;
 
-    mutable std::mutex mu_;
+    std::mutex list_mu_;
+    std::array<std::mutex, kNumSizeClasses> shard_mu_;
+    mutable std::mutex large_mu_;
     std::atomic<bool> destroyed_{false};
-    std::vector<Superblock*> superblocks_;
-    std::unordered_map<std::uintptr_t, Superblock*> sb_by_base_;
+    std::shared_ptr<std::atomic<bool>> alive_;
+    std::atomic<std::uint64_t> next_worker_id_{0};
+    std::array<std::atomic<SuperblockHeader*>, kMaxSuperblocks> superblocks_{};
+    std::atomic<std::size_t> superblock_count_{0};
     std::unordered_map<void*, LargeBlock> large_blocks_;
     std::array<RegionList, kNumSizeClasses> partial_lists_{};
     std::array<RegionList, kNumSizeClasses> full_lists_{};
     RegionList free_list_{};
-    std::uint64_t l1_active_count_ = 0;
-    std::uint64_t l2_live_bytes_ = 0;
-    std::uint64_t l3_live_bytes_ = 0;
-    std::uint64_t returned_pages_total_ = 0;
-    std::uint64_t returned_bytes_total_ = 0;
-    std::uint64_t evacuations_total_ = 0;
-    std::uint64_t evacuated_objs_total_ = 0;
+    std::atomic<std::uint64_t> l1_active_count_{0};
+    std::atomic<std::uint64_t> l3_live_bytes_{0};
+    std::atomic<std::uint64_t> returned_pages_total_{0};
+    std::atomic<std::uint64_t> returned_bytes_total_{0};
+    std::atomic<std::uint64_t> evacuations_total_{0};
+    std::atomic<std::uint64_t> evacuated_objs_total_{0};
 };
+
+inline RegionTlsHolder::~RegionTlsHolder() {
+    for (std::size_t i = 0; i < count; ++i)
+        RegionHeap::destroy_tls_cache(caches[i]);
+    count = 0;
+    last = nullptr;
+}
 
 // Weak/strong SSOT hook so libaura_tl_arena.so, libaura_test_objects.so, and
 // aura share a single process-wide RegionHeap, while standalone tests without
@@ -835,14 +1266,14 @@ public:
 
 private:
     void* do_allocate(std::size_t bytes, std::size_t alignment) override {
-        void* ptr = global_heap().alloc(bytes, alignment);
+        void* ptr = global_heap().alloc_direct(bytes, alignment);
         if (!ptr)
             throw std::bad_alloc();
         return ptr;
     }
 
-    void do_deallocate(void* ptr, std::size_t bytes, std::size_t /*alignment*/) override {
-        global_heap().free_sized(ptr, bytes);
+    void do_deallocate(void* ptr, std::size_t bytes, std::size_t alignment) override {
+        global_heap().free_sized_aligned(ptr, bytes, alignment);
     }
 
     [[nodiscard]] bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {

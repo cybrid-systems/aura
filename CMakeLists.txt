@@ -5744,6 +5744,11 @@ aura_add_issue_test(test_locked_string_heap)
 aura_issue_test_link_light(test_locked_string_heap)
 add_dependencies(all_test_issue_targets test_locked_string_heap)
 
+# RegionHeap (#6110) lock-free TCache + cross-thread remote-free chaos test.
+aura_add_issue_test_standalone(test_region_heap_alloc)
+aura_issue_test_link_light(test_region_heap_alloc)
+add_dependencies(all_test_issue_targets test_region_heap_alloc)
+
 # Issue #5722: CellHeap must reject the 16M-cell cap with length_error before
 # ensure_block indexes blocks_[kMaxBlocks] (the soak's 0x1000000 SIGSEGV).
 aura_add_issue_test_standalone(test_cell_heap_capacity)

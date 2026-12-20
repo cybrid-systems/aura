@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1003 | Preferred destination suites |
-| **Total scanned** | **1003** | |
+| `tests/core/test_*.cpp` | 1004 | Preferred destination suites |
+| **Total scanned** | **1004** | |
 
 ### Related artifacts
 
@@ -37,7 +37,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 111 | 111 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 295 | 295 | P0 — high volume; strong domain suite foothold |
-| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
+| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 123 | 123 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 62 | 62 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 92 | 92 | P2 — link-profile heavy; migrate AC smoke first |
@@ -960,6 +960,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/reflect/test_reflect_pattern_hygiene_batch.cpp`
 - `tests/compiler/test_regex_redos_timeout.cpp`
 - `tests/core/test_region_dense_atomic.cpp`
+- `tests/core/test_region_heap_alloc.cpp`
 - `tests/compiler/test_region_priority_deopt_throttle.cpp`
 - `tests/compiler/test_reload_recovery_query.cpp`
 - `tests/compiler/test_relower_fallback_reason.cpp`
@@ -1649,13 +1650,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_rollback_latest.cpp` (—) [domain_suite, theme_compiler] — AC1: source has no second all_mutations() ID walk inside rollback-latest
 - `tests/core/test_workspace_state_lock.cpp` (—) [domain_suite, theme_core] — tests/core/test_workspace_state_lock.cpp — Issue #1994 (F-004), retargeted
 
-### `fiber_orch` — Fiber / orchestration / steal / Guard (122)
+### `fiber_orch` — Fiber / orchestration / steal / Guard (123)
 
 **Target:** tests/core/test_fiber_resume_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P1 — domain suite already collapses many obs gates
 
-#### domain/ (122)
+#### domain/ (123)
 
 - `tests/compiler/test_adaptive_compile_queue.cpp` (—) [small, domain_suite, theme_compiler] — enqueue, >=2 worker threads observed, all jobs completed, bounded queue.
 - `tests/orch/test_agent_apply_mutex.cpp` (—) [large, domain_suite, theme_orch] — AC1: No process-static mutex on orch spawn apply path (grep clean).
@@ -1745,6 +1746,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/serve/test_prompt6_epoch_atomic_visibility_fiber_steal.cpp` (—) [domain_suite, theme_serve] — test_prompt6_epoch_atomic_visibility_fiber_steal.cpp — Issue #739:
 - `tests/compiler/test_prompt6_full_memory_safety_fuzz_stress.cpp` (—) [domain_suite, theme_compiler] — test_prompt6_full_memory_safety_fuzz_stress.cpp — Issue #602:
 - `tests/compiler/test_propagate_marker_cycle_guard.cpp` (—) [domain_suite, theme_compiler] — Issue #1679/#1682/#1782 (#1978 renamed): issue# moved from filename to header.
+- `tests/core/test_region_heap_alloc.cpp` (—) [domain_suite, theme_core] — RegionHeap (#6110) lock-free TCache + cross-thread remote-free chaos test.
 - `tests/serve/test_residual_defer_steal_hard_and.cpp` (—) [large, domain_suite, theme_serve] — AC1: Hard + residual non-zero after clear → fiber Cancel+Done; hard-fail +1
 - `tests/serve/test_residual_force_safepoint.cpp` (—) [domain_suite, theme_serve] — Issue #2636 — residual reclaim body-age + env-opt-in force-safepoint
 - `tests/core/test_restore_children_structural_lock.cpp` (—) [domain_suite, theme_core] — Issue #2959 — dual topology restore (children_+parent_) under one
