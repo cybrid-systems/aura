@@ -3951,6 +3951,12 @@ void Evaluator::seal_workspace_env(Env* env) {
             vals.push_back(b.second);
         for (const auto& b : env->bindings_symid())
             vals.push_back(b.second);
+        for (const auto& v : env->export_views()) {
+            if (!v.table || v.table->detached.load(std::memory_order_acquire))
+                continue;
+            for (const auto& e : v.table->entries)
+                vals.push_back(e.value);
+        }
     }
     // Issue #5374: ONE walk for the whole binding set. The per-value walk
     // repeated the captured-env-frame walk for every binding (a module

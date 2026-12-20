@@ -219,9 +219,35 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
         if (mod_idx >= ev.modules_.size())
             return make_void();
         EvalValue result = make_void();
-        auto& bindings = ev.modules_[mod_idx]->bindings();
-        for (auto it = bindings.rbegin(); it != bindings.rend(); ++it) {
-            auto sidx = ev.string_heap_.mint(it->first);
+        auto* mod_env = ev.modules_[mod_idx];
+        std::vector<std::string> names;
+        std::unordered_set<std::string> seen;
+        auto push_name = [&](const std::string& nm) {
+            if (seen.insert(nm).second)
+                names.push_back(nm);
+        };
+        for (const auto& [nm, _] : std::as_const(*mod_env).bindings())
+            push_name(nm);
+        if (mod_env->has_export_views()) {
+            auto collect_view = [&](const ExportTableView& v) {
+                if (!v.table || v.table->detached.load(std::memory_order_acquire))
+                    return;
+                for (const auto& e : v.table->entries) {
+                    if (!v.prefix.empty())
+                        push_name(v.prefix + e.name);
+                    push_name(e.name);
+                }
+            };
+            for (const auto& v : mod_env->export_views()) {
+                if (v.table) {
+                    for (const auto& tv : v.table->transitive_views)
+                        collect_view(tv);
+                }
+                collect_view(v);
+            }
+        }
+        for (auto it = names.rbegin(); it != names.rend(); ++it) {
+            auto sidx = ev.string_heap_.mint(*it);
             auto pid = ev.pairs_.size();
             ev.pairs_.push_back({make_string(sidx), result});
             result = make_pair(pid);
@@ -287,112 +313,44 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
         // (parity with historical top_-only injection for std requires).
         auto* loaded_env = ev.modules_[mod_idx];
         Env* inject = ev.require_inject_env_ ? ev.require_inject_env_ : &ev.top_;
-        // Issue #5306: a binding this module only imported is a re-export.
-        // Warn and record the module that installed that same value, not
-        // the file that required it. A later define in this module stores
-        // a different value, so the require path stays the provider.
-        auto unwrap_bind = [&ev](EvalValue v) {
-            if (is_cell(v)) {
-                const auto ci = as_cell_id(v);
-                if (ci < ev.cells_.size())
-                    return EvalValue(static_cast<EvalValue>(ev.cells_[ci]));
-            }
-            return v;
-        };
-        auto provider_for = [&](const std::string& name, const EvalValue& val) -> std::string {
-            const auto env_it = ev.import_bind_origin_.find(loaded_env);
-            if (env_it == ev.import_bind_origin_.end())
-                return path;
-            const auto name_it = env_it->second.find(name);
-            if (name_it == env_it->second.end())
-                return path;
-            if (unwrap_bind(name_it->second.value) != unwrap_bind(val))
-                return path;
-            return name_it->second.module;
-        };
-        // Issue #5374: the injection binds a whole export set at once with
-        // per-bind seals off. Issue #6020: loaded_env was already sealed by
-        // the module loader before it entered the module cache, so sealing
-        // every injected export again only repeated the full closure/frame/
-        // hash walk on each (cached) require.
-        auto inject_one = [&](const std::string& name, const EvalValue& val) {
-            // Issue #6020/#6022: a module's env contains every transitive
-            // import it inherited, and every (require) re-injected that whole
-            // set into its caller and top_. Appending identical bindings made
-            // top_env grow to >1M duplicate entries (and closure captures
-            // copied all of them), so every GC root scan walked millions of
-            // duplicate roots. Skip an injection into an env that already
-            // holds the exact same binding value; real overwrites still warn
-            // and bind as before.
-            if (auto old = inject->lookup_local_binding(name); !(old && *old == val)) {
-                // Issue #5198: warn when this require overwrites a name a
-                // different module already installed here. The bind still
-                // happens. The top_ mirror of a nested require is not a second
-                // warning (the caller's require is the direct inject below).
-                ev.warn_import_overwrite(inject, name, val, provider_for(name, val));
-                inject->bind(name, val, /*seal=*/false);
-            }
-            // Nested module load: also publish on top_ so top-level after
-            // (require "m" all:) can still resolve shared std names if the
-            // nested require was the first introduction (e.g. only m required
-            // std/mutate). Skip double-bind when inject is already top_.
-            if (inject != &ev.top_) {
-                if (auto old_top = ev.top_.lookup_local_binding(name);
-                    !(old_top && *old_top == val))
-                    ev.top_.bind(name, val, /*seal=*/false);
-            }
-        };
+        // Issue #6101: 用不可变共享 ExportTable + ExportTableView 挂载替代逐条拷贝注入。
+        // 挂载为 O(1)，仅在本地已有同名 define 冲突时执行 Copy-on-Shadow 覆盖写入。
         const bool inj_timing = ::aura::boot_timing::enabled();
         const auto inj_t0 = std::chrono::steady_clock::now();
-        std::size_t inj_n = 0;
-        if (prefix.empty()) {
-            // No prefix: inject as-is (backward compat)
-            for (auto& [name, val] : loaded_env->bindings()) {
-                inject_one(name, val);
-                ++inj_n;
-            }
-        } else {
-            // Prefix injection: bind both prefix:name and bare name for each export.
-            // Issue #5822: a module without (export ...) publishes its whole
-            // env, including what it imported itself (already prefixed by its
-            // own requires). Re-prefixing those multiplied the names at every
-            // level of a module DAG (d:c:a:x, c:a:x, ...): load time grew
-            // ~2x per level. Such a re-export is bound under its own name
-            // only — exactly what (require ... all:) binds. An export list
-            // is the module's chosen surface and is prefixed as written.
-            const bool whole_env = !ev.export_listed_envs_.contains(loaded_env);
-            const auto origin_it = ev.import_bind_origin_.find(loaded_env);
-            auto imported_here = [&](const std::string& name, const EvalValue& val) {
-                if (!whole_env || origin_it == ev.import_bind_origin_.end())
-                    return false;
-                const auto found = origin_it->second.find(name);
-                return found != origin_it->second.end() &&
-                       unwrap_bind(found->second.value) == unwrap_bind(val);
-            };
-            for (auto& [name, val] : loaded_env->bindings()) {
-                if (imported_here(name, val)) {
-                    inject_one(name, val);
-                    ++inj_n;
-                    continue;
+        auto export_tbl = ev.export_table_for_module(loaded_env, path);
+        std::size_t views_mounted = 0;
+        std::size_t shadow_writes = 0;
+        if (export_tbl) {
+            // Issue #5198 / #5238: 保留跨模块覆盖告警与核心原语覆盖告警（仅检查本模块自身导出，
+            // 且同一 (table, prefix) 已挂载在同一 env 上时跳过重复检查）。
+            if (!ev.suppress_import_warnings_ &&
+                !inject->has_mounted_export_view(export_tbl.get(), prefix)) {
+                auto check_warn = [&](const std::string& name, const EvalValue& val,
+                                      const std::string& origin_mod) {
+                    if (auto old = inject->lookup_local_binding(name); !(old && *old == val))
+                        ev.warn_import_overwrite(inject, name, val, origin_mod);
+                };
+                for (const auto& entry : export_tbl->entries) {
+                    if (!prefix.empty())
+                        check_warn(prefix + entry.name, entry.value, entry.origin_module);
+                    check_warn(entry.name, entry.value, entry.origin_module);
                 }
-                auto prefixed = prefix + name;
-                // Env::bind copies key strings — do not intern prefixed
-                // names into the workspace string heap (no psid capture).
-                // Issue #1488 / #1693: dead intern leftover polluted the heap;
-                // bind uses the stack std::string directly.
-                inject_one(prefixed, val);
-                // Also bind bare name (no prefix) so tree-walker can find it
-                inject_one(name, val);
-                ++inj_n;
+            }
+            shadow_writes += inject->mount_export_view(ExportTableView{export_tbl, prefix});
+            ++views_mounted;
+            if (inject != &ev.top_) {
+                shadow_writes += ev.top_.mount_export_view(ExportTableView{export_tbl, prefix});
+                ++views_mounted;
             }
         }
         if (inj_timing) {
-            // Issue #5374 / #6099: record injection cost, caller, and prefix
-            // mode, and attribute nested injections out of parent eval_self.
+            // Issue #5374 / #6099 / #6101: 记录视图挂载数与遮蔽写入数；
+            // binds 计为 views + shadows（保持 > 0 以兼容线性增长监测）。
             const auto inj_us = std::chrono::duration_cast<std::chrono::microseconds>(
                                     std::chrono::steady_clock::now() - inj_t0)
                                     .count();
-            ::aura::boot_timing::record_inject(path, inj_n, inj_us, !prefix.empty());
+            ::aura::boot_timing::record_inject(path, views_mounted + shadow_writes, inj_us,
+                                               !prefix.empty(), views_mounted, shadow_writes);
         }
         return make_bool(true);
     });

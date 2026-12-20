@@ -188,6 +188,12 @@ namespace {
                     add_name(b.first, prefix);
                 for (const auto& b : env->bindings_with_names())
                     add_name(b.first, prefix);
+                for (const auto& v : env->export_views()) {
+                    if (!v.table || v.table->detached.load(std::memory_order_acquire))
+                        continue;
+                    for (const auto& e : v.table->entries)
+                        add_name(e.name, v.prefix);
+                }
             }
         }
     }

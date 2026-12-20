@@ -974,6 +974,74 @@ export inline constexpr std::int64_t kNodeOccupancyRingIssue = 3629;
 // fully below, after Env). Referenced by Env's delegated-lookup member.
 export struct CapSnapshot;
 
+// Issue #6101: 不可变共享模块导出表，require 时 O(1) 挂载只读视图替代逐条拷贝注入。
+export struct ExportEntry {
+    std::string name;
+    types::EvalValue value{};
+    std::string origin_module;
+    bool is_transitive = false;
+};
+
+export struct ExportTableView;
+
+export struct ExportTable {
+    std::string module_path;
+    bool has_export_list = false;
+    std::vector<ExportEntry> entries;
+    std::unordered_map<std::string, std::size_t, Primitives::StringHash, std::equal_to<>> index;
+    // 无 (export ...) 模块的扁平去重传递视图（遵守 #5822：不重复加前缀且无递归深链）
+    std::vector<ExportTableView> transitive_views;
+    // gc_module 卸载时置 true，视图查找自动跳过已卸载模块，不悬垂也不泄露
+    mutable std::atomic<bool> detached{false};
+};
+
+export struct ExportTableView {
+    std::shared_ptr<const ExportTable> table;
+    std::string prefix;
+};
+
+[[nodiscard]] inline const ExportEntry* export_table_find_own(const ExportTable& tbl,
+                                                              std::string_view name) noexcept {
+    if (tbl.detached.load(std::memory_order_acquire))
+        return nullptr;
+    const auto found = tbl.index.find(name);
+    if (found == tbl.index.end())
+        return nullptr;
+    return &tbl.entries[found->second];
+}
+
+[[nodiscard]] inline const ExportEntry* export_view_lookup_own(const ExportTableView& view,
+                                                               std::string_view name) noexcept {
+    if (!view.table || view.table->detached.load(std::memory_order_acquire))
+        return nullptr;
+    if (!view.prefix.empty() && name.size() > view.prefix.size() && name.starts_with(view.prefix)) {
+        if (const auto* entry = export_table_find_own(*view.table, name.substr(view.prefix.size())))
+            return entry;
+    }
+    return export_table_find_own(*view.table, name);
+}
+
+[[nodiscard]] inline const ExportEntry* export_view_lookup_entry(const ExportTableView& view,
+                                                                 std::string_view name) noexcept {
+    if (const auto* entry = export_view_lookup_own(view, name))
+        return entry;
+    if (!view.table || view.table->detached.load(std::memory_order_acquire))
+        return nullptr;
+    const auto& trans_list = view.table->transitive_views;
+    for (std::size_t idx = trans_list.size(); idx > 0; --idx) {
+        if (const auto* entry = export_view_lookup_own(trans_list[idx - 1], name))
+            return entry;
+    }
+    return nullptr;
+}
+
+[[nodiscard]] inline std::optional<types::EvalValue>
+export_view_lookup(const ExportTableView& view, std::string_view name) noexcept {
+    if (const auto* entry = export_view_lookup_entry(view, name))
+        return entry->value;
+    return std::nullopt;
+}
+
 export class Env final {
 public:
     Env()
@@ -993,6 +1061,7 @@ public:
         , pool_(other.pool_.load(std::memory_order_acquire))
         , cap_snap_(other.cap_snap_)
         , capture_index_(other.capture_index_)
+        , export_views_(other.export_views_)
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
         , bindings_(other.bindings_)
         , binding_index_(other.binding_index_)
@@ -1016,6 +1085,7 @@ public:
         pool_.store(other.pool_.load(std::memory_order_acquire), std::memory_order_release);
         cap_snap_ = other.cap_snap_;
         capture_index_ = other.capture_index_;
+        export_views_ = other.export_views_;
         pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
                           std::memory_order_release);
         bindings_ = other.bindings_;
@@ -1046,6 +1116,7 @@ public:
         , pool_(other.pool_.load(std::memory_order_acquire))
         , cap_snap_(std::move(other.cap_snap_))
         , capture_index_(std::move(other.capture_index_))
+        , export_views_(std::move(other.export_views_))
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
         , bindings_(std::move(other.bindings_))
         , binding_index_(std::move(other.binding_index_))
@@ -1070,6 +1141,7 @@ public:
         pool_.store(other.pool_.load(std::memory_order_acquire), std::memory_order_release);
         cap_snap_ = std::move(other.cap_snap_);
         capture_index_ = std::move(other.capture_index_);
+        export_views_ = std::move(other.export_views_);
         pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
                           std::memory_order_release);
         bindings_ = std::move(other.bindings_);
@@ -1215,6 +1287,22 @@ public:
     [[nodiscard]] const std::shared_ptr<const CapSnapshot>& cap_snapshot() const noexcept {
         return cap_snap_;
     }
+    // Issue #6101: 只读共享模块导出表视图接口（Copy-on-Shadow）
+    [[nodiscard]] const std::vector<ExportTableView>& export_views() const noexcept {
+        return export_views_;
+    }
+    [[nodiscard]] bool has_export_views() const noexcept { return !export_views_.empty(); }
+    void clear_export_views() {
+        auto guard = lock_bindings_exclusive();
+        export_views_.clear();
+    }
+    [[nodiscard]] bool has_mounted_export_view(const ExportTable* tbl,
+                                               std::string_view prefix) const noexcept;
+    [[nodiscard]] const ExportEntry*
+    lookup_export_views_entry(std::string_view name) const noexcept;
+    [[nodiscard]] std::optional<types::EvalValue>
+    lookup_export_views(std::string_view name) const noexcept;
+    std::size_t mount_export_view(ExportTableView view);
     // Issue #5654: copy a capture frame's binding vectors and share its
     // already-built indexes. Does not hash. Param binds after this index
     // only the suffix past the capture prefix. Not set_cap_snapshot: the
@@ -1464,6 +1552,7 @@ private:
     // capture vectors (see copy_capture_vectors). Distinct from
     // cap_snap_ so nested alloc copies the vectors.
     std::shared_ptr<const CapSnapshot> capture_index_;
+    std::vector<ExportTableView> export_views_;
     std::atomic<std::uint64_t> pool_epoch_{0};
     // P0 step 2: cells_ pointer removed (was used for cell deref in
     // lookups). Bindings now always return the raw value (cell
@@ -1695,6 +1784,7 @@ export struct CapSnapshot {
     // in-place linear write drops the cache entry so the next build
     // sees the new state.
     bool has_linear = false;
+    std::vector<ExportTableView> export_views_;
     std::shared_ptr<const CapSnapshot> parent;
 };
 
@@ -1905,6 +1995,16 @@ public:
     // as bindings_symid_). 0=untracked … 4=Moved. Walked by
     // linear_post_mutate_enforce.
     std::vector<std::uint8_t> bindings_linear_ownership_state_;
+    // Issue #6101: 捕获源 Env 挂载的只读导出表视图（仅拷贝轻量 shared_ptr 列表）
+    std::vector<ExportTableView> export_views_;
+    [[nodiscard]] std::optional<types::EvalValue>
+    lookup_export_views(std::string_view name) const noexcept {
+        for (std::size_t idx = export_views_.size(); idx > 0; --idx) {
+            if (auto val = export_view_lookup(export_views_[idx - 1], name))
+                return val;
+        }
+        return std::nullopt;
+    }
     // Issue #4373: set by the Lambda walker's #4350/#4474
     // top_capture_is_live_safe branch — this frame is an EMPTY capture
     // parented at top_'s root, and the closure resolves free vars through
@@ -9894,6 +9994,12 @@ private:
     // bare require prefixes every name of these; a module without a list
     // gets only its own bindings prefixed. Dropped with the origin records.
     std::unordered_set<const Env*> export_listed_envs_;
+    // Issue #6101: 模块 Env → 不可变 ExportTable 缓存
+    std::unordered_map<const Env*, std::shared_ptr<ExportTable>> module_export_tables_;
+    std::shared_ptr<ExportTable> build_export_table(const std::string& resolved_path, Env* mod_env);
+    std::shared_ptr<const ExportTable> export_table_for_module(Env* mod_env,
+                                                               const std::string& path);
+    void detach_all_export_tables() noexcept;
     void warn_import_overwrite(Env* env, const std::string& name, const types::EvalValue& val,
                                std::string_view module_path);
     void forget_import_bind_origin(const Env* env) noexcept;

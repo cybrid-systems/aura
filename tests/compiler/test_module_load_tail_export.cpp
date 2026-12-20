@@ -939,6 +939,87 @@ static void ac4478_top_level_cannot_call() {
     }
 }
 
+// Issue #6101 (v0.3.12 I3): Read-only shared ExportTable views + Copy-on-Shadow.
+static void ac6101_export_table_views_and_shadow() {
+    std::println("\n--- #6101: ExportTable views + Copy-on-Shadow + prefix + timing ---");
+    const std::string dir = "/tmp/aura_test_mod6101";
+    std::filesystem::remove_all(dir);
+    CHECK(write_mod(dir, "base6101.aura",
+                    R"((export val-a val-b get-a)
+(define val-a 10)
+(define val-b 20)
+(define (get-a) val-a)
+)"),
+          "6101: write base6101.aura");
+    CHECK(write_mod(dir, "mid6101.aura",
+                    R"((require "base6101" all:)
+(define mid-fn (lambda (x) (+ x val-a)))
+)"),
+          "6101: write mid6101.aura (no export)");
+    CHECK(write_mod(dir, "shadow6101.aura",
+                    R"((export local-a)
+(require "base6101" all:)
+(define (local-a) (let ((val-a 999)) val-a))
+)"),
+          "6101: write shadow6101.aura");
+
+    ::aura::config::test_setenv("AURA_PATH", dir.c_str(), 1);
+    {
+        CompilerService cs;
+        auto r_req = cs.eval("(require \"base6101\" all:)");
+        CHECK(r_req.has_value() && !(is_error(*r_req) && !is_string(*r_req)),
+              "6101: require base6101 all:");
+        auto r_v1 = cs.eval("(+ val-a val-b)");
+        CHECK(r_v1 && is_int(*r_v1) && as_int(*r_v1) == 30, "6101: view resolves val-a + val-b");
+
+        // Local lexical shadow does not mutate shared ExportTable.
+        auto r_sh = cs.eval("(begin (require \"shadow6101\" all:) (local-a))");
+        CHECK(r_sh && is_int(*r_sh) && as_int(*r_sh) == 999, "6101: local shadow returns 999");
+        auto r_orig = cs.eval("(get-a)");
+        CHECK(r_orig && is_int(*r_orig) && as_int(*r_orig) == 10,
+              "6101: shared ExportTable unmutated by local shadow");
+
+        // Top-level redefine of imported cell matches per-binding injection semantics.
+        auto r_def = cs.eval("(begin (define val-b 500) val-b)");
+        CHECK(r_def && is_int(*r_def) && as_int(*r_def) == 500,
+              "6101: top-level redefine updates imported binding");
+
+        // Prefix require + no-export transitive rule (#5822).
+        auto r_pref = cs.eval("(require \"mid6101\")");
+        CHECK(r_pref.has_value() && !(is_error(*r_pref) && !is_string(*r_pref)),
+              "6101: prefix require mid6101");
+        auto r_mfn = cs.eval("(mid6101:mid-fn 5)");
+        CHECK(r_mfn && is_int(*r_mfn) && as_int(*r_mfn) == 15,
+              "6101: mid6101:mid-fn resolves via view");
+        auto r_nobad = cs.eval("(try mid6101:val-a (catch (e) -1))");
+        CHECK(r_nobad && is_int(*r_nobad) && as_int(*r_nobad) == -1,
+              "6101: #5822 transitive import not double-prefixed");
+
+        // set! on imported binding propagates identically to per-binding injection.
+        auto r_set = cs.eval("(begin (set! val-a 777) (get-a))");
+        CHECK(r_set && is_int(*r_set) && as_int(*r_set) == 777,
+              "6101: set! on imported binding visible through view and module closure");
+    }
+
+    // [inj-timing] observability: emits views= and shadows=.
+    const auto bin = aura_binary_4460();
+    if (!bin.empty()) {
+        const std::string cmd = "AURA_MOD_TIMING=1 AURA_PATH='" + dir + "' '" + bin +
+                                "' -e '(begin (require \"base6101\" all:) (display val-a))'"
+                                " >/tmp/aura-6101-out.txt 2>/tmp/aura-6101-err.txt";
+        const int rc = std::system(cmd.c_str());
+        CHECK(rc == 0, "6101: CLI with AURA_MOD_TIMING=1 exits 0");
+        std::ifstream ein("/tmp/aura-6101-err.txt");
+        const std::string err((std::istreambuf_iterator<char>(ein)), {});
+        CHECK(err.find("[inj-timing]") != std::string::npos, "6101: [inj-timing] emitted");
+        CHECK(err.find("views=") != std::string::npos, "6101: [inj-timing] reports views=");
+        CHECK(err.find("shadows=") != std::string::npos, "6101: [inj-timing] reports shadows=");
+    }
+
+    ::aura::config::test_unsetenv("AURA_PATH");
+    std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int run_test_module_load_tail_export() {
@@ -953,6 +1034,7 @@ int run_test_module_load_tail_export() {
     ac4467_user_call_arity();
     ac4471_file_lines_and_resume();
     ac4478_top_level_cannot_call();
+    ac6101_export_table_views_and_shadow();
     std::println("\n=== #2570: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

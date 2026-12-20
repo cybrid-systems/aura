@@ -607,10 +607,26 @@ std::optional<std::string> Evaluator::apply_module_export_filter(Env* mod_env) {
     // index is rebuilt — Env::lookup treats binding_index_ as
     // authoritative, and an in-place erase shifts every later slot.
     std::vector<std::pair<std::string, EvalValue>> kept;
-    kept.reserve(mod_env->bindings().size());
+    std::unordered_set<std::string> seen_kept;
+    kept.reserve(mod_env->bindings().size() + current_export_set_->size());
     for (const auto& b : std::as_const(*mod_env).bindings()) {
-        if (current_export_set_->count(b.first))
+        if (current_export_set_->count(b.first)) {
             kept.push_back(b);
+            seen_kept.insert(b.first);
+        }
+    }
+    // Issue #6101: 显式 (export ...) 中若包含从 require 视图 re-export 的名字，
+    // 从 export_views_ 物化到模块导出列表，随后清空 export_views_ 阻断未导出项泄漏。
+    if (mod_env->has_export_views()) {
+        for (const auto& exp : *current_export_set_) {
+            if (seen_kept.contains(exp))
+                continue;
+            if (auto v = mod_env->lookup_export_views(exp)) {
+                kept.emplace_back(exp, *v);
+                seen_kept.insert(exp);
+            }
+        }
+        mod_env->clear_export_views();
     }
     mod_env->replace_string_bindings(kept);
     export_listed_envs_.insert(mod_env); // Issue #5822
@@ -1241,6 +1257,8 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         modules_.push_back(mod_env);
         module_cache_[resolved] = mod_idx;
         module_arena_ptrs_[resolved] = &mod_arena;
+        if (mod_env != nullptr)
+            module_export_tables_[mod_env] = build_export_table(resolved, mod_env);
     }
     // Issue #1668: do not string_heap_.push_back(resolved) — display name
     // lives in module_names_; the bare heap push never captured an index
@@ -1329,6 +1347,16 @@ bool Evaluator::gc_module(const std::string& path) {
             }
     }
 
+    // Issue #6101: 卸载模块前标记对应 ExportTable 为 detached，确保残留视图不悬垂且不再命中。
+    if (mod_idx < modules_.size() && modules_[mod_idx] != nullptr) {
+        if (auto et = module_export_tables_.find(modules_[mod_idx]);
+            et != module_export_tables_.end()) {
+            if (et->second)
+                et->second->detached.store(true, std::memory_order_release);
+            module_export_tables_.erase(et);
+        }
+    }
+
     // Reset the module arena. ASTArena v4 (#131) now runs ~Env() on
     // every arena-allocated object as part of reset(), so we no
     // longer need to call env->~Env() manually here — that was the
@@ -1367,6 +1395,98 @@ bool Evaluator::gc_module(const std::string& path) {
         functor_instance_cache_.erase(fic_it);
 
     return true;
+}
+
+std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& resolved_path,
+                                                           Env* mod_env) {
+    auto tbl = std::make_shared<ExportTable>();
+    tbl->module_path = resolved_path;
+    tbl->has_export_list = export_listed_envs_.contains(mod_env);
+    if (mod_env == nullptr)
+        return tbl;
+
+    auto unwrap = [this](types::EvalValue v) {
+        if (types::is_cell(v)) {
+            const auto ci = types::as_cell_id(v);
+            if (ci < cells_.size())
+                return types::EvalValue(static_cast<types::EvalValue>(cells_[ci]));
+        }
+        return v;
+    };
+    const auto origin_it = import_bind_origin_.find(mod_env);
+    auto origin_for = [&](const std::string& name, const types::EvalValue& val) -> std::string {
+        if (origin_it == import_bind_origin_.end())
+            return resolved_path;
+        const auto found = origin_it->second.find(name);
+        if (found == origin_it->second.end())
+            return resolved_path;
+        if (unwrap(found->second.value) != unwrap(val))
+            return resolved_path;
+        return found->second.module;
+    };
+
+    const auto local_binds = std::as_const(*mod_env).bindings();
+    tbl->entries.reserve(local_binds.size());
+    tbl->index.reserve(local_binds.size() * 2 + 1);
+    for (const auto& [name, val] : local_binds) {
+        auto it = tbl->index.find(name);
+        if (it != tbl->index.end()) {
+            tbl->entries[it->second].value = val;
+            tbl->entries[it->second].origin_module = origin_for(name, val);
+        } else {
+            const std::size_t idx = tbl->entries.size();
+            tbl->entries.push_back(ExportEntry{name, val, origin_for(name, val), false});
+            tbl->index.emplace(tbl->entries.back().name, idx);
+        }
+    }
+
+    if (!tbl->has_export_list && mod_env->has_export_views()) {
+        auto append_dedup = [&](const ExportTableView& v) {
+            if (!v.table || v.table->detached.load(std::memory_order_acquire))
+                return;
+            std::erase_if(tbl->transitive_views, [&](const ExportTableView& cur) {
+                return cur.table.get() == v.table.get() && cur.prefix == v.prefix;
+            });
+            tbl->transitive_views.push_back(v);
+        };
+        for (const auto& view : mod_env->export_views()) {
+            if (!view.table || view.table->detached.load(std::memory_order_acquire))
+                continue;
+            for (const auto& tv : view.table->transitive_views)
+                append_dedup(tv);
+            append_dedup(view);
+        }
+    }
+    return tbl;
+}
+
+std::shared_ptr<const ExportTable> Evaluator::export_table_for_module(Env* mod_env,
+                                                                      const std::string& path) {
+    if (mod_env == nullptr)
+        return nullptr;
+    {
+        std::shared_lock<std::shared_mutex> mod_lock(module_mtx_);
+        if (auto it = module_export_tables_.find(mod_env);
+            it != module_export_tables_.end() && it->second &&
+            !it->second->detached.load(std::memory_order_acquire)) {
+            return it->second;
+        }
+    }
+    auto tbl = build_export_table(path, mod_env);
+    {
+        std::unique_lock<std::shared_mutex> mod_lock(module_mtx_);
+        module_export_tables_[mod_env] = tbl;
+    }
+    return tbl;
+}
+
+void Evaluator::detach_all_export_tables() noexcept {
+    for (auto& [env_ptr, tbl] : module_export_tables_) {
+        (void)env_ptr;
+        if (tbl)
+            tbl->detached.store(true, std::memory_order_release);
+    }
+    module_export_tables_.clear();
 }
 
 } // namespace aura::compiler

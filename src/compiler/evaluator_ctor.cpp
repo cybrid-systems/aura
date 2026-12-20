@@ -685,6 +685,8 @@ Evaluator::~Evaluator() {
     primitives_detail::release_terminal_buffer_registry();
 
     defuse_index_destroy(&defuse_index_);
+    detach_all_export_tables();
+    top_.clear_export_views();
     modules_.clear();
     module_cache_.clear();
     module_arena_ptrs_.clear();
@@ -734,6 +736,8 @@ void Evaluator::discard_offload_job_state() {
         std::unique_lock<std::shared_mutex> workspace_lock(workspace_mtx_, std::defer_lock);
         std::lock(module_lock, workspace_lock);
         defuse_index_destroy(&defuse_index_);
+        detach_all_export_tables();
+        top_.clear_export_views();
         modules_.clear();
         module_cache_.clear();
         module_arena_ptrs_.clear();

@@ -588,6 +588,23 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             return *hit;
         }
     }
+    // Issue #6101: 本地绑定未命中时逆序查询只读导出表视图（Copy-on-Shadow：本地优先）
+    if (!skip_local && !export_views_.empty()) {
+        if (auto v = lookup_export_views(n)) {
+            if (is_shared_top_env() && is_cell(*v)) {
+                auto& ce = top_env_cache_slot(n);
+                ce.owner = owner_;
+                ce.env = this;
+                ce.instance_id = owner_->instance_id();
+                ce.gen = top_gen;
+                ce.name.assign(n);
+                ce.value = *v;
+                ce.has_value = true;
+                ce.valid = true;
+            }
+            return *v;
+        }
+    }
     if (is_shared_top_env() && !skip_local && parent_ == nullptr && !cap_snap_) {
         auto& ce = top_env_cache_slot(n);
         ce.owner = owner_;
@@ -622,6 +639,11 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
         for (const CapSnapshot* snap = cap_snap_.get(); snap; snap = snap->parent.get()) {
             if (auto it = snap->name_index_.find(n); it != snap->name_index_.end())
                 return snap->bindings_[it->second].second;
+            for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend();
+                 ++vit) {
+                if (auto v = export_view_lookup(*vit, n))
+                    return v;
+            }
         }
     }
     // Issue #4595: a live-safe EMPTY capture (#4350/#4474 — lambda created
@@ -651,8 +673,10 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     // real local/parameter with the same-named global.
     const bool host_empty_capture4595 =
         aura::serve::g_current_fiber == nullptr && bindings_.empty() && bindings_symid_.empty();
-    if (owner_ && parent_ == nullptr && host_empty_capture4595 &&
-        (!cap_snap_ || (cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) ||
+    if (owner_ && parent_ == nullptr && host_empty_capture4595 && export_views_.empty() &&
+        (!cap_snap_ ||
+         ((cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) &&
+          cap_snap_->export_views_.empty()) ||
          cap_snap_->live_safe_top)) {
         // Issue #4717: this consult reads the SHARED top env arrays from a
         // (private) capture env, so the lookup-entry guard covers this env,
@@ -666,6 +690,14 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                     return owner_->cells()[ci];
             }
             return *b;
+        }
+        if (auto v = owner_->top_env().lookup_export_views(n)) {
+            if (is_cell(*v)) {
+                auto ci = as_cell_id(*v);
+                if (ci < owner_->cells().size())
+                    return owner_->cells()[ci];
+            }
+            return *v;
         }
     }
     // Issue #4717: the array reads above are done; do NOT straddle the    // EnvFrame shard walk
@@ -702,11 +734,20 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             // locals, the same order the hop's own lookup uses. Without
             // this a (catch (e) p) inside a closure body read p as
             // unbound (or as a same-named primitive / global).
+            if (!p->export_views_.empty()) {
+                if (auto v = p->lookup_export_views(n))
+                    return v;
+            }
             if (p->cap_snap_) {
                 for (const CapSnapshot* snap = p->cap_snap_.get(); snap;
                      snap = snap->parent.get()) {
                     if (auto it = snap->name_index_.find(n); it != snap->name_index_.end())
                         return snap->bindings_[it->second].second;
+                    for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend();
+                         ++vit) {
+                        if (auto v = export_view_lookup(*vit, n))
+                            return v;
+                    }
                 }
             }
         }
@@ -812,6 +853,16 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             // shard (materialize / alloc), and an `eval` body holds the
             // top-env EXCLUSIVE bracket across its program, so the two orders
             // deadlocked (parallel fiber bodies, 0% CPU).
+            if (!pfr.export_views_.empty()) {
+                if (auto v = pfr.lookup_export_views(n)) {
+                    if (is_cell(*v)) {
+                        auto ci = as_cell_id(*v);
+                        if (ci < owner_->cells().size())
+                            return owner_->cells()[ci];
+                    }
+                    return *v;
+                }
+            }
             const EnvId next_frame = pfr.parent_id;
             const bool at_root_frame = (cur == 0 && owner_ != nullptr);
             hop_rlock.unlock();
@@ -837,6 +888,14 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                     }
                     return *b;
                 }
+                if (auto v = owner_->top_env().lookup_export_views(n)) {
+                    if (is_cell(*v)) {
+                        auto ci = as_cell_id(*v);
+                        if (ci < owner_->cells().size())
+                            return owner_->cells()[ci];
+                    }
+                    return *v;
+                }
             }
             cur = next_frame;
         }
@@ -857,6 +916,14 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                         return owner_->cells()[ci];
                 }
                 return *b;
+            }
+            if (auto v = owner_->top_env().lookup_export_views(n)) {
+                if (is_cell(*v)) {
+                    auto ci = as_cell_id(*v);
+                    if (ci < owner_->cells().size())
+                        return owner_->cells()[ci];
+                }
+                return *v;
             }
         }
     }
@@ -897,6 +964,8 @@ std::optional<EvalValue> Env::lookup_binding(std::string_view n) const {
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
     if (auto slot = find_name_slot(n))
         return bindings_[*slot].second;
+    if (auto v = lookup_export_views(n))
+        return v;
     return parent_ ? parent_->lookup_binding(n) : std::nullopt;
 }
 
@@ -1162,6 +1231,8 @@ void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prim
     pool_epoch_.store(pool_ptr ? pool_ptr->intern_epoch() : 0, std::memory_order_release);
     cap_snap_ = std::move(snap_ptr);
     capture_index_.reset();
+    if (!export_views_.empty())
+        export_views_.clear();
     bindings_.clear();
     if (!binding_index_.empty())
         binding_index_.clear();
@@ -1214,6 +1285,8 @@ void Env::release_call_frame_refs() noexcept {
         symid_index_.clear();
     cap_snap_.reset();
     capture_index_.reset();
+    if (!export_views_.empty())
+        export_views_.clear();
     name_mirror_deferred_ = false;
 }
 
@@ -1523,6 +1596,70 @@ aura::core::VoidResult Env::set_linear_ownership_state_by_name(std::string_view 
 // (O(n) copy) and then reverse-scanned the copy (O(n) scan) — O(n²) for
 // a module export set (1.5 s for 4 000 names). This probes the O(1)
 // name index; small envs (no index) keep the reverse scan.
+bool Env::has_mounted_export_view(const ExportTable* tbl, std::string_view prefix) const noexcept {
+    if (tbl == nullptr)
+        return false;
+    auto bind_guard = lock_bindings_shared();
+    for (const auto& v : export_views_) {
+        if (v.table.get() == tbl && v.prefix == prefix)
+            return true;
+    }
+    return false;
+}
+
+const ExportEntry* Env::lookup_export_views_entry(std::string_view n) const noexcept {
+    for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
+        if (const auto* e = export_view_lookup_entry(*it, n))
+            return e;
+    }
+    return nullptr;
+}
+
+std::optional<types::EvalValue> Env::lookup_export_views(std::string_view n) const noexcept {
+    if (const auto* e = lookup_export_views_entry(n))
+        return e->value;
+    return std::nullopt;
+}
+
+std::size_t Env::mount_export_view(ExportTableView view) {
+    if (!view.table)
+        return 0;
+    auto bind_guard = lock_bindings_exclusive();
+    // 若已挂载相同 (table, prefix)，移至末尾以保持「后 require 优先」并防止列表膨胀
+    std::erase_if(export_views_, [&](const ExportTableView& cur) {
+        return cur.table.get() == view.table.get() && cur.prefix == view.prefix;
+    });
+    // Copy-on-Shadow 反向覆盖：若本地已 define 过与新视图冲突的名字，用新视图值覆盖本地槽位
+    std::size_t shadow_overrides = 0;
+    if (!bindings_.empty()) {
+        ensure_name_mirror();
+        std::vector<std::pair<std::string, types::EvalValue>> overrides;
+        if (!binding_index_.empty()) {
+            for (const auto& [name, slot] : binding_index_) {
+                if (const auto* e = export_view_lookup_entry(view, name)) {
+                    if (slot < bindings_.size() && bindings_[slot].second != e->value)
+                        overrides.emplace_back(name, e->value);
+                }
+            }
+        } else {
+            for (const auto& [name, val] : bindings_) {
+                if (const auto* e = export_view_lookup_entry(view, name)) {
+                    if (val != e->value)
+                        overrides.emplace_back(name, e->value);
+                }
+            }
+        }
+        for (const auto& [name, val] : overrides) {
+            bind(name, val, /*seal=*/false);
+            ++shadow_overrides;
+        }
+    }
+    export_views_.push_back(std::move(view));
+    if (is_shared_top_env() && owner_ != nullptr)
+        owner_->note_top_binding_changed();
+    return shadow_overrides;
+}
+
 std::optional<types::EvalValue> Env::lookup_local_binding(std::string_view n) const {
     // The pre (!n.empty()) is on the declaration in evaluator.ixx.
     auto bind_guard = lock_bindings_shared(); // #4717 shared top env
@@ -1530,6 +1667,8 @@ std::optional<types::EvalValue> Env::lookup_local_binding(std::string_view n) co
     // suffix. A shared capture index covers the prefix. Small envs scan.
     if (auto slot = find_name_slot(n))
         return bindings_[*slot].second;
+    if (!export_views_.empty())
+        return lookup_export_views(n);
     return std::nullopt;
 }
 
@@ -1547,16 +1686,35 @@ std::optional<types::EvalValue> Env::lookup_by_symid(aura::ast::SymId s) const {
     // Issue #5654: find_symid_slot also reads the shared capture index.
     if (auto slot = find_symid_slot(s))
         return bindings_symid_[*slot].second;
+    // Issue #6101: SymId 未命中本地绑定时，解析名字并查只读导出表视图
+    if (!export_views_.empty()) {
+        const auto* p = pool_.load(std::memory_order_acquire);
+        if (!p && owner_)
+            p = owner_->canonical_pool();
+        if (p) {
+            const auto name = p->resolve(s);
+            if (!name.empty()) {
+                if (auto v = lookup_export_views(name))
+                    return v;
+            }
+        }
+    }
     // Issue #4350: delegated capture bindings — resolve the query SymId
     // to its name in THIS env's pool, then match the shared snapshot's
     // NAME index. String keys are pool-independent; a raw SymId compare
     // against the snapshot's pool-local keys is the #4351/#4352
     // collision face (symid-first lookups included).
     if (cap_snap_ && pool_) {
-        if (auto it =
-                cap_snap_->name_index_.find(pool_.load(std::memory_order_acquire)->resolve(s));
-            it != cap_snap_->name_index_.end())
-            return cap_snap_->bindings_[it->second].second;
+        const auto name = pool_.load(std::memory_order_acquire)->resolve(s);
+        for (const CapSnapshot* snap = cap_snap_.get(); snap; snap = snap->parent.get()) {
+            if (auto it = snap->name_index_.find(name); it != snap->name_index_.end())
+                return snap->bindings_[it->second].second;
+            for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend();
+                 ++vit) {
+                if (auto v = export_view_lookup(*vit, name))
+                    return v;
+            }
+        }
     }
     // Issue #4717: local array reads done - release before the chain walk.
     bind_guard.unlock();
@@ -1923,6 +2081,8 @@ std::optional<types::EvalValue> EnvFrame::lookup_local(const std::string& n) con
                 ->second; // sentinel returned; deref happens at caller (Evaluator chain or legacy)
         }
     }
+    if (!export_views_.empty())
+        return lookup_export_views(n);
     return std::nullopt;
 }
 
@@ -1987,6 +2147,8 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         fr.bindings_.clear();
         fr.bindings_symid_.clear();
         fr.bindings_linear_ownership_state_.clear();
+        if (!fr.export_views_.empty())
+            fr.export_views_.clear();
         fr.parent_id = parent_id;
         fr.primitives_ = primitives;
         fr.pool_ = nullptr;
@@ -2175,6 +2337,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     // Dual-path capture: preserve string-keyed cells (Define without pool).
     auto bs = e.bindings();
     fr.bindings_.assign(bs.begin(), bs.end());
+    fr.export_views_ = e.export_views();
     // Issue #4351/#4352: record the pool the SymId keys were interned in.
     // SymIds are pool-local; a raw-id match against keys from a DIFFERENT
     // pool is a collision (e.g. `cons`@loaded-pool == `foldl`@prelude-pool
@@ -2455,6 +2618,7 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
         ns->token = g_cap_snapshot_token.fetch_add(1, std::memory_order_relaxed);
         ns->bindings_symid_ = cfr.bindings_symid_;
         ns->bindings_ = cfr.bindings_;
+        ns->export_views_ = cfr.export_views_;
         ns->symid_index_.reserve(ns->bindings_symid_.size() * 2 + 1);
         for (std::size_t i = 0; i < ns->bindings_symid_.size(); ++i)
             ns->symid_index_[ns->bindings_symid_[i].first] = i;
@@ -5063,6 +5227,14 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
             continue;
         }
         auto v = sym_pool_ok ? fr.lookup_local_by_symid(s) : std::nullopt;
+        if (!v.has_value() && !fr.export_views_.empty()) {
+            const auto* resolve_pool = query_pool ? query_pool : fr.pool_;
+            if (resolve_pool) {
+                const auto name = resolve_pool->resolve(s);
+                if (!name.empty())
+                    v = fr.lookup_export_views(name);
+            }
+        }
         if (v.has_value()) {
             auto val = *v;
             if (is_cell(val)) {
@@ -5777,12 +5949,19 @@ static bool cap_snap_cell(const std::shared_ptr<const CapSnapshot>& root, std::s
     cell_out.reset();
     for (const CapSnapshot* snap = root.get(); snap; snap = snap->parent.get()) {
         auto it = snap->name_index_.find(n);
-        if (it == snap->name_index_.end())
-            continue;
-        const auto& bound = snap->bindings_[it->second].second;
-        if (is_cell(bound))
-            cell_out = as_cell_id(bound);
-        return true;
+        if (it != snap->name_index_.end()) {
+            const auto& bound = snap->bindings_[it->second].second;
+            if (is_cell(bound))
+                cell_out = as_cell_id(bound);
+            return true;
+        }
+        for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend(); ++vit) {
+            if (auto val = export_view_lookup(*vit, n)) {
+                if (is_cell(*val))
+                    cell_out = as_cell_id(*val);
+                return true;
+            }
+        }
     }
     return false;
 }
@@ -5837,6 +6016,16 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
             }
         }
     }
+    if (!export_views_.empty()) {
+        if (auto v = lookup_export_views(n)) {
+            if (is_cell(*v)) {
+                auto ci = as_cell_id(*v);
+                if (ci < cells->size())
+                    return &(*cells)[ci];
+            }
+            return nullptr;
+        }
+    }
     // Issue #4350: set! writes the capture-snapshot cell.
     if (cap_snap_) {
         std::optional<std::uint64_t> snap_cell;
@@ -5857,8 +6046,10 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     // Issue #5059: both arrays empty, not just the legacy string mirror.
     const bool host_empty_capture4595 =
         aura::serve::g_current_fiber == nullptr && bindings_.empty() && bindings_symid_.empty();
-    if (owner_ && parent_ == nullptr && host_empty_capture4595 &&
-        (!cap_snap_ || (cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) ||
+    if (owner_ && parent_ == nullptr && host_empty_capture4595 && export_views_.empty() &&
+        (!cap_snap_ ||
+         ((cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) &&
+          cap_snap_->export_views_.empty()) ||
          cap_snap_->live_safe_top)) {
         auto top_bind_guard = owner_->top_env().lock_bindings_shared(); // #4717
         // Issue #5838: the live top env answers from its O(1) name index;
@@ -5968,6 +6159,14 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
             }
             return nullptr;
         }
+        if (auto v = owner_->top_env().lookup_export_views(n)) {
+            if (is_cell(*v)) {
+                auto ci = as_cell_id(*v);
+                if (ci < cells->size())
+                    return &(*cells)[ci];
+            }
+            return nullptr;
+        }
     }
     return nullptr;
 }
@@ -6047,6 +6246,13 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
             }
         }
     }
+    if (!export_views_.empty()) {
+        if (auto v = lookup_export_views(n)) {
+            if (is_cell(*v))
+                return as_cell_id(*v);
+            return std::nullopt;
+        }
+    }
     // Issue #4350: set! writes the capture-snapshot cell.
     if (cap_snap_) {
         std::optional<std::uint64_t> snap_cell;
@@ -6064,8 +6270,10 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // Issue #5059: both arrays empty, not just the legacy string mirror.
     const bool host_empty_capture4595 =
         aura::serve::g_current_fiber == nullptr && bindings_.empty() && bindings_symid_.empty();
-    if (owner_ && parent_ == nullptr && host_empty_capture4595 &&
-        (!cap_snap_ || (cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) ||
+    if (owner_ && parent_ == nullptr && host_empty_capture4595 && export_views_.empty() &&
+        (!cap_snap_ ||
+         ((cap_snap_->bindings_.empty() && cap_snap_->bindings_symid_.empty()) &&
+          cap_snap_->export_views_.empty()) ||
          cap_snap_->live_safe_top)) {
         auto top_bind_guard = owner_->top_env().lock_bindings_shared(); // #4717
         // Issue #5838: the live top env answers from its O(1) name index.
@@ -6073,6 +6281,11 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
             const auto& b = owner_->top_env().bindings_[*slot].second;
             if (is_cell(b))
                 return as_cell_id(b);
+            return std::nullopt;
+        }
+        if (auto v = owner_->top_env().lookup_export_views(n)) {
+            if (is_cell(*v))
+                return as_cell_id(*v);
             return std::nullopt;
         }
     }
@@ -6128,6 +6341,14 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
                     }
                 }
             }
+            if (!f.export_views_.empty()) {
+                if (auto v = f.lookup_export_views(n)) {
+                    if (is_cell(*v))
+                        return as_cell_id(*v);
+                    if (!behind)
+                        return std::nullopt;
+                }
+            }
             cur = f.parent_id;
         }
         // Fall through to parent_ walk + live top_ (#2870).
@@ -6138,6 +6359,13 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
             if (b.first == n) {
                 if (is_cell(b.second))
                     return as_cell_id(b.second);
+                return std::nullopt;
+            }
+        }
+        if (!p->export_views_.empty()) {
+            if (auto v = p->lookup_export_views(n)) {
+                if (is_cell(*v))
+                    return as_cell_id(*v);
                 return std::nullopt;
             }
         }
@@ -6171,6 +6399,11 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
                     return as_cell_id(b);
                 return std::nullopt;
             }
+        }
+        if (auto v = owner_->top_env().lookup_export_views(n)) {
+            if (is_cell(*v))
+                return as_cell_id(*v);
+            return std::nullopt;
         }
     }
     return std::nullopt;

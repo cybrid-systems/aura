@@ -2398,6 +2398,27 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         for (std::size_t i = 0; i < cells_.size(); ++i)
             roots.push_back(cells_.load_slot(CellSlotId::from_size(i)));
     }
+    // Issue #6101: 去重扫描所有活跃 ExportTable，确保视图引用的模块导出值 100% GC 可达。
+    std::unordered_set<const ExportTable*> visited_export_tables;
+    auto push_export_table = [&](const std::shared_ptr<const ExportTable>& tbl) {
+        if (!tbl || tbl->detached.load(std::memory_order_acquire))
+            return;
+        if (!visited_export_tables.insert(tbl.get()).second)
+            return;
+        for (const auto& entry : tbl->entries)
+            roots.push_back(entry.value);
+        for (const auto& tv : tbl->transitive_views) {
+            if (tv.table && !tv.table->detached.load(std::memory_order_acquire) &&
+                visited_export_tables.insert(tv.table.get()).second) {
+                for (const auto& te : tv.table->entries)
+                    roots.push_back(te.value);
+            }
+        }
+    };
+    auto push_export_views = [&](const std::vector<ExportTableView>& views) {
+        for (const auto& v : views)
+            push_export_table(v.table);
+    };
     auto push_env = [&](const Env& e) {
         // Issue #4717: e may be the shared top env, appended by another body.
         auto bind_guard = e.lock_bindings_shared();
@@ -2414,7 +2435,12 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             for (const auto& b : sym)
                 roots.push_back(b.second);
         }
+        push_export_views(e.export_views());
     };
+    for (const auto& [env_ptr, tbl] : module_export_tables_) {
+        (void)env_ptr;
+        push_export_table(tbl);
+    }
     push_env(top_env());
     if (require_inject_env_)
         push_env(*require_inject_env_);

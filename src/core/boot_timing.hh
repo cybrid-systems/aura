@@ -89,6 +89,8 @@ struct ProcessState {
 
     std::atomic<std::int64_t> sum_inject_us{0};
     std::atomic<std::int64_t> sum_inject_binds{0};
+    std::atomic<std::int64_t> sum_inject_views{0};
+    std::atomic<std::int64_t> sum_inject_shadows{0};
     std::atomic<std::int64_t> inject_calls{0};
 
     std::atomic<std::int64_t> top_level_mod_total_us{0};
@@ -195,7 +197,7 @@ inline void record_ir_cache_hit(bool hit) noexcept {
 }
 
 inline void record_inject(std::string_view target_path, std::size_t binds, std::int64_t inject_us,
-                          bool has_prefix) {
+                          bool has_prefix, std::size_t views = 0, std::size_t shadows = 0) {
     if (!enabled())
         return;
     auto& s = state();
@@ -209,18 +211,22 @@ inline void record_inject(std::string_view target_path, std::size_t binds, std::
     }
     s.sum_inject_us.fetch_add(inject_us, std::memory_order_relaxed);
     s.sum_inject_binds.fetch_add(static_cast<std::int64_t>(binds), std::memory_order_relaxed);
+    s.sum_inject_views.fetch_add(static_cast<std::int64_t>(views), std::memory_order_relaxed);
+    s.sum_inject_shadows.fetch_add(static_cast<std::int64_t>(shadows), std::memory_order_relaxed);
     s.inject_calls.fetch_add(1, std::memory_order_relaxed);
 
     const std::string_view mode = has_prefix ? std::string_view("prefix") : std::string_view("all");
     if (text_enabled()) {
-        std::println(std::cerr, "[inj-timing] {} binds={} inject={}us caller={} mode={}",
-                     target_path, binds, inject_us, caller, mode);
+        std::println(std::cerr,
+                     "[inj-timing] {} binds={} views={} shadows={} inject={}us caller={} mode={}",
+                     target_path, binds, views, shadows, inject_us, caller, mode);
     }
     if (json_enabled()) {
         std::println(std::cerr,
-                     "{{\"type\":\"inj-timing\",\"path\":\"{}\",\"binds\":{},\"inject_us\":{},"
-                     "\"caller\":\"{}\",\"mode\":\"{}\"}}",
-                     json_escape(target_path), binds, inject_us, json_escape(caller), mode);
+                     "{{\"type\":\"inj-timing\",\"path\":\"{}\",\"binds\":{},\"views\":{},"
+                     "\"shadows\":{},\"inject_us\":{},\"caller\":\"{}\",\"mode\":\"{}\"}}",
+                     json_escape(target_path), binds, views, shadows, inject_us,
+                     json_escape(caller), mode);
     }
 }
 
