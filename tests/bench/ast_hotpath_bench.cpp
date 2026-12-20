@@ -267,6 +267,7 @@ bool run_children_stable() {
             warm.flat.for_each_stable_child(warm.parent_ids.front(), [](auto) {});
         }
         auto wl = build();
+        wl.flat.for_each_stable_child(wl.parent_ids.front(), [](auto) {});
         g_allocations = 0;
         g_count_allocations = true;
         new_total_us = time_us([&] {
