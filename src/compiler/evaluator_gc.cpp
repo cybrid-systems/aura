@@ -3402,12 +3402,12 @@ namespace {
     // heap or frees it twice. Naming the stages and checking the edge makes
     // that visible.
     enum class SweepStage : std::uint8_t {
-        Pairs = 0,
         // Issue #6060: cells are swept before the long pair/string/vector
         // passes. A cycle that spans several slices under runner load must
         // free dead cells early so the cell freelist refills before the
         // mutator's per-safepoint allocations exhaust it and grow the pool.
-        Cells = 1,
+        Cells = 0,
+        Pairs = 1,
         Strings = 2,
         Vectors = 3,
         Hashes = 4,
@@ -3418,7 +3418,7 @@ namespace {
     constexpr bool inc_gc_sweep_stage_legal(SweepStage from, SweepStage to) noexcept {
         if (from == to)
             return true; // idempotent re-entry
-        if (to == SweepStage::Pairs)
+        if (to == SweepStage::Cells)
             return true; // only a new cycle may restart the pass
         return static_cast<std::uint8_t>(to) >= static_cast<std::uint8_t>(from);
     }
@@ -3545,7 +3545,7 @@ struct Evaluator::IncGcState {
     std::atomic<bool> satb_overflowed{false};
 
     // Incremental sweep cursor & running totals.
-    SweepStage sweep_stage = SweepStage::Pairs;
+    SweepStage sweep_stage = SweepStage::Cells;
     std::size_t sweep_cursor = 0;
     std::size_t live_pairs = 0;
     // Issue #5744: sticky-mark-bit generational collector state.
@@ -6015,7 +6015,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             inc_gc_marking_.store(false, std::memory_order_release);
             st.set_satb_active(false);
             inc_gc_move_phase(st.phase, IncGcPhase::Sweeping);
-            inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Pairs);
+            inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
             st.sweep_cursor = 0;
             st.live_pairs = 0;
             st.live_strings = 0;
@@ -6229,7 +6229,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             minor_blocks_per_chunk = slice_overdue ? 1 : 2;
 
             if (st.sweep_stage == SweepStage::Pairs) {
-                // Stage 0: pairs_
+                // Stage 1: pairs_
                 std::scoped_lock lock(alloc_storage_lock_);
                 const std::size_t pair_n = std::min(st.n_pairs, pairs_.size());
                 if (aura_tw_blocked_wait_collect_active() != 0 &&
@@ -6242,7 +6242,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.sticky_new_live_pairs = 0;
                     st.sticky_old_live_pairs = pair_n;
                     st.sticky_prev_pair_hi = pair_n;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                     st.sweep_cursor = 0;
                     did_sweep_work = true;
                     continue;
@@ -6346,7 +6346,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
                         if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
                             st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
-                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.minor_pair_slot_cursor = 0;
                         st.sweep_cursor = 0;
                     }
@@ -6403,7 +6403,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
                         if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
                             st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
-                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
+                        inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.sweep_cursor = 0;
                     }
                 }
@@ -6516,11 +6516,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                     st.sweep_cursor = 0;
                 }
             } else if (st.sweep_stage == SweepStage::Cells) {
-                // Stage 1: cells_
+                // Stage 0: cells_
                 if (st.minor_cycle && !st.minor_sweep_cells) {
                     st.live_cells = st.sticky_old_cells;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
-                    st.sweep_cursor = 1;
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Pairs);
+                    st.sweep_cursor = 0;
                     continue;
                 }
                 std::scoped_lock lock(alloc_storage_lock_);
@@ -6568,8 +6568,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if (cells_.size() > st.n_cells)
                         st.live_cells += (cells_.size() - st.n_cells);
                     st.sticky_old_cells = st.live_cells;
-                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
-                    st.sweep_cursor = 1;
+                    inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Pairs);
+                    st.sweep_cursor = 0;
                 }
             } else if (st.sweep_stage == SweepStage::Hashes) {
                 // Stage 4: g_hash_tables

@@ -114,6 +114,10 @@ class TestCellPoolCooldown(unittest.TestCase):
             env = os.environ.copy()
             for key in ("AURA_PRESET", "AURA_KEEP_GOING", "AURA_GC_RECLAIM_OFF"):
                 env.pop(key, None)
+            # #6060 pin: the SLO pacer (#6091) adapts slice budget/trigger
+            # between the identical B and C runs, so a larger A/B transient
+            # converges after C and the B->C delta is not a snooze growth.
+            env["AURA_GC_SLO_PACE"] = "0"
             env["AURA_RUNTIME_DIR"] = str(ROOT)
             proc = subprocess.run(
                 [str(AURA_BIN), "cells.aura"],

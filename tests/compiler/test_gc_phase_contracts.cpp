@@ -80,15 +80,15 @@ static void ac3_phase_table() {
     CHECK(!aura_gc_phase_move_legal(0, 9), "out-of-range to rejected");
 }
 
-// 0 Pairs, 1 Strings, 2 Vectors, 3 Cells, 4 Hashes, 5 Floats, 6 Finalize.
+// 0 Cells, 1 Pairs, 2 Strings, 3 Vectors, 4 Hashes, 5 Floats, 6 Finalize.
 static void ac5_sweep_stage_table() {
     std::println("\n--- AC5: bounded-sweep stage table ---");
-    CHECK(aura_gc_sweep_stage_move_legal(0, 1), "Pairs -> Strings");
-    CHECK(aura_gc_sweep_stage_move_legal(1, 2), "Strings -> Vectors");
+    CHECK(aura_gc_sweep_stage_move_legal(0, 1), "Cells -> Pairs");
+    CHECK(aura_gc_sweep_stage_move_legal(1, 2), "Pairs -> Strings");
     CHECK(aura_gc_sweep_stage_move_legal(5, 6), "Floats -> Finalize");
     CHECK(aura_gc_sweep_stage_move_legal(4, 6), "skipping an empty stage is legal");
-    CHECK(aura_gc_sweep_stage_move_legal(6, 0), "Finalize -> Pairs restarts a cycle");
-    CHECK(aura_gc_sweep_stage_move_legal(3, 3), "Cells -> Cells (idempotent re-entry)");
+    CHECK(aura_gc_sweep_stage_move_legal(6, 0), "Finalize -> Cells restarts a cycle");
+    CHECK(aura_gc_sweep_stage_move_legal(3, 3), "Vectors -> Vectors (idempotent re-entry)");
     CHECK(!aura_gc_sweep_stage_move_legal(2, 1), "backwards stage rejected");
     CHECK(!aura_gc_sweep_stage_move_legal(6, 3), "restart to a middle stage rejected");
     CHECK(!aura_gc_sweep_stage_move_legal(0, 7), "out-of-range stage rejected");
