@@ -8,6 +8,7 @@
 //   AC4: gate wiring
 
 #include "test_harness.hpp"
+#include "core/region_heap.hh"
 
 #include <fstream>
 #include <print>
@@ -164,6 +165,93 @@ static void ac4_gate() {
           "AC4: check script exists");
 }
 
+// Issue #6111: embedded slab headers carry mark/free/pin/card/owner state and
+// empty blocks reclaim their slot pages back to the OS without moving slots.
+static void ac7_gc_slab_header_and_empty_block_reclaim() {
+    std::println("\n--- #6111: slab header bits + empty-block page reclaim ---");
+    using aura::compiler::Evaluator;
+    using aura::compiler::PairHeap;
+    using aura::compiler::types::as_int;
+    using aura::compiler::types::make_int;
+
+    PairHeap heap;
+    heap.push_back({make_int(1), make_int(2)});
+    auto* hdr = heap.header_at(0);
+    CHECK(hdr != nullptr && hdr->live_count.load() == 1, "pair slab live_count starts at 1");
+    heap.set_slot_freelist(0);
+    CHECK(heap.slot_on_freelist(0) && hdr->live_count.load() == 0,
+          "pair free bit clears live_count");
+    heap.set_slot_freelist(0);
+    CHECK(hdr->live_count.load() == 0, "double free bit set is idempotent");
+    heap.clear_slot_freelist(0);
+    CHECK(!heap.slot_on_freelist(0) && hdr->live_count.load() == 1,
+          "pair slot reuse restores live_count");
+    heap.set_owner(0, 77);
+    CHECK(heap.owner_at(0) == 77, "pair slab owner record stores frame id");
+    heap.set_owner(0, 0);
+    CHECK(heap.owner_at(0) == 0, "pair slab owner record clears");
+    CHECK(heap.pin_slot(0) && heap.slot_pinned(0) && hdr->pin_count.load() == 1,
+          "pair pin bit + pin_count set");
+    CHECK(heap.unpin_slot(0) && !heap.slot_pinned(0) && hdr->pin_count.load() == 0,
+          "pair pin bit + pin_count clear");
+    heap.mark_card_dirty(0);
+    CHECK((heap.card_dirty_mask_of(0) & 1U) != 0, "pair card_dirty_mask set");
+    heap.clear_card_dirty(0);
+
+    PairHeap big;
+    big.resize(8192);
+    std::vector<std::uint8_t> seen(8192, 0);
+    seen[4096] = 1;
+    std::vector<std::size_t> reuse;
+    std::size_t keep = 0;
+    const auto live =
+        big.reclaim_unmarked_pairs(seen.data(), 8192, reuse, [](std::size_t) {}, &keep);
+    CHECK(live == 1 && keep == 4097, "pair sweep keeps live slot + trims dead tail");
+    auto* h0 = big.header_at(0);
+    CHECK(h0 != nullptr && h0->live_count.load() == 0, "empty pair block live_count 0");
+    const auto before = aura::region_heap::global_heap().snapshot().returned_bytes;
+    big.reclaim_empty_blocks();
+    const auto after = aura::region_heap::global_heap().snapshot().returned_bytes;
+    CHECK(after > before, "empty pair block returns slot pages via madvise");
+    const auto& const_big = big;
+    const auto& void_pair = const_big[0];
+    CHECK(is_void(void_pair.car) && is_void(void_pair.cdr),
+          "reclaimed pair block reads fail-closed as void");
+    big.clear_slot_freelist(0);
+    big[0].car = make_int(9);
+    big[0].cdr = make_int(10);
+    CHECK(as_int(big.load_car_relaxed(0)) == 9 && as_int(big.load_cdr_relaxed(0)) == 10,
+          "revived pair block holds new value");
+
+    CompilerService cs;
+    auto& ev = cs.evaluator();
+    auto& cells = ev.cells();
+    cells.resize(8192);
+    std::vector<std::uint8_t> seen_cells(8192, 0);
+    seen_cells[4096] = 1;
+    std::vector<std::size_t> cell_reuse;
+    const auto live_cells = cells.reclaim_unmarked_cells(seen_cells.data(), 8192, cell_reuse,
+                                                         [](std::size_t) { return false; });
+    CHECK(live_cells == 1, "cell slab sweep keeps exactly the seen slot");
+    auto* ch0 = cells.header_at(0);
+    CHECK(ch0 != nullptr && ch0->live_count.load() == 0, "empty cell block live_count 0");
+    const auto before_cell = aura::region_heap::global_heap().snapshot().returned_bytes;
+    cells.reclaim_empty_blocks();
+    const auto after_cell = aura::region_heap::global_heap().snapshot().returned_bytes;
+    CHECK(after_cell > before_cell, "empty cell block returns slot pages via madvise");
+    CHECK(is_void(cells[0]), "reclaimed cell block reads fail-closed as void");
+    cells.clear_slot_freelist(0);
+    cells[0] = make_int(42);
+    CHECK(cells.get(0) == make_int(42), "revived cell block holds new value");
+    cells.set_owner(0, 123);
+    CHECK(cells.owner_at(0) == 123, "cell slab owner record stores frame id");
+
+    const auto pinned = ev.pin_gc_root_cell(make_int(77));
+    CHECK(cells.slot_pinned(pinned), "pin mirror sets cell slab pin bit");
+    Evaluator::unpin_gc_root_cell(ev.gc_pin_registry(), pinned);
+    CHECK(!cells.slot_pinned(pinned), "unpin mirror clears cell slab pin bit");
+}
+
 } // namespace
 
 int run_test_gc_heap_cells_clear() {
@@ -174,6 +262,7 @@ int run_test_gc_heap_cells_clear() {
     ac4_gate();
     ac5_pair_slot_bounds();
     ac6_pair_read_path();
+    ac7_gc_slab_header_and_empty_block_reclaim();
     std::println("\n=== #2486 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -132,6 +132,8 @@ extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
 }
 
 Evaluator::Evaluator() {
+    // Issue #6111: mirror cell pins into the CellHeap slab header pin bits.
+    gc_pin_registry_->attach_mirror(this, &Evaluator::pin_mirror_thunk);
     // Issue #5518 phase 2: publish this evaluator to the allocation-time
     // collection hook (a no-op unless AURA_PAIR_GC arms root mode).
     g_pair_gc_evaluator_5518 = this;
@@ -517,7 +519,19 @@ void* Evaluator::ensure_type_registry() {
 // points at this evaluator (no collection may run on a destroyed one).
 extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev);
 
+void Evaluator::pin_mirror_thunk(void* ctx, std::size_t slot, bool set) noexcept {
+    auto* ev = static_cast<Evaluator*>(ctx);
+    if (set)
+        (void)ev->cells_.pin_slot(slot);
+    else
+        (void)ev->cells_.unpin_slot(slot);
+}
+
 Evaluator::~Evaluator() {
+    // Issue #6111: detach the pin mirror before CellHeap teardown; the
+    // shared_ptr registry may outlive this Evaluator.
+    if (gc_pin_registry_)
+        gc_pin_registry_->detach_mirror();
     // Fiber TenantScope lifecycle: a resume scope left in thread_local
     // storage by a direct hook call (or host-thread fiber) must be released
     // while this Evaluator is still alive; otherwise the next scope install
@@ -761,9 +775,9 @@ void Evaluator::discard_offload_job_state() {
         truncate_cell_nil_marks(0);
         pairs_.clear();
         pair_reuse_freelist_.clear();
-        pair_on_freelist_.clear_all();
+        pairs_.clear_all_freelist();
         pair_workspace_reachable_.clear_all();
-        pair_arena_owner_.clear();
+        pairs_.clear_owners();
         pair_slot_tenants_.clear();
         vector_heap_.clear();
         vector_slot_tenants_.clear();

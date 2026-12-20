@@ -9,19 +9,24 @@
 // modernize-return-braced-init-list, portability-avoid-pragma-once,
 // readability-identifier-length)
 #pragma once
+#include <bit>
 #include <stdexcept>
+#include <vector>
 
-// Issue #5740: stable-address chunked PairHeap, PairOwnerHeap, and per-thread
-// PairTlab lock-free bump allocator.
+#ifndef AURA_COMPILER_GC_SLAB_HEADER_HH
+#include "compiler/gc_slab_header.hh"
+#endif
+#ifndef AURA_CORE_REGION_HEAP_HH
+#include "core/region_heap.hh"
+#endif
+
+// Issue #5740 / #6111: stable-address chunked PairHeap with GC-aware slab
+// blocks, merged per-slot owner array, and per-thread PairTlab lock-free bump
+// allocator.
 //
 // Included inside `namespace aura::compiler` immediately after `struct Pair`
-// in evaluator.ixx so PairHeap / PairOwnerHeap / PairTlabRegistry are exported
-// directly from the `aura.compiler.evaluator` module.
-//
-// Unlike std::pmr::vector<Pair>, fixed-size 4096-pair blocks are never moved
-// or reallocated once published. Readers (car, cdr, length, GC mark) access
-// slots without taking alloc_storage_lock_, and worker threads claim 256-slot
-// TLAB slices and bump-allocate lock-free inside their own block.
+// in evaluator.ixx so PairHeap / PairTlabRegistry are exported directly from
+// the `aura.compiler.evaluator` module.
 
 export class PairHeap {
 public:
@@ -32,7 +37,15 @@ public:
     static constexpr std::size_t kMaxPairs = kMaxBlocks * kBlockSize;
     static constexpr std::size_t kMaxSlots = kMaxBlocks << kBlockShift;
 
+    // Issue #6111: the GC-aware slab header sits in front of the contiguous
+    // entries array and the per-slot request-arena owner record, removing the
+    // separate PairOwnerHeap / CellBitmap side tables from the sweep path.
+    // entries stays a plain contiguous array at a fixed offset inside the
+    // slab; existing Pair* consumers (JIT PairSlotTable / block_entries_at)
+    // see the same address stability and layout.
     struct Block {
+        GcSlabHeader header;
+        std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
         std::array<Pair, kBlockSize> entries;
     };
 
@@ -43,7 +56,7 @@ public:
     ~PairHeap() {
         for (auto& slot : blocks_) {
             Block* blk = slot.load(std::memory_order_relaxed);
-            delete blk;
+            destroy_block(blk);
         }
     }
     PairHeap(const PairHeap&) = delete;
@@ -60,15 +73,7 @@ public:
         return allocated_blocks_.load(std::memory_order_acquire) * kBlockSize;
     }
 
-    // Fail-closed slot access (2026-12-09 review). A pair id can arrive
-    // stale (a slot released by GC), from another body's heap, or corrupted;
-    // the accessors below used to index `blocks_` with no range check and
-    // dereference a possibly-null block pointer -- an out-of-bounds read of
-    // the block directory followed by an arbitrary dereference. The compare
-    // sits next to the block-pointer load it guards (one predictable
-    // not-taken branch), and the invalid path returns a void slot instead of
-    // reading memory. PairOwnerHeap::get / CellBitmap::get already follow
-    // this fail-closed policy; the front accessors were the outliers.
+    // Fail-closed slot access (2026-12-09 review).
     [[nodiscard]] static constexpr bool slot_in_range(std::size_t idx) noexcept {
         return idx < kMaxSlots;
     }
@@ -78,12 +83,6 @@ public:
     }
     [[nodiscard]] static types::EvalValue invalid_cell() noexcept { return types::make_void(); }
 
-    // ── typed access surface (SlotHeap, 2026-12-09 design) ──
-    // The single place a pair slot is read or written once callers carry a
-    // PairSlotId. Fail-closed like the raw accessors; writes are release
-    // stores so a concurrent reader never observes a torn 64-bit value.
-    // This is the seam GC bookkeeping (card mark / owner stamp) can move
-    // into; today it only centralizes the write.
     using value_type = Pair;
 
     [[nodiscard]] std::size_t slot_count() const noexcept { return size(); }
@@ -95,7 +94,8 @@ public:
             return invalid_pair_slot();
         }
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]] {
+        if (blk == nullptr || blk->header.reclaimed.load(std::memory_order_acquire) != 0)
+            [[unlikely]] {
             heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_pair_slot();
         }
@@ -106,8 +106,6 @@ public:
                         std::memory_order_relaxed))};
     }
 
-    // Single-field reads with the same fail-closed policy. These are the
-    // typed replacements for `pairs_[i].car` / `.cdr` in the interpreter.
     [[nodiscard]] types::EvalValue load_car(PairSlotId slot) const noexcept {
         return load_car_relaxed(slot.raw());
     }
@@ -126,6 +124,7 @@ public:
             heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
         }
+        revive_if_reclaimed(blk);
         Pair& dst = blk->entries[idx & kBlockMask];
         std::atomic_ref<std::int64_t>(dst.car.val).store(v.car.val, std::memory_order_release);
         std::atomic_ref<std::int64_t>(dst.cdr.val).store(v.cdr.val, std::memory_order_release);
@@ -143,6 +142,7 @@ public:
             heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
         }
+        revive_if_reclaimed(blk);
         std::atomic_ref<std::int64_t>(blk->entries[idx & kBlockMask].car.val)
             .store(v.val, std::memory_order_release);
         return true;
@@ -159,6 +159,7 @@ public:
             heap_slot_reject::note(/*is_store=*/true, idx);
             return false;
         }
+        revive_if_reclaimed(blk);
         std::atomic_ref<std::int64_t>(blk->entries[idx & kBlockMask].cdr.val)
             .store(v.val, std::memory_order_release);
         return true;
@@ -170,13 +171,15 @@ public:
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
         if (blk == nullptr) [[unlikely]]
             return invalid_pair_slot();
+        revive_if_reclaimed(blk);
         return blk->entries[idx & kBlockMask];
     }
     [[nodiscard]] const Pair& operator[](std::size_t idx) const noexcept {
         if (!slot_in_range(idx)) [[unlikely]]
             return invalid_pair_slot();
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]]
+        if (blk == nullptr || blk->header.reclaimed.load(std::memory_order_acquire) != 0)
+            [[unlikely]]
             return invalid_pair_slot();
         return blk->entries[idx & kBlockMask];
     }
@@ -185,7 +188,10 @@ public:
         if (!slot_in_range(idx)) [[unlikely]]
             return nullptr;
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        return blk != nullptr ? blk->entries.data() : nullptr;
+        if (blk == nullptr)
+            return nullptr;
+        revive_if_reclaimed(blk);
+        return blk->entries.data();
     }
 
     [[nodiscard]] types::EvalValue load_car_relaxed(std::size_t idx) const noexcept {
@@ -194,7 +200,8 @@ public:
             return invalid_cell();
         }
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]] {
+        if (blk == nullptr || blk->header.reclaimed.load(std::memory_order_acquire) != 0)
+            [[unlikely]] {
             heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_cell();
         }
@@ -208,7 +215,8 @@ public:
             return invalid_cell();
         }
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
-        if (blk == nullptr) [[unlikely]] {
+        if (blk == nullptr || blk->header.reclaimed.load(std::memory_order_acquire) != 0)
+            [[unlikely]] {
             heap_slot_reject::note(/*is_store=*/false, idx);
             return invalid_cell();
         }
@@ -223,17 +231,12 @@ public:
         if (idx >= kMaxPairs) [[unlikely]]
             throw std::length_error("PairHeap: pair capacity exceeded (kMaxBlocks * kBlockSize)");
         Block* blk = ensure_block_locked(idx >> kBlockShift);
+        revive_if_reclaimed(blk);
         blk->entries[idx & kBlockMask] = pair_val;
+        mark_new_live_slot(blk, idx & kBlockMask);
         published_.store(idx + 1, std::memory_order_release);
     }
 
-    // Issue #5856: reserve n pair slots under ONE block lock without
-    // publishing them. The guard holds block_mu_ until commit(), so no
-    // other pair writer (even one that bypasses alloc_storage_lock_) can
-    // take the same range; readers/markers keep seeing the old size until
-    // the release store in commit(), which makes the unfilled window
-    // invisible. This removes the per-pair lock a bulk row/list builder
-    // used to pay (10k×8 rows = 90k locks). Fill through operator[].
     class BulkAppend {
     public:
         BulkAppend() noexcept = default;
@@ -262,6 +265,7 @@ public:
         void commit() {
             if (!lock_.owns_lock())
                 return;
+            heap_->mark_live_range(start_, end_ - start_);
             heap_->published_.store(end_, std::memory_order_release);
             lock_.unlock();
         }
@@ -279,7 +283,8 @@ public:
             start_ = start;
             end_ = start + n;
             for (std::size_t idx = start; idx < end_;) {
-                (void)heap_->ensure_block_locked(idx >> kBlockShift);
+                Block* blk = heap_->ensure_block_locked(idx >> kBlockShift);
+                heap_->revive_if_reclaimed(blk);
                 idx += std::min(end_ - idx, kBlockSize - (idx & kBlockMask));
             }
         }
@@ -296,8 +301,10 @@ public:
         const std::scoped_lock lock(block_mu_);
         const std::size_t need_blocks =
             std::min<std::size_t>((target_count + kBlockSize - 1) >> kBlockShift, kMaxBlocks);
-        for (std::size_t blk_idx = 0; blk_idx < need_blocks; ++blk_idx)
-            (void)ensure_block_locked(blk_idx);
+        for (std::size_t blk_idx = 0; blk_idx < need_blocks; ++blk_idx) {
+            Block* blk = ensure_block_locked(blk_idx);
+            revive_if_reclaimed(blk);
+        }
     }
 
     void resize(std::size_t target_count) {
@@ -308,19 +315,27 @@ public:
         if (target_count > old_count) {
             for (std::size_t idx = old_count; idx < target_count; ++idx) {
                 Block* blk = ensure_block_locked(idx >> kBlockShift);
+                revive_if_reclaimed(blk);
                 blk->entries[idx & kBlockMask] = Pair{types::make_void(), types::make_void()};
+                mark_new_live_slot(blk, idx & kBlockMask);
             }
         }
         published_.store(target_count, std::memory_order_release);
+        refresh_live_counts_locked();
     }
 
     void clear() noexcept {
         const std::scoped_lock lock(block_mu_);
         published_.store(0, std::memory_order_release);
+        for (auto& slot : blocks_) {
+            Block* blk = slot.load(std::memory_order_relaxed);
+            if (blk != nullptr) {
+                revive_if_reclaimed(blk);
+                blk->header.reset();
+            }
+        }
     }
 
-    // Reserve up to `want_count` contiguous slots within a single stable block
-    // for a per-thread PairTlab. Caller holds alloc_storage_lock_.
     bool reserve_tlab_range(std::size_t want_count, std::size_t& out_begin, std::size_t& out_end,
                             Pair*& out_block) {
         const std::scoped_lock lock(block_mu_);
@@ -329,6 +344,7 @@ public:
         if (blk_idx >= kMaxBlocks)
             return false;
         Block* blk = ensure_block_locked(blk_idx);
+        revive_if_reclaimed(blk);
         const std::size_t offset_in_blk = start_idx & kBlockMask;
         const std::size_t avail_in_blk = kBlockSize - offset_in_blk;
         const std::size_t grant = std::min(want_count, avail_in_blk);
@@ -336,6 +352,7 @@ public:
         for (std::size_t pos = offset_in_blk; pos < offset_in_blk + grant; ++pos) {
             blk->entries[pos].car = types::make_void();
             blk->entries[pos].cdr = types::make_void();
+            mark_new_live_slot(blk, pos);
         }
         published_.store(finish_idx, std::memory_order_release);
         out_begin = start_idx;
@@ -344,18 +361,16 @@ public:
         return true;
     }
 
-    // Release completely unused tail blocks under STW quiescence so PairHeap
-    // RSS drops cleanly after spike-and-free (#5738 + #5740).
     std::size_t release_unused_tail_blocks() noexcept {
         const std::scoped_lock lock(block_mu_);
         const std::size_t live_count = published_.load(std::memory_order_relaxed);
         const std::size_t keep_blocks = (live_count + kBlockSize - 1) >> kBlockShift;
         std::size_t freed_blocks = 0;
         for (std::size_t blk_idx = keep_blocks; blk_idx < kMaxBlocks; ++blk_idx) {
-            const Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
+            Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
             if (blk != nullptr) {
                 blocks_[blk_idx].store(nullptr, std::memory_order_release);
-                delete blk;
+                destroy_block(blk);
                 ++freed_blocks;
             }
         }
@@ -373,127 +388,407 @@ public:
         return allocated_blocks_.load(std::memory_order_acquire) * sizeof(Block);
     }
 
-private:
-    Block* ensure_block_locked(std::size_t blk_idx) {
-        if (blk_idx >= kMaxBlocks) [[unlikely]]
-            throw std::length_error("PairHeap: block index exceeds kMaxBlocks");
-        Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
-        if (blk != nullptr)
-            return blk;
-        blk = new Block{};
-        for (auto& entry : blk->entries) {
-            entry.car = types::make_void();
-            entry.cdr = types::make_void();
+    // ── Issue #6111: GC-aware slab header surface ───────────────────────────
+    // Full-sweep fast path: scan each slab's embedded owner/free bitmaps and
+    // entries in 64-slot words. Returns the live pair count and appends dead
+    // slot ids to `reuse` (the caller's pair_reuse_freelist_). `mirror_void`
+    // runs only for slots that were live before this sweep and are now freed
+    // (the JIT g_pair_slots mirror must be zeroed for those).
+    template <class MirrorVoidFn>
+    std::size_t reclaim_unmarked_pairs(std::uint8_t* seen, std::size_t n,
+                                       std::vector<std::size_t>& reuse, MirrorVoidFn&& mirror_void,
+                                       std::size_t* out_keep = nullptr) noexcept {
+        const std::size_t published = published_.load(std::memory_order_acquire);
+        const std::size_t max = std::min(n, published);
+        const auto voidv = types::make_void();
+        // Phase 1: locate the highest live slot (seen or arena-owned). The
+        // tail above it is trimmed/unmapped by the caller, so it needs no
+        // void writes, free-bit updates, or reuse-list entries.
+        std::size_t live = 0;
+        std::size_t highest_live_end = 0;
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= max)
+                break;
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t limit = std::min(max - base, kBlockSize);
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::size_t word_start = w << 6;
+                if (word_start >= limit)
+                    break;
+                const std::size_t count = std::min<std::size_t>(64, limit - word_start);
+                for (std::size_t k = 0; k < count; ++k) {
+                    const std::size_t local = word_start + k;
+                    const std::size_t idx = base + local;
+                    if (seen[idx] != 0 || blk->owners[local].load(std::memory_order_relaxed) != 0) {
+                        if (seen[idx] == 0)
+                            seen[idx] = 1;
+                        ++live;
+                        highest_live_end = idx + 1;
+                    }
+                }
+            }
         }
-        blocks_[blk_idx].store(blk, std::memory_order_release);
-        allocated_blocks_.fetch_add(1, std::memory_order_release);
-        return blk;
-    }
+        const std::size_t keep = published > max ? published : highest_live_end;
+        if (out_keep != nullptr)
+            *out_keep = keep;
+        if (keep == 0)
+            return live;
 
-    std::array<std::atomic<Block*>, kMaxBlocks> blocks_{};
-    std::atomic<std::size_t> published_{0};
-    std::atomic<std::size_t> allocated_blocks_{0};
-    std::mutex block_mu_;
-};
-
-// Stable-block per-pair request-arena owner table matching PairHeap geometry.
-// Replaces std::vector<std::uint64_t> pair_arena_owner_ so concurrent TLAB
-// allocations never race a vector resize.
-export class PairOwnerHeap {
-public:
-    static constexpr std::size_t kBlockShift = PairHeap::kBlockShift;
-    static constexpr std::size_t kBlockSize = PairHeap::kBlockSize;
-    static constexpr std::size_t kBlockMask = PairHeap::kBlockMask;
-    static constexpr std::size_t kMaxBlocks = PairHeap::kMaxBlocks;
-
-    struct Block {
-        std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
-    };
-
-    PairOwnerHeap() noexcept {
-        for (auto& slot : blocks_)
-            slot.store(nullptr, std::memory_order_relaxed);
-    }
-    ~PairOwnerHeap() {
-        for (auto& slot : blocks_) {
-            Block* blk = slot.load(std::memory_order_relaxed);
-            delete blk;
+        // Phase 2: only retained blocks (< keep) materialize free bits,
+        // void entries, reuse ids, and header counters.
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= keep)
+                break;
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t keep_limit = std::min(keep - base, kBlockSize);
+            const std::size_t swept_limit = base >= max ? 0 : std::min(max - base, kBlockSize);
+            const bool was_reclaimed = blk->header.reclaimed.load(std::memory_order_acquire) != 0;
+            std::uint32_t local_live = 0;
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::size_t word_start = w << 6;
+                if (word_start >= keep_limit)
+                    break;
+                const std::size_t keep_count = std::min<std::size_t>(64, keep_limit - word_start);
+                const std::uint64_t keep_valid =
+                    keep_count >= 64 ? ~std::uint64_t{0} : ((std::uint64_t{1} << keep_count) - 1);
+                std::uint64_t swept_valid = 0;
+                if (word_start < swept_limit) {
+                    const std::size_t swept_count =
+                        std::min<std::size_t>(64, swept_limit - word_start);
+                    swept_valid = swept_count >= 64 ? ~std::uint64_t{0}
+                                                    : ((std::uint64_t{1} << swept_count) - 1);
+                }
+                const std::uint64_t free_mask =
+                    blk->header.free_bits[w].load(std::memory_order_relaxed);
+                std::uint64_t dead_mask = 0;
+                std::size_t live_in_word = 0;
+                for (std::size_t k = 0; k < keep_count; ++k) {
+                    const std::size_t local = word_start + k;
+                    const std::size_t idx = base + local;
+                    const bool is_swept = (swept_valid & (std::uint64_t{1} << k)) != 0;
+                    const bool is_live = !is_swept || seen[idx] != 0;
+                    if (is_live) {
+                        ++live_in_word;
+                        continue;
+                    }
+                    dead_mask |= (std::uint64_t{1} << k);
+                }
+                local_live += static_cast<std::uint32_t>(live_in_word);
+                std::uint64_t new_free = free_mask;
+                if (dead_mask != 0) {
+                    const std::uint64_t newly_dead = dead_mask & ~free_mask & keep_valid;
+                    if (newly_dead != 0) {
+                        if (was_reclaimed)
+                            revive_if_reclaimed(blk);
+                        std::uint64_t bits = newly_dead;
+                        while (bits != 0) {
+                            const std::size_t bit =
+                                static_cast<std::size_t>(std::countr_zero(bits));
+                            bits &= (bits - 1);
+                            const std::size_t local = word_start + bit;
+                            Pair& dst = blk->entries[local];
+                            std::atomic_ref<std::int64_t>(dst.car.val)
+                                .store(voidv.val, std::memory_order_release);
+                            std::atomic_ref<std::int64_t>(dst.cdr.val)
+                                .store(voidv.val, std::memory_order_release);
+                            mirror_void(base + local);
+                        }
+                    }
+                    std::uint64_t bits = dead_mask;
+                    while (bits != 0) {
+                        const std::size_t bit = static_cast<std::size_t>(std::countr_zero(bits));
+                        bits &= (bits - 1);
+                        reuse.push_back(base + word_start + bit);
+                    }
+                    new_free |= dead_mask;
+                    (void)blk->header.mark_bits[w].fetch_and(~dead_mask, std::memory_order_relaxed);
+                }
+                const std::uint64_t live_mask = keep_valid & ~dead_mask;
+                const std::uint64_t revived = live_mask & free_mask;
+                if (revived != 0) {
+                    if (was_reclaimed)
+                        revive_if_reclaimed(blk);
+                    new_free &= ~revived;
+                }
+                if (new_free != free_mask)
+                    blk->header.free_bits[w].store(new_free, std::memory_order_release);
+            }
+            blk->header.live_count.store(local_live, std::memory_order_relaxed);
         }
-    }
-    PairOwnerHeap(const PairOwnerHeap&) = delete;
-    PairOwnerHeap& operator=(const PairOwnerHeap&) = delete;
-    PairOwnerHeap(PairOwnerHeap&&) = delete;
-    PairOwnerHeap& operator=(PairOwnerHeap&&) = delete;
-
-    [[nodiscard]] std::size_t size() const noexcept {
-        return high_water_.load(std::memory_order_acquire);
+        return live;
     }
 
-    [[nodiscard]] std::uint64_t get(std::size_t idx) const noexcept {
-        const std::size_t blk_idx = idx >> kBlockShift;
+    void map_owner(std::size_t idx, std::uint64_t owner_id) noexcept { set_owner(idx, owner_id); }
+    void note_card_dirty_slot(std::size_t idx) noexcept { mark_card_dirty(idx); }
+
+    [[nodiscard]] Block* block_at_index(std::size_t blk_idx) const noexcept {
         if (blk_idx >= kMaxBlocks)
+            return nullptr;
+        return blocks_[blk_idx].load(std::memory_order_acquire);
+    }
+    [[nodiscard]] GcSlabHeader* header_at(std::size_t slot) const noexcept {
+        if (!slot_in_range(slot))
+            return nullptr;
+        Block* blk = blocks_[slot >> kBlockShift].load(std::memory_order_acquire);
+        return blk != nullptr ? &blk->header : nullptr;
+    }
+
+    [[nodiscard]] bool slot_on_freelist(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]] {
+            return false;
+        }
+        const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return false;
+        return blk->header.free_get(idx & kBlockMask);
+    }
+    void set_slot_freelist(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return;
+        const std::size_t local = idx & kBlockMask;
+        (void)blk->header.free_set(local);
+        (void)blk->header.mark_clear(local);
+    }
+    void clear_slot_freelist(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return;
+        revive_if_reclaimed(blk);
+        const std::size_t local = idx & kBlockMask;
+        if (blk->header.free_clear(local))
+            mark_block_card(blk, local);
+    }
+    void snapshot_freelist_to(std::vector<std::uint8_t>& out, std::size_t count) const {
+        out.assign(count, 0);
+        const std::size_t limit = std::min(count, published_.load(std::memory_order_acquire));
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            const Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= limit)
+                break;
+            const std::size_t end = std::min(limit, base + kBlockSize);
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::uint64_t bits = blk->header.free_bits[w].load(std::memory_order_relaxed);
+                if (bits == 0)
+                    continue;
+                std::uint64_t live_bits = bits;
+                while (live_bits != 0) {
+                    const std::size_t bit = static_cast<std::size_t>(std::countr_zero(live_bits));
+                    live_bits &= (live_bits - 1);
+                    const std::size_t idx = base + (w << 6) + bit;
+                    if (idx < end)
+                        out[idx] = 1;
+                }
+            }
+        }
+    }
+    void clear_freelist_from(std::size_t keep) noexcept {
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= keep)
+                continue;
+            const std::size_t end = std::min(keep - base, kBlockSize);
+            for (std::size_t slot = base + end; slot < base + kBlockSize; ++slot)
+                (void)blk->header.bit_clear(blk->header.free_bits, slot - base);
+        }
+        refresh_live_counts();
+    }
+    void clear_all_freelist() noexcept {
+        for (auto& slot : blocks_) {
+            Block* blk = slot.load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w)
+                blk->header.free_bits[w].store(0, std::memory_order_relaxed);
+        }
+        refresh_live_counts();
+    }
+    void refresh_live_counts() const noexcept {
+        const std::size_t published = published_.load(std::memory_order_acquire);
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            const std::size_t live_limit =
+                base >= published ? 0 : std::min(published - base, kBlockSize);
+            std::uint32_t live = 0;
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::size_t word_start = w << 6;
+                if (word_start >= live_limit)
+                    break;
+                const std::uint64_t free_bits =
+                    blk->header.free_bits[w].load(std::memory_order_relaxed);
+                const std::size_t bits_in_word = std::min<std::size_t>(64, live_limit - word_start);
+                const std::uint64_t valid_mask = bits_in_word >= 64
+                                                     ? ~std::uint64_t{0}
+                                                     : ((std::uint64_t{1} << bits_in_word) - 1);
+                const std::uint64_t free_valid = free_bits & valid_mask;
+                live += static_cast<std::uint32_t>(
+                    bits_in_word - static_cast<std::size_t>(std::popcount(free_valid)));
+            }
+            blk->header.live_count.store(live, std::memory_order_relaxed);
+        }
+    }
+
+    void reclaim_empty_blocks() noexcept {
+        for (auto& slot : blocks_) {
+            Block* blk = slot.load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            if (!blk->header.empty_unpinned())
+                continue;
+            if (blk->header.reclaimed.load(std::memory_order_acquire) != 0)
+                continue;
+            const std::size_t ret = aura::region_heap::global_heap().decommit_tail_pages(
+                blk->entries.data(), sizeof(blk->entries));
+            if (ret > 0)
+                blk->header.reclaimed.store(1, std::memory_order_release);
+        }
+    }
+
+    // Pin / card metadata helpers. Pin bits are mirrored from GcPinRegistry;
+    // card_dirty_mask records which 64-slot sub-blocks were touched.
+    bool pin_slot(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]] {
+            return false;
+        }
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return false;
+        return blk->header.pin_set(idx & kBlockMask);
+    }
+    bool unpin_slot(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]] {
+            return false;
+        }
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return false;
+        return blk->header.pin_clear(idx & kBlockMask);
+    }
+    [[nodiscard]] bool slot_pinned(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]] {
+            return false;
+        }
+        const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return false;
+        return blk->header.pin_get(idx & kBlockMask);
+    }
+    void mark_card_dirty(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return;
+        const std::size_t local = idx & kBlockMask;
+        blk->header.card_dirty_mask.fetch_or(std::uint64_t{1} << (local >> 6),
+                                             std::memory_order_release);
+    }
+    void clear_card_dirty(std::size_t idx) noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return;
+        const std::size_t local = idx & kBlockMask;
+        blk->header.card_dirty_mask.fetch_and(~(std::uint64_t{1} << (local >> 6)),
+                                              std::memory_order_release);
+    }
+    [[nodiscard]] std::uint64_t card_dirty_mask_of(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
             return 0;
-        const Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+        const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        return blk != nullptr ? blk->header.card_dirty_mask.load(std::memory_order_acquire) : 0;
+    }
+    void set_slot_mark(std::size_t idx, std::uint8_t mark) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]]
+            return;
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return;
+        const std::size_t local = idx & kBlockMask;
+        if (mark != 0)
+            (void)blk->header.mark_set(local);
+        else
+            (void)blk->header.mark_clear(local);
+    }
+    bool slot_mark(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx)) [[unlikely]] {
+            return false;
+        }
+        const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
+        if (blk == nullptr)
+            return false;
+        return blk->header.mark_get(idx & kBlockMask);
+    }
+
+    // ── merged request-arena owner record (formerly PairOwnerHeap) ──────────
+    [[nodiscard]] std::uint64_t owner_at(std::size_t idx) const noexcept {
+        if (!slot_in_range(idx))
+            return 0;
+        const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
         if (blk == nullptr)
             return 0;
         return blk->owners[idx & kBlockMask].load(std::memory_order_relaxed);
     }
-
-    // Issue #5739 follow-up: visit only slots that carry a non-zero owner.
-    // A block exists only when a non-zero owner was stored into it, so a
-    // heap with no arena pairs costs a scan of the (mostly null) block
-    // pointers, not size() atomics per sweep slice. The owner array of a
-    // block that was since cleared is still scanned; that is proportional
-    // to the arena's pair blocks.
-    template <class Fn> void for_each_owned(Fn&& fn) const noexcept {
-        for (std::size_t b = 0; b < kMaxBlocks; ++b) {
-            const Block* blk = blocks_[b].load(std::memory_order_acquire);
-            if (blk == nullptr)
-                continue;
-            for (std::size_t i = 0; i < kBlockSize; ++i) {
-                const std::uint64_t owner = blk->owners[i].load(std::memory_order_relaxed);
-                if (owner != 0)
-                    fn((b << kBlockShift) + i, owner);
-            }
-        }
-    }
-
-    void set(std::size_t idx, std::uint64_t owner_id) {
-        const std::size_t blk_idx = idx >> kBlockShift;
-        if (blk_idx >= kMaxBlocks)
+    void set_owner(std::size_t idx, std::uint64_t owner_id) noexcept {
+        if (!slot_in_range(idx))
             return;
-        Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+        Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
         if (blk == nullptr) {
             if (owner_id == 0)
                 return;
-            blk = ensure_block(blk_idx);
+            blk = ensure_owner_block(idx >> kBlockShift);
+            if (blk == nullptr)
+                return;
         }
+        revive_if_reclaimed(blk);
         blk->owners[idx & kBlockMask].store(owner_id, std::memory_order_relaxed);
-        note_high_water(idx + 1);
     }
-
     [[nodiscard]] std::atomic<std::uint64_t>* ensure_block_for(std::size_t idx) {
-        const std::size_t blk_idx = idx >> kBlockShift;
-        if (blk_idx >= kMaxBlocks)
+        if (!slot_in_range(idx))
             return nullptr;
-        Block* blk = ensure_block(blk_idx);
+        Block* blk = ensure_owner_block(idx >> kBlockShift);
+        if (blk == nullptr)
+            return nullptr;
+        revive_if_reclaimed(blk);
         return blk->owners.data();
     }
-
-    // Issue #5856: one owner id for an unpublished bulk range, block-wise.
-    void set_range(std::size_t start, std::size_t n, std::uint64_t owner_id) {
-        const std::size_t end = start + n;
+    void set_range(std::size_t start, std::size_t n, std::uint64_t owner_id) noexcept {
+        if (n == 0 || !slot_in_range(start))
+            return;
+        const std::size_t end = std::min(start + n, kMaxSlots);
         for (std::size_t idx = start; idx < end;) {
             const std::size_t blk_idx = idx >> kBlockShift;
-            if (blk_idx >= kMaxBlocks)
-                return;
             Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
             if (blk == nullptr) {
                 if (owner_id == 0) {
                     idx += std::min(end - idx, kBlockSize - (idx & kBlockMask));
                     continue;
                 }
-                blk = ensure_block(blk_idx);
+                blk = ensure_owner_block(blk_idx);
+                if (blk == nullptr)
+                    return;
+            } else {
+                revive_if_reclaimed(blk);
             }
             const std::size_t in_blk = idx & kBlockMask;
             const std::size_t run = std::min(end - idx, kBlockSize - in_blk);
@@ -501,68 +796,130 @@ public:
                 blk->owners[in_blk + k].store(owner_id, std::memory_order_relaxed);
             idx += run;
         }
-        note_high_water(end);
     }
-
-    void note_range_bound(std::size_t end_idx) noexcept { note_high_water(end_idx); }
-
-    void clear_from(std::size_t keep_count) noexcept {
-        const std::size_t cur_hi = high_water_.load(std::memory_order_acquire);
-        if (keep_count >= cur_hi)
-            return;
-        std::size_t idx = keep_count;
-        while (idx < cur_hi) {
-            const std::size_t blk_idx = idx >> kBlockShift;
-            Block* blk =
-                blk_idx < kMaxBlocks ? blocks_[blk_idx].load(std::memory_order_acquire) : nullptr;
-            const std::size_t blk_end = std::min(cur_hi, (blk_idx + 1) << kBlockShift);
-            if (blk != nullptr) {
-                for (std::size_t slot = idx; slot < blk_end; ++slot)
-                    blk->owners[slot & kBlockMask].store(0, std::memory_order_relaxed);
-            }
-            idx = blk_end;
+    void note_range_bound(std::size_t) noexcept {}
+    void clear_owners_from(std::size_t keep_count) noexcept {
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base + kBlockSize <= keep_count)
+                continue;
+            const std::size_t begin = base < keep_count ? keep_count - base : 0;
+            for (std::size_t slot = begin; slot < kBlockSize; ++slot)
+                blk->owners[slot].store(0, std::memory_order_relaxed);
         }
-        high_water_.store(keep_count, std::memory_order_release);
     }
-
-    void clear() noexcept { clear_from(0); }
-
-    std::size_t release_unused_tail_blocks(std::size_t keep_count) noexcept {
-        const std::scoped_lock lock(block_mu_);
-        const std::size_t keep_blocks = (keep_count + kBlockSize - 1) >> kBlockShift;
-        std::size_t freed_blocks = 0;
-        for (std::size_t blk_idx = keep_blocks; blk_idx < kMaxBlocks; ++blk_idx) {
-            const Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
-            if (blk != nullptr) {
-                blocks_[blk_idx].store(nullptr, std::memory_order_release);
-                delete blk;
-                ++freed_blocks;
+    void clear_owners() noexcept {
+        for (auto& slot : blocks_) {
+            Block* blk = slot.load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            for (auto& owner : blk->owners)
+                owner.store(0, std::memory_order_relaxed);
+        }
+    }
+    template <class Fn> void for_each_owned(Fn&& fn) const noexcept {
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            const Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            for (std::size_t i = 0; i < kBlockSize; ++i) {
+                const std::uint64_t owner = blk->owners[i].load(std::memory_order_relaxed);
+                if (owner != 0)
+                    fn(base + i, owner);
             }
         }
-        if (high_water_.load(std::memory_order_relaxed) > keep_count)
-            high_water_.store(keep_count, std::memory_order_release);
-        return freed_blocks;
-    }
-
-    [[nodiscard]] std::size_t account_bytes() const noexcept {
-        std::size_t total = 0;
-        for (const auto& slot : blocks_) {
-            if (slot.load(std::memory_order_acquire) != nullptr)
-                total += sizeof(Block);
-        }
-        return total;
     }
 
 private:
-    void note_high_water(std::size_t bound) noexcept {
-        std::size_t cur = high_water_.load(std::memory_order_relaxed);
-        while (cur < bound &&
-               !high_water_.compare_exchange_weak(cur, bound, std::memory_order_release,
-                                                  std::memory_order_relaxed)) {
+    static Block* alloc_block() noexcept {
+        void* mem = aura::region_heap::global_heap().alloc_direct(sizeof(Block), alignof(Block));
+        if (mem == nullptr)
+            return nullptr;
+        Block* blk = std::construct_at(static_cast<Block*>(mem));
+        blk->header.reset();
+        for (auto& owner : blk->owners)
+            owner.store(0, std::memory_order_relaxed);
+        for (auto& entry : blk->entries) {
+            entry.car = types::make_void();
+            entry.cdr = types::make_void();
+        }
+        return blk;
+    }
+    static void destroy_block(Block* blk) noexcept {
+        if (blk == nullptr)
+            return;
+        std::destroy_at(blk);
+        aura::region_heap::global_heap().free_sized_aligned(blk, sizeof(Block), alignof(Block));
+    }
+    static void revive_if_reclaimed(Block* blk) noexcept {
+        if (blk == nullptr)
+            return;
+        if (blk->header.reclaimed.load(std::memory_order_acquire) == 0)
+            return;
+        std::uint8_t expected = 1;
+        if (!blk->header.reclaimed.compare_exchange_strong(expected, 2, std::memory_order_acq_rel,
+                                                           std::memory_order_acquire)) {
+            while (blk->header.reclaimed.load(std::memory_order_acquire) != 0) {
+            }
+            return;
+        }
+        for (auto& entry : blk->entries) {
+            entry.car = types::make_void();
+            entry.cdr = types::make_void();
+        }
+        for (auto& owner : blk->owners)
+            owner.store(0, std::memory_order_relaxed);
+        blk->header.reclaimed.store(0, std::memory_order_release);
+    }
+    static void mark_block_card(Block* blk, std::size_t local) noexcept {
+        const std::uint64_t mask = std::uint64_t{1} << (local >> 6);
+        if ((blk->header.card_dirty_mask.load(std::memory_order_relaxed) & mask) == 0)
+            blk->header.card_dirty_mask.fetch_or(mask, std::memory_order_release);
+    }
+    static void mark_new_live_slot(Block* blk, std::size_t local) noexcept {
+        if (!blk->header.free_clear(local))
+            blk->header.live_count.fetch_add(1, std::memory_order_relaxed);
+        mark_block_card(blk, local);
+    }
+    void mark_live_range(std::size_t start, std::size_t n) noexcept {
+        const std::size_t end = start + n;
+        for (std::size_t idx = start; idx < end;) {
+            const std::size_t blk_idx = idx >> kBlockShift;
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr) {
+                idx += std::min(end - idx, kBlockSize - (idx & kBlockMask));
+                continue;
+            }
+            revive_if_reclaimed(blk);
+            const std::size_t in_blk = idx & kBlockMask;
+            const std::size_t run = std::min(end - idx, kBlockSize - in_blk);
+            for (std::size_t k = 0; k < run; ++k)
+                mark_new_live_slot(blk, in_blk + k);
+            idx += run;
         }
     }
+    void refresh_live_counts_locked() const noexcept { refresh_live_counts(); }
 
-    Block* ensure_block(std::size_t blk_idx) {
+    Block* ensure_block_locked(std::size_t blk_idx) {
+        if (blk_idx >= kMaxBlocks) [[unlikely]]
+            throw std::length_error("PairHeap: block index exceeds kMaxBlocks");
+        Block* blk = blocks_[blk_idx].load(std::memory_order_relaxed);
+        if (blk != nullptr)
+            return blk;
+        blk = alloc_block();
+        if (blk == nullptr) [[unlikely]]
+            throw std::bad_alloc();
+        blocks_[blk_idx].store(blk, std::memory_order_release);
+        allocated_blocks_.fetch_add(1, std::memory_order_release);
+        return blk;
+    }
+    Block* ensure_owner_block(std::size_t blk_idx) {
+        if (blk_idx >= kMaxBlocks) [[unlikely]]
+            return nullptr;
         Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
         if (blk != nullptr)
             return blk;
@@ -570,15 +927,17 @@ private:
         blk = blocks_[blk_idx].load(std::memory_order_relaxed);
         if (blk != nullptr)
             return blk;
-        blk = new Block{};
-        for (auto& cell : blk->owners)
-            cell.store(0, std::memory_order_relaxed);
-        blocks_[blk_idx].store(blk, std::memory_order_release);
+        try {
+            blk = ensure_block_locked(blk_idx);
+        } catch (...) {
+            return nullptr; // [SILENCE-PRIM-#6111] owner stamping is best-effort on OOM
+        }
         return blk;
     }
 
     std::array<std::atomic<Block*>, kMaxBlocks> blocks_{};
-    std::atomic<std::size_t> high_water_{0};
+    std::atomic<std::size_t> published_{0};
+    std::atomic<std::size_t> allocated_blocks_{0};
     std::mutex block_mu_;
 };
 

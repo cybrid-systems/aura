@@ -13,23 +13,25 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <new>
 #include <stdexcept>
+#include <vector>
 
+#include "compiler/gc_slab_header.hh"
 #include "compiler/slot_index.hh"
+#include "core/region_heap.hh"
 
-// Issue #5476: stable-address, atomically readable cell heap.
-//
-// cells_ used to be a pmr::vector<EvalValue>; Env::lookup reads a cell on
-// every variable reference while another body may alloc_cell (push_back)
-// and reallocate the vector. Locking per lookup cost 4x on hot recursion
-// (measured 1710ms -> 6.3s on the 2M recursion bench), so the storage is
-// chunked instead: fixed blocks of std::atomic<int64_t> (EvalValue is a
-// single int64), block pointers published in a fixed atomic array, and a
-// published size with release/acquire ordering. Readers never lock and
-// never chase a reallocating buffer.
+// Issue #5476 / #6111: stable-address, atomically readable cell heap.
+// Each 4096-cell slab carries an embedded GcSlabHeader (mark/free/pin bits,
+// live/pin counts, card mask) and a fixed per-slot request-arena owner array,
+// so sweep no longer chases cell_on_freelist_eval_ / cell_arena_owner_ vector
+// resizes or separate side tables. `v` remains a contiguous array at a fixed
+// offset inside the slab so fail-closed slot reads/writes and the published
+// high-water contract are unchanged.
 namespace aura::compiler {
 
 class CellHeap {
@@ -41,6 +43,8 @@ public:
     static constexpr std::size_t kMaxCells = kMaxBlocks * kBlockSize;
 
     struct Block {
+        GcSlabHeader header;
+        std::array<std::atomic<std::uint64_t>, kBlockSize> owners;
         std::array<std::atomic<std::int64_t>, kBlockSize> v;
     };
 
@@ -51,7 +55,7 @@ public:
     ~CellHeap() {
         for (auto& p : blocks_) {
             Block* b = p.load(std::memory_order_relaxed);
-            delete b;
+            destroy_block(b);
         }
     }
     CellHeap(const CellHeap&) = delete;
@@ -64,22 +68,18 @@ public:
     }
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
 
-    // Fail-closed slot access (2026-12-09 review). A cell id can arrive
-    // stale (slot released by GC), from another body's heap, or corrupted;
-    // block_at now range-checks the directory and this path tolerates a
-    // null block instead of dereferencing it. CellBitmap::get already
-    // returns false for the same two cases; the payload heap was the outlier.
     [[nodiscard]] types::EvalValue get(std::size_t i) const noexcept {
         const Block* b = block_at(i);
         if (b == nullptr) [[unlikely]] {
             heap_slot_reject::note(/*is_store=*/false, i);
             return types::make_void();
         }
+        if (b->header.reclaimed.load(std::memory_order_acquire) != 0) [[unlikely]]
+            return types::make_void();
         return types::EvalValue(b->v[i & kBlockMask].load(std::memory_order_relaxed));
     }
     [[nodiscard]] types::EvalValue operator[](std::size_t i) const noexcept { return get(i); }
 
-    // ── typed access surface (SlotHeap, 2026-12-09 design) ──
     using value_type = types::EvalValue;
 
     [[nodiscard]] std::size_t slot_count() const noexcept { return size(); }
@@ -98,6 +98,7 @@ public:
             heap_slot_reject::note(/*is_store=*/true, i);
             return false;
         }
+        revive_if_reclaimed(blk);
         blk->v[i & kBlockMask].store(v.val, std::memory_order_release);
         return true;
     }
@@ -125,15 +126,19 @@ public:
         const std::size_t i = published_.load(std::memory_order_relaxed);
         if (i >= kMaxCells) [[unlikely]]
             throw std::length_error("CellHeap: cell capacity exceeded (kMaxBlocks * kBlockSize)");
-        Block* b = ensure_block(i);
+        Block* b = ensure_block_locked(i);
+        revive_if_reclaimed(b);
+        mark_new_live_slot(b, i & kBlockMask);
         b->v[i & kBlockMask].store(v.val, std::memory_order_relaxed);
         published_.store(i + 1, std::memory_order_release);
     }
     void pop_back() {
         std::scoped_lock lock(mu_);
         const std::size_t n = published_.load(std::memory_order_relaxed);
-        if (n != 0)
+        if (n != 0) {
             published_.store(n - 1, std::memory_order_release);
+            refresh_live_counts_locked();
+        }
     }
     void resize(std::size_t n) {
         if (n > kMaxCells) [[unlikely]]
@@ -141,27 +146,39 @@ public:
         std::scoped_lock lock(mu_);
         const std::size_t old = published_.load(std::memory_order_relaxed);
         if (n > old) {
-            for (std::size_t i = old; i < n; ++i)
-                ensure_block(i)->v[i & kBlockMask].store(0, std::memory_order_relaxed);
+            for (std::size_t i = old; i < n; ++i) {
+                Block* b = ensure_block_locked(i);
+                revive_if_reclaimed(b);
+                mark_new_live_slot(b, i & kBlockMask);
+                b->v[i & kBlockMask].store(0, std::memory_order_relaxed);
+            }
         }
         published_.store(n, std::memory_order_release);
+        refresh_live_counts_locked();
     }
     void clear() noexcept {
         std::scoped_lock lock(mu_);
         published_.store(0, std::memory_order_release);
+        for (auto& p : blocks_) {
+            Block* b = p.load(std::memory_order_relaxed);
+            if (b == nullptr)
+                continue;
+            revive_if_reclaimed(b);
+            b->header.reset();
+            for (auto& owner : b->owners)
+                owner.store(0, std::memory_order_relaxed);
+        }
     }
-    // Issue #5738: release completely unused tail blocks under STW quiescence so
-    // CellHeap capacity does not ratchet forever after a spike-and-free.
     std::size_t release_unused_tail_blocks() noexcept {
         const std::scoped_lock lock(mu_);
         const std::size_t live_count = published_.load(std::memory_order_relaxed);
         const std::size_t keep_blocks = (live_count + kBlockSize - 1) >> kBlockShift;
         std::size_t freed = 0;
         for (std::size_t block_index = keep_blocks; block_index < kMaxBlocks; ++block_index) {
-            const Block* block = blocks_[block_index].load(std::memory_order_relaxed);
+            Block* block = blocks_[block_index].load(std::memory_order_relaxed);
             if (block != nullptr) {
                 blocks_[block_index].store(nullptr, std::memory_order_release);
-                delete block;
+                destroy_block(block);
                 ++freed;
             }
         }
@@ -169,7 +186,6 @@ public:
     }
     void shrink_to_fit() noexcept {}
 
-    // Issue #5636: each live block is value-initialized, so it is resident.
     [[nodiscard]] std::size_t account_bytes() const noexcept {
         std::size_t n = 0;
         for (const auto& p : blocks_)
@@ -178,36 +194,346 @@ public:
         return n;
     }
 
+    // ── Issue #6111: GC-aware slab header surface ───────────────────────────
+    // Full-sweep fast path: scan each cell slab's owner/free bitmaps and
+    // entries in 64-slot words. `is_pinned(idx)` is consulted only for dead
+    // candidates (mirror/registry pin check). Dead slots are blanked to void
+    // and appended to `reuse` (the caller's cell_reuse_eval_).
+    template <class IsPinnedFn>
+    std::size_t reclaim_unmarked_cells(std::uint8_t* seen, std::size_t n,
+                                       std::vector<std::size_t>& reuse,
+                                       IsPinnedFn&& is_pinned) noexcept {
+        std::size_t live = 0;
+        const std::size_t max = std::min(n, published_.load(std::memory_order_acquire));
+        const auto void_val = types::make_void().val;
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= max)
+                break;
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t limit = std::min(max - base, kBlockSize);
+            const bool was_reclaimed = blk->header.reclaimed.load(std::memory_order_acquire) != 0;
+            std::uint32_t local_live = 0;
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::size_t word_start = w << 6;
+                if (word_start >= limit)
+                    break;
+                const std::size_t count = std::min<std::size_t>(64, limit - word_start);
+                const std::uint64_t free_mask =
+                    blk->header.free_bits[w].load(std::memory_order_relaxed);
+                std::uint64_t live_mask = 0;
+                std::uint64_t dead_mask = 0;
+                for (std::size_t k = 0; k < count; ++k) {
+                    const std::size_t local = word_start + k;
+                    const std::size_t idx = base + local;
+                    bool is_live =
+                        seen[idx] != 0 || blk->owners[local].load(std::memory_order_relaxed) != 0;
+                    if (!is_live && is_pinned(idx))
+                        is_live = true;
+                    if (is_live) {
+                        if (seen[idx] == 0 &&
+                            blk->owners[local].load(std::memory_order_relaxed) == 0)
+                            seen[idx] = 1;
+                        live_mask |= (std::uint64_t{1} << k);
+                    } else {
+                        dead_mask |= (std::uint64_t{1} << k);
+                    }
+                }
+                live += static_cast<std::size_t>(std::popcount(live_mask));
+                local_live += static_cast<std::uint32_t>(std::popcount(live_mask));
+                std::uint64_t new_free = free_mask;
+                if (dead_mask != 0) {
+                    const std::uint64_t newly_dead = dead_mask & ~free_mask;
+                    if (newly_dead != 0) {
+                        if (was_reclaimed)
+                            revive_if_reclaimed(blk);
+                        std::uint64_t bits = newly_dead;
+                        while (bits != 0) {
+                            const std::size_t bit =
+                                static_cast<std::size_t>(std::countr_zero(bits));
+                            bits &= (bits - 1);
+                            blk->v[word_start + bit].store(void_val, std::memory_order_release);
+                        }
+                    }
+                    std::uint64_t bits = dead_mask;
+                    while (bits != 0) {
+                        const std::size_t bit = static_cast<std::size_t>(std::countr_zero(bits));
+                        bits &= (bits - 1);
+                        reuse.push_back(base + word_start + bit);
+                    }
+                    new_free |= dead_mask;
+                    (void)blk->header.mark_bits[w].fetch_and(~dead_mask, std::memory_order_relaxed);
+                }
+                const std::uint64_t revived = live_mask & free_mask;
+                if (revived != 0) {
+                    if (was_reclaimed)
+                        revive_if_reclaimed(blk);
+                    new_free &= ~revived;
+                }
+                if (new_free != free_mask)
+                    blk->header.free_bits[w].store(new_free, std::memory_order_release);
+            }
+            blk->header.live_count.store(local_live, std::memory_order_relaxed);
+        }
+        return live;
+    }
+    [[nodiscard]] Block* block_at_index(std::size_t blk_idx) const noexcept {
+        if (blk_idx >= kMaxBlocks)
+            return nullptr;
+        return blocks_[blk_idx].load(std::memory_order_acquire);
+    }
+    [[nodiscard]] GcSlabHeader* header_at(std::size_t slot) const noexcept {
+        const Block* b = block_at(slot);
+        return b != nullptr ? const_cast<GcSlabHeader*>(&b->header) : nullptr;
+    }
+    [[nodiscard]] bool slot_on_freelist(std::size_t i) const noexcept {
+        const Block* b = block_at(i);
+        if (b == nullptr)
+            return false;
+        return b->header.free_get(i & kBlockMask);
+    }
+    void set_slot_freelist(std::size_t i) noexcept {
+        Block* b = block_at_mut(i);
+        if (b == nullptr)
+            return;
+        const std::size_t local = i & kBlockMask;
+        (void)b->header.free_set(local);
+        (void)b->header.mark_clear(local);
+    }
+    void clear_slot_freelist(std::size_t i) noexcept {
+        Block* b = block_at_mut(i);
+        if (b == nullptr)
+            return;
+        revive_if_reclaimed(b);
+        const std::size_t local = i & kBlockMask;
+        if (b->header.free_clear(local))
+            mark_block_card(b, local);
+    }
+    void snapshot_freelist_to(std::vector<std::uint8_t>& out, std::size_t count) const {
+        out.assign(count, 0);
+        const std::size_t limit = std::min(count, published_.load(std::memory_order_acquire));
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            const Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= limit)
+                break;
+            const std::size_t end = std::min(limit, base + kBlockSize);
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::uint64_t bits = blk->header.free_bits[w].load(std::memory_order_relaxed);
+                if (bits == 0)
+                    continue;
+                std::uint64_t live_bits = bits;
+                while (live_bits != 0) {
+                    const std::size_t bit = static_cast<std::size_t>(std::countr_zero(live_bits));
+                    live_bits &= (live_bits - 1);
+                    const std::size_t idx = base + (w << 6) + bit;
+                    if (idx < end)
+                        out[idx] = 1;
+                }
+            }
+        }
+    }
+    void clear_freelist_from(std::size_t keep) noexcept {
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            if (base >= keep)
+                continue;
+            const std::size_t end = std::min(keep - base, kBlockSize);
+            for (std::size_t slot = base + end; slot < base + kBlockSize; ++slot)
+                (void)blk->header.bit_clear(blk->header.free_bits, slot - base);
+        }
+        refresh_live_counts();
+    }
+    void clear_all_freelist() noexcept {
+        for (auto& slot : blocks_) {
+            Block* blk = slot.load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w)
+                blk->header.free_bits[w].store(0, std::memory_order_relaxed);
+        }
+        refresh_live_counts();
+    }
+    void refresh_live_counts() const noexcept {
+        const std::size_t published = published_.load(std::memory_order_acquire);
+        for (std::size_t blk_idx = 0; blk_idx < kMaxBlocks; ++blk_idx) {
+            Block* blk = blocks_[blk_idx].load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            const std::size_t base = blk_idx << kBlockShift;
+            const std::size_t live_limit =
+                base >= published ? 0 : std::min(published - base, kBlockSize);
+            std::uint32_t live = 0;
+            for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w) {
+                const std::size_t word_start = w << 6;
+                if (word_start >= live_limit)
+                    break;
+                const std::uint64_t free_bits =
+                    blk->header.free_bits[w].load(std::memory_order_relaxed);
+                const std::size_t bits_in_word = std::min<std::size_t>(64, live_limit - word_start);
+                const std::uint64_t valid_mask = bits_in_word >= 64
+                                                     ? ~std::uint64_t{0}
+                                                     : ((std::uint64_t{1} << bits_in_word) - 1);
+                const std::uint64_t free_valid = free_bits & valid_mask;
+                live += static_cast<std::uint32_t>(
+                    bits_in_word - static_cast<std::size_t>(std::popcount(free_valid)));
+            }
+            blk->header.live_count.store(live, std::memory_order_relaxed);
+        }
+    }
+    void reclaim_empty_blocks() noexcept {
+        for (auto& slot : blocks_) {
+            Block* blk = slot.load(std::memory_order_acquire);
+            if (blk == nullptr)
+                continue;
+            if (!blk->header.empty_unpinned())
+                continue;
+            if (blk->header.reclaimed.load(std::memory_order_acquire) != 0)
+                continue;
+            const std::size_t ret =
+                aura::region_heap::global_heap().decommit_tail_pages(blk->v.data(), sizeof(blk->v));
+            if (ret > 0)
+                blk->header.reclaimed.store(1, std::memory_order_release);
+        }
+    }
+    bool pin_slot(std::size_t i) noexcept {
+        Block* b = block_at_mut(i);
+        return b != nullptr && b->header.pin_set(i & kBlockMask);
+    }
+    bool unpin_slot(std::size_t i) noexcept {
+        Block* b = block_at_mut(i);
+        return b != nullptr && b->header.pin_clear(i & kBlockMask);
+    }
+    [[nodiscard]] bool slot_pinned(std::size_t i) const noexcept {
+        const Block* b = block_at(i);
+        return b != nullptr && b->header.pin_get(i & kBlockMask);
+    }
+    void set_slot_mark(std::size_t i, std::uint8_t mark) const noexcept {
+        Block* b = block_at_mut(i);
+        if (b == nullptr)
+            return;
+        if (mark != 0)
+            (void)b->header.mark_set(i & kBlockMask);
+        else
+            (void)b->header.mark_clear(i & kBlockMask);
+    }
+    [[nodiscard]] bool slot_mark(std::size_t i) const noexcept {
+        const Block* b = block_at(i);
+        return b != nullptr && b->header.mark_get(i & kBlockMask);
+    }
+
+    // ── request-arena owner record moved into the cell slab ──────────────────
+    [[nodiscard]] std::uint64_t owner_at(std::size_t i) const noexcept {
+        const Block* b = block_at(i);
+        if (b == nullptr)
+            return 0;
+        return b->owners[i & kBlockMask].load(std::memory_order_relaxed);
+    }
+    void set_owner(std::size_t i, std::uint64_t owner_id) noexcept {
+        Block* b = block_at_mut(i);
+        if (b == nullptr) {
+            if (owner_id == 0)
+                return;
+            const std::size_t blk_idx = i >> kBlockShift;
+            if (blk_idx >= kMaxBlocks)
+                return;
+            try {
+                std::scoped_lock lock(mu_);
+                b = ensure_block_locked(i);
+            } catch (...) {
+                return; // [SILENCE-PRIM-#6111] owner stamping is best-effort on OOM
+            }
+        }
+        revive_if_reclaimed(b);
+        b->owners[i & kBlockMask].store(owner_id, std::memory_order_relaxed);
+    }
+
 private:
+    static Block* alloc_block() {
+        void* mem = aura::region_heap::global_heap().alloc_direct(sizeof(Block), alignof(Block));
+        if (mem == nullptr)
+            throw std::bad_alloc();
+        Block* blk = std::construct_at(static_cast<Block*>(mem));
+        blk->header.reset();
+        for (auto& owner : blk->owners)
+            owner.store(0, std::memory_order_relaxed);
+        for (auto& cell : blk->v)
+            cell.store(0, std::memory_order_relaxed);
+        return blk;
+    }
+    static void destroy_block(Block* blk) noexcept {
+        if (blk == nullptr)
+            return;
+        std::destroy_at(blk);
+        aura::region_heap::global_heap().free_sized_aligned(blk, sizeof(Block), alignof(Block));
+    }
     [[nodiscard]] Block* block_at(std::size_t i) const noexcept {
         const std::size_t b = i >> kBlockShift;
         if (b >= kMaxBlocks) [[unlikely]]
             return nullptr;
         return blocks_[b].load(std::memory_order_acquire);
     }
-    Block* ensure_block(std::size_t i) {
+    [[nodiscard]] Block* block_at_mut(std::size_t i) const noexcept {
+        const std::size_t b = i >> kBlockShift;
+        if (b >= kMaxBlocks) [[unlikely]]
+            return nullptr;
+        return blocks_[b].load(std::memory_order_acquire);
+    }
+    Block* ensure_block_locked(std::size_t i) {
         const std::size_t bi = i >> kBlockShift;
         if (bi >= kMaxBlocks) [[unlikely]]
             throw std::length_error("CellHeap: cell capacity exceeded (kMaxBlocks * kBlockSize)");
-        Block* b = blocks_[bi].load(std::memory_order_acquire);
+        Block* b = blocks_[bi].load(std::memory_order_relaxed);
         if (b != nullptr)
             return b;
-        b = new Block{};
-        for (auto& c : b->v)
-            c.store(0, std::memory_order_relaxed);
+        b = alloc_block();
         blocks_[bi].store(b, std::memory_order_release);
         return b;
     }
+    static void revive_if_reclaimed(Block* blk) noexcept {
+        if (blk == nullptr)
+            return;
+        if (blk->header.reclaimed.load(std::memory_order_acquire) == 0)
+            return;
+        std::uint8_t expected = 1;
+        if (!blk->header.reclaimed.compare_exchange_strong(expected, 2, std::memory_order_acq_rel,
+                                                           std::memory_order_acquire)) {
+            while (blk->header.reclaimed.load(std::memory_order_acquire) != 0) {
+            }
+            return;
+        }
+        const auto void_val = types::make_void().val;
+        for (auto& cell : blk->v)
+            cell.store(void_val, std::memory_order_relaxed);
+        for (auto& owner : blk->owners)
+            owner.store(0, std::memory_order_relaxed);
+        blk->header.reclaimed.store(0, std::memory_order_release);
+    }
+    static void mark_block_card(Block* blk, std::size_t local) noexcept {
+        const std::uint64_t mask = std::uint64_t{1} << (local >> 6);
+        if ((blk->header.card_dirty_mask.load(std::memory_order_relaxed) & mask) == 0)
+            blk->header.card_dirty_mask.fetch_or(mask, std::memory_order_release);
+    }
+    static void mark_new_live_slot(Block* blk, std::size_t local) noexcept {
+        if (!blk->header.free_clear(local))
+            blk->header.live_count.fetch_add(1, std::memory_order_relaxed);
+        mark_block_card(blk, local);
+    }
+    void refresh_live_counts_locked() const noexcept { refresh_live_counts(); }
     void write(std::size_t i, types::EvalValue v) noexcept {
-        // The slot was published before this reader got its id; the block
-        // pointer is stable, so an atomic store is enough. An unpublished or
-        // foreign slot has no block: drop the write instead of dereferencing
-        // null (fail-closed, same policy as get).
-        Block* b = block_at(i);
+        Block* b = block_at_mut(i);
         if (b == nullptr) [[unlikely]] {
             heap_slot_reject::note(/*is_store=*/true, i);
             return;
         }
+        revive_if_reclaimed(b);
         b->v[i & kBlockMask].store(v.val, std::memory_order_release);
     }
 

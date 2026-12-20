@@ -8537,7 +8537,8 @@ public:
     // mark snapshot size; a slot minted after that snapshot is newborn and is
     // never truncated. No-op when a compact remap is live (serve path).
     void trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
-                                      std::size_t marked_pairs);
+                                      std::size_t marked_pairs,
+                                      std::size_t known_keep = static_cast<std::size_t>(-1));
     // Issue #5738: drop dead trailing vector slots and shrink oversized vector_heap_
     // capacity after a mark/sweep without moving any live vector id.
     void trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
@@ -8941,16 +8942,13 @@ private:
                 cell_reuse_eval_.pop_back();
                 if (cell_id >= cells_.size())
                     continue;
-                if (cell_id < cell_on_freelist_eval_.size())
-                    cell_on_freelist_eval_[cell_id] = 0;
+                cells_.clear_slot_freelist(cell_id);
                 (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
                 cell_nil_assigned_.clear(cell_id);
                 cell_linear_tracked_.clear(cell_id);
                 cell_linear_moved_.clear(cell_id);
                 clear_workspace_cell_bit(cell_id);
-                if (cell_arena_owner_.size() <= cell_id)
-                    cell_arena_owner_.resize(cell_id + 1, 0);
-                cell_arena_owner_[cell_id] = req_frame->id;
+                cells_.set_owner(cell_id, req_frame->id);
                 req_frame->push_slot(req_frame->cells_head, cell_id);
                 req_frame->cell_tlab_at(reserved++) = static_cast<std::uint32_t>(cell_id);
             }
@@ -8958,19 +8956,14 @@ private:
                 const auto start = cells_.size();
                 const auto want = static_cast<std::size_t>(capacity - reserved);
                 cells_.resize(start + want);
-                if (cell_on_freelist_eval_.size() < start + want)
-                    cell_on_freelist_eval_.resize(start + want, 0);
-                if (cell_arena_owner_.size() < start + want)
-                    cell_arena_owner_.resize(start + want, 0);
                 for (std::size_t offset = 0; offset < want; ++offset) {
                     const auto cell_id = start + offset;
                     (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
-                    cell_on_freelist_eval_[cell_id] = 0;
                     cell_nil_assigned_.clear(cell_id);
                     cell_linear_tracked_.clear(cell_id);
                     cell_linear_moved_.clear(cell_id);
                     clear_workspace_cell_bit(cell_id);
-                    cell_arena_owner_[cell_id] = req_frame->id;
+                    cells_.set_owner(cell_id, req_frame->id);
                     req_frame->push_slot(req_frame->cells_head, cell_id);
                     req_frame->cell_tlab_at(reserved++) = static_cast<std::uint32_t>(cell_id);
                 }
@@ -8996,16 +8989,13 @@ private:
                 cell_reuse_eval_.pop_back();
                 if (cell_id >= cells_.size())
                     continue;
-                if (cell_id < cell_on_freelist_eval_.size())
-                    cell_on_freelist_eval_[cell_id] = 0;
+                cells_.clear_slot_freelist(cell_id);
                 (void)cells_.store_slot(CellSlotId::from_size(cell_id), types::make_void());
                 cell_nil_assigned_.clear(cell_id);
                 cell_linear_tracked_.clear(cell_id);
                 cell_linear_moved_.clear(cell_id);
                 clear_workspace_cell_bit(cell_id);
-                if (cell_arena_owner_.size() <= cell_id)
-                    cell_arena_owner_.resize(cell_id + 1, 0);
-                cell_arena_owner_[cell_id] = 0;
+                cells_.set_owner(cell_id, 0);
                 wtlab.ids.at(wtlab.count++) = cell_id;
             }
             if (wtlab.count > 0) {
@@ -9018,21 +9008,13 @@ private:
             cell_reuse_eval_.pop_back();
             if (cell_id >= cells_.size())
                 continue;
-            if (cell_id < cell_on_freelist_eval_.size())
-                cell_on_freelist_eval_[cell_id] = 0;
-            if (cell_arena_owner_.size() <= cell_id)
-                cell_arena_owner_.resize(cell_id + 1, 0);
-            cell_arena_owner_[cell_id] = 0;
+            cells_.clear_slot_freelist(cell_id);
+            cells_.set_owner(cell_id, 0);
             return publish_cell(cell_id);
         }
         const auto cell_id = cells_.size();
         cells_.push_back(v);
-        if (cell_on_freelist_eval_.size() < cells_.size())
-            cell_on_freelist_eval_.resize(cells_.size(), 0);
-        cell_on_freelist_eval_[cell_id] = 0;
-        if (cell_arena_owner_.size() < cells_.size())
-            cell_arena_owner_.resize(cells_.size(), 0);
-        cell_arena_owner_[cell_id] = 0;
+        cells_.set_owner(cell_id, 0);
         return publish_cell(cell_id);
     }
 
@@ -9066,8 +9048,7 @@ public:
         bool escapes_arena = false;
         {
             std::scoped_lock lock(alloc_storage_lock_);
-            const std::uint64_t owner =
-                cell_index < cell_arena_owner_.size() ? cell_arena_owner_[cell_index] : 0;
+            const std::uint64_t owner = cells_.owner_at(cell_index);
             if (owner != req_frame->id)
                 escapes_arena = true;
         }
@@ -9130,39 +9111,39 @@ public:
         std::scoped_lock lock(alloc_storage_lock_);
         const std::size_t cell_id = cells_.size();
         cells_.push_back(value);
-        if (cell_on_freelist_eval_.size() < cells_.size())
-            cell_on_freelist_eval_.resize(cells_.size(), 0);
         cell_nil_assigned_.clear(cell_id);
         cell_linear_tracked_.clear(cell_id);
         cell_linear_moved_.clear(cell_id);
-        if (cell_arena_owner_.size() < cells_.size())
-            cell_arena_owner_.resize(cells_.size(), 0);
-        cell_arena_owner_[cell_id] = 0;
+        cells_.set_owner(cell_id, 0);
         return cell_id;
     }
     [[nodiscard]] std::size_t pin_gc_root_cell(const types::EvalValue& value) {
         const auto cell_id = append_scratch_cell(value);
         gc_pin_registry_->pinned.set(cell_id);
+        gc_pin_registry_->mirror_pin(cell_id, true);
         return cell_id;
     }
-    void pin_gc_root_cell_slot(std::size_t cell_id) { gc_pin_registry_->pinned.set(cell_id); }
+    void pin_gc_root_cell_slot(std::size_t cell_id) {
+        gc_pin_registry_->pinned.set(cell_id);
+        gc_pin_registry_->mirror_pin(cell_id, true);
+    }
     [[nodiscard]] std::size_t alloc_scratch_cell(const types::EvalValue& value) {
         // Reusable scratch slot (the #5909 define-tier self cell between
         // calls). alloc_cell recycles freed ids so the heap does not grow one
         // cell per native call; Issue #6000 detaches it from the request arena
-        // inside alloc_cell's alloc_storage_lock_ so cell_arena_owner_ /
-        // cell_on_freelist_eval_ are never accessed locklessly while another
-        // fiber resizes them.
+        // inside alloc_cell's alloc_storage_lock_; the cell slab header carries
+        // freelist/owner bits without a vector resize.
         return alloc_cell(value, /*attach_request_arena=*/false);
     }
     [[nodiscard]] std::shared_ptr<GcPinRegistry> gc_pin_registry() const noexcept {
         return gc_pin_registry_;
     }
+    static void pin_mirror_thunk(void* ctx, std::size_t slot, bool set) noexcept;
     static void unpin_gc_root_cell(const std::shared_ptr<GcPinRegistry>& registry,
                                    std::size_t cell_id) noexcept {
         if (!registry)
             return;
-        registry->pinned.clear(cell_id);
+        registry->clear_pin(cell_id);
     }
     // Issue #5490: the tree-walker integer fast path and the IR
     // TopCellStore share this generation. TW set! bumps it through the
@@ -9206,7 +9187,7 @@ public:
             (void)graduate_fiber_private_heap(f);
     }
     [[nodiscard]] std::uint64_t arena_owner_for_pair(std::size_t idx) const noexcept {
-        return pair_arena_owner_.get(idx);
+        return pairs_.owner_at(idx);
     }
     [[nodiscard]] std::uint64_t arena_owner_for_vector(std::size_t idx) const noexcept {
         std::scoped_lock lock(alloc_storage_lock_);
@@ -9994,7 +9975,6 @@ private:
     std::atomic<std::uint64_t> cell_tlab_epoch_{1};
     // Issue #5909: slot pins read by the sweeps (see GcPinRegistry).
     std::shared_ptr<GcPinRegistry> gc_pin_registry_ = std::make_shared<GcPinRegistry>();
-    std::vector<std::uint8_t> cell_on_freelist_eval_;
     PairHeap pairs_;
     // Issue #4298: owner record parallel to pairs_. 0 = never stamped
     // (internal push, not a cons/list mint). A mint stores tenant+1 so
@@ -10004,7 +9984,6 @@ private:
     // Issue #4459 / #5740: dead pair slots reused in place via stable-block
     // CellBitmap + per-thread PairTlabRegistry.
     std::vector<std::size_t> pair_reuse_freelist_;
-    CellBitmap pair_on_freelist_;
     PairTlabRegistry pair_tlab_registry_;
     std::atomic<std::uint64_t> pair_tlab_epoch_{1};
 
@@ -12347,10 +12326,9 @@ private:
     std::vector<std::uint8_t> vector_workspace_reachable_;
     CellBitmap pair_workspace_reachable_;
     // Issue #5714 / #5740: per-slot request-arena owner frame id (0 = global heap).
-    PairOwnerHeap pair_arena_owner_;
+    // Pairs and cells keep their owner record inside the slab block (#6111).
     std::vector<std::uint64_t> vector_arena_owner_;
     std::vector<std::uint64_t> string_arena_owner_;
-    std::vector<std::uint64_t> cell_arena_owner_;
     std::vector<std::uint64_t> hash_arena_owner_;
     // Issue #4613: the number of hash tables the reclaim released (the
     // runtime door: the free list holds at most a couple of slots, so
@@ -13544,7 +13522,7 @@ public:
         // each sweep slice pay size() owner-atomics on heaps with no arena
         // pairs at all; the owner heap visits its non-zero slots directly.
         const auto pair_limit = pairs_.size();
-        pair_arena_owner_.for_each_owned([&](std::size_t pair_index, std::uint64_t) {
+        pairs_.for_each_owned([&](std::size_t pair_index, std::uint64_t) {
             if (pair_index >= pair_limit)
                 return;
             if (types::is_string(pairs_.load_car(PairSlotId::from_size(pair_index)))) {
@@ -13801,7 +13779,7 @@ public:
     [[nodiscard]] std::size_t pair_arena_owner_count() {
         std::scoped_lock lock(alloc_storage_lock_);
         std::size_t n = 0;
-        pair_arena_owner_.for_each_owned([&](std::size_t, std::uint64_t) { ++n; });
+        pairs_.for_each_owned([&](std::size_t, std::uint64_t) { ++n; });
         return n;
     }
     [[nodiscard]] std::size_t vector_heap_size() const {
