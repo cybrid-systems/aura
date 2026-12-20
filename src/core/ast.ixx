@@ -36,6 +36,7 @@ module;
 #include "core/owned_shared_mutex.hh"   // FlatAST decomp step 1: OwnedSharedMutex
 #include "core/flatast_domains.hh"      // FlatAST decomp map (agent blast-radius)
 #include "core/flatast_domain_views.hh" // FlatAST decomp step 4: Storage/Index views
+#include "core/region_heap.hh"          // Issue #6113: recyclable dense-column resource
 #include "reflect/node_tag_names.hh"    // Wave B1: shared NodeTag names
 #include <contracts>
 #include <shared_mutex>
@@ -13107,12 +13108,14 @@ public:
     // Appended at struct END per #2906/#3314 layout rule so the SoA
     // pmr::vector<...> fields above stay contiguous (load / clear /
     // mutate paths rely on stable offsets).
-    //   runtime_resource_ — pmr resource for the three dense columns.
-    //                   Declared immediately before the vectors so
-    //                   `&runtime_resource_` is valid in their NSDMIs.
+    //   runtime_resource_ — Issue #6113: recyclable RegionHeap-backed pmr
+    //                   resource for the dense columns. Declared immediately
+    //                   before the vectors so `&runtime_resource_` is valid
+    //                   in their NSDMIs. Reallocations return old buffers to
+    //                   RegionHeap instead of ratcheting a monotonic arena.
     //                   Copy/move leave dest on its own resource and
     //                   mark dense_dirty_ (never move a pmr vector that
-    //                   aliases another FlatAST's monotonic arena).
+    //                   aliases another FlatAST's resource).
     //   child_data_   — pmr::vector<NodeId>, all per-node child lists
     //                   concatenated back-to-back; child_begin_[i] is
     //                   the first index, child_count_[i] is the length.
@@ -13134,7 +13137,7 @@ public:
     // columns (incoming_parent_index_*, verify_dirty_, binding_gens_,
     // tag_arity_index_*, etc.) which are all `mutable` for the same
     // reason — const reader triggers lazy rebuild.
-    std::pmr::monotonic_buffer_resource runtime_resource_;
+    aura::region_heap::RegionMemoryResource runtime_resource_;
     mutable std::pmr::vector<NodeId> child_data_{&runtime_resource_};
     mutable std::pmr::vector<std::uint32_t> child_begin_{&runtime_resource_};
     mutable std::pmr::vector<std::uint32_t> child_count_{&runtime_resource_};

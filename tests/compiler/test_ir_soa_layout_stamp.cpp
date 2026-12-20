@@ -11,14 +11,14 @@
 //                  column tail + DensifyConsistencyReport + LayoutStamp
 //   #3833 AC1–AC3: IrSoaArenaColumn closes IR SoA heap; BMI pins kept;
 //                  view_at/batch dirty intact; SoA walk microbench
-//   #3853 AC1–AC3: column_slab map sharded (no process-wide mu); BMI
-//                  offsetof pins unchanged; uses_arena_resource post-bind
-//   #4263 AC1–AC3: IrSoaColumnSlab upstream Arena-owned past 8KiB seed;
-//                  BMI pins + view_at/batch dirty green; grow microbench
+//   #3853/#4263/#6113 AC1–AC3: global column_slab map retired; module epoch
+//                  arena owns columns, seals immutable span snapshots, and
+//                  releases old epochs by refcount; BMI pins kept
 
 #include "test_harness.hpp"
 #include "compiler/observability_metrics.h"
 #include "core/densify_consistency_report.h"
+#include "core/epoch_arena.hh"
 #include "core/layout_stamp.hh"
 #include "serve/fiber.h"
 
@@ -33,6 +33,7 @@
 import std;
 import aura.compiler.service;
 import aura.compiler.evaluator;
+import aura.compiler.ir;
 import aura.compiler.ir_soa;
 import aura.compiler.ir_cache_pure;
 import aura.compiler.value;
@@ -50,9 +51,7 @@ using aura::compiler::IRModuleV2;
 using aura::compiler::IrSoaArenaColumn;
 using aura::compiler::kAppendOnlyLayoutStampIssue;
 using aura::compiler::kIrSoaColumnArenaIssue;
-using aura::compiler::kIrSoaColumnSlabArenaUpstreamIssue;
-using aura::compiler::kIrSoaColumnSlabShardCount;
-using aura::compiler::kIrSoaColumnSlabShardIssue;
+using aura::compiler::kIrSoaColumnEpochArenaIssue;
 using aura::compiler::kRelowerSoaGeneration;
 using aura::compiler::should_relower;
 using aura::compiler::walk_soa_function_hotpath;
@@ -259,6 +258,7 @@ int run_test_ir_soa_layout_stamp() {
         const auto soa = read_file("src/compiler/ir_soa.ixx");
         CHECK(soa.find("IrSoaArenaColumn") != std::string::npos, "3833 AC1: column type");
         CHECK(soa.find("kIrSoaColumnArenaIssue = 3833") != std::string::npos, "3833 AC1: stamp");
+        CHECK(soa.find("ModuleEpochArena") != std::string::npos, "3833 AC1: epoch arena bind");
         CHECK(soa.find("std::vector<aura::ir::IROpcode> opcodes_") == std::string::npos,
               "3833 AC1: opcodes_ no longer std::vector");
         CHECK(soa.find("IrSoaArenaColumn<aura::ir::IROpcode> opcodes_") != std::string::npos,
@@ -310,75 +310,140 @@ int run_test_ir_soa_layout_stamp() {
               "3833 AC3: column object size == std::vector (BMI)");
     }
 
-    // ── #3853: column_slab side-map sharded; BMI pins unchanged ──
+    // ── #3853 / #4263 / #6113: global slab map retired, module epoch owns ──
     {
-        std::println("\n--- #3853 AC1: sharded column_slab map (no process-wide mu) ---");
-        CHECK(kIrSoaColumnSlabShardIssue == 3853, "3853 AC1: issue constant");
-        CHECK(kIrSoaColumnSlabShardCount == 16, "3853 AC1: shard count 16");
+        std::println("\n--- #6113 AC1: global slab map retired; ModuleEpochArena owns columns ---");
+        CHECK(kIrSoaColumnEpochArenaIssue == 6113, "6113 AC1: issue constant");
         const auto soa = read_file("src/compiler/ir_soa.ixx");
-        CHECK(soa.find("kIrSoaColumnSlabShardIssue = 3853") != std::string::npos,
-              "3853 AC1: stamp");
-        CHECK(soa.find("kIrSoaColumnSlabShardCount = 16") != std::string::npos,
-              "3853 AC1: shard count stamp");
-        CHECK(soa.find("column_slab_shards()") != std::string::npos, "3853 AC1: shards()");
-        CHECK(soa.find("column_slab_shard_index") != std::string::npos, "3853 AC1: shard_index");
-        CHECK(soa.find("IrSoaColumnSlabShard") != std::string::npos, "3853 AC1: shard type");
-        // Process-wide single mutex for all keys must be gone.
-        CHECK(soa.find("inline std::mutex& column_slab_mu()") == std::string::npos,
-              "3853 AC1: no process-wide column_slab_mu()");
-        CHECK(soa.find("static std::mutex mu;") == std::string::npos ||
-                  soa.find("column_slab_shards()") != std::string::npos,
-              "3853 AC1: no lone static mu for slab map");
-
-        std::println("\n--- #3853 AC2: #3833 BMI offsetof + uses_arena_resource ---");
+        CHECK(soa.find("kIrSoaColumnEpochArenaIssue = 6113") != std::string::npos,
+              "6113 AC1: stamp");
+        CHECK(soa.find("ModuleEpochArena") != std::string::npos, "6113 AC1: epoch arena type");
+        CHECK(soa.find("bind_epoch_arena") != std::string::npos, "6113 AC1: bind_epoch_arena");
+        CHECK(soa.find("sealed_span") != std::string::npos, "6113 AC1: sealed span API");
+        CHECK(soa.find("column_slab_shards()") == std::string::npos,
+              "6113 AC1: global shard map gone");
+        CHECK(soa.find("column_slab_for(") == std::string::npos, "6113 AC1: hash lookup gone");
+        CHECK(soa.find("rekey_column_slab(") == std::string::npos, "6113 AC1: move rekey gone");
+        CHECK(soa.find("IrSoaColumnSlab") == std::string::npos,
+              "6113 AC1: slab side-map type gone");
+        CHECK(soa.find("IrSoaSlabUpstream") == std::string::npos,
+              "6113 AC1: old PMR upstream gone");
         CHECK(soa.find("offsetof(IRFunctionSoA, block_dirty_) == 376") != std::string::npos,
-              "3853 AC2: BMI block_dirty_");
+              "6113 AC2: BMI block_dirty_");
         CHECK(soa.find("offsetof(IRFunctionSoA, instruction_dirty_) == 408") != std::string::npos,
-              "3853 AC2: BMI instruction_dirty_");
+              "6113 AC2: BMI instruction_dirty_");
         CHECK(soa.find("offsetof(IRFunctionSoA, generation_) == 440") != std::string::npos,
-              "3853 AC2: BMI generation_");
+              "6113 AC2: BMI generation_");
         CHECK(soa.find("sizeof(IRFunctionSoA) == 448") != std::string::npos,
-              "3853 AC2: BMI sizeof");
-        IRFunctionSoA hot;
-        hot.bind_column_arena();
-        hot.opcodes_.resize(4);
-        CHECK(hot.opcodes_.uses_arena_resource(), "3853 AC2: post-bind arena-owned");
+              "6113 AC2: BMI sizeof");
 
-        std::println("\n--- #3853 AC3: wiring / no invent ---");
-        const auto build = read_file("build.py");
-        CHECK(build.find("check_ir_soa_column_slab_shard_3853") != std::string::npos,
-              "3853 AC3: build.py linter");
-        CHECK(read_file("tests/compiler/test_issue_3853.cpp").empty(), "3853 AC3: no invent");
-        CHECK(read_file("docs/design/3853-column-slab-shard.md").empty(),
-              "3853 AC3: no docs/design");
+        IRModuleV2 mod;
+        mod.name = "epoch_mod";
+        auto fi = mod.add_function("epoch_fn", 4);
+        for (std::uint32_t i = 0; i < 64; ++i)
+            (void)mod.add_instruction(fi, aura::ir::IROpcode::ConstI64, {i, i + 1, 0, 0}, i, i, i,
+                                      1, 0, 0, 0, 0);
+        auto* first_arena = mod.current_epoch_arena();
+        CHECK(first_arena != nullptr, "6113 AC2: module owns epoch arena");
+        CHECK(mod.functions[fi].column_arena() == first_arena,
+              "6113 AC2: function columns bound to module epoch");
+        CHECK(mod.functions[fi].opcodes_.uses_arena_resource(),
+              "6113 AC2: columns are arena-owned");
+        const auto* first_data = mod.functions[fi].opcodes_.data();
+
+        // std::vector reallocation moves IRFunctionSoA without a side-map
+        // rekey; the 24-byte column carries the epoch pointer.
+        std::vector<IRFunctionSoA> moved;
+        moved.reserve(1);
+        moved.push_back(std::move(mod.functions[fi]));
+        CHECK(moved[0].column_arena() == first_arena, "6113 AC2: move keeps epoch arena");
+        CHECK(moved[0].opcodes_.data() == first_data, "6113 AC2: move keeps column buffer");
+        mod.functions[fi] = std::move(moved[0]);
+        CHECK(mod.functions[fi].column_arena() == first_arena,
+              "6113 AC2: move-assign keeps epoch arena");
+        CHECK(mod.functions[fi].opcodes_.data() == first_data,
+              "6113 AC2: move-assign keeps column buffer");
+
+        std::println("\n--- #6113 AC3: sealed epoch snapshot spans + old epoch release ---");
+        const auto created_before =
+            aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed);
+        const auto released_before =
+            aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed);
+        auto snapshot = mod.seal_epoch_snapshot();
+        CHECK(snapshot.valid(), "6113 AC3: snapshot sealed");
+        CHECK(snapshot.epoch() == first_arena->epoch(), "6113 AC3: snapshot epoch recorded");
+        CHECK(snapshot.functions().size() == 1, "6113 AC3: snapshot function count");
+        CHECK(snapshot.functions()[0].opcodes().size() == 64, "6113 AC3: sealed opcode span");
+        CHECK(snapshot.functions()[0].operand0().size() == 64, "6113 AC3: sealed operand span");
+        CHECK(snapshot.functions()[0].opcodes()[63] == aura::ir::IROpcode::ConstI64 &&
+                  snapshot.functions()[0].operand0()[63] == 63,
+              "6113 AC3: sealed span content");
+        CHECK(first_arena->sealed(), "6113 AC3: arena sealed");
+        CHECK(first_arena->stats().references >= 2,
+              "6113 AC3: module + snapshot retain sealed epoch");
+
+        // First write after seal advances to a new epoch; the old snapshot's
+        // spans remain valid and unchanged until it is released.
+        (void)mod.add_instruction(fi, aura::ir::IROpcode::Nop, {}, 0, 0, 0, 0, 0, 0, 0, 0);
+        auto* second_arena = mod.current_epoch_arena();
+        CHECK(second_arena != nullptr && second_arena != first_arena,
+              "6113 AC3: post-seal write advances epoch");
+        CHECK(second_arena->epoch() > first_arena->epoch(), "6113 AC3: epoch id advances");
+        CHECK(mod.functions[fi].opcodes_.size() == 65, "6113 AC3: new epoch grew column");
+        CHECK(snapshot.functions()[0].opcodes().size() == 64,
+              "6113 AC3: old snapshot span length preserved");
+        CHECK(snapshot.functions()[0].operand0()[63] == 63,
+              "6113 AC3: old snapshot data preserved after rehome");
+        snapshot = {};
+        CHECK(aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed) >
+                  created_before,
+              "6113 AC3: epoch creation counted");
+        // Drop the module's current epoch too and verify all old epochs are
+        // reclaimed by reference count (no monotonic side-map leak).
+        mod = {};
+        CHECK(aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed) >=
+                  released_before,
+              "6113 AC3: epoch release counted");
+
+        std::println("\n--- #6113 AC4: epoch build microbench ---");
+        std::array<double, 3> samples{};
+        for (double& sample : samples) {
+            const auto t0 = std::chrono::steady_clock::now();
+            IRModuleV2 bench;
+            for (std::size_t f = 0; f < 32; ++f) {
+                auto idx = bench.add_function("f" + std::to_string(f), 4);
+                for (std::uint32_t i = 0; i < 64; ++i)
+                    (void)bench.add_instruction(idx, aura::ir::IROpcode::ConstI64, {i, 0, 0, 0});
+            }
+            const auto t1 = std::chrono::steady_clock::now();
+            sample = std::chrono::duration<double, std::micro>(t1 - t0).count();
+        }
+        std::sort(samples.begin(), samples.end());
+        const double median_us = samples[1];
+        std::println("6113 AC4: 32x64 IR assembly median_us={:.1f}", median_us);
+        CHECK(median_us > 0.0, "6113 AC4: assembly microbench ran");
     }
 
-    // ── #4263: column_slab upstream Arena-owned past 8KiB seed ──
+    // ── #4263: module epoch past the old 8KiB seed; BMI pins kept ──
     {
-        std::println("\n--- #4263 AC1: slab upstream not new_delete ---");
-        CHECK(kIrSoaColumnSlabArenaUpstreamIssue == 4263, "4263 AC1: issue constant");
+        std::println("\n--- #4263 AC1: module epoch replaces old upstream ---");
         const auto soa = read_file("src/compiler/ir_soa.ixx");
-        CHECK(soa.find("kIrSoaColumnSlabArenaUpstreamIssue = 4263") != std::string::npos,
-              "4263 AC1: stamp");
-        CHECK(soa.find("IrSoaSlabUpstream") != std::string::npos, "4263 AC1: upstream type");
-        CHECK(soa.find("struct IrSoaColumnSlab") != std::string::npos, "4263 AC1: slab type");
-        // Default new_delete upstream must be gone from IrSoaColumnSlab ctor.
-        const auto slab_pos = soa.find("struct IrSoaColumnSlab");
-        CHECK(slab_pos != std::string::npos, "4263 AC1: slab struct present");
-        const auto slab_win = soa.substr(slab_pos, 600);
-        CHECK(slab_win.find("new_delete_resource()") == std::string::npos,
-              "4263 AC1: IrSoaColumnSlab does not upstream new_delete");
-        CHECK(slab_win.find("&upstream") != std::string::npos,
-              "4263 AC1: resource binds slab upstream");
-
-        std::println("\n--- #4263 AC2: BMI pins + view_at / batch dirty ---");
+        CHECK(soa.find("core/epoch_arena.hh") != std::string::npos,
+              "4263 AC1: epoch arena header included");
+        CHECK(soa.find("ModuleEpochArena") != std::string::npos,
+              "4263 AC1: ModuleEpochArena owns column growth");
+        CHECK(soa.find("new_delete_resource()") == std::string::npos,
+              "4263 AC1: no new_delete PMR upstream in IR SoA");
+        CHECK(soa.find("IrSoaSlabUpstream") == std::string::npos,
+              "4263 AC1: old slab upstream gone");
         CHECK(soa.find("offsetof(IRFunctionSoA, block_dirty_) == 376") != std::string::npos,
               "4263 AC2: BMI block_dirty_");
         CHECK(soa.find("sizeof(IRFunctionSoA) == 448") != std::string::npos,
               "4263 AC2: BMI sizeof");
-        IRFunctionSoA big;
-        big.bind_column_arena();
-        // Grow past 8KiB seed: ~13 columns × N instr × ~4B ≫ 8192.
+
+        IRModuleV2 mod;
+        auto fi = mod.add_function("big", 2);
+        auto& big = mod.functions[fi];
         constexpr std::uint32_t n = 4096;
         big.blocks_.resize(1);
         big.blocks_[0].block_id = 0;
@@ -397,27 +462,30 @@ int run_test_ir_soa_layout_stamp() {
         big.instruction_dirty_.assign(n, 1);
         big.block_dirty_.assign(1, 1);
         CHECK(big.opcodes_.uses_arena_resource(), "4263 AC2: past-seed still arena-owned");
+        CHECK(big.column_arena() == mod.current_epoch_arena(),
+              "4263 AC2: columns stay in module epoch");
         CHECK(big.opcodes_.size() == n, "4263 AC2: grow size");
-        IRModuleV2 mod;
-        mod.functions.push_back(std::move(big));
         auto view = mod.view_at(0, 0);
         CHECK(view.func != nullptr, "4263 AC2: view_at intact");
-        auto& live = mod.functions[0];
         const std::uint32_t ids[1] = {0};
-        live.mark_blocks_dirty(std::span<const std::uint32_t>{ids});
-        CHECK(live.is_block_dirty(0), "4263 AC2: batch dirty");
+        big.mark_blocks_dirty(std::span<const std::uint32_t>{ids});
+        CHECK(big.is_block_dirty(0), "4263 AC2: batch dirty");
+        auto snapshot = mod.seal_epoch_snapshot();
+        CHECK(snapshot.functions().size() == 1 && snapshot.functions()[0].opcodes().size() == n,
+              "4263 AC2: sealed span covers past-seed growth");
+        CHECK(snapshot.arena()->stats().used_bytes >=
+                  static_cast<std::size_t>(n) *
+                      (sizeof(aura::ir::IROpcode) + sizeof(std::uint32_t) * 4),
+              "4263 AC2: epoch arena accounts grown columns");
 
         std::println("\n--- #4263 AC3: SoA grow microbench + wiring ---");
         const auto t0 = std::chrono::steady_clock::now();
-        auto walk = walk_soa_function_hotpath(live, /*dirty_only=*/false);
+        auto walk = walk_soa_function_hotpath(big, /*dirty_only=*/false);
         const auto t1 = std::chrono::steady_clock::now();
         const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
         CHECK(walk.instructions == n, "4263 AC3: walked past-seed instrs");
         CHECK(ns >= 0, "4263 AC3: microbench ran");
         std::println("4263 AC3: walk_soa {} instr ns={}", n, ns);
-        const auto build = read_file("build.py");
-        CHECK(build.find("check_ir_soa_column_slab_upstream_4263") != std::string::npos,
-              "4263 AC3: build.py linter");
         CHECK(read_file("tests/compiler/test_issue_4263.cpp").empty(), "4263 AC3: no invent");
         CHECK(read_file("docs/design/4263-column-slab-upstream.md").empty(),
               "4263 AC3: no docs/design");

@@ -73,12 +73,17 @@ module;
 #include <contracts>
 
 #include "core/cpp26_contract_stats.h"
+#include "core/epoch_arena.hh"
 
 #include "core/runtime_config.hh"
 export module aura.compiler.ir_soa;
 
 import std;
 import aura.compiler.ir; // for aura::ir::IROpcode (lives in aura::ir)
+
+export using ::aura::core::ModuleEpochArena;
+export using ::aura::core::ModuleEpochArenaPtr;
+export using ::aura::core::ModuleEpochStats;
 
 // Issue #3201: production_defaults default-on for batch-only hard-abort.
 // Weak so ir_soa unit objects without typed-audit still link (Soft false).
@@ -364,128 +369,27 @@ export struct BasicBlockSoA;
 // not a mid-struct member), and supports grow under Moving densify
 // without inventing a second IR model. Dirty bit columns stay
 // std::pmr::vector (already pmr). blocks_ stays std::vector (CFG meta).
-// Issue #3853: the slab side map is sharded (hash(key)%N) so multi-fiber
-// bind/grow does not serialize on one process-wide mutex.
-// Issue #4263: slab monotonic upstream is Arena-owned (chunk list), not
-// default new_delete_resource — large-fn growth past 8KiB seed stays local.
+// Issue #6113: columns are owned by the containing module's ModuleEpochArena.
+// There is no process-wide slab map, no sharded lookup and no move-time rekey:
+// an IRFunctionSoA move transfers the arena pointer in its 24-byte columns.
+// Sealed snapshots expose columns directly as std::span<const T>.
 export inline constexpr int kIrSoaColumnArenaIssue = 3833;
-// Issue #3853: shard the IR SoA column-slab side map (mirror ShapeProfiler
-// FnKey shards) so multi-fiber bind/grow no longer serialize on one
-// process-wide mutex. 24B IrSoaArenaColumn BMI pins stay (#3833).
-export inline constexpr int kIrSoaColumnSlabShardIssue = 3853;
-export inline constexpr std::size_t kIrSoaColumnSlabShardCount = 16;
-// Issue #4263: IrSoaColumnSlab upstream is slab-owned (not new_delete).
-export inline constexpr int kIrSoaColumnSlabArenaUpstreamIssue = 4263;
+export inline constexpr int kIrSoaColumnEpochArenaIssue = 6113;
 
 namespace ir_soa_detail {
-
-    // Issue #4263: past-seed growth stays slab-owned (monotonic upstream
-    // chunks retained until slab drop) — not default new_delete_resource.
-    // Seed size unchanged (Soft dual-emit / small fns); BMI pins untouched.
-    struct IrSoaSlabUpstream final : std::pmr::memory_resource {
-        std::vector<void*> chunks{};
-        ~IrSoaSlabUpstream() {
-            for (void* p : chunks)
-                ::operator delete(p);
-            chunks.clear();
-        }
-        IrSoaSlabUpstream() = default;
-        IrSoaSlabUpstream(const IrSoaSlabUpstream&) = delete;
-        IrSoaSlabUpstream& operator=(const IrSoaSlabUpstream&) = delete;
-        IrSoaSlabUpstream(IrSoaSlabUpstream&&) = delete;
-        IrSoaSlabUpstream& operator=(IrSoaSlabUpstream&&) = delete;
-
-        void* do_allocate(std::size_t bytes, std::size_t alignment) override {
-            if (alignment < alignof(std::max_align_t))
-                alignment = alignof(std::max_align_t);
-            void* p = ::operator new(bytes, std::align_val_t{alignment});
-            chunks.push_back(p);
-            return p;
-        }
-        void do_deallocate(void*, std::size_t, std::size_t) override {
-            // Monotonic: retain until ~IrSoaColumnSlab / upstream dtor.
-        }
-        bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
-            return this == &other;
-        }
-    };
-
-    struct IrSoaColumnSlab {
-        alignas(std::max_align_t) std::byte seed[8192]{};
-        IrSoaSlabUpstream upstream{};
-        std::pmr::monotonic_buffer_resource resource{seed, sizeof(seed), &upstream};
-    };
-
-    // Per-shard map + mutex — disjoint IRFunctionSoA keys do not contend.
-    struct IrSoaColumnSlabShard {
-        std::mutex mu;
-        std::unordered_map<const void*, std::unique_ptr<IrSoaColumnSlab>> map;
-    };
-
-    // SplitMix64-style mix (same family as ShapeProfiler::shard_index).
-    [[nodiscard]] inline std::size_t column_slab_shard_index(const void* key) noexcept {
-        std::uint64_t x = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(key));
-        x ^= x >> 30;
-        x *= 0xbf58476d1ce4e5b9ULL;
-        x ^= x >> 27;
-        x *= 0x94d049bb133111ebULL;
-        x ^= x >> 31;
-        return static_cast<std::size_t>(x % kIrSoaColumnSlabShardCount);
+    template <typename T> inline void destroy_column_elements(std::span<T> elements) noexcept {
+        for (auto& value : elements)
+            std::destroy_at(std::addressof(value));
     }
 
-    inline std::array<IrSoaColumnSlabShard, kIrSoaColumnSlabShardCount>&
-    column_slab_shards() noexcept {
-        static std::array<IrSoaColumnSlabShard, kIrSoaColumnSlabShardCount> shards{};
-        return shards;
+    template <typename T>
+    inline void move_column_elements(T* destination, std::span<T> source) noexcept {
+        std::span<T> destination_elements(destination, source.size());
+        for (std::size_t index = 0; index < source.size(); ++index)
+            std::construct_at(std::addressof(destination_elements[index]),
+                              std::move(source[index]));
+        destroy_column_elements(source);
     }
-
-    inline IrSoaColumnSlab& column_slab_for(const void* key) {
-        auto& shard = column_slab_shards()[column_slab_shard_index(key)];
-        std::scoped_lock lock(shard.mu);
-        auto& m = shard.map;
-        auto it = m.find(key);
-        if (it == m.end())
-            it = m.emplace(key, std::make_unique<IrSoaColumnSlab>()).first;
-        return *it->second;
-    }
-
-    inline void drop_column_slab(const void* key) noexcept {
-        auto& shard = column_slab_shards()[column_slab_shard_index(key)];
-        std::scoped_lock lock(shard.mu);
-        shard.map.erase(key);
-    }
-
-    inline void rekey_column_slab(const void* from, const void* to) noexcept {
-        if (from == to || from == nullptr || to == nullptr)
-            return;
-        const std::size_t si_from = column_slab_shard_index(from);
-        const std::size_t si_to = column_slab_shard_index(to);
-        auto& shards = column_slab_shards();
-        if (si_from == si_to) {
-            auto& shard = shards[si_from];
-            std::scoped_lock lock(shard.mu);
-            auto& m = shard.map;
-            auto it = m.find(from);
-            if (it == m.end())
-                return;
-            auto ptr = std::move(it->second);
-            m.erase(it);
-            m[to] = std::move(ptr);
-            return;
-        }
-        // Ordered multi-shard locks avoid deadlock under concurrent rekey.
-        const std::size_t lo = si_from < si_to ? si_from : si_to;
-        const std::size_t hi = si_from < si_to ? si_to : si_from;
-        std::scoped_lock lock_lo(shards[lo].mu);
-        std::scoped_lock lock_hi(shards[hi].mu);
-        auto it = shards[si_from].map.find(from);
-        if (it == shards[si_from].map.end())
-            return;
-        auto ptr = std::move(it->second);
-        shards[si_from].map.erase(it);
-        shards[si_to].map[to] = std::move(ptr);
-    }
-
 } // namespace ir_soa_detail
 
 // 24-byte arena column: matches sizeof(std::vector<T>) so #3314 pins hold.
@@ -494,7 +398,7 @@ export template <typename T> struct IrSoaArenaColumn {
     T* data_ = nullptr;
     std::uint32_t size_ = 0;
     std::uint32_t capacity_ = 0;
-    std::pmr::memory_resource* resource_ = nullptr;
+    ModuleEpochArena* arena_ = nullptr;
 
     using value_type = T;
     using iterator = T*;
@@ -507,7 +411,7 @@ export template <typename T> struct IrSoaArenaColumn {
         : data_(std::exchange(o.data_, nullptr))
         , size_(std::exchange(o.size_, 0))
         , capacity_(std::exchange(o.capacity_, 0))
-        , resource_(std::exchange(o.resource_, nullptr)) {}
+        , arena_(std::exchange(o.arena_, nullptr)) {}
     IrSoaArenaColumn& operator=(IrSoaArenaColumn&& o) noexcept {
         if (this == &o)
             return *this;
@@ -515,19 +419,21 @@ export template <typename T> struct IrSoaArenaColumn {
         data_ = std::exchange(o.data_, nullptr);
         size_ = std::exchange(o.size_, 0);
         capacity_ = std::exchange(o.capacity_, 0);
-        resource_ = std::exchange(o.resource_, nullptr);
+        arena_ = std::exchange(o.arena_, nullptr);
         return *this;
     }
     ~IrSoaArenaColumn() { orphan(); }
 
-    void bind(std::pmr::memory_resource* mr) noexcept { resource_ = mr; }
+    void bind(ModuleEpochArena* arena) noexcept { arena_ = arena; }
 
-    [[nodiscard]] std::pmr::memory_resource* memory_resource() const noexcept {
-        return resource_ != nullptr ? resource_ : std::pmr::new_delete_resource();
-    }
+    [[nodiscard]] ModuleEpochArena* arena() const noexcept { return arena_; }
 
-    [[nodiscard]] bool uses_arena_resource() const noexcept {
-        return resource_ != nullptr && resource_ != std::pmr::new_delete_resource();
+    [[nodiscard]] bool uses_arena_resource() const noexcept { return arena_ != nullptr; }
+
+    [[nodiscard]] std::span<const T> sealed_span() const noexcept {
+        if (arena_ == nullptr || data_ == nullptr)
+            return {};
+        return arena_->sealed_span<T>(data_, size_);
     }
 
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
@@ -538,24 +444,54 @@ export template <typename T> struct IrSoaArenaColumn {
     T& operator[](std::size_t i) noexcept { return data_[i]; }
     const T& operator[](std::size_t i) const noexcept { return data_[i]; }
     iterator begin() noexcept { return data_; }
-    iterator end() noexcept { return data_ + size_; }
+    iterator end() noexcept { return std::to_address(std::span<T>(data_, size_).end()); }
     const_iterator begin() const noexcept { return data_; }
-    const_iterator end() const noexcept { return data_ + size_; }
+    const_iterator end() const noexcept {
+        return std::to_address(std::span<const T>(data_, size_).end());
+    }
     const_iterator cbegin() const noexcept { return data_; }
-    const_iterator cend() const noexcept { return data_ + size_; }
+    const_iterator cend() const noexcept {
+        return std::to_address(std::span<const T>(data_, size_).end());
+    }
 
     void orphan() noexcept {
         if (data_ != nullptr) {
-            for (std::uint32_t i = 0; i < size_; ++i)
-                std::destroy_at(data_ + i);
-            // monotonic deallocate is a no-op; new_delete frees the buffer.
-            memory_resource()->deallocate(data_, static_cast<std::size_t>(capacity_) * sizeof(T),
-                                          alignof(T));
+            ir_soa_detail::destroy_column_elements(std::span<T>(data_, size_));
+            if (arena_ != nullptr)
+                arena_->deallocate(data_, static_cast<std::size_t>(capacity_) * sizeof(T),
+                                   alignof(T));
+            else
+                ::operator delete(data_, std::align_val_t{alignof(T)});
         }
         data_ = nullptr;
         size_ = 0;
         capacity_ = 0;
-        // keep resource_ so subsequent grows stay on the same slab
+        // keep arena_ so subsequent grows stay in the same module epoch
+    }
+
+    void rehome(ModuleEpochArena* new_arena) {
+        if (arena_ == new_arena)
+            return;
+        if (data_ == nullptr) {
+            arena_ = new_arena;
+            return;
+        }
+        T* nd = nullptr;
+        if (new_arena != nullptr)
+            nd = reinterpret_cast<T*>(
+                new_arena->allocate(static_cast<std::size_t>(capacity_) * sizeof(T), alignof(T)));
+        else
+            nd = static_cast<T*>(::operator new(static_cast<std::size_t>(capacity_) * sizeof(T),
+                                                std::align_val_t{alignof(T)}));
+        if (nd == nullptr)
+            throw std::bad_alloc();
+        ir_soa_detail::move_column_elements(nd, std::span<T>(data_, size_));
+        if (arena_ != nullptr)
+            arena_->deallocate(data_, static_cast<std::size_t>(capacity_) * sizeof(T), alignof(T));
+        else
+            ::operator delete(data_, std::align_val_t{alignof(T)});
+        data_ = nd;
+        arena_ = new_arena;
     }
 
     void reserve(std::size_t n) {
@@ -568,14 +504,22 @@ export template <typename T> struct IrSoaArenaColumn {
             new_cap *= 2;
         if (new_cap > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()))
             new_cap = n;
-        auto* mr = memory_resource();
-        T* nd = static_cast<T*>(mr->allocate(new_cap * sizeof(T), alignof(T)));
-        for (std::uint32_t i = 0; i < size_; ++i) {
-            std::construct_at(nd + i, std::move(data_[i]));
-            std::destroy_at(data_ + i);
+        T* nd = nullptr;
+        if (arena_ != nullptr) {
+            nd = reinterpret_cast<T*>(arena_->allocate(new_cap * sizeof(T), alignof(T)));
+            if (nd == nullptr)
+                throw std::bad_alloc();
+        } else {
+            nd = static_cast<T*>(::operator new(new_cap * sizeof(T), std::align_val_t{alignof(T)}));
         }
-        if (data_ != nullptr)
-            mr->deallocate(data_, static_cast<std::size_t>(capacity_) * sizeof(T), alignof(T));
+        ir_soa_detail::move_column_elements(nd, std::span<T>(data_, size_));
+        if (data_ != nullptr) {
+            if (arena_ != nullptr)
+                arena_->deallocate(data_, static_cast<std::size_t>(capacity_) * sizeof(T),
+                                   alignof(T));
+            else
+                ::operator delete(data_, std::align_val_t{alignof(T)});
+        }
         data_ = nd;
         capacity_ = static_cast<std::uint32_t>(new_cap);
     }
@@ -586,27 +530,31 @@ export template <typename T> struct IrSoaArenaColumn {
         if (n > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()))
             throw std::bad_alloc();
         if (n < size_) {
-            for (std::uint32_t i = static_cast<std::uint32_t>(n); i < size_; ++i)
-                std::destroy_at(data_ + i);
+            std::span<T> elements(data_, size_);
+            for (auto& element : elements.subspan(n))
+                std::destroy_at(std::addressof(element));
             size_ = static_cast<std::uint32_t>(n);
             return;
         }
         reserve(n);
         while (size_ < n) {
-            std::construct_at(data_ + size_, value);
+            std::span<T> slot = std::span<T>(data_, capacity_).subspan(size_, std::size_t{1});
+            std::construct_at(slot.data(), value);
             ++size_;
         }
     }
 
     void push_back(const T& value) {
         reserve(static_cast<std::size_t>(size_) + 1);
-        std::construct_at(data_ + size_, value);
+        std::span<T> slot = std::span<T>(data_, capacity_).subspan(size_, std::size_t{1});
+        std::construct_at(slot.data(), value);
         ++size_;
     }
 
     void push_back(T&& value) {
         reserve(static_cast<std::size_t>(size_) + 1);
-        std::construct_at(data_ + size_, std::move(value));
+        std::span<T> slot = std::span<T>(data_, capacity_).subspan(size_, std::size_t{1});
+        std::construct_at(slot.data(), std::move(value));
         ++size_;
     }
 
@@ -615,21 +563,21 @@ export template <typename T> struct IrSoaArenaColumn {
             size_ = 0;
             return;
         }
-        for (std::uint32_t i = 0; i < size_; ++i)
-            std::destroy_at(data_ + i);
+        ir_soa_detail::destroy_column_elements(std::span<T>(data_, size_));
         size_ = 0;
     }
 
-    // Deep-copy into this column using *this's bound resource (caller binds first).
-    // orphan() releases any prior buffer via the *current* resource_ before grow.
+    // Deep-copy into this column using *this's bound arena (caller binds first).
+    // orphan() releases any prior buffer via the *current* arena before grow.
     void assign_copy_from(const IrSoaArenaColumn& o) {
         orphan();
         if (o.size_ == 0)
             return;
         reserve(o.size_);
-        for (std::uint32_t i = 0; i < o.size_; ++i) {
-            std::construct_at(data_ + i, o.data_[i]);
-        }
+        std::span<T> destination(data_, o.size_);
+        std::span<const T> source(o.data_, o.size_);
+        for (std::size_t index = 0; index < destination.size(); ++index)
+            std::construct_at(std::addressof(destination[index]), source[index]);
         size_ = o.size_;
     }
 };
@@ -690,10 +638,19 @@ export struct IRFunctionSoA {
     IRFunctionSoA& operator=(IRFunctionSoA&& other) noexcept;
     ~IRFunctionSoA() noexcept;
 
-    // Issue #3833: bind all instruction columns to this function's
-    // monotonic slab (side map). Call before sustained grow paths.
+    // Issue #3833 / #6113: bind all instruction columns to this function's
+    // module epoch arena. Standalone functions lazily own a private epoch.
     void bind_column_arena() noexcept;
+    void bind_epoch_arena(ModuleEpochArena* arena) noexcept;
+    [[nodiscard]] ModuleEpochArena* column_arena() const noexcept { return opcodes_.arena(); }
     void orphan_instruction_columns() noexcept;
+    void rebind_instruction_columns(ModuleEpochArena* arena) noexcept;
+    void clear_column_arena_refs() noexcept;
+    template <typename T>
+    [[nodiscard]] std::span<const T>
+    sealed_column_span(const IrSoaArenaColumn<T>& column) const noexcept {
+        return column.sealed_span();
+    }
 
     // Issue #463: function identity. Mirrors the AoS
     // IRFunction's name + local_count fields. Needed for
@@ -1118,28 +1075,53 @@ namespace detail {
     }
 } // namespace detail
 
+inline void IRFunctionSoA::rebind_instruction_columns(ModuleEpochArena* arena) noexcept {
+    opcodes_.rehome(arena);
+    operand0_.rehome(arena);
+    operand1_.rehome(arena);
+    operand2_.rehome(arena);
+    operand3_.rehome(arena);
+    source_node_ids_.rehome(arena);
+    type_ids_.rehome(arena);
+    shape_ids_.rehome(arena);
+    linear_ownership_states_.rehome(arena);
+    adt_variant_ids_.rehome(arena);
+    narrow_evidence_.rehome(arena);
+    coercion_tags_.rehome(arena);
+    source_markers_.rehome(arena);
+}
+
+inline void IRFunctionSoA::clear_column_arena_refs() noexcept {
+    opcodes_.bind(nullptr);
+    operand0_.bind(nullptr);
+    operand1_.bind(nullptr);
+    operand2_.bind(nullptr);
+    operand3_.bind(nullptr);
+    source_node_ids_.bind(nullptr);
+    type_ids_.bind(nullptr);
+    shape_ids_.bind(nullptr);
+    linear_ownership_states_.bind(nullptr);
+    adt_variant_ids_.bind(nullptr);
+    narrow_evidence_.bind(nullptr);
+    coercion_tags_.bind(nullptr);
+    source_markers_.bind(nullptr);
+}
+
 inline void IRFunctionSoA::bind_column_arena() noexcept {
-    auto* mr = &ir_soa_detail::column_slab_for(this).resource;
-    // If a column already holds a buffer under a different resource, release
-    // it first so we never retarget new_delete storage onto the slab.
-    auto rebind = [mr](auto& col) noexcept {
-        if (col.resource_ != mr && col.data_ != nullptr)
-            col.orphan();
-        col.bind(mr);
-    };
-    rebind(opcodes_);
-    rebind(operand0_);
-    rebind(operand1_);
-    rebind(operand2_);
-    rebind(operand3_);
-    rebind(source_node_ids_);
-    rebind(type_ids_);
-    rebind(shape_ids_);
-    rebind(linear_ownership_states_);
-    rebind(adt_variant_ids_);
-    rebind(narrow_evidence_);
-    rebind(coercion_tags_);
-    rebind(source_markers_);
+    if (column_arena() != nullptr)
+        return;
+    auto* fresh = ModuleEpochArena::create({}, 0);
+    rebind_instruction_columns(fresh);
+}
+
+inline void IRFunctionSoA::bind_epoch_arena(ModuleEpochArena* arena) noexcept {
+    if (arena == nullptr || arena == column_arena())
+        return;
+    auto* previous = column_arena();
+    rebind_instruction_columns(arena);
+    if (previous != nullptr)
+        previous->release();
+    arena->retain();
 }
 
 inline void IRFunctionSoA::orphan_instruction_columns() noexcept {
@@ -1192,8 +1174,12 @@ inline IRFunctionSoA& IRFunctionSoA::operator=(const IRFunctionSoA& other) {
     block_dirty_ = other.block_dirty_;
     instruction_dirty_ = other.instruction_dirty_;
     generation_ = other.generation_;
-    // Release prior buffers under the old resource, then rebind + deep-copy.
+    // Release prior buffers under the old epoch, then bind a fresh epoch.
+    auto* previous_arena = column_arena();
     orphan_instruction_columns();
+    if (previous_arena != nullptr)
+        previous_arena->release();
+    clear_column_arena_refs();
     bind_column_arena();
     opcodes_.assign_copy_from(other.opcodes_);
     operand0_.assign_copy_from(other.operand0_);
@@ -1235,21 +1221,20 @@ inline IRFunctionSoA::IRFunctionSoA(IRFunctionSoA&& other) noexcept
     other.local_count = 0;
     other.marker = 0;
     other.generation_ = 0;
-    // Column buffers live in other's slab — rekey map entry to this address
-    // (std::vector<IRFunctionSoA> reallocation changes the key).
-    // Column resource_ pointers (if set) still address the same ColumnSlab
-    // object after rekey; do not bind_column_arena() here — that would
-    // retarget new_delete-backed buffers onto the slab by mistake.
-    ir_soa_detail::rekey_column_slab(&other, this);
+    // Issue #6113: columns carry their ModuleEpochArena pointer, so a vector
+    // reallocation moves the owner with the function — no map rekey.
     detail::clear_single_mark_residual(&other);
 }
 
 inline IRFunctionSoA& IRFunctionSoA::operator=(IRFunctionSoA&& other) noexcept {
     if (this == &other)
         return *this;
-    // Drop our slab/columns before stealing other's.
+    // Drop our epoch reference before stealing other's columns/arena.
+    auto* previous_arena = column_arena();
     orphan_instruction_columns();
-    ir_soa_detail::drop_column_slab(this);
+    if (previous_arena != nullptr)
+        previous_arena->release();
+    clear_column_arena_refs();
     name = std::move(other.name);
     local_count = other.local_count;
     marker = other.marker;
@@ -1273,7 +1258,6 @@ inline IRFunctionSoA& IRFunctionSoA::operator=(IRFunctionSoA&& other) noexcept {
     other.local_count = 0;
     other.marker = 0;
     other.generation_ = 0;
-    ir_soa_detail::rekey_column_slab(&other, this);
     detail::clear_single_mark_residual(&other);
     return *this;
 }
@@ -1282,9 +1266,12 @@ inline IRFunctionSoA::~IRFunctionSoA() noexcept {
     // Heap-reuse of this address must not continue a prior streak
     // (#2774 residual / #2936 abort across batch members).
     detail::clear_single_mark_residual(this);
-    // Issue #3833: orphan column views then release monotonic slab.
+    // Issue #6113: orphan column views then release the epoch reference.
+    auto* arena = column_arena();
     orphan_instruction_columns();
-    ir_soa_detail::drop_column_slab(this);
+    clear_column_arena_refs();
+    if (arena != nullptr)
+        arena->release();
 }
 
 #if !AURA_IR_SOA_SINGLE_MARK_DELETED
@@ -1463,6 +1450,82 @@ export struct IRInstructionView {
     }
 };
 
+// ── Issue #6113: immutable module-epoch snapshot ────────────────
+export struct IRModuleV2;
+
+export class IrFunctionEpochView {
+public:
+    [[nodiscard]] const std::string& name() const noexcept { return name_; }
+    [[nodiscard]] std::uint32_t local_count() const noexcept { return local_count_; }
+    [[nodiscard]] std::uint8_t marker() const noexcept { return marker_; }
+    [[nodiscard]] std::uint64_t generation() const noexcept { return generation_; }
+    [[nodiscard]] std::span<const aura::ir::IROpcode> opcodes() const noexcept { return opcodes_; }
+    [[nodiscard]] std::span<const std::uint32_t> operand0() const noexcept { return operand0_; }
+    [[nodiscard]] std::span<const std::uint32_t> operand1() const noexcept { return operand1_; }
+    [[nodiscard]] std::span<const std::uint32_t> operand2() const noexcept { return operand2_; }
+    [[nodiscard]] std::span<const std::uint32_t> operand3() const noexcept { return operand3_; }
+    [[nodiscard]] std::span<const std::uint32_t> source_node_ids() const noexcept {
+        return source_node_ids_;
+    }
+    [[nodiscard]] std::span<const std::uint32_t> type_ids() const noexcept { return type_ids_; }
+    [[nodiscard]] std::span<const std::uint32_t> shape_ids() const noexcept { return shape_ids_; }
+    [[nodiscard]] std::span<const std::uint8_t> linear_ownership_states() const noexcept {
+        return linear_ownership_states_;
+    }
+    [[nodiscard]] std::span<const std::uint32_t> adt_variant_ids() const noexcept {
+        return adt_variant_ids_;
+    }
+    [[nodiscard]] std::span<const std::uint32_t> narrow_evidence() const noexcept {
+        return narrow_evidence_;
+    }
+    [[nodiscard]] std::span<const std::uint8_t> coercion_tags() const noexcept {
+        return coercion_tags_;
+    }
+    [[nodiscard]] std::span<const std::uint8_t> source_markers() const noexcept {
+        return source_markers_;
+    }
+
+private:
+    friend struct IRModuleV2;
+    std::string name_;
+    std::uint32_t local_count_ = 0;
+    std::uint8_t marker_ = 0;
+    std::uint64_t generation_ = 0;
+    std::span<const aura::ir::IROpcode> opcodes_;
+    std::span<const std::uint32_t> operand0_;
+    std::span<const std::uint32_t> operand1_;
+    std::span<const std::uint32_t> operand2_;
+    std::span<const std::uint32_t> operand3_;
+    std::span<const std::uint32_t> source_node_ids_;
+    std::span<const std::uint32_t> type_ids_;
+    std::span<const std::uint32_t> shape_ids_;
+    std::span<const std::uint8_t> linear_ownership_states_;
+    std::span<const std::uint32_t> adt_variant_ids_;
+    std::span<const std::uint32_t> narrow_evidence_;
+    std::span<const std::uint8_t> coercion_tags_;
+    std::span<const std::uint8_t> source_markers_;
+};
+
+export class IrEpochSnapshot {
+public:
+    [[nodiscard]] bool valid() const noexcept { return arena_ && arena_->sealed(); }
+    [[nodiscard]] ModuleEpochArena* arena() const noexcept { return arena_.get(); }
+    [[nodiscard]] const std::string& module_name() const noexcept { return module_name_; }
+    [[nodiscard]] std::uint32_t epoch() const noexcept { return epoch_; }
+    [[nodiscard]] std::uint64_t generation() const noexcept { return generation_; }
+    [[nodiscard]] std::span<const IrFunctionEpochView> functions() const noexcept {
+        return std::span<const IrFunctionEpochView>(functions_.data(), functions_.size());
+    }
+
+private:
+    friend struct IRModuleV2;
+    ModuleEpochArenaPtr arena_;
+    std::string module_name_;
+    std::uint32_t epoch_ = 0;
+    std::uint64_t generation_ = 0;
+    std::vector<IrFunctionEpochView> functions_;
+};
+
 // ── IRModuleV2 ────────────────────────────────────────────────
 //
 // Top-level container for SoA-style IR. Parallel to the existing
@@ -1476,6 +1539,69 @@ export struct IRModuleV2 {
     // Issue #2111: module-level generation fence (monotonic max/bump
     // across all functions). Cached at lower time; compared by should_relower.
     std::uint64_t generation_ = 0;
+    // Issue #6113: module revision epoch arena. A seal freezes the current
+    // revision; the next write advances to epoch + 1 while old snapshots
+    // retain the sealed arena through their intrusive reference count.
+    ModuleEpochArenaPtr epoch_arena_;
+    std::uint32_t next_epoch_id_ = 1;
+
+    [[nodiscard]] ModuleEpochArena& ensure_epoch_arena() {
+        if (!epoch_arena_)
+            epoch_arena_ = ModuleEpochArenaPtr(ModuleEpochArena::create(name, next_epoch_id_++));
+        return *epoch_arena_;
+    }
+
+    [[nodiscard]] ModuleEpochArena& writable_epoch_arena() {
+        if (!epoch_arena_ || epoch_arena_->sealed()) {
+            auto* next = ModuleEpochArena::create(name, next_epoch_id_++);
+            ModuleEpochArenaPtr holder(next);
+            for (auto& fn : functions)
+                fn.bind_epoch_arena(next);
+            epoch_arena_ = std::move(holder);
+        }
+        return *epoch_arena_;
+    }
+
+    [[nodiscard]] ModuleEpochArena* current_epoch_arena() const noexcept {
+        return epoch_arena_.get();
+    }
+
+    [[nodiscard]] IrEpochSnapshot seal_epoch_snapshot() {
+        ModuleEpochArena* current = epoch_arena_.get();
+        if (current == nullptr || !current->sealed()) {
+            auto& writable = writable_epoch_arena();
+            writable.seal();
+            current = &writable;
+        }
+        IrEpochSnapshot snapshot;
+        snapshot.arena_ = ModuleEpochArenaPtr::retain_borrowed(current);
+        snapshot.module_name_ = name;
+        snapshot.epoch_ = current->epoch();
+        snapshot.generation_ = generation_;
+        snapshot.functions_.reserve(functions.size());
+        for (const auto& fn : functions) {
+            IrFunctionEpochView view;
+            view.name_ = fn.name;
+            view.local_count_ = fn.local_count;
+            view.marker_ = fn.marker;
+            view.generation_ = fn.generation();
+            view.opcodes_ = fn.sealed_column_span(fn.opcodes_);
+            view.operand0_ = fn.sealed_column_span(fn.operand0_);
+            view.operand1_ = fn.sealed_column_span(fn.operand1_);
+            view.operand2_ = fn.sealed_column_span(fn.operand2_);
+            view.operand3_ = fn.sealed_column_span(fn.operand3_);
+            view.source_node_ids_ = fn.sealed_column_span(fn.source_node_ids_);
+            view.type_ids_ = fn.sealed_column_span(fn.type_ids_);
+            view.shape_ids_ = fn.sealed_column_span(fn.shape_ids_);
+            view.linear_ownership_states_ = fn.sealed_column_span(fn.linear_ownership_states_);
+            view.adt_variant_ids_ = fn.sealed_column_span(fn.adt_variant_ids_);
+            view.narrow_evidence_ = fn.sealed_column_span(fn.narrow_evidence_);
+            view.coercion_tags_ = fn.sealed_column_span(fn.coercion_tags_);
+            view.source_markers_ = fn.sealed_column_span(fn.source_markers_);
+            snapshot.functions_.push_back(std::move(view));
+        }
+        return snapshot;
+    }
 
     void bump_generation() noexcept {
         ++generation_;
@@ -1506,11 +1632,12 @@ export struct IRModuleV2 {
                                   std::uint32_t adt_variant_id = 0,
                                   std::uint32_t narrow_evidence = 0, std::uint8_t coercion_tag = 0,
                                   std::uint8_t source_marker = 0) {
+        auto& epoch = writable_epoch_arena();
         auto& func = functions[func_idx];
+        func.bind_epoch_arena(&epoch);
         // Issue #5636: do not bump ir_insns here. Production emit() already
         // counted the instruction, and dual-emit calls both.
         auto idx = static_cast<std::uint32_t>(func.size());
-        func.bind_column_arena(); // Issue #3833
         func.opcodes_.push_back(opcode);
         func.operand0_.push_back(operands[0]);
         func.operand1_.push_back(operands[1]);
@@ -1708,9 +1835,11 @@ export struct IRModuleV2 {
     // index of the newly added function. Mirrors the pattern
     // used by the existing AoS IRModule::add_function.
     std::size_t add_function(std::string name = "", std::uint32_t local_count = 0) {
+        auto& epoch = writable_epoch_arena();
         IRFunctionSoA func;
         func.name = std::move(name);
         func.local_count = local_count;
+        func.bind_epoch_arena(&epoch);
         functions.push_back(std::move(func));
         return functions.size() - 1;
     }

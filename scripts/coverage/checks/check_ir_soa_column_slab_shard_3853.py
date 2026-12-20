@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
-"""Issue #3853: IR SoA column_slab map sharded (no process-wide mu).
+"""Issue #3853 / #6113: IR SoA global column_slab map retired.
 
-#3833 moved IR instruction columns to 24B IrSoaArenaColumn with
-per-function monotonic slabs, but the side map that owns those slabs
-was guarded by a single process-wide std::mutex — concurrent lower /
-batch-dirty / dual-emit across fibers serialized on every bind/lookup.
+#3853 sharded the process-wide side map; #6113 retires it entirely. Columns
+now point at the containing module's ModuleEpochArena, moves transfer the
+pointer with the 24-byte column (no rekey), and sealed snapshots expose plain
+std::span views. Keep #3833 BMI pins.
 
-Fix: shard the map by hash(key) % N (mirror ShapeProfiler FnKey
-shards). Keep 24B column BMI pins. Heap upstream past 8KiB seed is a
-MED residual — not required this PR.
-
-Contract (one row per AC):
-  AC1  no process-wide column_slab_mu for all keys; shards + shard_index
+Contract:
+  AC1  no global slab map / shard / rekey; module epoch arena + sealed spans
   AC2  #3833 24B BMI offsetof / sizeof pins still hold; bind path intact
-  AC3  extends test_ir_soa_layout_stamp; linter + grandfather + manifest
-       + build.py; no invent / docs/design; no g_3853_* counters
+  AC3  test_ir_soa_layout_stamp + linter + grandfather + manifest wiring
 
 Exit 0 = all rows satisfied.
 """
@@ -64,33 +59,20 @@ def main() -> int:
     gf = _read(GF)
     man = _read(MANIFEST)
 
-    # ── AC1: sharded map; process-wide single mu gone ──
-    must("Issue #3853", "AC1 cite", soa)
-    must("kIrSoaColumnSlabShardIssue = 3853", "AC1 stamp", soa)
-    must("kIrSoaColumnSlabShardCount = 16", "AC1 shard count", soa)
-    must("IrSoaColumnSlabShard", "AC1 shard type", soa)
-    must("column_slab_shards()", "AC1 shards()", soa)
-    must("column_slab_shard_index", "AC1 shard_index", soa)
-    must("column_slab_for", "AC1 for retained", soa)
-    must("drop_column_slab", "AC1 drop retained", soa)
-    must("rekey_column_slab", "AC1 rekey retained", soa)
-    # ShapeProfiler-style SplitMix cite / power-of-two friendly count.
-    must("0xbf58476d1ce4e5b9ULL", "AC1 SplitMix mix", soa)
-
-    must_not("inline std::mutex& column_slab_mu()", "AC1 no process-wide mu fn", soa_code)
-    # No single static mutex owning the whole map (member mu on shard OK).
-    if re.search(r"static\s+std::mutex\s+mu\s*;", soa_code):
-        fails.append("AC1: static std::mutex mu still present (process-wide)")
-    # column_slabs() unsharded map accessor must be gone.
-    must_not("column_slabs()", "AC1 no unsharded column_slabs()", soa_code)
-    # Each hot path locks a shard, not a global.
-    for_body_start = soa.find("inline IrSoaColumnSlab& column_slab_for(const void* key)")
-    if for_body_start < 0:
-        fails.append("AC1: column_slab_for missing")
-    else:
-        for_body = soa[for_body_start : for_body_start + 500]
-        must("column_slab_shards()[column_slab_shard_index(key)]", "AC1 for uses shard", for_body)
-        must("shard.mu", "AC1 for locks shard.mu", for_body)
+    # ── AC1: global slab side-map retired; module epoch owns columns ──
+    must("Issue #6113", "AC1 cite", soa)
+    must("kIrSoaColumnEpochArenaIssue = 6113", "AC1 stamp", soa)
+    must("ModuleEpochArena", "AC1 epoch arena", soa)
+    must("bind_epoch_arena", "AC1 bind epoch", soa)
+    must("sealed_span", "AC1 sealed span", soa)
+    must("sealed_column_span", "AC1 function sealed view", soa)
+    must_not("column_slab_shards()", "AC1 shards() gone", soa_code)
+    must_not("column_slab_for(", "AC1 slab lookup gone", soa_code)
+    must_not("drop_column_slab", "AC1 drop lookup gone", soa_code)
+    must_not("rekey_column_slab", "AC1 rekey gone", soa_code)
+    must_not("IrSoaColumnSlab", "AC1 slab side-map type gone", soa_code)
+    must_not("IrSoaSlabUpstream", "AC1 PMR upstream gone", soa_code)
+    must_not("kIrSoaColumnSlabShardCount", "AC1 shard count gone", soa_code)
 
     # ── AC2: BMI pins + bind intact ──
     must("offsetof(IRFunctionSoA, block_dirty_) == 376", "AC2 BMI block_dirty_", soa)
@@ -107,12 +89,12 @@ def main() -> int:
     must("IrSoaArenaColumn", "AC2 column type kept", soa)
 
     # ── AC3: tests + wiring ──
-    must("3853 AC1", "AC3 test AC1", test)
-    must("3853 AC2", "AC3 test AC2", test)
-    must("3853 AC3", "AC3 test AC3", test)
-    must("kIrSoaColumnSlabShardIssue", "AC3 test constant", test)
-    must("column_slab_shards()", "AC3 test shards cite", test)
-    must("no process-wide column_slab_mu()", "AC3 test no global mu", test)
+    must("6113 AC1", "AC3 test AC1", test)
+    must("6113 AC2", "AC3 test AC2", test)
+    must("6113 AC3", "AC3 test AC3", test)
+    must("6113 AC4", "AC3 test microbench", test)
+    must("kIrSoaColumnEpochArenaIssue", "AC3 test constant", test)
+    must("seal_epoch_snapshot", "AC3 test snapshot", test)
     must("uses_arena_resource()", "AC3 post-bind arena", test)
 
     must(LINTER, "AC3 build registration", wired_text)
@@ -123,9 +105,9 @@ def main() -> int:
     if not (ROOT / MANIFEST).is_file():
         fails.append(f"AC3: {MANIFEST} missing")
 
-    must_not("g_3853_", "AC3 no invented counter", soa)
-    must_not("schema-3853", "AC3 no query key", soa)
-    must_not("g_3853_", "AC3 no invented counter test", test)
+    must_not("g_6113_", "AC3 no invented counter", soa_code)
+    must_not("schema-6113", "AC3 no query key", soa_code)
+    must_not("test_issue_6113", "AC3 no issue test file", test)
 
     for rel in (
         "tests/compiler/test_issue_3853.cpp",
@@ -144,7 +126,7 @@ def main() -> int:
         for f in fails:
             print(f"  - {f}")
         return 1
-    print("OK #3853 ir_soa_column_slab_shard: sharded map; no process-wide mu; BMI pins kept")
+    print("OK #3853 ir_soa_column_slab_shard: global map retired; module epoch; BMI pins kept")
     return 0
 
 

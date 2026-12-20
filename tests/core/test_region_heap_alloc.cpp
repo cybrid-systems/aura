@@ -11,6 +11,7 @@
 // Pure standard library: includes only the header under test, so it runs
 // under ASan/TSan without module plumbing.
 
+#include "core/epoch_arena.hh"
 #include "core/region_heap.hh"
 
 #include <array>
@@ -290,9 +291,93 @@ bool test_l1_l2_l3_and_reuse() {
     return true;
 }
 
+
+bool test_module_epoch_arena() {
+    std::println("--- epoch_arena: seal + intrusive refcount + RegionHeap release ---");
+    const auto created_before =
+        aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed);
+    const auto released_before =
+        aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed);
+    {
+        aura::core::ModuleEpochArenaPtr arena{aura::core::ModuleEpochArena::create("mod", 7)};
+        auto* raw = arena.get();
+        if (!raw || raw->epoch() != 7 || raw->sealed() || raw->references() != 1) {
+            std::println("FAIL: fresh epoch state epoch={} sealed={} refs={}",
+                         raw ? raw->epoch() : 0, raw ? raw->sealed() : false,
+                         raw ? raw->references() : 0);
+            return false;
+        }
+        auto* small = reinterpret_cast<std::uint32_t*>(raw->allocate(64, alignof(std::uint64_t)));
+        auto* large = static_cast<std::byte*>(raw->allocate(128 * 1024, 64));
+        if (!small || !large || (reinterpret_cast<std::uintptr_t>(large) % 64) != 0) {
+            std::println("FAIL: epoch arena allocation/alignment");
+            return false;
+        }
+        small[0] = 0x6113;
+        large[0] = std::byte{0x5a};
+        if (!raw->sealed_span(small, 1).empty()) {
+            std::println("FAIL: unsealed arena exposed spans");
+            return false;
+        }
+        raw->seal();
+        if (!raw->sealed()) {
+            std::println("FAIL: seal did not latch");
+            return false;
+        }
+        const auto small_span = raw->sealed_span(small, 1);
+        const auto large_span = raw->sealed_span(large, 128 * 1024);
+        if (small_span.empty() || small_span[0] != 0x6113 || large_span.size() != 128 * 1024 ||
+            large_span[0] != std::byte{0x5a}) {
+            std::println("FAIL: sealed span content/size");
+            return false;
+        }
+        if (raw->sealed_span(
+                   static_cast<const std::uint32_t*>(static_cast<const void*>(&created_before)), 1)
+                .size() != 0) {
+            std::println("FAIL: sealed span accepted foreign pointer");
+            return false;
+        }
+        if (raw->allocate(16, 16) != nullptr) {
+            std::println("FAIL: sealed arena accepted builder allocation");
+            return false;
+        }
+        auto snapshot = aura::core::ModuleEpochArenaPtr::retain_borrowed(raw);
+        if (raw->references() != 2) {
+            std::println("FAIL: retain count={}", raw->references());
+            return false;
+        }
+        const auto stats = raw->stats();
+        if (stats.blocks < 1 || stats.capacity_bytes < 128 * 1024 ||
+            stats.used_bytes < 128 * 1024 || stats.allocations != 2 || !stats.sealed) {
+            std::println("FAIL: stats blocks={} cap={} used={} allocs={} sealed={}", stats.blocks,
+                         stats.capacity_bytes, stats.used_bytes, stats.allocations, stats.sealed);
+            return false;
+        }
+        snapshot = {};
+        if (raw->references() != 1) {
+            std::println("FAIL: snapshot release refs={}", raw->references());
+            return false;
+        }
+        const auto freed_before_drop = raw->freed_bytes();
+        (void)freed_before_drop;
+    }
+    if (aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed) !=
+            created_before + 1 ||
+        aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed) !=
+            released_before + 1) {
+        std::println(
+            "FAIL: arena create/release counters created={} released={}",
+            aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed),
+            aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed));
+        return false;
+    }
+    std::println("PASS: ModuleEpochArena seal/spans/refcount/RegionHeap release");
+    return true;
+}
 } // namespace
 
 int main() {
-    const bool ok = test_cross_thread_steal_chaos() && test_l1_l2_l3_and_reuse();
+    const bool ok =
+        test_cross_thread_steal_chaos() && test_l1_l2_l3_and_reuse() && test_module_epoch_arena();
     return ok ? 0 : 1;
 }

@@ -26,6 +26,7 @@
 #include "compiler/observability_metrics.h"
 #include "compiler/prim_heap_quota.hh"
 #include "compiler/runtime_shared.h" // float-pool high-water (aura_jit_float_pool_size)
+#include "core/epoch_arena.hh"       // Issue #6113: module epoch arena counters
 #include "core/runtime_config.hh"    // 2026-12-09: test_setenv for the memo cap
 
 #include <array>
@@ -46,6 +47,7 @@
 import std;
 import aura.compiler.service;
 import aura.compiler.value;
+import aura.core.arena;
 import aura.core.ast;
 
 namespace {
@@ -61,6 +63,7 @@ using aura::compiler::types::is_bool;
 using aura::compiler::types::is_error;
 using aura::compiler::types::is_float;
 using aura::compiler::types::is_int;
+using aura::compiler::types::is_module;
 using aura::compiler::types::is_pair;
 using aura::compiler::types::is_string;
 using aura::compiler::types::make_int;
@@ -2460,6 +2463,188 @@ static void ac6112_worker_tlab_and_mpsc_returns() {
           "6112: StringSlotStore no longer splits blocks through PMR resources");
 }
 
+// Issue #6113: module epoch lifecycle, FlatAST recyclable dense columns, and
+// the intrusive-bin ArenaSlabResource.
+static void ac6113_epoch_and_recyclable_memory() {
+    std::println("\n--- #6113: module epoch arena + FlatAST/ArenaSlab memory ---");
+    {
+        const auto ast_src = read_file("src/core/ast.ixx");
+        CHECK(ast_src.find("aura::region_heap::RegionMemoryResource runtime_resource_") !=
+                  std::string::npos,
+              "6113: FlatAST dense columns use recyclable RegionHeap resource");
+        CHECK(ast_src.find("std::pmr::monotonic_buffer_resource runtime_resource_") ==
+                  std::string::npos,
+              "6113: FlatAST monotonic tail-leak resource retired");
+        const auto arena_src = read_file("src/core/arena.ixx");
+        CHECK(arena_src.find("std::map<std::size_t, std::size_t> free_") == std::string::npos,
+              "6113: ArenaSlabResource free map retired");
+        CHECK(arena_src.find("std::map<std::size_t, std::size_t> live_") == std::string::npos,
+              "6113: ArenaSlabResource live map retired");
+        CHECK(arena_src.find("BlockHeader*") != std::string::npos,
+              "6113: ArenaSlabResource uses intrusive block metadata");
+        CHECK(arena_src.find("module_epochs_") != std::string::npos,
+              "6113: ArenaGroup owns per-module epoch map");
+    }
+
+    // ArenaSlabResource: mixed-size/alignment alloc/reuse patterns stay
+    // intact across frees, reuse, fallback and reset.
+    {
+        aura::ast::ASTArena arena(8uz * 1024 * 1024);
+        auto* resource = arena.allocator().resource();
+        struct Live {
+            std::byte* ptr = nullptr;
+            std::size_t bytes = 0;
+            std::size_t align = 0;
+            std::uint8_t tag = 0;
+        };
+        std::vector<Live> live;
+        live.reserve(512);
+        std::mt19937 rng(6113);
+        for (int i = 0; i < 512; ++i) {
+            const std::size_t bytes = 1 + (rng() % 4096);
+            const std::size_t align = std::size_t{1} << (rng() % 9); // 1..256
+            auto* ptr = static_cast<std::byte*>(resource->allocate(bytes, align));
+            CHECK(ptr != nullptr, "6113: slab allocation non-null");
+            if (ptr == nullptr)
+                break;
+            const auto tag = static_cast<std::uint8_t>((i % 251) + 1);
+            std::memset(ptr, tag, bytes);
+            live.push_back(Live{ptr, bytes, align, tag});
+        }
+        CHECK(live.size() == 512, "6113: slab allocated 512 mixed objects");
+        for (std::size_t i = 0; i < live.size(); i += 2) {
+            resource->deallocate(live[i].ptr, live[i].bytes, live[i].align);
+        }
+        for (std::size_t i = 0; i < 256; ++i) {
+            const std::size_t bytes = 1 + (rng() % 2048);
+            const std::size_t align = std::size_t{1} << (rng() % 8);
+            auto* ptr = static_cast<std::byte*>(resource->allocate(bytes, align));
+            CHECK(ptr != nullptr, "6113: slab reuse allocation non-null");
+            if (ptr == nullptr)
+                break;
+            const auto tag = static_cast<std::uint8_t>((i % 211) + 33);
+            std::memset(ptr, tag, bytes);
+            live[i * 2] = Live{ptr, bytes, align, tag};
+        }
+        bool intact = true;
+        for (const auto& entry : live) {
+            const auto* bytes =
+                static_cast<const std::uint8_t*>(static_cast<const void*>(entry.ptr));
+            for (std::size_t j = 0; j < entry.bytes; ++j) {
+                if (bytes[j] != entry.tag) {
+                    intact = false;
+                    break;
+                }
+            }
+            if (!intact)
+                break;
+        }
+        CHECK(intact, "6113: live objects intact after slab free/reuse");
+        for (const auto& entry : live)
+            resource->deallocate(entry.ptr, entry.bytes, entry.align);
+        // Slab exhaust fallback path: a block larger than the slab goes to
+        // upstream and releases cleanly.
+        auto* huge = static_cast<std::byte*>(resource->allocate(9uz * 1024 * 1024, 4096));
+        CHECK(huge != nullptr, "6113: slab fallback allocation non-null");
+        if (huge != nullptr) {
+            huge[0] = std::byte{0x61};
+            resource->deallocate(huge, 9uz * 1024 * 1024, 4096);
+        }
+        arena.reset();
+        CHECK(arena.used() == 0, "6113: slab reset releases accounting");
+    }
+
+    // FlatAST dense-column structural edit loop: old buffers recycle through
+    // RegionHeap instead of accumulating in a monotonic resource.
+    {
+        auto warm = [] {
+            aura::ast::FlatAST flat;
+            const auto root = flat.add_node(aura::ast::NodeTag::Begin);
+            for (std::uint32_t i = 0; i < 64; ++i) {
+                const auto kid = flat.add_literal(static_cast<std::int64_t>(i));
+                flat.insert_child(root, i, kid);
+            }
+            (void)flat.children_columnar(root);
+        };
+        for (int i = 0; i < 50; ++i)
+            warm();
+        const auto rss0 = vm_rss_kb();
+        for (int round = 0; round < 1000; ++round) {
+            aura::ast::FlatAST flat;
+            const auto root = flat.add_node(aura::ast::NodeTag::Begin);
+            for (std::uint32_t i = 0; i < 64; ++i) {
+                const auto kid = flat.add_literal(static_cast<std::int64_t>(round + i));
+                flat.insert_child(root, i, kid);
+            }
+            (void)flat.children_columnar(root);
+            flat.insert_child(root, 0, flat.add_literal(round));
+            flat.remove_child(root, 0);
+            (void)flat.children_columnar(root);
+        }
+        const auto rss1 = vm_rss_kb();
+        const auto delta = rss1 - rss0;
+        std::println("6113: FlatAST 1000-round dense-edit rss_delta_kb={}", delta);
+        CHECK(delta <= std::max<long>(1024, rss0 / 50),
+              "6113: FlatAST structural-edit RSS drift < 2%");
+    }
+
+    // Module loader epoch: seal per load, retain across gc_module, release
+    // old epoch by refcount, and keep RSS flat over 1000 revisions.
+    {
+        const auto path =
+            "/tmp/aura_6113_epoch_" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".aura";
+        {
+            std::ofstream mod(path);
+            mod << "(export m)\n(define (m x) (+ x 1))\n";
+        }
+        CompilerService cs;
+        auto& ev = cs.evaluator();
+        const auto resolved = ev.resolve_module_path(path);
+        CHECK(!resolved.empty(), "6113: temp module path resolves");
+        const auto created0 =
+            aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed);
+        const auto released0 =
+            aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed);
+        for (int i = 0; i < 1000; ++i) {
+            const auto value = ev.load_module_file(resolved);
+            CHECK(is_module(value), "6113: module load returns module value");
+            if (!is_module(value))
+                break;
+            auto* epoch = ev.arena_group().module_epoch_arena(resolved);
+            CHECK(epoch != nullptr && epoch->sealed(), "6113: loaded module epoch sealed");
+            if (epoch != nullptr) {
+                const auto stats = epoch->stats();
+                CHECK(stats.allocations >= 1 && stats.used_bytes >= sizeof(std::uint64_t),
+                      "6113: module epoch records immutable metadata");
+            }
+            if (i == 0) {
+                auto held = aura::core::ModuleEpochArenaPtr::retain_borrowed(epoch);
+                CHECK(ev.gc_module(resolved), "6113: gc_module unloads revision");
+                CHECK(epoch->references() == 1,
+                      "6113: held snapshot keeps old epoch alive after unload");
+                const auto live_before = aura::core::g_module_epoch_arenas_released_total.load(
+                    std::memory_order_relaxed);
+                held = {};
+                CHECK(aura::core::g_module_epoch_arenas_released_total.load(
+                          std::memory_order_relaxed) == live_before + 1,
+                      "6113: dropping last snapshot releases old epoch");
+            } else {
+                CHECK(ev.gc_module(resolved), "6113: gc_module unloads revision");
+            }
+        }
+        const auto created1 =
+            aura::core::g_module_epoch_arenas_created_total.load(std::memory_order_relaxed);
+        const auto released1 =
+            aura::core::g_module_epoch_arenas_released_total.load(std::memory_order_relaxed);
+        std::println("6113: module epoch 1000 revisions created={} released={}",
+                     created1 - created0, released1 - released0);
+        CHECK(created1 - created0 >= 1000, "6113: each revision creates an epoch arena");
+        CHECK(released1 - released0 >= 1000, "6113: every old epoch is released");
+        std::remove(path.c_str());
+    }
+}
+
 int run_test_pmr_alloc_fiber_safe() {
     // #4474/#5292 assert the static #6080 trigger formula; the SLO pacer
     // (#6091) is a process-global multiplier with its own tests.
@@ -2498,6 +2683,7 @@ int run_test_pmr_alloc_fiber_safe() {
     ac4717_concurrent_mint_read();
     ac4714r2_production_mint_no_lock();
     ac6112_worker_tlab_and_mpsc_returns();
+    ac6113_epoch_and_recyclable_memory();
     ac5292_fiber_dead_heap_window();
     ac_float_pool_reclaim();
     std::println("\n=== #2651/#2997: {} passed, {} failed ===", g_passed, g_failed);

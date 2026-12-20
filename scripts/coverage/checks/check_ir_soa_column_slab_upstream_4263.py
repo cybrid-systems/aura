@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Issue #4263: IrSoaColumnSlab upstream Arena-owned past 8KiB seed.
+"""Issue #4263 / #6113: IR SoA growth backed by module epoch arena.
 
-#3853 left optional: each IrSoaColumnSlab seeds 8KiB then upstreams to
-std::pmr::new_delete_resource(). Large-fn / sustained dual-lower×dirty
-past seed hit implicit heap. Fix: slab-owned IrSoaSlabUpstream retains
-growth chunks until slab drop — not default new_delete.
+#3853 sharded the column_slab side map and #4263 moved its 8KiB-seed upstream
+off new_delete_resource. #6113 retires both: columns now belong to the
+containing module's ModuleEpochArena (RegionHeap-backed, sealed snapshots,
+atomic refcount). Keep the #3833 BMI pins.
 
-Contract (one row per AC):
-  AC1  IrSoaColumnSlab resource upstreams to IrSoaSlabUpstream (not new_delete)
+Contract:
+  AC1  ModuleEpochArena owns IR SoA growth; no PMR slab upstream
   AC2  #3833/#3853 BMI offsetof / sizeof pins still hold; bind path intact
-  AC3  extends test_ir_soa_layout_stamp; linter + grandfather + manifest
-       + build.py; no invent / docs/design; no g_4263_* counters
+  AC3  test_ir_soa_layout_stamp + linter + grandfather + manifest wiring
 
 Exit 0 = all rows satisfied.
 """
@@ -59,23 +58,15 @@ def main() -> int:
     gf = _read(GF)
     man = _read(MANIFEST)
 
-    # ── AC1: Arena-owned upstream ──
-    must("Issue #4263", "AC1 cite", soa)
-    must("kIrSoaColumnSlabArenaUpstreamIssue = 4263", "AC1 stamp", soa)
-    must("IrSoaSlabUpstream", "AC1 upstream type", soa)
-    must("struct IrSoaColumnSlab", "AC1 slab", soa)
-    must("&upstream", "AC1 bind upstream", soa)
-
-    slab_pos = soa.find("struct IrSoaColumnSlab")
-    if slab_pos < 0:
-        fails.append("AC1: IrSoaColumnSlab missing")
-    else:
-        win = soa[slab_pos : slab_pos + 800]
-        win_code = _strip_comments(win)
-        if "new_delete_resource()" in win_code:
-            fails.append("AC1: IrSoaColumnSlab still upstreams new_delete")
-        if "&upstream" not in win:
-            fails.append("AC1: resource must bind &upstream")
+    # ── AC1: module epoch arena replaces PMR slab upstream ──
+    must("Issue #6113", "AC1 cite", soa)
+    must("core/epoch_arena.hh", "AC1 epoch header", soa)
+    must("kIrSoaColumnEpochArenaIssue = 6113", "AC1 stamp", soa)
+    must("ModuleEpochArena", "AC1 epoch arena", soa)
+    must("sealed_span", "AC1 sealed span", soa)
+    must_not("new_delete_resource()", "AC1 no new_delete upstream", soa_code)
+    must_not("IrSoaSlabUpstream", "AC1 old upstream gone", soa_code)
+    must_not("IrSoaColumnSlab", "AC1 old slab type gone", soa_code)
 
     # ── AC2: BMI pins + bind ──
     must("offsetof(IRFunctionSoA, block_dirty_) == 376", "AC2 BMI", soa)
@@ -84,23 +75,22 @@ def main() -> int:
     must("sizeof(IRFunctionSoA) == 448", "AC2 BMI", soa)
     must("bind_column_arena", "AC2 bind", soa)
     must("kIrSoaColumnArenaIssue = 3833", "AC2 #3833 kept", soa)
-    must("kIrSoaColumnSlabShardIssue = 3853", "AC2 #3853 kept", soa)
 
     # ── AC3: tests + wiring + no invent ──
     must("4263 AC1", "AC3 test", test)
     must("4263 AC2", "AC3 test", test)
     must("4263 AC3", "AC3 test", test)
-    must("kIrSoaColumnSlabArenaUpstreamIssue", "AC3 test stamp", test)
-    must("IrSoaSlabUpstream", "AC3 test cite", test)
+    must("module epoch replaces old upstream", "AC3 test epoch cite", test)
+    must("seal_epoch_snapshot", "AC3 test sealed snapshot", test)
     must(LINTER, "AC3 build.py", wired_text)
     must("check_ir_soa_column_slab_upstream_4263", "AC3 build cite", wired_text)
     must(LINTER + ".py", "AC3 grandfather", gf)
     must('"issue": 4263', "AC3 manifest", man)
 
     must_not("g_4263_", "AC3 no counter invent", soa_code)
-    if (ROOT / "tests/compiler/test_issue_4263.cpp").is_file():
+    if (ROOT / "tests" / "compiler" / "test_issue_4263.cpp").is_file():
         fails.append("AC3: test_issue_4263.cpp invent forbidden")
-    if (ROOT / "docs/design/4263-column-slab-upstream.md").is_file():
+    if (ROOT / "docs" / "design" / "4263-column-slab-upstream.md").is_file():
         fails.append("AC3: docs/design invent forbidden")
 
     if fails:
@@ -108,7 +98,7 @@ def main() -> int:
             print(f"FAIL: {f}", file=sys.stderr)
         print(f"\n{len(fails)} contract row(s) failed", file=sys.stderr)
         return 1
-    print("OK: #4263 IrSoaColumnSlab Arena-owned upstream — all AC rows satisfied")
+    print("OK: #4263/#6113 IR SoA module epoch arena — all AC rows satisfied")
     return 0
 
 

@@ -1052,6 +1052,9 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // freed in O(1) by reset_module(resolved). The default 8MB initial size
     // matches ASTArena's main arena budget; can be tuned per module later.
     auto& mod_arena = arena_group_->module_arena(resolved);
+    // Issue #6113: create the module revision epoch now; a failed parse/load
+    // drops it through reset_module, and a successful load seals it below.
+    (void)arena_group_->begin_module_epoch(resolved);
     auto alloc = mod_arena.allocator();
     aura::ast::StringPool* pool_ptr = nullptr;
     aura::ast::FlatAST* flat_ptr = nullptr;
@@ -1265,6 +1268,12 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // lives in module_names_; the bare heap push never captured an index
     // (dead pollution on every load_module, same #1488 heuristic class).
     module_names_.push_back(resolved);
+
+    // Issue #6113: this module revision is complete — seal the epoch arena.
+    // A later reload after gc_module starts a fresh epoch; snapshots of this
+    // revision keep its backing regions alive until their references drop.
+    arena_group_->note_module_epoch_source(resolved, content.size());
+    arena_group_->seal_module_epoch(resolved);
 
     // 10b. IR caching callback (registered by CompilerService)
     if (module_loaded_cb_) {

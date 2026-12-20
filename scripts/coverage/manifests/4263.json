@@ -1,16 +1,17 @@
 {
   "issue": 4263,
-  "title": "Issue #4263: IrSoaColumnSlab upstream Arena-owned past 8KiB seed",
-  "ok": "OK #4263 ir_soa_column_slab_upstream: Arena-owned past seed; BMI pins kept",
+  "title": "Issue #4263/#6113: IR SoA growth backed by ModuleEpochArena",
+  "ok": "OK #4263/#6113 IR SoA module epoch arena — all AC rows satisfied",
   "checks": [
     {
       "ac": "AC1-upstream",
       "path": "src/compiler/ir_soa.ixx",
       "contains": [
-        "Issue #4263",
-        "kIrSoaColumnSlabArenaUpstreamIssue = 4263",
-        "IrSoaSlabUpstream",
-        "&upstream"
+        "Issue #6113",
+        "core/epoch_arena.hh",
+        "kIrSoaColumnEpochArenaIssue = 6113",
+        "ModuleEpochArena",
+        "sealed_span"
       ]
     },
     {
@@ -30,7 +31,8 @@
         "4263 AC1",
         "4263 AC2",
         "4263 AC3",
-        "kIrSoaColumnSlabArenaUpstreamIssue"
+        "module epoch replaces old upstream",
+        "seal_epoch_snapshot"
       ]
     },
     {

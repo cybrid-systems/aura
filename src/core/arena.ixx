@@ -1,17 +1,20 @@
 module;
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <bit>
 #include <cstddef>
 #include <cstdlib> // Issue #2166: getenv AURA_ARENA_MOVING_COMPACT
 #include <cstring> // Issue #2166: memcpy for Moving densify
 #include <expected>
 #include <format>
-#include <map>
+#include <limits>
 #include <memory>
 #include <memory_resource>
 #include <mutex>
 #include <new>
 #include <shared_mutex>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -22,6 +25,7 @@ module;
 #include "core/workspace_epoch.hh" // current_mutation_epoch (was transitive via audit header)
 #include "core/arena_auto_policy_stats.h"
 #include "core/densify_consistency_report.h" // Issue #2973 pre-densify counters
+#include "core/epoch_arena.hh"               // Issue #6113: per-module immutable epoch arena
 #include "core/lifetime_consistency_proof.hh" // Issue #3308: stamp LCP BEFORE post_moving_live_canaries_.clear()
 #include "core/moving_cover_probe.h" // Issue #3633: root-remap covered-old probe (window-exit reconciliation)
 #include "core/moving_densify_health.hh" // Issue #3123 production auto-arm + clear reason
@@ -35,6 +39,10 @@ import std;
 import aura.core.error;
 import aura.core.lifetime_pin;
 import aura.core.envframe_lifetime;
+
+export using ::aura::core::ModuleEpochArena;
+export using ::aura::core::ModuleEpochArenaPtr;
+export using ::aura::core::ModuleEpochStats;
 
 // Issue #1390: one-shot stderr warning when request_defrag() is
 // called with no GC safepoint registered. Exported as free
@@ -423,108 +431,288 @@ private:
     }
 };
 
-// Issue #6047: reclaimable slab resource for ASTArena. A monotonic
+// Issue #6047 / #6113: reclaimable slab resource for ASTArena. A monotonic
 // resource never reuses do_deallocate() blocks, so FlatAST/pmr vector
 // reallocations and temporary AST objects keep bumping into new pages of the
-// 8 MiB slab. This resource keeps freed ranges on a coalescing free list,
-// reuses them, and madvises fully-free pages back to the OS.
+// 8 MiB slab. This resource keeps freed ranges in intrusive size-class free
+// lists embedded in the slab itself (no per-allocation RB-tree nodes), reuses
+// them with boundary-tag coalescing, and returns fully-free pages to OS.
 class ArenaSlabResource final : public std::pmr::memory_resource {
 public:
     ArenaSlabResource(std::byte* base, std::size_t cap, std::pmr::memory_resource* upstream)
         : base_(base)
-        , cap_(cap)
+        , cap_((cap / kGranule) * kGranule)
+        , slab_(base_, cap_)
         , upstream_(upstream != nullptr ? upstream : std::pmr::new_delete_resource()) {
-        if (cap_ > 0)
-            free_.emplace(0, cap_);
+        reset_slab_locked_();
     }
     ~ArenaSlabResource() override { release_upstream_(); }
 
     void release() noexcept {
         const std::scoped_lock lock(mtx_);
         release_upstream_();
-        live_.clear();
-        free_.clear();
-        if (cap_ > 0)
-            free_.emplace(0, cap_);
+        reset_slab_locked_();
         (void)release_free_pages_locked_();
     }
 
-    // Return fully-free pages in the slab to the OS. Partial pages stay
-    // resident; a page containing any live allocation is never advised.
+    // Return fully-free pages in the slab to the OS. Partial pages and the
+    // first/last page of each free extent (which hold the intrusive block
+    // header/footer) stay resident.
     std::size_t release_free_pages() noexcept {
         const std::scoped_lock lock(mtx_);
         return release_free_pages_locked_();
     }
 
 private:
+    static constexpr std::size_t kGranule = 16;
+    static constexpr std::size_t kHeaderBytes = 32;
+    static constexpr std::size_t kTagBytes = 16;
+    static constexpr std::size_t kFooterBytes = 16;
+    static constexpr std::size_t kMinFreeUnits = (kHeaderBytes + kFooterBytes) / kGranule;
+    static constexpr std::size_t kNumBins = 32;
+    static constexpr std::uint32_t kFreeMagic = 0x6047F4EE;
+    static constexpr std::uint32_t kAllocMagic = 0x6047A110;
+    static constexpr std::uint32_t kFooterMagic = 0x6047F007;
+    static constexpr std::uint32_t kTagMagic = 0x6047CA6E;
+
+    struct BlockHeader {
+        std::uint32_t magic = 0;
+        std::uint32_t units = 0;
+        std::size_t offset = 0;
+        BlockHeader* prev = nullptr;
+        BlockHeader* next = nullptr;
+    };
+    struct BlockFooter {
+        std::uint32_t magic = 0;
+        std::uint32_t units = 0;
+        std::uint64_t reserved = 0;
+    };
+    struct AllocTag {
+        std::size_t block_offset = 0;
+        std::uint32_t magic = 0;
+        std::uint32_t units = 0;
+    };
+    struct FallbackBlock {
+        void* ptr = nullptr;
+        std::size_t bytes = 0;
+        std::size_t align = 0;
+    };
+    struct Extent {
+        std::size_t offset = 0;
+        std::uint32_t units = 0;
+    };
+    struct AllocRequest {
+        std::size_t bytes = 0;
+        std::size_t alignment = 0;
+    };
+    struct FitResult {
+        std::size_t payload_offset = 0;
+        std::uint32_t units = 0;
+        bool fits = false;
+    };
+
+    template <typename Metadata> [[nodiscard]] Metadata* block_at(std::size_t offset) noexcept {
+        return reinterpret_cast<Metadata*>(slab_.subspan(offset).data());
+    }
+
+    [[nodiscard]] static std::size_t bin_for_units(std::uint32_t units) noexcept {
+        const std::size_t width = units == 0 ? 1 : std::bit_width(units);
+        return width - 1 < kNumBins ? width - 1 : kNumBins - 1;
+    }
+
+    void reset_slab_locked_() noexcept {
+        bins_.fill(nullptr);
+        if (cap_ < kMinFreeUnits * kGranule)
+            return;
+        const Extent whole{0, static_cast<std::uint32_t>(cap_ / kGranule)};
+        write_free_header_(whole);
+        push_free_block_(whole);
+    }
+
+    void write_free_header_(const Extent& extent) noexcept {
+        auto* header = block_at<BlockHeader>(extent.offset);
+        *header = BlockHeader{kFreeMagic, extent.units, extent.offset, nullptr, nullptr};
+        auto* footer = block_at<BlockFooter>(
+            extent.offset + (static_cast<std::size_t>(extent.units) - 1) * kGranule);
+        *footer = BlockFooter{kFooterMagic, extent.units, 0};
+    }
+
+    void write_alloc_block_(const Extent& extent, std::size_t payload_offset) noexcept {
+        auto* header = block_at<BlockHeader>(extent.offset);
+        *header = BlockHeader{kAllocMagic, extent.units, extent.offset, nullptr, nullptr};
+        auto* tag = block_at<AllocTag>(payload_offset - kTagBytes);
+        *tag = AllocTag{extent.offset, kTagMagic, extent.units};
+        auto* footer = block_at<BlockFooter>(
+            extent.offset + (static_cast<std::size_t>(extent.units) - 1) * kGranule);
+        *footer = BlockFooter{kFooterMagic, extent.units, 0};
+    }
+
+    void push_free_block_(const Extent& extent) noexcept {
+        auto* header = block_at<BlockHeader>(extent.offset);
+        const std::size_t bin_index = bin_for_units(extent.units);
+        BlockHeader*& head = bins_.at(bin_index);
+        header->prev = nullptr;
+        header->next = head;
+        if (head != nullptr)
+            head->prev = header;
+        head = header;
+    }
+
+    void unlink_free_block_(BlockHeader* header) noexcept {
+        const std::size_t bin_index = bin_for_units(header->units);
+        BlockHeader*& head = bins_.at(bin_index);
+        if (header->prev != nullptr)
+            header->prev->next = header->next;
+        else
+            head = header->next;
+        if (header->next != nullptr)
+            header->next->prev = header->prev;
+        header->prev = nullptr;
+        header->next = nullptr;
+    }
+
+    [[nodiscard]] FitResult layout_fit_(const Extent& block,
+                                        const AllocRequest& request) const noexcept {
+        FitResult result;
+        const auto base_addr = reinterpret_cast<std::uintptr_t>(slab_.data());
+        const std::uintptr_t raw = base_addr + block.offset + kHeaderBytes + kTagBytes;
+        const std::uintptr_t aligned =
+            (raw + request.alignment - 1) & ~(static_cast<std::uintptr_t>(request.alignment) - 1);
+        const auto payload_off = static_cast<std::size_t>(aligned - base_addr);
+        const std::size_t payload_bytes = ((request.bytes + kGranule - 1) / kGranule) * kGranule;
+        const std::size_t total_end = payload_off + payload_bytes + kFooterBytes;
+        const std::size_t block_end =
+            block.offset + static_cast<std::size_t>(block.units) * kGranule;
+        if (total_end > block_end)
+            return result;
+        const std::size_t units = (total_end - block.offset) / kGranule;
+        if (units > std::numeric_limits<std::uint32_t>::max())
+            return result;
+        result.payload_offset = payload_off;
+        result.units = static_cast<std::uint32_t>(units);
+        result.fits = true;
+        return result;
+    }
+
     std::size_t release_free_pages_locked_() noexcept {
-#if defined(__linux__)
-        if (base_ == nullptr || free_.empty())
-            return 0;
-        long psz = ::sysconf(_SC_PAGESIZE);
-        if (psz <= 0)
-            psz = 4096;
-        const auto page = static_cast<std::uintptr_t>(psz);
-        const auto base_addr = reinterpret_cast<std::uintptr_t>(base_);
         std::size_t released = 0;
-        for (const auto& [off, len] : free_) {
-            if (len < page)
-                continue;
-            const auto begin =
-                (base_addr + static_cast<std::uintptr_t>(off) + page - 1) & ~(page - 1);
-            const auto end =
-                (base_addr + static_cast<std::uintptr_t>(off) + static_cast<std::uintptr_t>(len)) &
-                ~(page - 1);
-            if (end <= begin)
-                continue;
-            if (::madvise(reinterpret_cast<void*>(begin), end - begin, MADV_DONTNEED) == 0)
-                released += end - begin;
+        for (const BlockHeader* head : bins_) {
+            for (const BlockHeader* current = head; current != nullptr; current = current->next) {
+                const Extent extent{current->offset, current->units};
+                released += advise_free_extent_(extent);
+            }
         }
         return released;
+    }
+
+    std::size_t advise_free_extent_(const Extent& extent) noexcept {
+#if defined(__unix__) || defined(__APPLE__)
+        if (slab_.data() == nullptr || extent.units == 0)
+            return 0;
+        long page_size = ::sysconf(_SC_PAGESIZE);
+        if (page_size <= 0)
+            page_size = 4096;
+        const auto page = static_cast<std::uintptr_t>(page_size);
+        const auto base_addr = reinterpret_cast<std::uintptr_t>(slab_.data());
+        const std::uintptr_t start_addr = base_addr + extent.offset;
+        const std::uintptr_t end_addr =
+            start_addr + static_cast<std::size_t>(extent.units) * kGranule;
+        const std::uintptr_t page_mask = ~(page - 1);
+        // Preserve the first and last page: the intrusive header/footer live
+        // there and must survive MADV_DONTNEED.
+        const std::uintptr_t first_end = (start_addr & page_mask) + page;
+        const std::uintptr_t last_start = (end_addr - 1) & page_mask;
+        if (last_start <= first_end)
+            return 0;
+        const auto advise_off = static_cast<std::size_t>(first_end - base_addr);
+        const auto advise_len = static_cast<std::size_t>(last_start - first_end);
+        void* ptr = static_cast<void*>(slab_.subspan(advise_off).data());
+        return aura::region_heap::platform::return_pages_thp_safe(ptr, advise_len);
 #else
+        (void)extent;
         return 0;
 #endif
     }
 
-    struct FallbackBlock {
-        std::size_t bytes = 0;
-        std::size_t align = 0;
-    };
+    void free_extent_(Extent extent) noexcept {
+        if (extent.offset >= kFooterBytes) {
+            const auto* prev_footer = block_at<BlockFooter>(extent.offset - kFooterBytes);
+            if (prev_footer->magic == kFooterMagic) {
+                const std::uint32_t prev_units = prev_footer->units;
+                const std::size_t prev_bytes = static_cast<std::size_t>(prev_units) * kGranule;
+                if (prev_units >= kMinFreeUnits && prev_bytes <= extent.offset) {
+                    const std::size_t prev_offset = extent.offset - prev_bytes;
+                    auto* prev_header = block_at<BlockHeader>(prev_offset);
+                    if (prev_header->magic == kFreeMagic && prev_header->units == prev_units) {
+                        unlink_free_block_(prev_header);
+                        extent.offset = prev_offset;
+                        extent.units += prev_units;
+                    }
+                }
+            }
+        }
+        const std::size_t next_offset =
+            extent.offset + static_cast<std::size_t>(extent.units) * kGranule;
+        if (next_offset < cap_) {
+            auto* next_header = block_at<BlockHeader>(next_offset);
+            if (next_header->magic == kFreeMagic) {
+                const std::uint32_t next_units = next_header->units;
+                const std::size_t next_end =
+                    next_offset + static_cast<std::size_t>(next_units) * kGranule;
+                if (next_units >= kMinFreeUnits && next_end <= cap_) {
+                    unlink_free_block_(next_header);
+                    extent.units += next_units;
+                }
+            }
+        }
+        write_free_header_(extent);
+        push_free_block_(extent);
+        if (static_cast<std::size_t>(extent.units) * kGranule >= 64uz * 1024)
+            (void)advise_free_extent_(extent);
+    }
 
     void* do_allocate(std::size_t bytes, std::size_t alignment) override {
         const std::scoped_lock lock(mtx_);
         if (bytes == 0)
             bytes = 1;
-        if (alignment == 0 || (alignment & (alignment - 1)) != 0)
+        if (alignment == 0 || !std::has_single_bit(alignment))
             throw std::bad_alloc();
-        if (base_ != nullptr && !free_.empty()) {
-            const auto base_addr = reinterpret_cast<std::uintptr_t>(base_);
-            for (auto free_it = free_.begin(); free_it != free_.end(); ++free_it) {
-                const std::size_t off = free_it->first;
-                const std::size_t len = free_it->second;
-                const std::uintptr_t raw_addr = base_addr + static_cast<std::uintptr_t>(off);
-                const std::uintptr_t aligned_addr =
-                    (raw_addr + static_cast<std::uintptr_t>(alignment) - 1) &
-                    ~(static_cast<std::uintptr_t>(alignment) - 1);
-                const auto aligned_off = static_cast<std::size_t>(aligned_addr - base_addr);
-                const std::size_t prefix = aligned_off - off;
-                if (prefix > len || len - prefix < bytes)
-                    continue;
-                const std::size_t end_off = off + len;
-                const std::size_t alloc_end = aligned_off + bytes;
-                free_.erase(free_it);
-                if (prefix > 0)
-                    free_.emplace(off, prefix);
-                if (alloc_end < end_off)
-                    free_.emplace(alloc_end, end_off - alloc_end);
-                live_.emplace(aligned_off, bytes);
-                return base_ + aligned_off;
+        if (base_ != nullptr && cap_ >= kMinFreeUnits * kGranule) {
+            const std::size_t min_units =
+                (bytes + kHeaderBytes + kTagBytes + kFooterBytes + kGranule - 1) / kGranule;
+            const auto capped_units = static_cast<std::uint32_t>(
+                std::min<std::size_t>(min_units, std::numeric_limits<std::uint32_t>::max()));
+            const std::size_t first_bin = bin_for_units(capped_units);
+            const AllocRequest request{bytes, alignment};
+            for (std::size_t bin_index = first_bin; bin_index < kNumBins; ++bin_index) {
+                for (BlockHeader* current = bins_.at(bin_index); current != nullptr;
+                     current = current->next) {
+                    const Extent block{current->offset, current->units};
+                    const FitResult fit = layout_fit_(block, request);
+                    if (!fit.fits)
+                        continue;
+                    unlink_free_block_(current);
+                    const std::uint32_t remainder =
+                        block.units > fit.units ? block.units - fit.units : 0;
+                    std::uint32_t alloc_units = fit.units;
+                    if (remainder >= kMinFreeUnits) {
+                        const std::size_t rem_offset =
+                            block.offset + static_cast<std::size_t>(fit.units) * kGranule;
+                        const Extent remainder_extent{rem_offset, remainder};
+                        write_free_header_(remainder_extent);
+                        push_free_block_(remainder_extent);
+                    } else if (remainder > 0) {
+                        alloc_units = block.units;
+                    }
+                    write_alloc_block_(Extent{block.offset, alloc_units}, fit.payload_offset);
+                    return static_cast<void*>(slab_.subspan(fit.payload_offset).data());
+                }
             }
         }
         // Slab exhausted: fall back to the configured upstream. Freed
         // fallback blocks return to upstream immediately.
         void* ptr = upstream_->allocate(bytes, alignment);
-        fallback_.emplace(ptr, FallbackBlock{bytes, alignment});
+        fallback_.push_back(FallbackBlock{ptr, bytes, alignment});
         return ptr;
     }
 
@@ -532,56 +720,43 @@ private:
         const std::scoped_lock lock(mtx_);
         if (ptr == nullptr)
             return;
-        if (bytes == 0)
-            bytes = 1;
-        const auto fallback_it = fallback_.find(ptr);
-        if (fallback_it != fallback_.end()) {
-            const FallbackBlock block = fallback_it->second;
+        (void)bytes;
+        for (std::size_t index = 0; index < fallback_.size(); ++index) {
+            if (fallback_[index].ptr != ptr)
+                continue;
+            const FallbackBlock block = fallback_[index];
+            fallback_[index] = fallback_.back();
+            fallback_.pop_back();
             upstream_->deallocate(ptr, block.bytes, block.align);
-            fallback_.erase(fallback_it);
             return;
         }
-        if (base_ == nullptr)
+        if (base_ == nullptr || cap_ == 0)
             return;
-        const auto base_addr = reinterpret_cast<std::uintptr_t>(base_);
+        const auto base_addr = reinterpret_cast<std::uintptr_t>(slab_.data());
         const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
-        if (addr < base_addr || addr + bytes > base_addr + cap_)
+        if (addr < base_addr + kHeaderBytes + kTagBytes || addr >= base_addr + cap_)
             return;
-        const auto off = static_cast<std::size_t>(addr - base_addr);
-        const auto live = live_.find(off);
-        if (live == live_.end() || live->second != bytes)
+        const auto payload_off = static_cast<std::size_t>(addr - base_addr);
+        auto* tag = block_at<AllocTag>(payload_off - kTagBytes);
+        if (tag->magic != kTagMagic)
             return;
-        live_.erase(live);
-        const std::size_t end = off + bytes;
-        const auto next = free_.lower_bound(off);
-        if (next != free_.end() && next->first < end) {
-            // Keep the range without corrupting live allocations on an
-            // unexpected overlapping release.
+        const std::size_t offset = tag->block_offset;
+        const std::uint32_t units = tag->units;
+        if (offset >= cap_ || units < 2 ||
+            offset + static_cast<std::size_t>(units) * kGranule > cap_)
             return;
-        }
-        std::size_t merged_off = off;
-        std::size_t merged_end = end;
-        if (next != free_.begin()) {
-            const auto prev = std::prev(next);
-            if (prev->first + prev->second == off) {
-                merged_off = prev->first;
-                free_.erase(prev);
-            }
-        }
-        if (next != free_.end() && next->first == end) {
-            merged_end = next->first + next->second;
-            free_.erase(next);
-        }
-        free_.emplace(merged_off, merged_end - merged_off);
-        // Large transient AST buffers release pages promptly so a long soak
-        // does not keep the slab RSS high until the next compaction pass.
-        if (bytes >= 64uz * 1024)
-            (void)release_free_pages_locked_();
+        const auto* header = block_at<BlockHeader>(offset);
+        if (header->magic != kAllocMagic || header->units != units)
+            return;
+        tag->magic = 0;
+        free_extent_(Extent{offset, units});
     }
 
     void release_upstream_() noexcept {
-        for (const auto& [block_ptr, block] : fallback_)
-            upstream_->deallocate(block_ptr, block.bytes, block.align);
+        for (const FallbackBlock& block : fallback_) {
+            if (block.ptr != nullptr)
+                upstream_->deallocate(block.ptr, block.bytes, block.align);
+        }
         fallback_.clear();
     }
 
@@ -591,11 +766,11 @@ private:
 
     std::byte* base_ = nullptr;
     std::size_t cap_ = 0;
+    std::span<std::byte> slab_{};
     std::pmr::memory_resource* upstream_ = nullptr;
     mutable std::mutex mtx_;
-    std::map<std::size_t, std::size_t> free_; // offset -> length, coalesced
-    std::map<std::size_t, std::size_t> live_; // offset -> byte length
-    std::unordered_map<void*, FallbackBlock> fallback_;
+    std::array<BlockHeader*, kNumBins> bins_{};
+    std::vector<FallbackBlock> fallback_;
 };
 
 // ── SmallObjectPool — fixed-size class allocator ─────────────────
@@ -5857,6 +6032,60 @@ public:
         return default_owner_ != nullptr && default_allow_fn_ != nullptr;
     }
 
+    // Issue #6113: get or create the immutable epoch arena for one module
+    // revision. Sealing happens after module load; reset_module drops the
+    // module reference while outstanding snapshots keep the old epoch alive.
+    ModuleEpochArena& module_epoch(std::string_view name) {
+        const std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
+        const auto found = module_epochs_.find(name);
+        if (found != module_epochs_.end())
+            return *found->second;
+        auto arena = ModuleEpochArenaPtr(
+            ModuleEpochArena::create(std::string(name), next_module_epoch_id_++));
+        const auto inserted = module_epochs_.emplace(std::string(name), std::move(arena)).first;
+        return *inserted->second;
+    }
+
+    [[nodiscard]] std::uint32_t begin_module_epoch(std::string_view name) {
+        return module_epoch(name).epoch();
+    }
+
+    // Issue #6113: record a small immutable revision descriptor in the
+    // module epoch arena before seal (one RegionHeap-backed metadata bump).
+    void note_module_epoch_source(std::string_view name, std::size_t source_bytes) {
+        ModuleEpochArena& arena = module_epoch(name);
+        if (arena.sealed())
+            return;
+        void* slot = arena.allocate(sizeof(std::uint64_t), alignof(std::uint64_t));
+        if (slot != nullptr) {
+            const auto value = static_cast<std::uint64_t>(source_bytes);
+            std::memcpy(slot, &value, sizeof(value));
+        }
+    }
+
+    void seal_module_epoch(std::string_view name) noexcept {
+        const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        const auto found = module_epochs_.find(name);
+        if (found != module_epochs_.end() && found->second)
+            found->second->seal();
+    }
+
+    [[nodiscard]] ModuleEpochArena* module_epoch_arena(std::string_view name) const noexcept {
+        const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        const auto found = module_epochs_.find(name);
+        if (found == module_epochs_.end())
+            return nullptr;
+        return found->second.get();
+    }
+
+    [[nodiscard]] std::uint32_t module_epoch_id(std::string_view name) const noexcept {
+        const std::shared_lock<std::shared_mutex> lock(arenas_mtx_);
+        const auto found = module_epochs_.find(name);
+        if (found == module_epochs_.end() || !found->second)
+            return 0;
+        return found->second->epoch();
+    }
+
     // Get or create an arena for a module
     ASTArena& module_arena(std::string_view name, std::size_t initial_size = 8uz * 1024 * 1024)
         pre(!name.empty()) pre(initial_size >= 1024) {
@@ -5878,19 +6107,22 @@ public:
         return *inserted->second;
     }
 
-    // Reset a specific module's arena
+    // Reset a specific module's arena + epoch reference. Old snapshots keep
+    // their epoch alive through ModuleEpochArena's reference count.
     void reset_module(std::string_view name) {
-        std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
-        auto it = arenas_.find(name);
-        if (it != arenas_.end())
-            it->second->reset();
+        const std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
+        const auto found = arenas_.find(name);
+        if (found != arenas_.end())
+            found->second->reset();
+        module_epochs_.erase(name);
     }
 
     // Reset all arenas
     void reset_all() {
-        std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
-        for (auto& [_, arena] : arenas_)
+        const std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
+        for (auto& [unused_name, arena] : arenas_)
             arena->reset();
+        module_epochs_.clear();
     }
 
     // Issue #2170: expose primary arena's id + generation for the unified
@@ -6385,6 +6617,10 @@ private:
     std::unordered_map<std::string, std::unique_ptr<ASTArena>, aura::core::TransparentStringHash,
                        std::equal_to<>>
         arenas_;
+    std::unordered_map<std::string, ModuleEpochArenaPtr, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        module_epochs_;
+    std::uint32_t next_module_epoch_id_ = 1;
     double compact_threshold_ = 0.50; // Issue #187: default 50% fragmentation triggers compact
     // Issue #1554: default quota owner for module arenas.
     void* default_owner_ = nullptr;

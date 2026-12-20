@@ -11,7 +11,9 @@
         "kIrSoaColumnArenaIssue = 3833",
         "IrSoaArenaColumn",
         "bind_column_arena",
-        "column_slab_for"
+        "ModuleEpochArena",
+        "bind_epoch_arena",
+        "sealed_span"
       ]
     },
     {
