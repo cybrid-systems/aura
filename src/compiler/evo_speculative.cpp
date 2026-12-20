@@ -24,7 +24,6 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -57,6 +56,107 @@ namespace {
     bool is_delim(char chr) noexcept {
         return is_ws(chr) || chr == '(' || chr == ')' || chr == '[' || chr == ']' || chr == ';' ||
                chr == '"';
+    }
+
+    std::atomic<std::uint64_t> g_worldline_revision_counter{1};
+
+    [[nodiscard]] std::uint64_t next_worldline_revision_tag() noexcept {
+        return g_worldline_revision_counter.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    // Fast linear splitter for top-level S-expression source slices, matching
+    // tokenize_sexpr + parse_top_level [start_pos, end_pos) boundaries without
+    // allocating AST nodes for unchanged definitions.
+    [[nodiscard]] std::vector<std::string_view> split_top_level_raw_forms(std::string_view source) {
+        std::vector<std::string_view> forms;
+        const std::size_t len = source.size();
+        std::size_t idx = 0;
+        while (idx < len) {
+            const char chr = source.at(idx);
+            if (is_ws(chr)) {
+                ++idx;
+                continue;
+            }
+            if (chr == ';') {
+                while (idx < len && source.at(idx) != '\n')
+                    ++idx;
+                continue;
+            }
+            if (chr == '(' || chr == '[') {
+                const std::size_t start = idx;
+                std::size_t depth = 1;
+                ++idx;
+                while (idx < len && depth > 0) {
+                    const char cur = source.at(idx);
+                    if (cur == ';') {
+                        while (idx < len && source.at(idx) != '\n')
+                            ++idx;
+                        continue;
+                    }
+                    if (cur == '"') {
+                        ++idx;
+                        bool escaped = false;
+                        while (idx < len) {
+                            const char sch = source.at(idx);
+                            ++idx;
+                            if (escaped) {
+                                escaped = false;
+                            } else if (sch == '\\') {
+                                escaped = true;
+                            } else if (sch == '"') {
+                                break;
+                            }
+                        }
+                        continue;
+                    }
+                    if (cur == '(' || cur == '[') {
+                        ++depth;
+                    } else if (cur == ')' || cur == ']') {
+                        --depth;
+                    }
+                    ++idx;
+                }
+                if (depth == 0)
+                    forms.push_back(source.substr(start, idx - start));
+                continue;
+            }
+            if (chr == ')' || chr == ']') {
+                ++idx;
+                continue;
+            }
+            if (chr == '"') {
+                const std::size_t start = idx;
+                ++idx;
+                bool escaped = false;
+                while (idx < len) {
+                    const char cur = source.at(idx);
+                    ++idx;
+                    if (escaped) {
+                        escaped = false;
+                    } else if (cur == '\\') {
+                        escaped = true;
+                    } else if (cur == '"') {
+                        break;
+                    }
+                }
+                forms.push_back(source.substr(start, idx - start));
+                continue;
+            }
+            const std::size_t start = idx;
+            while (idx < len && !is_delim(source.at(idx)))
+                ++idx;
+            forms.push_back(source.substr(start, idx - start));
+        }
+        return forms;
+    }
+
+    [[nodiscard]] std::uint64_t
+    combine_dep_interface_hashes(std::vector<std::uint64_t>& hashes) noexcept {
+        std::sort(hashes.begin(), hashes.end());
+        std::uint64_t combined = fingerprint::kFnvOffsetBasis;
+        for (const std::uint64_t entry : hashes)
+            fingerprint::mix_u64(combined, entry);
+        return combined;
     }
 
     std::vector<Token> tokenize_sexpr(std::string_view source) {
@@ -780,8 +880,19 @@ std::uint64_t SemanticMemoCache::misses() const noexcept {
     return misses_.load(std::memory_order_relaxed);
 }
 
+void SpeculativeEngine::EngineCompletionSink::on_complete(
+    std::shared_ptr<aura::offload::Ticket>) noexcept {
+    {
+        // Take the waiter mutex so a notification cannot slip between a
+        // waiter's terminal-state check and its wait.
+        std::scoped_lock const lock(owner_->done_mu_);
+    }
+    owner_->done_cv_.notify_all();
+}
+
 SpeculativeEngine::SpeculativeEngine(EngineConfig cfg)
-    : pool_(aura::offload::OffloadPool::Config{
+    : sink_(this)
+    , pool_(aura::offload::OffloadPool::Config{
           .threads = cfg.worker_threads,
           .queue_cap = std::max<std::size_t>(cfg.queue_cap, 64),
           .class_queue_cap = 0,
@@ -801,6 +912,7 @@ WorldlineSnapshot SpeculativeEngine::compile_full_worldline(std::uint64_t worldl
     WorldlineSnapshot snap;
     snap.worldline_id = worldline_id;
     snap.config_bits = config_bits;
+    snap.revision_tag = next_worldline_revision_tag();
     const auto units = extract_definition_units(source);
     const std::uint64_t dep_hash = compute_dep_interface_hash_units(units);
     for (const auto& unit : units) {
@@ -808,6 +920,43 @@ WorldlineSnapshot SpeculativeEngine::compile_full_worldline(std::uint64_t worldl
         snap.definitions.emplace(unit.name, std::move(artifact));
     }
     return snap;
+}
+
+std::shared_ptr<const SpeculativeEngine::CachedParent>
+SpeculativeEngine::resolve_parent_cache(const WorldlineSnapshot& parent) {
+    if (parent.revision_tag != 0) {
+        std::scoped_lock const lock(parent_cache_mu_);
+        if (cached_parent_ && cached_parent_->revision_tag == parent.revision_tag &&
+            cached_parent_->worldline_id == parent.worldline_id &&
+            cached_parent_->config_bits == parent.config_bits &&
+            cached_parent_->snapshot.definitions.size() == parent.definitions.size()) {
+            return cached_parent_;
+        }
+    }
+
+    auto built = std::make_shared<CachedParent>();
+    built->revision_tag = parent.revision_tag;
+    built->worldline_id = parent.worldline_id;
+    built->config_bits = parent.config_bits;
+    built->snapshot = parent;
+    built->raw_source_index.reserve(built->snapshot.definitions.size());
+    for (const auto& [name, artifact] : built->snapshot.definitions) {
+        (void)name;
+        if (artifact.unit.raw_source.empty())
+            continue;
+        const std::string_view key(artifact.unit.raw_source);
+        auto [existing_it, inserted] = built->raw_source_index.emplace(key, &artifact);
+        if (!inserted) {
+            // Duplicate raw source across definitions: fall back to full parse for this key.
+            existing_it->second = nullptr;
+        }
+    }
+
+    if (parent.revision_tag != 0) {
+        std::scoped_lock const lock(parent_cache_mu_);
+        cached_parent_ = built;
+    }
+    return built;
 }
 
 std::shared_ptr<CandidateHandle>
@@ -818,12 +967,12 @@ SpeculativeEngine::submit_candidate(const WorldlineSnapshot& parent, CandidateSp
     handle->state.store(CandidateState::Pending, std::memory_order_release);
     candidates_submitted_.fetch_add(1, std::memory_order_relaxed);
 
-    const auto parent_copy = std::make_shared<WorldlineSnapshot>(parent);
+    const auto parent_cache = resolve_parent_cache(parent);
     const auto spec_copy = std::make_shared<CandidateSpec>(std::move(spec));
     auto snap_input = std::make_shared<aura::offload::SnapshotInput>(
         aura::offload::SnapshotInput{spec_copy->source, spec_copy->candidate_id});
 
-    auto job = [this, handle, parent_copy,
+    auto job = [this, handle, parent_cache,
                 spec_copy](const aura::offload::SnapshotInput&,
                            const std::stop_token& stop_tok) -> aura::offload::Result {
         aura::offload::Result res;
@@ -836,38 +985,94 @@ SpeculativeEngine::submit_candidate(const WorldlineSnapshot& parent, CandidateSp
         handle->state.store(CandidateState::Compiling, std::memory_order_release);
         const auto start_tp = std::chrono::steady_clock::now();
 
-        const auto units = extract_definition_units(spec_copy->source);
-        defs_total_.fetch_add(static_cast<std::uint64_t>(units.size()), std::memory_order_relaxed);
-
-        const std::uint64_t dep_hash = compute_dep_interface_hash_units(units);
         const bool use_spec = speculative_enabled();
-        WorldlineDiff diff;
-        if (use_spec) {
-            diff = diff_worldlines(*parent_copy, units);
-        } else {
-            diff.changed_units = units;
-        }
-
         CandidateResult local_result;
         local_result.candidate_id = spec_copy->candidate_id;
-        local_result.artifacts.reserve(units.size());
         local_result.routed_baseline_only = true;
+        WorldlineDiff diff;
+        std::uint64_t dep_hash = fingerprint::kFnvOffsetBasis;
 
-        // 1. Direct parent reuse for unchanged definitions.
-        for (const auto& reused_name : diff.reused_names) {
-            if (stop_tok.stop_requested()) {
-                handle->state.store(CandidateState::Cancelled, std::memory_order_release);
-                candidates_cancelled_.fetch_add(1, std::memory_order_relaxed);
-                return res;
+        if (use_spec && !parent_cache->raw_source_index.empty()) {
+            const auto raw_forms = split_top_level_raw_forms(spec_copy->source);
+            local_result.artifacts.reserve(raw_forms.size());
+            std::vector<std::uint64_t> dep_hashes;
+            dep_hashes.reserve(raw_forms.size());
+            std::size_t total_defs = 0;
+
+            for (const std::string_view raw_sv : raw_forms) {
+                if (stop_tok.stop_requested()) {
+                    handle->state.store(CandidateState::Cancelled, std::memory_order_release);
+                    candidates_cancelled_.fetch_add(1, std::memory_order_relaxed);
+                    return res;
+                }
+                if (const auto raw_it = parent_cache->raw_source_index.find(raw_sv);
+                    raw_it != parent_cache->raw_source_index.end() && raw_it->second != nullptr) {
+                    auto reused = *raw_it->second;
+                    reused.from_parent_reuse = true;
+                    reused.from_memo_cache = false;
+                    reused.alloc_bytes = 0; // Zero new IR allocation for reused parent defs.
+                    std::uint64_t entry = fingerprint::kFnvOffsetBasis;
+                    fingerprint::mix_bytes(entry, reused.unit.name);
+                    fingerprint::mix_u64(entry, reused.unit.interface_hash);
+                    dep_hashes.push_back(entry);
+                    auto def_name = reused.unit.name;
+                    local_result.artifacts.emplace(std::move(def_name), std::move(reused));
+                    ++local_result.defs_reused;
+                    ++total_defs;
+                    continue;
+                }
+                const auto parsed_units = extract_definition_units(raw_sv);
+                for (const auto& unit : parsed_units) {
+                    ++total_defs;
+                    std::uint64_t entry = fingerprint::kFnvOffsetBasis;
+                    fingerprint::mix_bytes(entry, unit.name);
+                    fingerprint::mix_u64(entry, unit.interface_hash);
+                    dep_hashes.push_back(entry);
+                    if (const auto found = parent_cache->snapshot.definitions.find(unit.name);
+                        found != parent_cache->snapshot.definitions.end() &&
+                        found->second.unit.body_fingerprint == unit.body_fingerprint &&
+                        found->second.unit.interface_hash == unit.interface_hash) {
+                        auto reused = found->second;
+                        reused.from_parent_reuse = true;
+                        reused.from_memo_cache = false;
+                        reused.alloc_bytes = 0;
+                        local_result.artifacts.emplace(unit.name, std::move(reused));
+                        ++local_result.defs_reused;
+                    } else {
+                        diff.changed_units.push_back(unit);
+                    }
+                }
             }
-            if (const auto found = parent_copy->definitions.find(reused_name);
-                found != parent_copy->definitions.end()) {
-                auto reused = found->second;
-                reused.from_parent_reuse = true;
-                reused.from_memo_cache = false;
-                reused.alloc_bytes = 0; // Zero new IR allocation for reused parent defs.
-                local_result.artifacts.emplace(reused_name, std::move(reused));
-                ++local_result.defs_reused;
+            defs_total_.fetch_add(static_cast<std::uint64_t>(total_defs),
+                                  std::memory_order_relaxed);
+            dep_hash = combine_dep_interface_hashes(dep_hashes);
+        } else {
+            const auto units = extract_definition_units(spec_copy->source);
+            defs_total_.fetch_add(static_cast<std::uint64_t>(units.size()),
+                                  std::memory_order_relaxed);
+            dep_hash = compute_dep_interface_hash_units(units);
+            if (use_spec) {
+                diff = diff_worldlines(parent_cache->snapshot, units);
+            } else {
+                diff.changed_units = units;
+            }
+            local_result.artifacts.reserve(units.size());
+            // 1. Direct parent reuse for unchanged definitions.
+            for (const auto& reused_name : diff.reused_names) {
+                if (stop_tok.stop_requested()) {
+                    handle->state.store(CandidateState::Cancelled, std::memory_order_release);
+                    candidates_cancelled_.fetch_add(1, std::memory_order_relaxed);
+                    return res;
+                }
+                if (const auto found = parent_cache->snapshot.definitions.find(reused_name);
+                    found != parent_cache->snapshot.definitions.end()) {
+                    auto reused = found->second;
+                    reused.from_parent_reuse = true;
+                    reused.from_memo_cache = false;
+                    reused.alloc_bytes = 0; // Zero new IR allocation for reused parent defs.
+                    local_result.artifacts.emplace(reused_name, std::move(reused));
+                    ++local_result.defs_reused;
+                }
             }
         }
         defs_reused_from_parent_.fetch_add(static_cast<std::uint64_t>(local_result.defs_reused),
@@ -1012,7 +1217,23 @@ bool SpeculativeEngine::wait_candidate(const std::shared_ptr<CandidateHandle>& h
             const auto final_state = handle->state.load(std::memory_order_acquire);
             return final_state == CandidateState::Ready || final_state == CandidateState::Committed;
         }
-        std::this_thread::yield();
+        std::unique_lock lock(done_mu_);
+        const auto recheck = [&] {
+            const auto state = handle->state.load(std::memory_order_acquire);
+            if (state == CandidateState::Ready || state == CandidateState::Committed ||
+                state == CandidateState::RolledBack || state == CandidateState::Cancelled ||
+                state == CandidateState::Failed) {
+                return true;
+            }
+            const auto ticket_status = handle->ticket->status.load(std::memory_order_acquire);
+            return ticket_status == aura::offload::Status::Done ||
+                   ticket_status == aura::offload::Status::Failed ||
+                   ticket_status == aura::offload::Status::Cancelled ||
+                   ticket_status == aura::offload::Status::Rejected;
+        };
+        // Block until the completion sink signals (or the deadline); a
+        // submission rejected synchronously is already terminal here.
+        (void)done_cv_.wait_until(lock, deadline, recheck);
     }
     return false;
 }
@@ -1042,6 +1263,7 @@ bool SpeculativeEngine::commit_candidate(const std::shared_ptr<CandidateHandle>&
         return false;
     }
     target_worldline.worldline_id = handle->candidate_id;
+    target_worldline.revision_tag = next_worldline_revision_tag();
     target_worldline.definitions = handle->result.artifacts;
 
     if (dual_table != nullptr) {

@@ -9,6 +9,7 @@
 #include "offload/offload_pool.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -69,6 +70,7 @@ struct CompiledDefArtifact {
 struct WorldlineSnapshot {
     std::uint64_t worldline_id = 0;
     std::uint64_t config_bits = 0;
+    std::uint64_t revision_tag = 0;
     std::unordered_map<std::string, CompiledDefArtifact> definitions;
 };
 
@@ -255,10 +257,32 @@ public:
 private:
     class EngineCompletionSink final : public aura::offload::CompletionSink {
     public:
-        void on_complete(std::shared_ptr<aura::offload::Ticket>) noexcept override {}
+        explicit EngineCompletionSink(SpeculativeEngine* owner) noexcept
+            : owner_(owner) {}
+        void on_complete(std::shared_ptr<aura::offload::Ticket>) noexcept override;
+
+    private:
+        SpeculativeEngine* owner_;
     };
 
+    struct CachedParent {
+        std::uint64_t revision_tag = 0;
+        std::uint64_t worldline_id = 0;
+        std::uint64_t config_bits = 0;
+        WorldlineSnapshot snapshot;
+        std::unordered_map<std::string_view, const CompiledDefArtifact*> raw_source_index;
+    };
+
+    [[nodiscard]] std::shared_ptr<const CachedParent>
+    resolve_parent_cache(const WorldlineSnapshot& parent);
+
     EngineCompletionSink sink_;
+    // Blocking completion wait for wait_candidate(): the sink wakes waiters
+    // instead of a yield spin that steals cores from the offload workers.
+    std::mutex done_mu_;
+    std::condition_variable done_cv_;
+    std::mutex parent_cache_mu_;
+    std::shared_ptr<const CachedParent> cached_parent_;
     aura::offload::OffloadPool pool_;
     SemanticMemoCache memo_;
 

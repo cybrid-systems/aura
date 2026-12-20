@@ -3042,323 +3042,359 @@ void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap)
 void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
     ObservabilityPrims::register_stats_impl(
         "query:gc-pause-stats", [&ev, &string_heap](const auto&) -> EvalValue {
-            const auto summary = aura::gc_trace::snapshot_summary();
-            const auto rsnap = aura::region_heap::global_heap().snapshot();
-            const auto req_arena = aura::req_arena::snapshot_stats();
-            primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(128)));
-            if (!insert_kv.ok())
-                return make_void();
-            insert_kv("schema", 5713);
-            insert_kv("trace-enabled", aura::gc_trace::trace_enabled() ? 1 : 0);
-            insert_kv("gc-pause-count", static_cast<std::int64_t>(summary.gc_pause_count));
-            insert_kv("gc-pause-total-us", static_cast<std::int64_t>(summary.gc_pause_total_us));
-            insert_kv("gc-pause-max-us", static_cast<std::int64_t>(summary.gc_pause_max_us));
-            insert_kv("gc-pause-p50-us", static_cast<std::int64_t>(summary.gc_pause_p50_us));
-            insert_kv("gc-pause-p95-us", static_cast<std::int64_t>(summary.gc_pause_p95_us));
-            insert_kv("gc-pause-p99-us", static_cast<std::int64_t>(summary.gc_pause_p99_us));
-            insert_kv("gc-pause-p999-us", static_cast<std::int64_t>(summary.gc_pause_p999_us));
-            // Issue #6086 (G2): combined STW (phase=total + phase=safepoint_timeout).
-            insert_kv("gc-stw-count", static_cast<std::int64_t>(summary.stw_count));
-            insert_kv("gc-stw-total-us", static_cast<std::int64_t>(summary.stw_total_us));
-            insert_kv("gc-stw-max-us", static_cast<std::int64_t>(summary.stw_max_us));
-            insert_kv("gc-stw-p50-us", static_cast<std::int64_t>(summary.stw_p50_us));
-            insert_kv("gc-stw-p95-us", static_cast<std::int64_t>(summary.stw_p95_us));
-            insert_kv("gc-stw-p99-us", static_cast<std::int64_t>(summary.stw_p99_us));
-            insert_kv("gc-stw-p999-us", static_cast<std::int64_t>(summary.stw_p999_us));
-            insert_kv("gc-stw-window-us", static_cast<std::int64_t>(summary.stw_window_us));
-            insert_kv("gc-stw-ratio-bps", static_cast<std::int64_t>(summary.stw_ratio_bps));
-            // Per-phase totals, counts, and maxes.
-            insert_kv("gc-pause-safepoint-us", static_cast<std::int64_t>(summary.safepoint_us));
-            insert_kv("gc-pause-safepoint-count",
-                      static_cast<std::int64_t>(summary.safepoint_count));
-            insert_kv("gc-pause-safepoint-max-us",
-                      static_cast<std::int64_t>(summary.safepoint_max_us));
-            insert_kv("gc-pause-safepoint-timeout-us",
-                      static_cast<std::int64_t>(summary.safepoint_timeout_us));
-            insert_kv("gc-pause-safepoint-timeout-count",
-                      static_cast<std::int64_t>(summary.safepoint_timeout_count));
-            insert_kv("gc-pause-safepoint-timeout-max-us",
-                      static_cast<std::int64_t>(summary.safepoint_timeout_max_us));
-            insert_kv("gc-pause-roots-us", static_cast<std::int64_t>(summary.roots_us));
-            insert_kv("gc-pause-roots-count", static_cast<std::int64_t>(summary.roots_count));
-            insert_kv("gc-pause-roots-max-us", static_cast<std::int64_t>(summary.roots_max_us));
-            insert_kv("gc-pause-roots-init-us", static_cast<std::int64_t>(summary.roots_init_us));
-            insert_kv("gc-pause-roots-init-count",
-                      static_cast<std::int64_t>(summary.roots_init_count));
-            insert_kv("gc-pause-roots-init-max-us",
-                      static_cast<std::int64_t>(summary.roots_init_max_us));
-            insert_kv("gc-pause-roots-scan-us", static_cast<std::int64_t>(summary.roots_scan_us));
-            insert_kv("gc-pause-roots-scan-count",
-                      static_cast<std::int64_t>(summary.roots_scan_count));
-            insert_kv("gc-pause-roots-scan-max-us",
-                      static_cast<std::int64_t>(summary.roots_scan_max_us));
-            insert_kv("gc-pause-roots-remark-us",
-                      static_cast<std::int64_t>(summary.roots_remark_us));
-            insert_kv("gc-pause-roots-remark-count",
-                      static_cast<std::int64_t>(summary.roots_remark_count));
-            insert_kv("gc-pause-roots-remark-max-us",
-                      static_cast<std::int64_t>(summary.roots_remark_max_us));
-            insert_kv("gc-roots-segments-scanned",
-                      static_cast<std::int64_t>(summary.roots_segments_scanned));
-            insert_kv("gc-roots-segments-skipped-clean",
-                      static_cast<std::int64_t>(summary.roots_segments_skipped_clean));
-            insert_kv("gc-roots-segments-cached-reused",
-                      static_cast<std::int64_t>(summary.roots_segments_cached_reused));
-            insert_kv("gc-verify-root-skip-mismatch",
-                      static_cast<std::int64_t>(summary.roots_verify_mismatch));
-            insert_kv("gc-pause-mark-us", static_cast<std::int64_t>(summary.mark_us));
-            insert_kv("gc-pause-mark-count", static_cast<std::int64_t>(summary.mark_count));
-            insert_kv("gc-pause-mark-max-us", static_cast<std::int64_t>(summary.mark_max_us));
-            insert_kv("gc-pause-sweep-us", static_cast<std::int64_t>(summary.sweep_us));
-            insert_kv("gc-pause-sweep-count", static_cast<std::int64_t>(summary.sweep_count));
-            insert_kv("gc-pause-sweep-max-us", static_cast<std::int64_t>(summary.sweep_max_us));
-            insert_kv("gc-pause-compact-us", static_cast<std::int64_t>(summary.compact_us));
-            insert_kv("gc-pause-compact-count", static_cast<std::int64_t>(summary.compact_count));
-            insert_kv("gc-pause-malloc-trim-us", static_cast<std::int64_t>(summary.malloc_trim_us));
-            insert_kv("gc-pause-malloc-trim-count",
-                      static_cast<std::int64_t>(summary.malloc_trim_count));
-            insert_kv("gc-pause-malloc-trim-max-us",
-                      static_cast<std::int64_t>(summary.malloc_trim_max_us));
-            // Non-STW GC-related after-STW sweep metrics (#6086 G2).
-            insert_kv("gc-after-stw-closures-us",
-                      static_cast<std::int64_t>(summary.after_stw_closures_us));
-            insert_kv("gc-after-stw-closures-count",
-                      static_cast<std::int64_t>(summary.after_stw_closures_count));
-            insert_kv("gc-after-stw-closures-max-us",
-                      static_cast<std::int64_t>(summary.after_stw_closures_max_us));
-            insert_kv("gc-after-stw-envframes-us",
-                      static_cast<std::int64_t>(summary.after_stw_envframes_us));
-            insert_kv("gc-after-stw-envframes-count",
-                      static_cast<std::int64_t>(summary.after_stw_envframes_count));
-            insert_kv("gc-after-stw-envframes-max-us",
-                      static_cast<std::int64_t>(summary.after_stw_envframes_max_us));
-            insert_kv("gc-after-stw-total-us",
-                      static_cast<std::int64_t>(summary.after_stw_closures_us +
-                                                summary.after_stw_envframes_us));
-            insert_kv("gc-after-stw-lock-us", static_cast<std::int64_t>(summary.after_stw_lock_us));
-            // Per-cycle attribution (#6086 G2).
-            const std::uint64_t completed_cycles = summary.cycles_full + summary.cycles_minor;
-            insert_kv("gc-cycles-full", static_cast<std::int64_t>(summary.cycles_full));
-            insert_kv("gc-cycles-minor", static_cast<std::int64_t>(summary.cycles_minor));
-            insert_kv("gc-slices-per-cycle-x100",
-                      static_cast<std::int64_t>(completed_cycles == 0
-                                                    ? 0
-                                                    : (summary.cycle_slices_total * 100ull) /
-                                                          completed_cycles));
-            insert_kv("gc-max-slices-per-cycle",
-                      static_cast<std::int64_t>(summary.cycle_slices_max));
-            insert_kv("gc-last-cycle-id", static_cast<std::int64_t>(summary.last_cycle_id));
-            insert_kv("gc-last-cycle-slices", static_cast<std::int64_t>(summary.last_cycle_slices));
-            insert_kv("gc-incremental-slices", static_cast<std::int64_t>(ev.inc_gc_slices_total()));
-            insert_kv("gc-incremental-cycles", static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
-            insert_kv("gc-safepoint-timeouts",
-                      static_cast<std::int64_t>(ev.gc_safepoint_timeouts_total()));
-            insert_kv("gc-satb-writes", static_cast<std::int64_t>(ev.inc_gc_satb_writes_total()));
-            insert_kv("gc-barrier-flags",
-                      static_cast<std::int64_t>(ev.gc_barrier_flags_snapshot()));
-            insert_kv("gc-verify-shared-to-private",
-                      static_cast<std::int64_t>(ev.gc_verify_shared_to_private()));
-            insert_kv("gc-heap-limit-bytes", static_cast<std::int64_t>(ev.gc_heap_limit_bytes()));
-            insert_kv("gc-heap-budget-bytes", static_cast<std::int64_t>(ev.gc_heap_budget_bytes()));
-            insert_kv("gc-heap-rss-bytes", static_cast<std::int64_t>(ev.gc_heap_rss_bytes()));
-            // Issue #5741: bytes held by the native persistent arenas.
-            // They live outside the tracing heap, so this is the only
-            // place their cost shows up next to the GC metrics.
-            insert_kv("gc-immutable-hash-arena-bytes",
-                      static_cast<std::int64_t>(RegSplitParts::immutable_hash_arena_bytes()));
-            insert_kv("gc-immutable-vector-arena-bytes",
-                      static_cast<std::int64_t>(RegSplitParts::immutable_vector_arena_bytes()));
-            insert_kv("gc-budget-pressure-events",
-                      static_cast<std::int64_t>(ev.gc_budget_pressure_events()));
-            insert_kv("gc-budget-idle-triggers",
-                      static_cast<std::int64_t>(ev.gc_budget_idle_triggers()));
-            insert_kv("gc-budget-idle-reclaims",
-                      static_cast<std::int64_t>(ev.gc_budget_idle_reclaims()));
-            insert_kv("gc-budget-idle-standdowns",
-                      static_cast<std::int64_t>(ev.gc_budget_idle_standdowns()));
-            insert_kv("gc-heap-budget-exceeded-total",
-                      static_cast<std::int64_t>(ev.gc_heap_budget_exceeded_total()));
-            // Issue #5744: sticky-mark-bit generational collector metrics &
-            // per-cycle new/old live pair split.
-            insert_kv("gc-sticky-enabled", ev.sticky_eval_enabled() ? 1 : 0);
-            const auto slo = aura::gc_slo::global_pacer().snapshot();
-            insert_kv("gc-slo-pace-enabled", slo.enabled ? 1 : 0);
-            insert_kv("gc-slo-pace-steps", static_cast<std::int64_t>(slo.steps));
-            insert_kv("gc-slo-window-mult-pct", static_cast<std::int64_t>(slo.window_mult_pct));
-            insert_kv("gc-slo-slice-budget-us", static_cast<std::int64_t>(slo.slice_budget_us));
-            insert_kv("gc-slo-regime", static_cast<std::int64_t>(slo.regime));
-            insert_kv("gc-slo-pressure-events", static_cast<std::int64_t>(slo.pressure_events));
-            insert_kv("gc-slo-burst-events", static_cast<std::int64_t>(slo.burst_events));
-            insert_kv("gc-slo-tighten-events", static_cast<std::int64_t>(slo.tighten_events));
-            insert_kv("gc-sticky-cycles", static_cast<std::int64_t>(ev.gc_sticky_cycles()));
-            insert_kv("gc-sticky-minor-cycles",
-                      static_cast<std::int64_t>(ev.gc_sticky_minor_cycles()));
-            insert_kv("gc-sticky-full-cycles",
-                      static_cast<std::int64_t>(ev.gc_sticky_full_cycles()));
-            insert_kv("gc-sticky-minor-marked",
-                      static_cast<std::int64_t>(ev.gc_sticky_minor_marked()));
-            insert_kv("gc-sticky-full-marked",
-                      static_cast<std::int64_t>(ev.gc_sticky_full_marked()));
-            insert_kv("gc-sticky-minor-freed",
-                      static_cast<std::int64_t>(ev.gc_sticky_minor_freed()));
-            insert_kv("gc-sticky-cards-dirtied",
-                      static_cast<std::int64_t>(ev.gc_sticky_cards_dirtied()));
-            // Issue #6079: request-arena counters alongside GC pause stats.
-            insert_kv("arenas-entered", static_cast<std::int64_t>(req_arena.arenas_entered));
-            insert_kv("arenas-exited", static_cast<std::int64_t>(req_arena.arenas_exited));
-            insert_kv("arena-allocs", static_cast<std::int64_t>(req_arena.arena_allocs_total));
-            insert_kv("arena-reclaimed",
-                      static_cast<std::int64_t>(req_arena.arena_reclaimed_total));
-            insert_kv("arena-promoted", static_cast<std::int64_t>(req_arena.arena_promoted_total));
-            insert_kv("arena-promote-ratio-bps",
-                      static_cast<std::int64_t>(req_arena.arena_allocs_total == 0
-                                                    ? 0
-                                                    : (req_arena.arena_promoted_total * 10000ull) /
-                                                          req_arena.arena_allocs_total));
-            insert_kv("arena-reclaim-ratio-bps",
-                      static_cast<std::int64_t>(req_arena.arena_allocs_total == 0
-                                                    ? 0
-                                                    : (req_arena.arena_reclaimed_total * 10000ull) /
-                                                          req_arena.arena_allocs_total));
-            insert_kv("gc-sticky-cards-scanned",
-                      static_cast<std::int64_t>(ev.gc_sticky_cards_scanned()));
-            insert_kv("gc-sticky-card-scan-us",
-                      static_cast<std::int64_t>(ev.gc_sticky_card_scan_us()));
-            insert_kv("gc-sticky-full-promotions-dirty",
-                      static_cast<std::int64_t>(ev.gc_sticky_full_promotions_dirty()));
-            insert_kv("gc-sticky-minor-ewma-us",
-                      static_cast<std::int64_t>(ev.gc_pacer_ewma_minor_us()));
-            insert_kv("gc-sticky-new-live-pairs",
-                      static_cast<std::int64_t>(ev.gc_sticky_new_live_pairs()));
-            insert_kv("gc-sticky-old-live-pairs",
-                      static_cast<std::int64_t>(ev.gc_sticky_old_live_pairs()));
-            const auto sticky_new = ev.gc_sticky_new_live_pairs();
-            const auto sticky_old = ev.gc_sticky_old_live_pairs();
-            insert_kv(
-                "gc-sticky-old-fraction-pct",
-                static_cast<std::int64_t>(sticky_new + sticky_old == 0
-                                              ? 0
-                                              : sticky_old * 100 / (sticky_new + sticky_old)));
-            insert_kv("gc-nopointers-vecs-skipped",
-                      static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
-            insert_kv("gc-nopointers-hashes-skipped",
-                      static_cast<std::int64_t>(ev.gc_nopointers_hashes_skipped()));
-            insert_kv("gc-immkey-hashes-scanned",
-                      static_cast<std::int64_t>(ev.gc_immkey_hashes_scanned()));
-            insert_kv("gc-pair-chain-fast-marked",
-                      static_cast<std::int64_t>(ev.gc_pair_chain_fast_marked()));
-            insert_kv("gc-heap-bytes-trigger",
-                      static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
-            insert_kv("gc-heap-bytes-since-reclaim",
-                      static_cast<std::int64_t>(ev.file_heap_bytes_since_reclaim()));
-            // Issue #5722 soak probe: which gate stopped the collector. If
-            // collect-held/sweep-gate are 1, a collector entered a slice and
-            // never returned; if they are 0 while codec/IR/body counters are
-            // set, every slice stood down instead.
-            insert_kv("gc-inc-active", ev.inc_gc_active_probe() ? 1 : 0);
-            insert_kv("gc-inc-phase", static_cast<std::int64_t>(ev.inc_gc_phase_probe()));
-            insert_kv("gc-next-slice-alloc",
-                      static_cast<std::int64_t>(ev.inc_next_slice_alloc_probe()));
-            insert_kv("gc-allocs-since-reclaim",
-                      static_cast<std::int64_t>(ev.file_heap_allocs_since_reclaim()));
-            insert_kv("gc-sweep-gate-active", aura_gc_sweep_gate_active_probe() ? 1 : 0);
-            insert_kv("gc-collect-held", aura_tw_collect_held_probe() ? 1 : 0);
-            insert_kv("gc-ir-active-drains",
-                      static_cast<std::int64_t>(aura_ir_active_drains_total()));
-            insert_kv("gc-ir-local-drivers",
-                      static_cast<std::int64_t>(aura::compiler::ir_inflight::distinct_drivers()));
-            insert_kv("gc-codec-inflight", aura::compiler::codec_inflight_roots::active() ? 1 : 0);
-            insert_kv("gc-defer-reasons",
-                      static_cast<std::int64_t>(aura::gc_hooks::defer_reasons_snapshot()));
-            insert_kv("gc-pending-reclaim", aura_gc_pending_reclaim() ? 1 : 0);
-            insert_kv("gc-fiber-bodies-running",
-                      static_cast<std::int64_t>(aura_fiber_bodies_running_probe()));
-            insert_kv("gc-fiber-bodies-uncertified",
-                      static_cast<std::int64_t>(aura_fiber_bodies_uncertified_probe()));
-            insert_kv("gc-mutation-hold-depth",
-                      static_cast<std::int64_t>(aura::gc_hooks::g_mutation_hold_defer_depth.load(
-                          std::memory_order_relaxed)));
-            insert_kv("gc-panic-depth",
-                      static_cast<std::int64_t>(aura::gc_hooks::g_gc_defer_pending_panic_depth.load(
-                          std::memory_order_relaxed)));
-            insert_kv("gc-ffi-pin-depth",
-                      static_cast<std::int64_t>(
-                          aura::gc_hooks::g_ffi_pin_defer_depth.load(std::memory_order_relaxed)));
-            insert_kv("gc-render-pin-depth",
-                      static_cast<std::int64_t>(aura::gc_hooks::g_render_pin_defer_depth.load(
-                          std::memory_order_relaxed)));
-            insert_kv("gc-pacer-enabled", ev.gc_pacer_enabled() ? 1 : 0);
-            insert_kv("gc-pacer-target-cpu-pct",
-                      static_cast<std::int64_t>(ev.gc_pacer_target_cpu_pct()));
-            insert_kv("gc-pacer-target-pause-us",
-                      static_cast<std::int64_t>(ev.gc_pacer_target_pause_us()));
-            insert_kv("gc-pacer-trigger-allocs",
-                      static_cast<std::int64_t>(ev.file_heap_allocs_trigger_for_test()));
-            insert_kv("gc-pacer-trigger-bytes",
-                      static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
-            insert_kv("gc-pacer-assist-stride",
-                      static_cast<std::int64_t>(ev.gc_pacer_assist_stride()));
-            insert_kv("gc-pacer-assists", static_cast<std::int64_t>(ev.gc_pacer_assists_total()));
-            insert_kv("gc-sched-yield-slices",
-                      static_cast<std::int64_t>(ev.gc_sched_yield_slices_total()));
-            insert_kv("gc-sched-idle-slices",
-                      static_cast<std::int64_t>(ev.gc_sched_idle_slices_total()));
-            insert_kv("gc-sched-step-calls",
-                      static_cast<std::int64_t>(ev.gc_sched_step_calls_total()));
-            insert_kv("gc-sched-step-not-due",
-                      static_cast<std::int64_t>(ev.gc_sched_step_not_due_total()));
-            insert_kv("gc-sched-step-stood-down",
-                      static_cast<std::int64_t>(ev.gc_sched_step_stood_down_total()));
-            insert_kv("gc-sched-step-ran", static_cast<std::int64_t>(ev.gc_sched_step_ran_total()));
-            insert_kv("gc-sched-idle-reclaimed",
-                      static_cast<std::int64_t>(ev.gc_sched_idle_reclaimed_total()));
-            insert_kv("gc-pacer-ewma-cycle-us",
-                      static_cast<std::int64_t>(ev.gc_pacer_ewma_cycle_us()));
-            // Issue #5740: PairTlab, SATB overflow fallback, and parallel mark packets.
-            insert_kv("gc-tlab-hits", static_cast<std::int64_t>(ev.gc_tlab_hits_total()));
-            insert_kv("gc-tlab-refills", static_cast<std::int64_t>(ev.gc_tlab_refills_total()));
-            // Issue #5924: error-cause store high water and slot reuse.
-            insert_kv("gc-error-slots",
-                      static_cast<std::int64_t>(ev.get_primitive_error_values_size()));
-            insert_kv("gc-error-reused",
-                      static_cast<std::int64_t>(ev.primitive_error_reused_total()));
-            insert_kv("gc-satb-overflow-fallbacks",
-                      static_cast<std::int64_t>(ev.gc_satb_overflow_fallbacks_total()));
-            insert_kv("gc-parallel-mark-packets",
-                      static_cast<std::int64_t>(ev.gc_parallel_mark_packets_total()));
-            insert_kv("grow-events-over-1ms",
-                      static_cast<std::int64_t>(summary.grow_events_over_1ms));
-            insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));
-            insert_kv("grow-max-us", static_cast<std::int64_t>(summary.grow_max_us));
-            // Issue #5738: regionized heap, page return & fragmentation metrics.
-            insert_kv("gc-region-size-bytes", static_cast<std::int64_t>(rsnap.region_size_bytes));
-            insert_kv("gc-region-superblocks", static_cast<std::int64_t>(rsnap.superblocks));
-            insert_kv("gc-region-count-total", static_cast<std::int64_t>(rsnap.regions_total));
-            insert_kv("gc-region-count-l1", static_cast<std::int64_t>(rsnap.regions_l1));
-            insert_kv("gc-region-count-l2", static_cast<std::int64_t>(rsnap.regions_l2));
-            insert_kv("gc-region-count-l3", static_cast<std::int64_t>(rsnap.regions_l3));
-            insert_kv("gc-region-count-free", static_cast<std::int64_t>(rsnap.regions_free));
-            insert_kv("gc-region-count-scavenged",
-                      static_cast<std::int64_t>(rsnap.regions_scavenged));
-            insert_kv("gc-region-committed-bytes",
-                      static_cast<std::int64_t>(rsnap.committed_bytes));
-            insert_kv("gc-region-live-bytes", static_cast<std::int64_t>(rsnap.live_bytes));
-            insert_kv("gc-region-free-bytes", static_cast<std::int64_t>(rsnap.free_bytes));
-            insert_kv("gc-region-l3-bytes", static_cast<std::int64_t>(rsnap.l3_bytes));
-            insert_kv("gc-region-returned-pages", static_cast<std::int64_t>(rsnap.returned_pages));
-            insert_kv("gc-region-returned-bytes", static_cast<std::int64_t>(rsnap.returned_bytes));
-            insert_kv("gc-region-fragmentation-pct",
-                      static_cast<std::int64_t>(rsnap.fragmentation_pct));
-            insert_kv("gc-region-occ-0-25", static_cast<std::int64_t>(rsnap.occ_hist[0]));
-            insert_kv("gc-region-occ-25-50", static_cast<std::int64_t>(rsnap.occ_hist[1]));
-            insert_kv("gc-region-occ-50-75", static_cast<std::int64_t>(rsnap.occ_hist[2]));
-            insert_kv("gc-region-occ-75-100", static_cast<std::int64_t>(rsnap.occ_hist[3]));
-            insert_kv("gc-region-evacuations-total",
-                      static_cast<std::int64_t>(rsnap.evacuations_total));
-            insert_kv("gc-region-evacuated-objs-total",
-                      static_cast<std::int64_t>(rsnap.evacuated_objs_total));
-            return insert_kv.finish();
+            // Settle any already-due GC safepoint (or one tripped by minting
+            // this stats table itself) so the returned snapshot matches the
+            // process GC trace without a post-query observer-effect cycle.
+            auto build_stats = [&ev, &string_heap]() -> EvalValue {
+                const auto summary = aura::gc_trace::snapshot_summary();
+                const auto rsnap = aura::region_heap::global_heap().snapshot();
+                const auto req_arena = aura::req_arena::snapshot_stats();
+                primitives_detail::StatsKvTable insert_kv(
+                    ev, string_heap, FlatHashTable::create(query_hash_capacity_for(128)));
+                if (!insert_kv.ok())
+                    return make_void();
+                insert_kv("schema", 5713);
+                insert_kv("trace-enabled", aura::gc_trace::trace_enabled() ? 1 : 0);
+                insert_kv("gc-pause-count", static_cast<std::int64_t>(summary.gc_pause_count));
+                insert_kv("gc-pause-total-us",
+                          static_cast<std::int64_t>(summary.gc_pause_total_us));
+                insert_kv("gc-pause-max-us", static_cast<std::int64_t>(summary.gc_pause_max_us));
+                insert_kv("gc-pause-p50-us", static_cast<std::int64_t>(summary.gc_pause_p50_us));
+                insert_kv("gc-pause-p95-us", static_cast<std::int64_t>(summary.gc_pause_p95_us));
+                insert_kv("gc-pause-p99-us", static_cast<std::int64_t>(summary.gc_pause_p99_us));
+                insert_kv("gc-pause-p999-us", static_cast<std::int64_t>(summary.gc_pause_p999_us));
+                // Issue #6086 (G2): combined STW (phase=total + phase=safepoint_timeout).
+                insert_kv("gc-stw-count", static_cast<std::int64_t>(summary.stw_count));
+                insert_kv("gc-stw-total-us", static_cast<std::int64_t>(summary.stw_total_us));
+                insert_kv("gc-stw-max-us", static_cast<std::int64_t>(summary.stw_max_us));
+                insert_kv("gc-stw-p50-us", static_cast<std::int64_t>(summary.stw_p50_us));
+                insert_kv("gc-stw-p95-us", static_cast<std::int64_t>(summary.stw_p95_us));
+                insert_kv("gc-stw-p99-us", static_cast<std::int64_t>(summary.stw_p99_us));
+                insert_kv("gc-stw-p999-us", static_cast<std::int64_t>(summary.stw_p999_us));
+                insert_kv("gc-stw-window-us", static_cast<std::int64_t>(summary.stw_window_us));
+                insert_kv("gc-stw-ratio-bps", static_cast<std::int64_t>(summary.stw_ratio_bps));
+                // Per-phase totals, counts, and maxes.
+                insert_kv("gc-pause-safepoint-us", static_cast<std::int64_t>(summary.safepoint_us));
+                insert_kv("gc-pause-safepoint-count",
+                          static_cast<std::int64_t>(summary.safepoint_count));
+                insert_kv("gc-pause-safepoint-max-us",
+                          static_cast<std::int64_t>(summary.safepoint_max_us));
+                insert_kv("gc-pause-safepoint-timeout-us",
+                          static_cast<std::int64_t>(summary.safepoint_timeout_us));
+                insert_kv("gc-pause-safepoint-timeout-count",
+                          static_cast<std::int64_t>(summary.safepoint_timeout_count));
+                insert_kv("gc-pause-safepoint-timeout-max-us",
+                          static_cast<std::int64_t>(summary.safepoint_timeout_max_us));
+                insert_kv("gc-pause-roots-us", static_cast<std::int64_t>(summary.roots_us));
+                insert_kv("gc-pause-roots-count", static_cast<std::int64_t>(summary.roots_count));
+                insert_kv("gc-pause-roots-max-us", static_cast<std::int64_t>(summary.roots_max_us));
+                insert_kv("gc-pause-roots-init-us",
+                          static_cast<std::int64_t>(summary.roots_init_us));
+                insert_kv("gc-pause-roots-init-count",
+                          static_cast<std::int64_t>(summary.roots_init_count));
+                insert_kv("gc-pause-roots-init-max-us",
+                          static_cast<std::int64_t>(summary.roots_init_max_us));
+                insert_kv("gc-pause-roots-scan-us",
+                          static_cast<std::int64_t>(summary.roots_scan_us));
+                insert_kv("gc-pause-roots-scan-count",
+                          static_cast<std::int64_t>(summary.roots_scan_count));
+                insert_kv("gc-pause-roots-scan-max-us",
+                          static_cast<std::int64_t>(summary.roots_scan_max_us));
+                insert_kv("gc-pause-roots-remark-us",
+                          static_cast<std::int64_t>(summary.roots_remark_us));
+                insert_kv("gc-pause-roots-remark-count",
+                          static_cast<std::int64_t>(summary.roots_remark_count));
+                insert_kv("gc-pause-roots-remark-max-us",
+                          static_cast<std::int64_t>(summary.roots_remark_max_us));
+                insert_kv("gc-roots-segments-scanned",
+                          static_cast<std::int64_t>(summary.roots_segments_scanned));
+                insert_kv("gc-roots-segments-skipped-clean",
+                          static_cast<std::int64_t>(summary.roots_segments_skipped_clean));
+                insert_kv("gc-roots-segments-cached-reused",
+                          static_cast<std::int64_t>(summary.roots_segments_cached_reused));
+                insert_kv("gc-verify-root-skip-mismatch",
+                          static_cast<std::int64_t>(summary.roots_verify_mismatch));
+                insert_kv("gc-pause-mark-us", static_cast<std::int64_t>(summary.mark_us));
+                insert_kv("gc-pause-mark-count", static_cast<std::int64_t>(summary.mark_count));
+                insert_kv("gc-pause-mark-max-us", static_cast<std::int64_t>(summary.mark_max_us));
+                insert_kv("gc-pause-sweep-us", static_cast<std::int64_t>(summary.sweep_us));
+                insert_kv("gc-pause-sweep-count", static_cast<std::int64_t>(summary.sweep_count));
+                insert_kv("gc-pause-sweep-max-us", static_cast<std::int64_t>(summary.sweep_max_us));
+                insert_kv("gc-pause-compact-us", static_cast<std::int64_t>(summary.compact_us));
+                insert_kv("gc-pause-compact-count",
+                          static_cast<std::int64_t>(summary.compact_count));
+                insert_kv("gc-pause-malloc-trim-us",
+                          static_cast<std::int64_t>(summary.malloc_trim_us));
+                insert_kv("gc-pause-malloc-trim-count",
+                          static_cast<std::int64_t>(summary.malloc_trim_count));
+                insert_kv("gc-pause-malloc-trim-max-us",
+                          static_cast<std::int64_t>(summary.malloc_trim_max_us));
+                // Non-STW GC-related after-STW sweep metrics (#6086 G2).
+                insert_kv("gc-after-stw-closures-us",
+                          static_cast<std::int64_t>(summary.after_stw_closures_us));
+                insert_kv("gc-after-stw-closures-count",
+                          static_cast<std::int64_t>(summary.after_stw_closures_count));
+                insert_kv("gc-after-stw-closures-max-us",
+                          static_cast<std::int64_t>(summary.after_stw_closures_max_us));
+                insert_kv("gc-after-stw-envframes-us",
+                          static_cast<std::int64_t>(summary.after_stw_envframes_us));
+                insert_kv("gc-after-stw-envframes-count",
+                          static_cast<std::int64_t>(summary.after_stw_envframes_count));
+                insert_kv("gc-after-stw-envframes-max-us",
+                          static_cast<std::int64_t>(summary.after_stw_envframes_max_us));
+                insert_kv("gc-after-stw-total-us",
+                          static_cast<std::int64_t>(summary.after_stw_closures_us +
+                                                    summary.after_stw_envframes_us));
+                insert_kv("gc-after-stw-lock-us",
+                          static_cast<std::int64_t>(summary.after_stw_lock_us));
+                // Per-cycle attribution (#6086 G2).
+                const std::uint64_t completed_cycles = summary.cycles_full + summary.cycles_minor;
+                insert_kv("gc-cycles-full", static_cast<std::int64_t>(summary.cycles_full));
+                insert_kv("gc-cycles-minor", static_cast<std::int64_t>(summary.cycles_minor));
+                insert_kv("gc-slices-per-cycle-x100",
+                          static_cast<std::int64_t>(completed_cycles == 0
+                                                        ? 0
+                                                        : (summary.cycle_slices_total * 100ull) /
+                                                              completed_cycles));
+                insert_kv("gc-max-slices-per-cycle",
+                          static_cast<std::int64_t>(summary.cycle_slices_max));
+                insert_kv("gc-last-cycle-id", static_cast<std::int64_t>(summary.last_cycle_id));
+                insert_kv("gc-last-cycle-slices",
+                          static_cast<std::int64_t>(summary.last_cycle_slices));
+                insert_kv("gc-incremental-slices",
+                          static_cast<std::int64_t>(ev.inc_gc_slices_total()));
+                insert_kv("gc-incremental-cycles",
+                          static_cast<std::int64_t>(ev.inc_gc_cycles_total()));
+                insert_kv("gc-safepoint-timeouts",
+                          static_cast<std::int64_t>(ev.gc_safepoint_timeouts_total()));
+                insert_kv("gc-satb-writes",
+                          static_cast<std::int64_t>(ev.inc_gc_satb_writes_total()));
+                insert_kv("gc-barrier-flags",
+                          static_cast<std::int64_t>(ev.gc_barrier_flags_snapshot()));
+                insert_kv("gc-verify-shared-to-private",
+                          static_cast<std::int64_t>(ev.gc_verify_shared_to_private()));
+                insert_kv("gc-heap-limit-bytes",
+                          static_cast<std::int64_t>(ev.gc_heap_limit_bytes()));
+                insert_kv("gc-heap-budget-bytes",
+                          static_cast<std::int64_t>(ev.gc_heap_budget_bytes()));
+                insert_kv("gc-heap-rss-bytes", static_cast<std::int64_t>(ev.gc_heap_rss_bytes()));
+                // Issue #5741: bytes held by the native persistent arenas.
+                // They live outside the tracing heap, so this is the only
+                // place their cost shows up next to the GC metrics.
+                insert_kv("gc-immutable-hash-arena-bytes",
+                          static_cast<std::int64_t>(RegSplitParts::immutable_hash_arena_bytes()));
+                insert_kv("gc-immutable-vector-arena-bytes",
+                          static_cast<std::int64_t>(RegSplitParts::immutable_vector_arena_bytes()));
+                insert_kv("gc-budget-pressure-events",
+                          static_cast<std::int64_t>(ev.gc_budget_pressure_events()));
+                insert_kv("gc-budget-idle-triggers",
+                          static_cast<std::int64_t>(ev.gc_budget_idle_triggers()));
+                insert_kv("gc-budget-idle-reclaims",
+                          static_cast<std::int64_t>(ev.gc_budget_idle_reclaims()));
+                insert_kv("gc-budget-idle-standdowns",
+                          static_cast<std::int64_t>(ev.gc_budget_idle_standdowns()));
+                insert_kv("gc-heap-budget-exceeded-total",
+                          static_cast<std::int64_t>(ev.gc_heap_budget_exceeded_total()));
+                // Issue #5744: sticky-mark-bit generational collector metrics &
+                // per-cycle new/old live pair split.
+                insert_kv("gc-sticky-enabled", ev.sticky_eval_enabled() ? 1 : 0);
+                const auto slo = aura::gc_slo::global_pacer().snapshot();
+                insert_kv("gc-slo-pace-enabled", slo.enabled ? 1 : 0);
+                insert_kv("gc-slo-pace-steps", static_cast<std::int64_t>(slo.steps));
+                insert_kv("gc-slo-window-mult-pct", static_cast<std::int64_t>(slo.window_mult_pct));
+                insert_kv("gc-slo-slice-budget-us", static_cast<std::int64_t>(slo.slice_budget_us));
+                insert_kv("gc-slo-regime", static_cast<std::int64_t>(slo.regime));
+                insert_kv("gc-slo-pressure-events", static_cast<std::int64_t>(slo.pressure_events));
+                insert_kv("gc-slo-burst-events", static_cast<std::int64_t>(slo.burst_events));
+                insert_kv("gc-slo-tighten-events", static_cast<std::int64_t>(slo.tighten_events));
+                insert_kv("gc-sticky-cycles", static_cast<std::int64_t>(ev.gc_sticky_cycles()));
+                insert_kv("gc-sticky-minor-cycles",
+                          static_cast<std::int64_t>(ev.gc_sticky_minor_cycles()));
+                insert_kv("gc-sticky-full-cycles",
+                          static_cast<std::int64_t>(ev.gc_sticky_full_cycles()));
+                insert_kv("gc-sticky-minor-marked",
+                          static_cast<std::int64_t>(ev.gc_sticky_minor_marked()));
+                insert_kv("gc-sticky-full-marked",
+                          static_cast<std::int64_t>(ev.gc_sticky_full_marked()));
+                insert_kv("gc-sticky-minor-freed",
+                          static_cast<std::int64_t>(ev.gc_sticky_minor_freed()));
+                insert_kv("gc-sticky-cards-dirtied",
+                          static_cast<std::int64_t>(ev.gc_sticky_cards_dirtied()));
+                // Issue #6079: request-arena counters alongside GC pause stats.
+                insert_kv("arenas-entered", static_cast<std::int64_t>(req_arena.arenas_entered));
+                insert_kv("arenas-exited", static_cast<std::int64_t>(req_arena.arenas_exited));
+                insert_kv("arena-allocs", static_cast<std::int64_t>(req_arena.arena_allocs_total));
+                insert_kv("arena-reclaimed",
+                          static_cast<std::int64_t>(req_arena.arena_reclaimed_total));
+                insert_kv("arena-promoted",
+                          static_cast<std::int64_t>(req_arena.arena_promoted_total));
+                insert_kv(
+                    "arena-promote-ratio-bps",
+                    static_cast<std::int64_t>(req_arena.arena_allocs_total == 0
+                                                  ? 0
+                                                  : (req_arena.arena_promoted_total * 10000ull) /
+                                                        req_arena.arena_allocs_total));
+                insert_kv(
+                    "arena-reclaim-ratio-bps",
+                    static_cast<std::int64_t>(req_arena.arena_allocs_total == 0
+                                                  ? 0
+                                                  : (req_arena.arena_reclaimed_total * 10000ull) /
+                                                        req_arena.arena_allocs_total));
+                insert_kv("gc-sticky-cards-scanned",
+                          static_cast<std::int64_t>(ev.gc_sticky_cards_scanned()));
+                insert_kv("gc-sticky-card-scan-us",
+                          static_cast<std::int64_t>(ev.gc_sticky_card_scan_us()));
+                insert_kv("gc-sticky-full-promotions-dirty",
+                          static_cast<std::int64_t>(ev.gc_sticky_full_promotions_dirty()));
+                insert_kv("gc-sticky-minor-ewma-us",
+                          static_cast<std::int64_t>(ev.gc_pacer_ewma_minor_us()));
+                insert_kv("gc-sticky-new-live-pairs",
+                          static_cast<std::int64_t>(ev.gc_sticky_new_live_pairs()));
+                insert_kv("gc-sticky-old-live-pairs",
+                          static_cast<std::int64_t>(ev.gc_sticky_old_live_pairs()));
+                const auto sticky_new = ev.gc_sticky_new_live_pairs();
+                const auto sticky_old = ev.gc_sticky_old_live_pairs();
+                insert_kv(
+                    "gc-sticky-old-fraction-pct",
+                    static_cast<std::int64_t>(sticky_new + sticky_old == 0
+                                                  ? 0
+                                                  : sticky_old * 100 / (sticky_new + sticky_old)));
+                insert_kv("gc-nopointers-vecs-skipped",
+                          static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
+                insert_kv("gc-nopointers-hashes-skipped",
+                          static_cast<std::int64_t>(ev.gc_nopointers_hashes_skipped()));
+                insert_kv("gc-immkey-hashes-scanned",
+                          static_cast<std::int64_t>(ev.gc_immkey_hashes_scanned()));
+                insert_kv("gc-pair-chain-fast-marked",
+                          static_cast<std::int64_t>(ev.gc_pair_chain_fast_marked()));
+                insert_kv("gc-heap-bytes-trigger",
+                          static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
+                insert_kv("gc-heap-bytes-since-reclaim",
+                          static_cast<std::int64_t>(ev.file_heap_bytes_since_reclaim()));
+                // Issue #5722 soak probe: which gate stopped the collector. If
+                // collect-held/sweep-gate are 1, a collector entered a slice and
+                // never returned; if they are 0 while codec/IR/body counters are
+                // set, every slice stood down instead.
+                insert_kv("gc-inc-active", ev.inc_gc_active_probe() ? 1 : 0);
+                insert_kv("gc-inc-phase", static_cast<std::int64_t>(ev.inc_gc_phase_probe()));
+                insert_kv("gc-next-slice-alloc",
+                          static_cast<std::int64_t>(ev.inc_next_slice_alloc_probe()));
+                insert_kv("gc-allocs-since-reclaim",
+                          static_cast<std::int64_t>(ev.file_heap_allocs_since_reclaim()));
+                insert_kv("gc-sweep-gate-active", aura_gc_sweep_gate_active_probe() ? 1 : 0);
+                insert_kv("gc-collect-held", aura_tw_collect_held_probe() ? 1 : 0);
+                insert_kv("gc-ir-active-drains",
+                          static_cast<std::int64_t>(aura_ir_active_drains_total()));
+                insert_kv(
+                    "gc-ir-local-drivers",
+                    static_cast<std::int64_t>(aura::compiler::ir_inflight::distinct_drivers()));
+                insert_kv("gc-codec-inflight",
+                          aura::compiler::codec_inflight_roots::active() ? 1 : 0);
+                insert_kv("gc-defer-reasons",
+                          static_cast<std::int64_t>(aura::gc_hooks::defer_reasons_snapshot()));
+                insert_kv("gc-pending-reclaim", aura_gc_pending_reclaim() ? 1 : 0);
+                insert_kv("gc-fiber-bodies-running",
+                          static_cast<std::int64_t>(aura_fiber_bodies_running_probe()));
+                insert_kv("gc-fiber-bodies-uncertified",
+                          static_cast<std::int64_t>(aura_fiber_bodies_uncertified_probe()));
+                insert_kv(
+                    "gc-mutation-hold-depth",
+                    static_cast<std::int64_t>(aura::gc_hooks::g_mutation_hold_defer_depth.load(
+                        std::memory_order_relaxed)));
+                insert_kv("gc-panic-depth", static_cast<std::int64_t>(
+                                                aura::gc_hooks::g_gc_defer_pending_panic_depth.load(
+                                                    std::memory_order_relaxed)));
+                insert_kv("gc-ffi-pin-depth",
+                          static_cast<std::int64_t>(aura::gc_hooks::g_ffi_pin_defer_depth.load(
+                              std::memory_order_relaxed)));
+                insert_kv("gc-render-pin-depth",
+                          static_cast<std::int64_t>(aura::gc_hooks::g_render_pin_defer_depth.load(
+                              std::memory_order_relaxed)));
+                insert_kv("gc-pacer-enabled", ev.gc_pacer_enabled() ? 1 : 0);
+                insert_kv("gc-pacer-target-cpu-pct",
+                          static_cast<std::int64_t>(ev.gc_pacer_target_cpu_pct()));
+                insert_kv("gc-pacer-target-pause-us",
+                          static_cast<std::int64_t>(ev.gc_pacer_target_pause_us()));
+                insert_kv("gc-pacer-trigger-allocs",
+                          static_cast<std::int64_t>(ev.file_heap_allocs_trigger_for_test()));
+                insert_kv("gc-pacer-trigger-bytes",
+                          static_cast<std::int64_t>(ev.file_heap_bytes_trigger()));
+                insert_kv("gc-pacer-assist-stride",
+                          static_cast<std::int64_t>(ev.gc_pacer_assist_stride()));
+                insert_kv("gc-pacer-assists",
+                          static_cast<std::int64_t>(ev.gc_pacer_assists_total()));
+                insert_kv("gc-sched-yield-slices",
+                          static_cast<std::int64_t>(ev.gc_sched_yield_slices_total()));
+                insert_kv("gc-sched-idle-slices",
+                          static_cast<std::int64_t>(ev.gc_sched_idle_slices_total()));
+                insert_kv("gc-sched-step-calls",
+                          static_cast<std::int64_t>(ev.gc_sched_step_calls_total()));
+                insert_kv("gc-sched-step-not-due",
+                          static_cast<std::int64_t>(ev.gc_sched_step_not_due_total()));
+                insert_kv("gc-sched-step-stood-down",
+                          static_cast<std::int64_t>(ev.gc_sched_step_stood_down_total()));
+                insert_kv("gc-sched-step-ran",
+                          static_cast<std::int64_t>(ev.gc_sched_step_ran_total()));
+                insert_kv("gc-sched-idle-reclaimed",
+                          static_cast<std::int64_t>(ev.gc_sched_idle_reclaimed_total()));
+                insert_kv("gc-pacer-ewma-cycle-us",
+                          static_cast<std::int64_t>(ev.gc_pacer_ewma_cycle_us()));
+                // Issue #5740: PairTlab, SATB overflow fallback, and parallel mark packets.
+                insert_kv("gc-tlab-hits", static_cast<std::int64_t>(ev.gc_tlab_hits_total()));
+                insert_kv("gc-tlab-refills", static_cast<std::int64_t>(ev.gc_tlab_refills_total()));
+                // Issue #5924: error-cause store high water and slot reuse.
+                insert_kv("gc-error-slots",
+                          static_cast<std::int64_t>(ev.get_primitive_error_values_size()));
+                insert_kv("gc-error-reused",
+                          static_cast<std::int64_t>(ev.primitive_error_reused_total()));
+                insert_kv("gc-satb-overflow-fallbacks",
+                          static_cast<std::int64_t>(ev.gc_satb_overflow_fallbacks_total()));
+                insert_kv("gc-parallel-mark-packets",
+                          static_cast<std::int64_t>(ev.gc_parallel_mark_packets_total()));
+                insert_kv("grow-events-over-1ms",
+                          static_cast<std::int64_t>(summary.grow_events_over_1ms));
+                insert_kv("grow-total-us", static_cast<std::int64_t>(summary.grow_total_us));
+                insert_kv("grow-max-us", static_cast<std::int64_t>(summary.grow_max_us));
+                // Issue #5738: regionized heap, page return & fragmentation metrics.
+                insert_kv("gc-region-size-bytes",
+                          static_cast<std::int64_t>(rsnap.region_size_bytes));
+                insert_kv("gc-region-superblocks", static_cast<std::int64_t>(rsnap.superblocks));
+                insert_kv("gc-region-count-total", static_cast<std::int64_t>(rsnap.regions_total));
+                insert_kv("gc-region-count-l1", static_cast<std::int64_t>(rsnap.regions_l1));
+                insert_kv("gc-region-count-l2", static_cast<std::int64_t>(rsnap.regions_l2));
+                insert_kv("gc-region-count-l3", static_cast<std::int64_t>(rsnap.regions_l3));
+                insert_kv("gc-region-count-free", static_cast<std::int64_t>(rsnap.regions_free));
+                insert_kv("gc-region-count-scavenged",
+                          static_cast<std::int64_t>(rsnap.regions_scavenged));
+                insert_kv("gc-region-committed-bytes",
+                          static_cast<std::int64_t>(rsnap.committed_bytes));
+                insert_kv("gc-region-live-bytes", static_cast<std::int64_t>(rsnap.live_bytes));
+                insert_kv("gc-region-free-bytes", static_cast<std::int64_t>(rsnap.free_bytes));
+                insert_kv("gc-region-l3-bytes", static_cast<std::int64_t>(rsnap.l3_bytes));
+                insert_kv("gc-region-returned-pages",
+                          static_cast<std::int64_t>(rsnap.returned_pages));
+                insert_kv("gc-region-returned-bytes",
+                          static_cast<std::int64_t>(rsnap.returned_bytes));
+                insert_kv("gc-region-fragmentation-pct",
+                          static_cast<std::int64_t>(rsnap.fragmentation_pct));
+                insert_kv("gc-region-occ-0-25", static_cast<std::int64_t>(rsnap.occ_hist[0]));
+                insert_kv("gc-region-occ-25-50", static_cast<std::int64_t>(rsnap.occ_hist[1]));
+                insert_kv("gc-region-occ-50-75", static_cast<std::int64_t>(rsnap.occ_hist[2]));
+                insert_kv("gc-region-occ-75-100", static_cast<std::int64_t>(rsnap.occ_hist[3]));
+                insert_kv("gc-region-evacuations-total",
+                          static_cast<std::int64_t>(rsnap.evacuations_total));
+                insert_kv("gc-region-evacuated-objs-total",
+                          static_cast<std::int64_t>(rsnap.evacuated_objs_total));
+                return insert_kv.finish();
+            };
+            if (ev.tw_reclaim_due())
+                ev.maybe_reclaim_tw_unreachable();
+            EvalValue res_val = build_stats();
+            if (ev.tw_reclaim_due()) {
+                ev.maybe_reclaim_tw_unreachable();
+                res_val = build_stats();
+            }
+            return res_val;
         });
     ObservabilityPrims::register_stats_impl(
         "query:gc-region-stats", [&ev, &string_heap](const auto&) -> EvalValue {
