@@ -1192,7 +1192,8 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
         PackageFrame package_frame(*this, package_id);
         if (package_frame.exceeded())
             return fail_module_load(resolved, package_depth_exceeded_message(package_id));
-        result = eval_flat(*flat_ptr, *pool_ptr, expanded, *mod_env);
+        result = eval_module_body_with_pure_init(*flat_ptr, *pool_ptr, expanded, *mod_env, resolved,
+                                                 content);
     }
     const auto mt_evaled = std::chrono::steady_clock::now();
 

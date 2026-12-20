@@ -4,6 +4,8 @@
 
 module;
 
+#include "compiler/jit_disk_cache.hh"
+#include "compiler/pure_init_snapshot.hh"
 #include "core/boot_timing.hh"             // Issue #6099: cache hit/miss reporting
 #include "core/sandbox.hh"                 // Issue #6100: macro fingerprint sandbox state
 #include "core/transparent_string_hash.hh" // TransparentStringHash
@@ -120,6 +122,10 @@ void CompilerService::cache_module(const std::string& content, const std::string
                     store_function_source_(bare, shared_src);
                 if (existing_names.insert(bare).second)
                     module_names.push_back(bare);
+            }
+            if (::aura::compiler::jit_cache::disk_cache_enabled() && !module_names.empty()) {
+                (void)::aura::compiler::jit_cache::global_disk_cache().prewarm_module_seeds(
+                    module_names, ::aura::compiler::pure_init::current_config_bits());
             }
         }
         return;

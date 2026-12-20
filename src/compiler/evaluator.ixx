@@ -6,6 +6,7 @@
 // with `import std;`.
 module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
+#include "compiler/pure_init_snapshot.hh" // Issue #6102: Pure-Init snapshot
 #include "compiler/gc_pin_registry.hh"    // Issue #5909: pinned cell roots
 #include "compiler/fiber_alloc_arena.hh"  // Issue #4714: per-fiber string nursery
 #include "codec_inflight_roots.hh"        // Issue #5294: protect a received payload's tables
@@ -3783,6 +3784,15 @@ public:
     [[nodiscard]] EvalResult eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                        aura::ast::NodeId id, const Env& env,
                                        bool allow_file_diag_arm = true);
+    // Issue #6102 (I4): Pure-Init module top-level snapshot capture/restore.
+    [[nodiscard]] EvalResult
+    eval_module_body_with_pure_init(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
+                                    aura::ast::NodeId expanded, Env& mod_env,
+                                    const std::string& resolved_path, const std::string& content);
+    [[nodiscard]] bool serialize_pure_value_iterative(const types::EvalValue& root_val,
+                                                      pure_init::SerializedValue& out_val) const;
+    [[nodiscard]] bool deserialize_pure_value_iterative(const pure_init::SerializedValue& root_val,
+                                                        types::EvalValue& out_val);
     // Issue #5304: value of a zero-argument closure whose body is a number
     // literal. A call, a set!, or any other body is nullopt — the named-let
     // loop must keep calling it.

@@ -8,7 +8,9 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <span>
 #include <string_view>
+#include <unordered_map>
 
 namespace aura::compiler::jit_cache {
 
@@ -26,6 +28,8 @@ struct KeyInputs {
 };
 
 [[nodiscard]] std::uint64_t compute_key(const KeyInputs& inputs) noexcept;
+[[nodiscard]] std::uint64_t compute_hot_seed_key(std::string_view fn_name,
+                                                 std::uint32_t config_bits) noexcept;
 // Normalizes comments and whitespace outside string literals for the key.
 [[nodiscard]] std::string normalize_ast(std::string_view source);
 
@@ -37,6 +41,7 @@ struct Stats {
     std::uint64_t bytes = 0;
     std::uint64_t evictions = 0;
     std::uint64_t not_cacheable = 0;
+    std::uint64_t prewarm_seed_hits = 0;
 };
 
 class DiskCache {
@@ -56,6 +61,14 @@ public:
     bool lookup_profile_seed(std::uint64_t key, std::string& profile_seed);
     bool store_profile_seed(std::uint64_t key, std::string_view profile_seed);
 
+    // Issue #6102 (I4): function-level hot-seed preheating so warm starts
+    // bypass cold-start warm-up delay and load #6037 native objects immediately.
+    bool has_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits);
+    bool record_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
+                                 std::string_view profile_desc);
+    std::size_t prewarm_module_seeds(std::span<const std::string> fn_names,
+                                     std::uint32_t config_bits);
+
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return dir_; }
     [[nodiscard]] std::uint64_t max_bytes() const noexcept { return max_bytes_; }
     [[nodiscard]] Stats stats() const noexcept;
@@ -72,6 +85,7 @@ private:
     std::uint64_t max_bytes_ = 0;
     mutable std::mutex mu_;
     Stats stats_{};
+    std::unordered_map<std::uint64_t, bool> hot_seed_memo_;
 };
 
 [[nodiscard]] bool disk_cache_enabled() noexcept;

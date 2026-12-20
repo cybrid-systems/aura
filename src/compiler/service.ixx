@@ -69,9 +69,10 @@ module;
 #include "serve/gc_coordinator.h"
 #include "shape.h"
 #include "shape_profiler.h"
-#include "compiler/type_feedback.h"   // Issue #4568: per-arg feedback, no profiler lock
-#include "compiler/adaptive_jit.hh"   // Issue #6027: compiled units + dependency graph
-#include "compiler/jit_disk_cache.hh" // Issue #6037: persistent native object cache
+#include "compiler/type_feedback.h"       // Issue #4568: per-arg feedback, no profiler lock
+#include "compiler/adaptive_jit.hh"       // Issue #6027: compiled units + dependency graph
+#include "compiler/jit_disk_cache.hh"     // Issue #6037: persistent native object cache
+#include "compiler/pure_init_snapshot.hh" // Issue #6102: Pure-Init & unified config_bits
 #include "spec_jit_controller.h"
 #include "hash_meta.h"                     // FNV constants (#901)
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
@@ -7078,7 +7079,7 @@ public:
                 ki.build_id = "aura-adaptive";
                 ki.llvm_version = "23.1.7";
                 ki.abi_version = 3;
-                ki.config_bits = adaptive::adaptive_enabled() ? 1u : 0u;
+                ki.config_bits = ::aura::compiler::pure_init::current_config_bits();
                 obj_cache_key = ::aura::compiler::jit_cache::compute_key(ki);
                 job->adaptive_cache_key = obj_cache_key;
             }
@@ -8942,7 +8943,12 @@ public:
                     evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
                 return std::nullopt;
             }
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
+            const auto prev_calls = slot.calls.fetch_add(1, std::memory_order_relaxed);
+            const bool prewarm_seeded =
+                prev_calls == 0 && ::aura::compiler::jit_cache::disk_cache_enabled() &&
+                ::aura::compiler::jit_cache::global_disk_cache().has_hot_profile_seed(
+                    name, ::aura::compiler::pure_init::current_config_bits());
+            if (!prewarm_seeded && prev_calls + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
             if (tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
                 slot.state.store(3, std::memory_order_release);
@@ -9038,7 +9044,12 @@ public:
         if (!fn) {
             if (slot.state.load(std::memory_order_acquire) != 0)
                 return std::nullopt;
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
+            const auto prev_calls = slot.calls.fetch_add(1, std::memory_order_relaxed);
+            const bool prewarm_seeded =
+                prev_calls == 0 && ::aura::compiler::jit_cache::disk_cache_enabled() &&
+                ::aura::compiler::jit_cache::global_disk_cache().has_hot_profile_seed(
+                    name, ::aura::compiler::pure_init::current_config_bits());
+            if (!prewarm_seeded && prev_calls + 1 < tier_jit_hot_4682_())
                 return std::nullopt;
             // Issue #4682: the IR body names its own recursion with a
             // MakeClosure of its function id, so the snapshot needs a private

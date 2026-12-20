@@ -108,6 +108,8 @@ set(AURA_EVALUATOR_SOURCE_FILES
  src/compiler/hotness.cpp
     src/compiler/adaptive_jit.cpp
     src/compiler/jit_disk_cache.cpp
+    src/compiler/pure_init_snapshot.cpp
+    src/compiler/evaluator_pure_init.cpp
     src/offload/offload_pool.cpp # Issue #6028: compile queue uses offload pool
  src/offload/offload_quota.cpp # Issue #4885: offload ResourceQuota adapter
     src/compiler/evaluator_typecheck.cpp
@@ -3690,6 +3692,11 @@ add_dependencies(all_test_issue_targets test_adaptive_runtime)
 aura_add_issue_test(test_jit_disk_cache)
 aura_issue_test_link_light(test_jit_disk_cache)
 add_dependencies(all_test_issue_targets test_jit_disk_cache)
+
+# Issue #6102 (I4): Pure-Init value snapshot & unified #6037 profile seed prewarm.
+aura_add_issue_test(test_pure_init_snapshot)
+aura_issue_test_link_light(test_pure_init_snapshot)
+add_dependencies(all_test_issue_targets test_pure_init_snapshot)
 
 # Issue #6069: linear invariant audit fast-path & sharded hash-set! concurrency.
 aura_add_issue_test(test_mutation_audit_fastpath)

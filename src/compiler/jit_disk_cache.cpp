@@ -320,6 +320,64 @@ bool DiskCache::store_profile_seed(std::uint64_t key, std::string_view profile_s
     return store_record(key, profile_seed, kFlagProfileSeed, true, ".seed");
 }
 
+std::uint64_t compute_hot_seed_key(std::string_view fn_name, std::uint32_t config_bits) noexcept {
+    KeyInputs inputs;
+    inputs.ast_canonical = fn_name;
+    inputs.dependency_fingerprint = "hot-seed-v1";
+    inputs.profile_summary = "prewarm";
+    inputs.tier = 1;
+    inputs.build_id = "aura-adaptive";
+    inputs.abi_version = 3;
+    inputs.config_bits = config_bits;
+    return compute_key(inputs);
+}
+
+bool DiskCache::has_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits) {
+    if (fn_name.empty() || max_bytes_ == 0)
+        return false;
+    const auto key = compute_hot_seed_key(fn_name, config_bits);
+    {
+        const std::scoped_lock lock(mu_);
+        if (const auto found_it = hot_seed_memo_.find(key); found_it != hot_seed_memo_.end()) {
+            if (found_it->second)
+                ++stats_.prewarm_seed_hits;
+            return found_it->second;
+        }
+    }
+    std::string seed;
+    const bool found = lookup_profile_seed(key, seed);
+    {
+        const std::scoped_lock lock(mu_);
+        hot_seed_memo_[key] = found;
+        if (found)
+            ++stats_.prewarm_seed_hits;
+    }
+    return found;
+}
+
+bool DiskCache::record_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
+                                        std::string_view profile_desc) {
+    if (fn_name.empty() || max_bytes_ == 0)
+        return false;
+    const auto key = compute_hot_seed_key(fn_name, config_bits);
+    const bool stored = store_profile_seed(key, profile_desc);
+    if (stored) {
+        const std::scoped_lock lock(mu_);
+        hot_seed_memo_[key] = true;
+    }
+    return stored;
+}
+
+std::size_t DiskCache::prewarm_module_seeds(std::span<const std::string> fn_names,
+                                            std::uint32_t config_bits) {
+    std::size_t loaded = 0;
+    for (const auto& name : fn_names) {
+        if (has_hot_profile_seed(name, config_bits))
+            ++loaded;
+    }
+    return loaded;
+}
+
 void DiskCache::enforce_limits_locked() noexcept {
     if (max_bytes_ == 0)
         return;

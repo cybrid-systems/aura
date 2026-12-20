@@ -9,9 +9,10 @@ module;
 #include "compiler/adaptive_jit.hh"    // Issue #6027: compiled-unit key/deps
 #include "compiler/jit_assumptions.hh" // Issue #6027: DefineVersion dependency snapshot
 #include "compiler/tier_policy.hh"     // Issue #6029: tier promotion policy
-#include "compiler/jit_disk_cache.hh"  // Issue #6036: persistent cache records/seeds
-#include <cstdio>                      // Issue #6030: tier2 spec trace
-#include <ctime>                       // Issue #6029: short-script elapsed CPU
+#include "compiler/jit_disk_cache.hh"
+#include "compiler/pure_init_snapshot.hh" // Issue #6036: persistent cache records/seeds
+#include <cstdio>                         // Issue #6030: tier2 spec trace
+#include <ctime>                          // Issue #6029: short-script elapsed CPU
 
 module aura.compiler.service;
 
@@ -1098,7 +1099,7 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         ki.build_id = "aura-adaptive";
         ki.llvm_version = "23.1.7";
         ki.abi_version = 3;
-        ki.config_bits = aura::compiler::adaptive::adaptive_enabled() ? 1u : 0u;
+        ki.config_bits = ::aura::compiler::pure_init::current_config_bits();
         job->adaptive_cache_tier = job->adaptive_key.tier;
         const auto cache_key = ::aura::compiler::jit_cache::compute_key(ki);
         job->adaptive_cache_key = cache_key;
@@ -1106,9 +1107,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
             auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
             std::string seed;
             const bool seed_hit = dc.lookup_profile_seed(cache_key, seed);
-            (void)seed_hit;
             if (!seed_hit)
                 (void)dc.store_profile_seed(cache_key, "profile=" + profile_desc);
+            (void)dc.record_hot_profile_seed(name, ki.config_bits, "profile=" + profile_desc);
         }
     }
     if (job->feedback_profile) {
