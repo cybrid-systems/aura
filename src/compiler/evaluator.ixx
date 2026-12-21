@@ -8147,6 +8147,19 @@ public:
     [[nodiscard]] std::uint64_t gc_heap_budget_exceeded_total() const noexcept {
         return gc_heap_budget_exceeded_total_.load(std::memory_order_relaxed);
     }
+    // Issue #6139: published memory-pressure tier and transition counters.
+    [[nodiscard]] std::uint8_t gc_memory_pressure_level() const noexcept {
+        return gc_pressure_level_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pressure_transitions_total() const noexcept {
+        return gc_pressure_transitions_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pressure_exhausted_events_total() const noexcept {
+        return gc_pressure_exhausted_events_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_pressure_isolated_fibers_total() const noexcept {
+        return gc_pressure_isolated_fibers_.load(std::memory_order_relaxed);
+    }
     // Issue #5744 / #6088: sticky-mark-bit non-moving generational collector.
     // Default ON (#5965/#6088); set AURA_GC_STICKY=0 / off / false to disable.
     [[nodiscard]] static bool sticky_eval_enabled() noexcept {
@@ -13063,6 +13076,11 @@ private:
     std::atomic<std::uint64_t> gc_budget_pressure_events_{0};
     std::atomic<bool> gc_heap_budget_exceeded_{false};
     std::atomic<std::uint64_t> gc_heap_budget_exceeded_total_{0};
+    // Issue #6139: ELEVATED/CRITICAL/EXHAUSTED pressure transition state.
+    std::atomic<std::uint8_t> gc_pressure_level_{0};
+    std::atomic<std::uint64_t> gc_pressure_transitions_{0};
+    std::atomic<std::uint64_t> gc_pressure_exhausted_events_{0};
+    std::atomic<std::uint64_t> gc_pressure_isolated_fibers_{0};
     // Issue #5922: budget samples that already forced a full cycle without
     // returning under the line. Two attempts let a settling full sweep
     // finish; a third sample still over is a genuinely live set.

@@ -21,6 +21,7 @@ module;
 #include "core/cpp26_contract_stats.h"
 #include "core/escape_analysis.hh"     // Issue #5735: (engine:metrics 'alloc) stats
 #include "core/gc_slo_pacer.hh"        // Issue #6091: SLO-driven adaptive GC pacer
+#include "core/gc_watchdog.hh"         // Issue #6139: watchdog stall counter
 #include "core/workspace_isolation.hh" // Issue #3630: undeclared MT posture keys
 #include "core/provenance_tracker.hh"  // Issue #3630: autodetect posture flag
 #include "core/arena_auto_policy_stats.h"
@@ -3195,6 +3196,17 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                           static_cast<std::int64_t>(ev.gc_budget_idle_standdowns()));
                 insert_kv("gc-heap-budget-exceeded-total",
                           static_cast<std::int64_t>(ev.gc_heap_budget_exceeded_total()));
+                insert_kv("gc-memory-pressure",
+                          static_cast<std::int64_t>(ev.gc_memory_pressure_level()));
+                insert_kv("gc-pressure-transitions",
+                          static_cast<std::int64_t>(ev.gc_pressure_transitions_total()));
+                insert_kv("gc-pressure-exhausted-events",
+                          static_cast<std::int64_t>(ev.gc_pressure_exhausted_events_total()));
+                insert_kv("gc-pressure-isolated-fibers",
+                          static_cast<std::int64_t>(ev.gc_pressure_isolated_fibers_total()));
+                insert_kv("gc-watchdog-stalls",
+                          static_cast<std::int64_t>(
+                              aura::gc_watchdog::stalls_total().load(std::memory_order_relaxed)));
                 // Issue #5744: sticky-mark-bit generational collector metrics &
                 // per-cycle new/old live pair split.
                 insert_kv("gc-sticky-enabled", ev.sticky_eval_enabled() ? 1 : 0);

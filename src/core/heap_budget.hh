@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -25,6 +26,77 @@
 #endif
 
 namespace aura::heap_budget {
+
+// Issue #6139: four production pressure tiers. Thresholds are compared with
+// division-first arithmetic so a large budget cannot overflow the judgement.
+enum class MemoryPressure : std::uint8_t {
+    Normal = 0,
+    Elevated = 1,
+    Critical = 2,
+    Exhausted = 3,
+};
+
+inline constexpr std::uint64_t kElevatedPct = 70;
+inline constexpr std::uint64_t kCriticalPct = 90;
+
+[[nodiscard]] inline constexpr bool pct_at_least(std::uint64_t value, std::uint64_t budget,
+                                                 std::uint64_t pct) noexcept {
+    const std::uint64_t whole = (budget / 100u) * pct;
+    const std::uint64_t frac = ((budget % 100u) * pct) / 100u;
+    return value >= whole + frac;
+}
+
+[[nodiscard]] inline constexpr MemoryPressure
+classify_pressure(std::uint64_t aura_rss, std::uint64_t budget,
+                  bool allocation_failed = false) noexcept {
+    if (allocation_failed)
+        return MemoryPressure::Exhausted; // alloc failure latches Exhausted until reclaimed.
+    if (budget == 0)
+        return MemoryPressure::Normal;
+    if (aura_rss >= budget)
+        return MemoryPressure::Exhausted;
+    if (pct_at_least(aura_rss, budget, kCriticalPct))
+        return MemoryPressure::Critical;
+    if (pct_at_least(aura_rss, budget, kElevatedPct))
+        return MemoryPressure::Elevated;
+    return MemoryPressure::Normal;
+}
+
+struct PressureActions {
+    bool early_gc = false;
+    bool reject_new_requests = false;
+    bool isolate_tenant = false;
+};
+
+[[nodiscard]] inline constexpr PressureActions pressure_actions(MemoryPressure level) noexcept {
+    contract_assert(static_cast<std::uint8_t>(level) <=
+                    static_cast<std::uint8_t>(MemoryPressure::Exhausted));
+    switch (level) {
+        case MemoryPressure::Normal:
+            return {};
+        case MemoryPressure::Elevated:
+            return {.early_gc = true};
+        case MemoryPressure::Critical:
+            return {.early_gc = true, .reject_new_requests = true};
+        case MemoryPressure::Exhausted:
+            return {.early_gc = true, .reject_new_requests = true, .isolate_tenant = true};
+    }
+    return {};
+}
+
+[[nodiscard]] inline constexpr const char* pressure_name(MemoryPressure level) noexcept {
+    switch (level) {
+        case MemoryPressure::Normal:
+            return "Normal";
+        case MemoryPressure::Elevated:
+            return "Elevated";
+        case MemoryPressure::Critical:
+            return "Critical";
+        case MemoryPressure::Exhausted:
+            return "Exhausted";
+    }
+    return "Unknown";
+}
 
 // "512M" / "2G" / "1048576"; anything unparsable is 0 (unset).
 inline std::uint64_t parse_bytes(std::string_view text) noexcept {
@@ -268,6 +340,8 @@ struct Snapshot {
     std::uint64_t utilization_pct = 0;
     bool pressure = false; // >= 90% of budget
     bool exceeded = false; // >= budget
+    bool allocation_failed = false;
+    MemoryPressure level = MemoryPressure::Normal;
 };
 
 // Issue #5927: the Aura-owned share of the resident set. Registered native
@@ -282,6 +356,84 @@ inline std::uint64_t aura_rss_now() noexcept {
     return aura_rss_bytes(rss_bytes(), native_reserved_bytes());
 }
 
+// Process-wide published tier (updated by heap-budget samples) and the
+// allocation-failure latch. Reads on the request hot path are one atomic load.
+inline std::atomic<std::uint8_t>& published_pressure_level() noexcept {
+    static std::atomic<std::uint8_t> level{static_cast<std::uint8_t>(MemoryPressure::Normal)};
+    return level;
+}
+
+inline std::atomic<std::uint64_t>& allocation_failure_latch() noexcept {
+    static std::atomic<std::uint64_t> latched{0};
+    return latched;
+}
+
+inline void note_allocation_failure() noexcept {
+    allocation_failure_latch().store(1, std::memory_order_release);
+    published_pressure_level().store(static_cast<std::uint8_t>(MemoryPressure::Exhausted),
+                                     std::memory_order_release);
+}
+
+inline void clear_allocation_failure_latch() noexcept {
+    allocation_failure_latch().store(0, std::memory_order_release);
+}
+
+[[nodiscard]] inline MemoryPressure current_pressure_level() noexcept {
+    return static_cast<MemoryPressure>(published_pressure_level().load(std::memory_order_acquire));
+}
+
+// Per-tenant isolation set uses fixed lock-free slots (64 is the documented
+// concurrent-fault cap); a full set is an explicit failure, never an overwrite.
+inline constexpr std::size_t kMaxIsolatedTenants = 64;
+inline std::array<std::atomic<std::uint64_t>, kMaxIsolatedTenants>& isolated_tenants() noexcept {
+    static std::array<std::atomic<std::uint64_t>, kMaxIsolatedTenants> slots{};
+    return slots;
+}
+
+[[nodiscard]] inline bool isolate_tenant_for_pressure(std::uint64_t tenant_id) noexcept {
+    if (tenant_id == 0)
+        return false;
+    auto& slots = isolated_tenants();
+    for (auto& slot : slots) {
+        const auto cur = slot.load(std::memory_order_acquire);
+        if (cur == tenant_id)
+            return true;
+    }
+    for (auto& slot : slots) {
+        std::uint64_t expected = 0;
+        if (slot.compare_exchange_strong(expected, tenant_id, std::memory_order_acq_rel,
+                                         std::memory_order_acquire))
+            return true;
+    }
+    return false;
+}
+
+[[nodiscard]] inline bool is_tenant_isolated(std::uint64_t tenant_id) noexcept {
+    if (tenant_id == 0)
+        return false;
+    for (const auto& slot : isolated_tenants())
+        if (slot.load(std::memory_order_acquire) == tenant_id)
+            return true;
+    return false;
+}
+
+inline void clear_pressure_isolation_for_test() noexcept {
+    for (auto& slot : isolated_tenants())
+        slot.store(0, std::memory_order_release);
+    published_pressure_level().store(static_cast<std::uint8_t>(MemoryPressure::Normal),
+                                     std::memory_order_release);
+    clear_allocation_failure_latch();
+}
+
+[[nodiscard]] inline bool request_should_reject(std::uint64_t tenant_id = 0) noexcept {
+    const auto act = pressure_actions(current_pressure_level());
+    return act.reject_new_requests || (tenant_id != 0 && is_tenant_isolated(tenant_id));
+}
+
+[[nodiscard]] inline int admission_http_status(std::uint64_t tenant_id = 0) noexcept {
+    return request_should_reject(tenant_id) ? 503 : 200;
+}
+
 inline Snapshot snapshot() noexcept {
     Snapshot s;
     s.limit = limit_bytes();
@@ -289,11 +441,17 @@ inline Snapshot snapshot() noexcept {
     s.rss = rss_bytes();
     s.native_reserved = native_reserved_bytes();
     s.aura_rss = aura_rss_bytes(s.rss, s.native_reserved);
+    s.allocation_failed = allocation_failure_latch().load(std::memory_order_acquire) != 0;
     if (s.budget != 0) {
-        s.utilization_pct = s.aura_rss * 100 / s.budget;
-        s.pressure = s.aura_rss * 10 >= s.budget * 9;
+        // Avoid aura_rss * 100 overflow on very large budgets.
+        s.utilization_pct = s.aura_rss / (s.budget / 100u == 0 ? 1u : s.budget / 100u);
+        s.pressure = pct_at_least(s.aura_rss, s.budget, kCriticalPct);
         s.exceeded = s.aura_rss >= s.budget;
     }
+    s.level = classify_pressure(s.aura_rss, s.budget, s.allocation_failed);
+    contract_assert(static_cast<std::uint8_t>(s.level) <=
+                    static_cast<std::uint8_t>(MemoryPressure::Exhausted));
+    published_pressure_level().store(static_cast<std::uint8_t>(s.level), std::memory_order_release);
     return s;
 }
 

@@ -38,6 +38,7 @@ module;
 #include "runtime_shared.h"
 #include "observability_metrics.h"
 #include "primitives_detail.h"
+#include "core/heap_budget.hh"
 #include "primitives_meta.h"
 #include "security_capabilities.h"
 #include "observability/aura_probes.hh" // Issue #5409: USDT http_post probes
@@ -3240,6 +3241,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 std::string path(qpos == std::string_view::npos ? target : target.substr(0, qpos));
                 std::string query(qpos == std::string_view::npos ? std::string_view()
                                                                  : target.substr(qpos + 1));
+                // Issue #6139: Critical/Exhausted memory pressure rejects new
+                // work with an explicit 503 instead of running into OOM.
+                if (aura::heap_budget::admission_http_status() == 503) {
+                    return send_refusal(503, "memory pressure: critical\n", method, path, t0, 0);
+                }
 
                 std::vector<std::pair<std::string, std::string>> headers;
                 headers.reserve(8);

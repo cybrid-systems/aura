@@ -9169,6 +9169,16 @@ static int aura_main(int argc, char* argv[]) {
     }
     // Issue #5245: parse every AURA_* knob once before any module reads it.
     ::aura::config::initialize();
+    // Issue #6139: production warns once about TestOnly switches in the env.
+    for (const auto& config_entry : ::aura::config::entries()) {
+        if (::aura::config::tier(config_entry.key) == ::aura::config::ConfigTier::TestOnly &&
+            ::aura::config::is_set(config_entry.key)) {
+            std::println(stderr,
+                         "aura: warning: test-only switch {} is set in this process; "
+                         "production deployments should leave it unset",
+                         config_entry.name);
+        }
+    }
     // Issue #137: register an atexit handler that frees the
     // runtime's hash tables. The `hash` primitive in the
     // evaluator creates these via FlatHashTable::create; they

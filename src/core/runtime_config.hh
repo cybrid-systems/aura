@@ -52,6 +52,16 @@ enum class Key : std::uint16_t {
 #undef AURA_CONFIG_ENTRY
 };
 
+// Issue #6139: production switch grading. Generated beside the table so every
+// knob has exactly one tier; TestOnly switches are warned once in production.
+enum class ConfigTier : unsigned char { Production, Diagnostic, TestOnly };
+
+inline constexpr auto kTiers = std::to_array<ConfigTier>({
+#define AURA_CONFIG_TIER(key, tier) ConfigTier::tier,
+#include "runtime_config_tiers.inc"
+#undef AURA_CONFIG_TIER
+});
+
 struct Entry {
     Key key;
     const char* name;
@@ -67,6 +77,8 @@ inline constexpr auto kEntries = std::to_array<Entry>({
 });
 
 inline constexpr std::size_t kEntryCount = kEntries.size();
+inline constexpr std::size_t kTierCount = kTiers.size();
+static_assert(kTierCount == kEntryCount, "runtime_config_tiers.inc out of sync with table");
 
 struct Slot {
     std::string text; // empty when unset
@@ -204,6 +216,22 @@ inline void reload() {
 
 inline const Entry& entry(Key key) noexcept {
     return kEntries.at(static_cast<std::size_t>(key));
+}
+
+[[nodiscard]] inline constexpr ConfigTier tier(Key key) noexcept {
+    return kTiers.at(static_cast<std::size_t>(key));
+}
+
+[[nodiscard]] inline constexpr const char* tier_name(ConfigTier value) noexcept {
+    switch (value) {
+        case ConfigTier::Production:
+            return "Production";
+        case ConfigTier::Diagnostic:
+            return "Diagnostic";
+        case ConfigTier::TestOnly:
+            return "TestOnly";
+    }
+    return "Unknown";
 }
 
 inline std::span<const Entry> entries() noexcept {

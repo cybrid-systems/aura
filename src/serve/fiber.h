@@ -177,6 +177,9 @@ extern "C" int aura_evaluator_mutation_boundary_held_nonlocal() noexcept;
 
 // Issue #2184: process-wide steal snapshot mismatch counter
 // (depth/held/yield inconsistent after resume or under steal).
+extern "C" void aura_dump_fiber_states();
+extern "C" std::uint64_t aura_pressure_isolated_fibers_total();
+extern "C" bool aura_isolate_current_fiber_for_memory_pressure();
 extern "C" std::uint64_t aura_fiber_static_mutation_steal_snapshot_mismatch_total();
 
 // Issue #2310: process-wide force-deopt counter bumped whenever a

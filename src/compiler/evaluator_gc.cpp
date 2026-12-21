@@ -20,6 +20,7 @@ module;
 #include "core/gc_pause_trace.hh"          // Issue #5713: runtime STW & >1 ms grow pause trace
 #include "core/gc_slo_pacer.hh"            // Issue #6091: SLO-driven adaptive GC pacer
 #include "core/heap_budget.hh"             // Issue #6091: RSS/heap-budget watermark
+#include "core/gc_watchdog.hh"             // Issue #6139: GC progress watchdog
 #include "core/request_arena.hh"           // Issue #5714: request-level bump arena
 #include "core/startup_arena.hh"           // Issue #6107: startup persistent bump arena
 #include "compiler/gc_work_packet.hh"      // Issue #5740: work-packet parallel mark
@@ -5696,6 +5697,19 @@ bool Evaluator::reclaim_tw_incremental_step(
     if (!inc_gc_)
         inc_gc_.reset(new IncGcState());
     IncGcState& st = *inc_gc_;
+    // Issue #6139: every slice advances progress; a completion closes the
+    // active window. poll() from waiters reports if progress stops for too long.
+    if (inc_gc_active_.load(std::memory_order_acquire))
+        gc_watchdog::note_progress();
+    else
+        gc_watchdog::note_cycle_start(st.cycle_id + 1);
+    struct GcWatchdogDoneGuard {
+        bool& done;
+        ~GcWatchdogDoneGuard() {
+            if (done)
+                gc_watchdog::note_cycle_end();
+        }
+    } watchdog_done_guard{out_cycle_done};
     const std::uint64_t slice_cpu_start_us = gc_thread_cpu_us();
     std::uint64_t deadline_us = slice_start_us + slice_budget_us;
 

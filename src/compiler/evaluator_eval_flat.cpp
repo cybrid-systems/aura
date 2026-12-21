@@ -21,6 +21,8 @@ module;
 #include "core/atomic_fence_port.h"
 #include "observability_metrics.h"
 #include "core/heap_budget.hh"         // Issue #5742: small-machine heap budget
+#include "core/gc_watchdog.hh"         // Issue #6139: GC/safepoint progress watchdog
+#include "core/resource_quota.hh"      // Issue #6139: tenant attribution for isolation
 #include "core/request_arena.hh"       // Issue #5761: fiber-private frame status
 #include "core/gc_slo_pacer.hh"        // Issue #6091: SLO-driven adaptive GC pacer
 #include "reflect/hygiene_validate.hh" // Issue #1611: MutationReflectHealth
@@ -1341,10 +1343,16 @@ namespace {
     std::condition_variable g_tw_stw_wait_cv;
     inline void tw_stw_wait_release(std::uint64_t e) noexcept {
         std::unique_lock<std::mutex> lk(g_tw_stw_wait_mu);
-        g_tw_stw_wait_cv.wait(lk, [e] {
+        const bool released = g_tw_stw_wait_cv.wait_for(lk, std::chrono::milliseconds(10), [e] {
             return g_tw_stw_release.load(std::memory_order_acquire) >= e ||
                    g_tw_stw_epoch.load(std::memory_order_acquire) != e;
         });
+        if (!released) {
+            // Issue #6139: a wait that keeps timing out is the #6097-class
+            // silent-hang shape; poll emits fiber/phase state after the bound.
+            const auto st = gc_watchdog::WatchdogCounters{};
+            (void)gc_watchdog::poll(0, st);
+        }
     }
     // Issue #5991: after a timed-out STW attempt, pause new collectors so
     // stopped workers can resume and finish the blocking wait that missed
@@ -2225,6 +2233,7 @@ namespace {
             if (e <= set->parked_epoch.load(std::memory_order_relaxed))
                 return;
             set->parked_epoch.store(e, std::memory_order_release);
+            gc_watchdog::note_safepoint();
             bool newer = false;
             while (g_tw_stw_release.load(std::memory_order_acquire) < e) {
                 if (g_tw_stw_epoch.load(std::memory_order_acquire) != e) {
@@ -18707,9 +18716,23 @@ void Evaluator::sample_heap_budget(bool force, bool stride_checked) {
     gc_heap_rss_bytes_.store(budget.rss, std::memory_order_relaxed);
     gc_heap_native_bytes_.store(budget.native_reserved, std::memory_order_relaxed);
     gc_heap_aura_rss_bytes_.store(budget.aura_rss, std::memory_order_relaxed);
-    if (budget.pressure) {
+    const auto actions = aura::heap_budget::pressure_actions(budget.level);
+    const std::uint8_t level_byte = static_cast<std::uint8_t>(budget.level);
+    const std::uint8_t previous_level =
+        gc_pressure_level_.exchange(level_byte, std::memory_order_relaxed);
+    if (level_byte > previous_level)
+        gc_pressure_transitions_.fetch_add(1, std::memory_order_relaxed);
+    if (actions.early_gc) {
         gc_budget_pressure_events_.fetch_add(1, std::memory_order_relaxed);
         gc_budget_pressure_pending_.store(true, std::memory_order_relaxed);
+    }
+    if (actions.isolate_tenant && level_byte > previous_level) {
+        gc_pressure_exhausted_events_.fetch_add(1, std::memory_order_relaxed);
+        const auto tenant = aura::core::resource_quota::current_quota_tenant();
+        if (tenant != 0)
+            (void)aura::heap_budget::isolate_tenant_for_pressure(tenant);
+        if (aura_isolate_current_fiber_for_memory_pressure())
+            gc_pressure_isolated_fibers_.fetch_add(1, std::memory_order_relaxed);
     }
     // Issue #5742: idle-shaped pressure. Above half the budget, ask for a
     // full reclaim at most every 5 s; after it, the Aura-heap watermark keeps
@@ -18842,6 +18865,12 @@ std::optional<EvalResult> Evaluator::eval_flat_prepare_visit(EvalFlatCursor& cur
     // OOM-kill the process. The latch is consumed so the catch handler can run.
     if (gc_heap_budget_exceeded_.load(std::memory_order_relaxed)) [[unlikely]] {
         (void)take_gc_heap_budget_exceeded();
+        aura::heap_budget::note_allocation_failure();
+        const auto tenant = aura::core::resource_quota::current_quota_tenant();
+        if (tenant != 0)
+            (void)aura::heap_budget::isolate_tenant_for_pressure(tenant);
+        if (aura_isolate_current_fiber_for_memory_pressure())
+            gc_pressure_isolated_fibers_.fetch_add(1, std::memory_order_relaxed);
         return std::unexpected(Diagnostic{
             ErrorKind::OutOfMemory,
             std::format("heap budget exceeded: {} MiB resident of {} MiB (AURA_HEAP_MAX)",

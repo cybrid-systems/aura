@@ -13,7 +13,8 @@
 #include "compiler/typed_mutation_audit.h"  // #3101 should_hard_reject_soft_sibling
 
 #include <chrono>
-#include <cstdio>  // storm slot overflow abort message
+#include <cstdio> // storm slot overflow diagnostic message
+#include <print>
 #include <cstdlib> // Issue #2236: std::getenv for AURA_STORM_ISOLATION resolver
 #include <cstring> // Issue #2236: std::strcmp for resolver
 #include <utility>
@@ -2743,10 +2744,11 @@ std::uint64_t HotUpdateRegistry::register_storm_listener(StormListener fn) {
         register_calls_.fetch_add(1, std::memory_order_relaxed);
         return id;
     }
-    // Bounded by design (see hot_update_registry.hh): abort rather than
-    // grow a heap buffer a concurrent unregister could walk.
-    std::fprintf(stderr, "aura: storm listener slots exhausted (%zu)\n", kStormSlotCount);
-    std::abort();
+    // Issue #6139: bounded slots are a recoverable capacity error. Return
+    // id 0 (the existing no-op sentinel for unregister) instead of aborting
+    // the whole service when a listener side feature cannot register.
+    std::println(stderr, "aura: storm listener slots exhausted ({})", kStormSlotCount);
+    return 0;
 }
 
 void HotUpdateRegistry::unregister_storm_listener(std::uint64_t id) noexcept {

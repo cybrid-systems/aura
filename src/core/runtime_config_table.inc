@@ -84,6 +84,8 @@ AURA_CONFIG_ENTRY(AURA_GC_STICKY, "AURA_GC_STICKY", Flag, "1", "Enable the non-m
 AURA_CONFIG_ENTRY(AURA_GC_TLAB, "AURA_GC_TLAB", Text, "1", "Enable per-thread 256-slot PairTlab lock-free bump allocation over chunked PairHeap (#5740).")
 AURA_CONFIG_ENTRY(AURA_GC_TRACE, "AURA_GC_TRACE", Text, "", "Emit JSONL runtime GC/grow pause trace events to stderr (=1) or a file path (#5713).")
 AURA_CONFIG_ENTRY(AURA_GC_VERIFY, "AURA_GC_VERIFY", Flag, "", "Verify GC write paths while marking: report shared -> private (arena-owned) edges that escaped promotion (#5736).")
+AURA_CONFIG_ENTRY(AURA_GC_WATCHDOG_MS, "AURA_GC_WATCHDOG_MS", Size, "", "GC/safepoint progress watchdog threshold in milliseconds (default 2000; #6139).")
+AURA_CONFIG_ENTRY(AURA_GC_WATCHDOG_FAIL, "AURA_GC_WATCHDOG_FAIL", Flag, "", "Test-only: fail-close the process when the GC progress watchdog fires (#6139).")
 AURA_CONFIG_ENTRY(AURA_ERROR_STORE_SLOTS, "AURA_ERROR_STORE_SLOTS", Size, "", "Capacity of the primitive error-cause store in slots (default 32768). Exhaustion returns an explicit resource-exhausted error and bumps gc-error-exhausted (#6133).")
 AURA_CONFIG_ENTRY(AURA_FLOAT_POOL_MAX_SLOTS, "AURA_FLOAT_POOL_MAX_SLOTS", Size, "", "Maximum JIT boxed-float pool slots (default 2^28). Exhaustion returns an explicit error value and bumps gc-float-pool-exhausted (#6133).")
 AURA_CONFIG_ENTRY(AURA_JIT_STRING_POOL_MAX_SLOTS, "AURA_JIT_STRING_POOL_MAX_SLOTS", Size, "", "Maximum JIT string pool slots (default 2^28). Exhaustion returns an explicit error value and bumps gc-jit-string-pool-exhausted (#6133).")

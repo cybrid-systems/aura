@@ -299,6 +299,8 @@ namespace {
         fiber_registry().fibers.emplace(f->id(), f);
     }
 
+    std::atomic<std::uint64_t> g_pressure_isolated_fibers_total{0};
+
     void unregister_fiber_from_registry(Fiber* f) noexcept {
         if (!f)
             return;
@@ -315,6 +317,15 @@ namespace {
         auto it = fiber_registry().fibers.find(id);
         return it != fiber_registry().fibers.end() ? it->second : nullptr;
     }
+
+    struct DumpedFiberState {
+        std::uint64_t id = 0;
+        std::uint8_t state = 0;
+        std::int32_t affinity = -1;
+        std::uint64_t tenant = 0;
+        bool reclaimed = false;
+        bool done = false;
+    };
 
     // Issue #4069: true only while `owner` is still in the registry and
     // Reclaimed && !Done. Called without linear_roots_mtx held. The
@@ -866,6 +877,47 @@ extern "C" std::uint64_t aura_fiber_static_steal_inner_mutation_boundary_deferre
 }
 
 // Issue #2184: process-wide MutationSafetySnapshot mismatch total.
+extern "C" void aura_dump_fiber_states() {
+    std::vector<DumpedFiberState> rows;
+    {
+        std::scoped_lock<std::mutex> lock(fiber_registry().mtx);
+        rows.reserve(fiber_registry().fibers.size());
+        for (const auto& [id, fiber] : fiber_registry().fibers) {
+            if (fiber == nullptr)
+                continue;
+            rows.push_back(DumpedFiberState{
+                .id = id,
+                .state = static_cast<std::uint8_t>(fiber->state()),
+                .affinity = fiber->affinity(),
+                .tenant = fiber->quota_tenant_id(),
+                .reclaimed = fiber->is_reclaimed(),
+                .done = fiber->is_done(),
+            });
+        }
+    }
+    std::println(stderr, "GC_WATCHDOG: fibers={}", rows.size());
+    for (const auto& row : rows) {
+        std::println(stderr,
+                     "GC_WATCHDOG: fiber id={} state={} affinity={} tenant={} reclaimed={} done={}",
+                     row.id, static_cast<unsigned>(row.state), row.affinity, row.tenant,
+                     row.reclaimed ? 1 : 0, row.done ? 1 : 0);
+    }
+}
+
+extern "C" std::uint64_t aura_pressure_isolated_fibers_total() {
+    return g_pressure_isolated_fibers_total.load(std::memory_order_relaxed);
+}
+
+extern "C" bool aura_isolate_current_fiber_for_memory_pressure() {
+    Fiber* fiber = g_current_fiber;
+    if (fiber == nullptr)
+        return false;
+    fiber->request_cancel();
+    fiber->mark_reclaimed();
+    g_pressure_isolated_fibers_total.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
 extern "C" std::uint64_t aura_fiber_static_mutation_steal_snapshot_mismatch_total() {
     return Fiber::mutation_steal_snapshot_mismatch_total();
 }
