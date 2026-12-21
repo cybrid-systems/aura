@@ -344,8 +344,21 @@ def main() -> int:
         return 0
 
     baseline = load_baseline(baseline_path)
+    # Issue #6141: cppcoreguidelines-pro-type-const-cast is globally enabled.
+    # Legacy API-boundary sites registered by #6137 are pinned by exact file
+    # counts in a separate registry; any new occurrence or growth fails.
+    legacy_const_cast_path = ROOT / "scripts" / "clang_tidy_const_cast_legacy.json"
+    legacy_const_cast: dict[str, int] = {}
+    if legacy_const_cast_path.is_file():
+        legacy_const_cast = json.loads(legacy_const_cast_path.read_text()).get("counts", {})
     new_keys: list[tuple[str, int, int]] = []
     for k, count in total.items():
+        path, _, check = k.partition("|")
+        if check == "cppcoreguidelines-pro-type-const-cast":
+            allowed = legacy_const_cast.get(path, 0)
+            if count > allowed:
+                new_keys.append((k, allowed, count))
+            continue
         base = baseline.get(k, 0)
         # Existing debt gets a small absolute drift allowance: the CI image's
         # clang-tidy emits two extra bugprone-narrowing diagnostics for one

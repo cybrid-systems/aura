@@ -3785,6 +3785,10 @@ add_dependencies(all_test_issue_targets test_tls_context_isolation)
 aura_add_issue_test(test_memory_pressure_levels)
 aura_issue_test_link_light(test_memory_pressure_levels)
 add_dependencies(all_test_issue_targets test_memory_pressure_levels)
+# Issue #6141: TSAN EnvFrame/ExportView/GC concurrency coverage.
+aura_add_issue_test(test_env_export_gc_concurrent)
+aura_issue_test_link_light(test_env_export_gc_concurrent)
+add_dependencies(all_test_issue_targets test_env_export_gc_concurrent)
 
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.

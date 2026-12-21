@@ -224,14 +224,13 @@ jobs:
     - name: Install Python CI deps
       run: pip install --break-system-packages -r requirements-dev.txt
 
-    # The fuzzers only drive build/aura (tests/fuzz/common.py AURA_BIN). A
-    # bare `build.py build` compiled the whole issue matrix first — 70.5 min
-    # on run 46139267882 (#5646).
-    - name: Build aura
+    # The fuzzers only drive build/aura (tests/fuzz/common.py AURA_BIN). Build
+    # the ASAN binary here and point the fuzz steps at build_asan (#6141).
+    - name: Build aura (ASAN)
       env:
         AURA_BUILD_TARGETS: aura
         AURA_ISSUE_BUILD: none
-      run: python3 build.py build
+      run: python3 build.py --sanitizer=asan build
 
     - name: List fuzzers
       run: python3 build.py fuzz --list
@@ -239,10 +238,13 @@ jobs:
     - name: Corpus status
       run: python3 tests/fuzz/corpus_tools.py status
 
-    - name: Extended fuzz (orchestrator subset)
+    - name: Extended fuzz (orchestrator subset, ASAN)
+      env:
+        AURA_BUILD_DIR: build_asan
+        ASAN_OPTIONS: "detect_leaks=0:abort_on_error=1:print_stacktrace=1"
       run: |
-        python3 build.py fuzz --only core,corpus,hygiene_prop --quick --continue-on-error --json \
-          | tee fuzz-summary.json || true
+        python3 build.py fuzz --only core,corpus,hygiene_prop --quick --json > fuzz-summary.json
+        cat fuzz-summary.json
         echo "✓ extended fuzz complete"
 
     # Issue #5565: random programs on the interpreter, --ir, and AOT-C.
@@ -251,6 +253,8 @@ jobs:
     # not block a pull request.
     - name: AOT three-way fuzz (#5565)
       env:
+        AURA_BUILD_DIR: build_asan
+        ASAN_OPTIONS: "detect_leaks=0:abort_on_error=1:print_stacktrace=1"
         AURA_STDLIB_DIR: ${{ github.workspace }}/lib/std
         AURA_RUNTIME_DIR: ${{ github.workspace }}/lib
         AURA_PATH: ${{ github.workspace }}/lib
@@ -288,6 +292,15 @@ jobs:
       run: |
         python3 build.py --sanitizer=tsan test concurrent
         echo "✓ concurrent tests clean under TSAN"
+
+    - name: EnvFrame / ExportView / GC concurrency under TSAN
+      env:
+        TSAN_OPTIONS: "halt_on_error=1:second_deadlock_stack=1"
+        AURA_BUILD_DIR: build_tsan
+      run: |
+        cmake --build build_tsan --target test_env_export_gc_concurrent -j2
+        ./build_tsan/test_env_export_gc_concurrent
+        echo "✓ EnvFrame/ExportView/GC concurrency clean under TSAN"
 
     # Issue #4889: TSAN is the only race detector that covers the offload
     # worker threads and the thread-private CompilerService (#4881).

@@ -182,7 +182,35 @@ contracts, so `cmake/clang_contract_shim.h` expands `pre` / `post` / `contract_a
   existing `std::lock` + `defer_lock` order, not a silent `scoped_lock`
   that would reorder them.
 
-## 8. Other
+## 8. GC 与内存域安全 (GC.*)
+
+本节是 v0.3.13 (#6141) 的强制安全编码规范，适用于 `src/` 中所有 GC 可达对象、根注册、
+跨线程发布与容量/位宽字段；纯 C++26、仅标准库，热路径零开销。
+
+- GC1 **[hard]** 任何对 GC 可达对象（pair/cell/vector/hash/table/closure/env-frame）的引用写入，
+  必须经过统一写屏障接口（`aura_gc_barrier` / `gc_card_mark_*` / `gc_satb_write_*` /
+  `arena_promote_value`），不得在屏障之外的普通赋值中直接写入 `EvalValue` 字段或槽位。
+  AST 语义检查：`scripts/coverage/checks/check_gc_semantic_ast.py`（规则 `GC-WRITE-BARRIER`）。
+- GC2 **[hard]** 跨 JIT / FFI / ext / overlay / codec 边界的根必须注册到 `RootProvider`，
+  持有期使用 `Rooted<EvalValue>` / `RootSpan` RAII 根句柄；全局/静态 `EvalValue` 容器
+  没有注册根来源即视为内存泄漏/悬垂风险（AST 规则 `GC-ROOT-REGISTRATION`）。
+- GC3 **[hard]** 跨线程发布对象必须使用 `PublishedSnapshot<T>`（持有者/引用计数 + RCU 延迟释放，
+  读者只能通过 `ReadGuard` 访问）；在 `PublishedSnapshot` 之外禁止“原子裸指针 + shared_ptr owner”
+  组合（AST 规则 `GC-PUBLICATION`）。热路径不得新增原子 RMW、锁或堆分配包装。
+- GC4 **[hard]** 内存安全不变量优先用 C++26 contracts（`pre` / `post` / `contract_assert`）表达；
+  热路径按 K3 使用 `AURA_HOT_CONTRACT` / `AURA_HOT_CHECK`；类型/存储/位宽约束用 `concept` +
+  `constexpr` / `static_assert`，不用虚函数、`std::function` 或热路径堆分配包装；契约谓词无副作用且 O(1)。
+- GC5 **[hard]** 窄位宽打包字段在写入前检查范围：能编译期证明的用 `static_assert`，运行期用
+  `pre` / `contract_assert` / `AURA_HOT_CHECK`；外部槽位/索引使用强类型包装（`SlotIndex`、`PairId`），
+  超限走扩容或显式宽位回退，禁止静默截断（见 `docs/capacity-packing-audit.md`）。
+- GC6 **[review]** `thread_local` 缓存状态必须绑定 Evaluator/执行上下文所有者标识
+  （`ContextLocal<T>` / instance_id / flat_uid+generation），切换所有者即重建；持有 GC 可达值的
+  TLS 必须登记为根来源（见 `docs/thread-local-audit.md`）。
+- GC7 **[review]** GC 与 safepoint 进展看门狗记录最近 safepoint/GC 推进时间，超阈值输出 fiber 状态、
+  GC 阶段与计数；内存压力按 `heap_budget` 的 `MemoryPressure` 四档统一降级出口（`docs/abort-audit.md`、
+  `docs/runtime-switch-grading.md`）。
+
+## 9. Other
 
 - **[hard]** No `goto` (`cppcoreguidelines-avoid-goto`).
 - **[review]** `printf`-family only on C ABI and signal-safe paths; elsewhere `std::format` / `std::print`.
@@ -201,5 +229,8 @@ contracts, so `cmake/clang_contract_shim.h` expands `pre` / `post` / `contract_a
 - `scripts/clang_tidy_changed_lines.py` (#4936) runs the checks above with `--line-filter` on the lines changed
   since `merge-base(HEAD, origin/main)` (CI: `HEAD~1`). Its `HARD` / `SOFT` tuples are the source of truth for the
   **[hard]** / **[soft]** markers here. A TU Clang cannot parse only produces notes.
+- `cppcoreguidelines-pro-type-const-cast` is globally enabled (#6141). The exact counts of
+  pre-existing API-boundary sites registered by #6137 live in
+  `scripts/clang_tidy_const_cast_legacy.json`; any new occurrence (or growth) fails the gate.
 - Run it locally after the Clang module build:
   `python3 scripts/clang_tidy_changed_lines.py --db build_clang/compile_commands.json --build-bmis`.

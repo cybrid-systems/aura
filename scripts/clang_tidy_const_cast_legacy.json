@@ -1,0 +1,17 @@
+{
+  "description": "Issue #6141: exact pre-existing cppcoreguidelines-pro-type-const-cast counts for API-boundary sites registered by #6137. New occurrences fail the gate.",
+  "counts": {
+    "src/compiler/aura_jit_runtime.cpp": 3,
+    "src/compiler/evaluator.ixx": 6,
+    "src/compiler/hot_update_registry.cpp": 1,
+    "src/compiler/locked_string_heap.hh": 7,
+    "src/compiler/runtime_shared.h": 3,
+    "src/compiler/soa_view.ixx": 1,
+    "src/core/arena.ixx": 1,
+    "src/core/ast.ixx": 5,
+    "src/core/cow_column.hh": 2,
+    "src/core/owned_shared_mutex.hh": 1,
+    "src/core/persistent_child_vector.hh": 1,
+    "src/core/provenance_tracker.hh": 1
+  }
+}
