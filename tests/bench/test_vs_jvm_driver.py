@@ -87,7 +87,12 @@ class VsJvmDriverTests(unittest.TestCase):
                     "max_ms": p99,
                     "metered_p99_ms": p99,
                 },
-                "summary": {"wall_ms": wall},
+                "summary": {
+                    "wall_ms": wall,
+                    "build_ms": wall * 10,
+                    "gc-cycles-minor": wall,
+                    "jit_compiles": wall // 10,
+                },
             }
 
         agg = driver._aggregate([run(10, 1.0, 100, 1), run(20, 2.0, 200, 5), run(30, 3.0, 300, 9)])
@@ -96,6 +101,60 @@ class VsJvmDriverTests(unittest.TestCase):
         self.assertEqual(agg["latency"]["p99_ms"], 5.0)
         self.assertEqual(agg["repeats"], 3)
         self.assertAlmostEqual(agg["spread"]["wall_pct"], 100.0)
+        self.assertEqual(agg["summary"]["build_ms"], 200)
+        self.assertEqual(agg["summary"]["gc-cycles-minor"], 20)
+        self.assertEqual(agg["summary"]["jit_compiles"], 2)
+
+    def test_attribution_w2_splits_build_and_trickle_gc(self):
+        row = driver._attribution_row(
+            "W2 aura",
+            {
+                "tool": "aura",
+                "wall_ms": 6800.0,
+                "cpu_s": 5.8,
+                "summary": {
+                    "build_ms": 5900,
+                    "wall_ms": 450,
+                    "gc-cycles-minor": 37,
+                    "gc-cycles-full": 5,
+                    "gc-pause-count": 79,
+                    "gc-pause-total-us": 88200,
+                    "build-gc-cycles-minor": 37,
+                    "build-gc-cycles-full": 5,
+                    "build-gc-pause-count": 70,
+                    "build-gc-pause-total-us": 87000,
+                    "jit_compiles": 3,
+                },
+            },
+        )
+        self.assertIn("build 5900 + trickle 450 ms", row)
+        self.assertIn("6800 ms", row)
+        self.assertIn("37 (build 37 / trickle 0)", row)
+        self.assertIn("79 (build 70 / trickle 9)", row)
+        self.assertIn("88.20 ms (build 87.00 ms / trickle 1.20 ms)", row)
+        self.assertIn("| 3 |", row)
+
+    def test_attribution_w4_splits_wall1_walln_and_process_wall(self):
+        row = driver._attribution_row(
+            "W4 aura",
+            {
+                "tool": "aura",
+                "wall_ms": 520.0,
+                "cpu_s": 0.4,
+                "summary": {
+                    "wall1_ms": 160,
+                    "wallN_ms": 310,
+                    "gc-cycles-minor": 4,
+                    "gc-cycles-full": 1,
+                    "pause_count": 12,
+                    "gc-pause-total-us": 2500,
+                    "jit_compiles": 0,
+                },
+            },
+        )
+        self.assertIn("wall1 160 + wallN 310 ms", row)
+        self.assertIn("520 ms", row)
+        self.assertIn("| 4 | 1 | 12 | 2.50 ms | 0 |", row)
 
     def test_gc_pause_log_parsing(self):
         log = (

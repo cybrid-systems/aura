@@ -10,12 +10,17 @@
 (define live-n (env-int "W2_LIVE" 2000000))
 (define iters (env-int "W2_ITERS" 2000))
 
+(define build-t0 (monotonic-ms))
 (define keep
   (let ((i 0) (acc (quote ())))
     (while (< i live-n)
       (set! acc (cons i acc))
       (set! i (+ i 1)))
     acc))
+(define build-ms (- (monotonic-ms) build-t0))
+;; Sample GC at the end of heap build so build-phase and trickle-phase
+;; counts can be separated (#6160).
+(define mb (engine:metrics "query:gc-pause-stats"))
 
 (define t0 (monotonic-ms))
 (define i 0)
@@ -29,13 +34,23 @@
   (set! i (+ i 1)))
 
 (define m (engine:metrics "query:gc-pause-stats"))
+(define jm (engine:metrics "query:jit-stats-hash"))
 (display "W2 ")
 (display "{\"workload\":\"W2\",\"live\":") (display live-n)
 (display ",\"iters\":") (display iters)
 (display ",\"live_len\":") (display (length keep))
 (display ",\"sink\":") (display sink)
+(display ",\"build_ms\":") (display build-ms)
 (display ",\"wall_ms\":") (display (- (monotonic-ms) t0))
 (display ",\"pause_count\":") (display (hash-ref m "gc-pause-count" 0))
 (display ",\"pause_p99_us\":") (display (hash-ref m "gc-pause-p99-us" 0))
 (display ",\"pause_max_us\":") (display (hash-ref m "gc-pause-max-us" 0))
+(display ",\"gc-cycles-minor\":") (display (hash-ref m "gc-cycles-minor" 0))
+(display ",\"gc-cycles-full\":") (display (hash-ref m "gc-cycles-full" 0))
+(display ",\"gc-pause-total-us\":") (display (hash-ref m "gc-pause-total-us" 0))
+(display ",\"build-gc-pause-count\":") (display (hash-ref mb "gc-pause-count" 0))
+(display ",\"build-gc-pause-total-us\":") (display (hash-ref mb "gc-pause-total-us" 0))
+(display ",\"build-gc-cycles-minor\":") (display (hash-ref mb "gc-cycles-minor" 0))
+(display ",\"build-gc-cycles-full\":") (display (hash-ref mb "gc-cycles-full" 0))
+(display ",\"jit_compiles\":") (display (hash-ref jm "compiles" 0))
 (display "}") (newline)

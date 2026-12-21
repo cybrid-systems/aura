@@ -194,10 +194,28 @@ def _aggregate(runs: list[dict]) -> dict:
     ready = [r["ready_ms"] for r in runs if r.get("ready_ms") is not None]
     base["ready_ms"] = _median(ready) if ready else None
     base["summary"] = base.get("summary") or {}
-    walls = [r.get("summary", {}).get("wall_ms") for r in runs]
-    if any(w is not None for w in walls):
-        base["summary"] = dict(base["summary"])
-        base["summary"]["wall_ms"] = _median([w for w in walls if w is not None])
+    # Median every numeric summary field (trickle wall, build_ms, wall1/wallN,
+    # GC cycle/slice counts, JIT compiles) so the attribution table uses the
+    # same median-of-repeats contract as the main table.
+    summary = dict(base["summary"])
+    numeric_keys: set[str] = set()
+    for r in runs:
+        for key, value in (r.get("summary") or {}).items():
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                numeric_keys.add(key)
+    for key in numeric_keys:
+        values = []
+        all_int = True
+        for r in runs:
+            value = (r.get("summary") or {}).get(key)
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                continue
+            values.append(value)
+            all_int = all_int and isinstance(value, int)
+        if values:
+            med = _median([float(v) for v in values])
+            summary[key] = int(round(med)) if all_int else med
+    base["summary"] = summary
     if runs[0].get("latency"):
         base["latency"] = {
             key: _median([(r.get("latency") or {}).get(key, 0.0) for r in runs])
@@ -424,6 +442,80 @@ def _host_info() -> str:
     return " · ".join(parts)
 
 
+def _summary_num(summary: dict, key: str):
+    value = summary.get(key)
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _phase_split(total, build, fmt: str, unit: str = "") -> str:
+    if total is None:
+        return "—"
+    if build is None:
+        return f"{fmt.format(total)}{unit}"
+    return (
+        f"{fmt.format(total)}{unit} "
+        f"(build {fmt.format(build)}{unit} / trickle {fmt.format(max(0, total - build))}{unit})"
+    )
+
+
+def _attribution_row(name: str, r: dict) -> str:
+    summary = r.get("summary") or {}
+    build_ms = _summary_num(summary, "build_ms")
+    trickle_ms = _summary_num(summary, "wall_ms")
+    wall1 = _summary_num(summary, "wall1_ms")
+    walln = _summary_num(summary, "wallN_ms")
+    if build_ms is not None:
+        wall_split = f"build {build_ms:.0f} + trickle {trickle_ms:.0f} ms" if trickle_ms is not None else "—"
+    elif wall1 is not None and walln is not None:
+        wall_split = f"wall1 {wall1:.0f} + wallN {walln:.0f} ms"
+    elif trickle_ms is not None:
+        wall_split = f"script {trickle_ms:.0f} ms"
+    else:
+        wall_split = "—"
+    minor = _summary_num(summary, "gc-cycles-minor")
+    full = _summary_num(summary, "gc-cycles-full")
+    slices = _summary_num(summary, "gc-pause-count")
+    if slices is None:
+        slices = _summary_num(summary, "pause_count")
+    pause_us = _summary_num(summary, "gc-pause-total-us")
+    compiles = _summary_num(summary, "jit_compiles")
+    minor_txt = _phase_split(minor, _summary_num(summary, "build-gc-cycles-minor"), "{:.0f}")
+    full_txt = _phase_split(full, _summary_num(summary, "build-gc-cycles-full"), "{:.0f}")
+    slices_txt = _phase_split(slices, _summary_num(summary, "build-gc-pause-count"), "{:.0f}")
+    pause_txt = _phase_split(
+        pause_us / 1000.0 if pause_us is not None else None,
+        (
+            _summary_num(summary, "build-gc-pause-total-us") / 1000.0
+            if _summary_num(summary, "build-gc-pause-total-us") is not None
+            else None
+        ),
+        "{:.2f}",
+        " ms",
+    )
+    return (
+        f"| {name} | {wall_split} | {r['wall_ms']:.0f} ms | {r['cpu_s']:.2f} s | "
+        f"{minor_txt} | {full_txt} | {slices_txt} | {pause_txt} | "
+        f"{f'{compiles:.0f}' if compiles is not None else '—'} |"
+    )
+
+
+def _attribution_table(runs: dict) -> list[str]:
+    lines = [
+        "### Phase attribution (Aura rows; medians)",
+        "",
+        "| Row | Phase wall | Process wall | CPU | Minor cycles (build/trickle) | "
+        "Full cycles (build/trickle) | STW slices (build/trickle) | "
+        "STW total (build/trickle) | JIT compiles |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for workload, rows in runs.items():
+        for r in rows:
+            if r.get("tool") != "aura":
+                continue
+            lines.append(_attribution_row(f"{workload} {r['tool']}", r))
+    return lines
+
+
 def _row(name: str, r: dict) -> str:
     if r.get("returncode") not in (0, None):
         return f"| {name} | failed (rc={r['returncode']}) | — | — | — | — | — |"
@@ -493,6 +585,8 @@ def write_report(runs: dict, quick: bool, repeats: int) -> None:
             if r.get("lbo"):
                 name += f" (LBO cpu x{r['lbo']['cpu_ratio']:.2f})"
             lines.append(_row(f"{_workload} {name}", r))
+    lines.append("")
+    lines += _attribution_table(runs)
     lines += [
         "",
         f"Each row is the median of {repeats} runs; per-row spread is kept in results/latest.json.",

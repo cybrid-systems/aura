@@ -21,6 +21,26 @@ Each report row is the **median of 5 runs**; the per-row min/max spread is
 written to `results/latest.json` and the max spread is printed above the
 table, so a noisy row cannot hide behind a median.
 
+The main table's columns are unchanged from earlier reports. A second
+**Phase attribution** table below it splits the wall/GC metrics for Aura rows:
+
+- **W2 `build_ms`**: time to construct the 2M-cell retained live set, before
+  the timed trickle. W2 `wall_ms` (main table `Wall`) is the trickle loop only.
+- **W2 `wall_ms`** (attribution `trickle`): the timed trickle loop only, from
+  `t0` after the heap build to the end of the loop.
+- **W4 `wall1_ms`**: single-worker allocation churn (`churn(per)`).
+- **W4 `wallN_ms`**: N-fiber concurrent churn, spawn through channel collect.
+- **Process wall**: child spawn to exit (driver-measured), including startup,
+  W2 heap build, W4 wall1 and wallN sections.
+- **CPU**: child user+system CPU delta for the whole process.
+- **Minor/Full cycles**: `gc-cycles-minor` / `gc-cycles-full` across the
+  process; for W2 the attribution shows `total (build / trickle)` using the
+  heap-build-end snapshot (`build-gc-*`).
+- **STW slices**: `gc-pause-count` counts STW slices (not GC cycles); W2
+  again splits build/trickle. `STW total` is `gc-pause-total-us` in ms.
+- **JIT compiles**: Aura `query:jit-stats-hash` `compiles` (0 when the JIT
+  did not compile in that process).
+
 Requires a built `build/aura` (override with `AURA_BIN`). JDK 21+ is the
 reference (generational ZGC needs 21); the driver records the JDK version in
 `results/latest.json`.
@@ -51,7 +71,9 @@ differences.
 - **Cold start**: spawn to the `READY` line (W5).
 - **CPU**: `RUSAGE_CHILDREN` delta per run.
 - **GC pauses**: Aura from `query:gc-pause-stats`; JVM from the `-Xlog:gc`
-  file (count / p99 / max). Decomposition only, never the headline.
+  file (count / p99 / max). Decomposition only, never the headline. The main
+  table's GC pause count is STW slices; GC cycles and their W2 build/trickle
+  split live in the Phase attribution table.
 - **Cgroup**: `memory.max` / `cpu.max` visible to the driver are recorded in
   the report header and `results/latest.json`; the container runner applies
   `--memory=2g --cpus=1`.

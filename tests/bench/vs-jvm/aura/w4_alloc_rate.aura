@@ -36,6 +36,7 @@
 (define wall8 (- (monotonic-ms) t8a))
 
 (define m (engine:metrics "query:gc-pause-stats"))
+(define jm (engine:metrics "query:jit-stats-hash"))
 (display "W4 ")
 (display "{\"workload\":\"W4\",\"per_worker\":") (display per)
 (display ",\"fibers\":") (display nfib)
@@ -45,4 +46,8 @@
 (display ",\"pause_count\":") (display (hash-ref m "gc-pause-count" 0))
 (display ",\"pause_p99_us\":") (display (hash-ref m "gc-pause-p99-us" 0))
 (display ",\"pause_max_us\":") (display (hash-ref m "gc-pause-max-us" 0))
+(display ",\"gc-cycles-minor\":") (display (hash-ref m "gc-cycles-minor" 0))
+(display ",\"gc-cycles-full\":") (display (hash-ref m "gc-cycles-full" 0))
+(display ",\"gc-pause-total-us\":") (display (hash-ref m "gc-pause-total-us" 0))
+(display ",\"jit_compiles\":") (display (hash-ref jm "compiles" 0))
 (display "}") (newline)
