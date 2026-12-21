@@ -36,6 +36,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <chrono>
 #include <vector>
 
 import std;
@@ -1806,6 +1807,167 @@ static void run_4790_file_mode_reclaim_is_conservative() {
           "4790 AC3: the tree-walker reclaim still recycles the frames (#4787 green)");
 }
 
+static void run_6119_envframe_lookup_index() {
+    std::println("\n--- #6119: EnvFrame lazy flat hash index + per-hop single-shard lock ---");
+    using aura::ast::SymId;
+    using aura::compiler::Env;
+    using aura::compiler::EnvFrame;
+    using aura::compiler::EnvId;
+    using aura::compiler::Evaluator;
+    using aura::compiler::NULL_ENV_ID;
+    using aura::compiler::types::as_int;
+    using aura::compiler::types::is_int;
+    using aura::compiler::types::make_int;
+
+    aura::ast::StringPool pool;
+    Evaluator ev;
+
+    // 1. 单帧大绑定 + 遮蔽（同名后绑定覆盖先绑定）+ 变更失效与刷新
+    {
+        EnvFrame fr(NULL_ENV_ID, nullptr, ev.get_defuse_version());
+        fr.pool_ = &pool;
+        constexpr int kN = 512;
+        std::vector<SymId> syms;
+        syms.reserve(kN);
+        for (int i = 0; i < kN; ++i) {
+            const std::string name = "v_" + std::to_string(i);
+            const SymId s = pool.intern(name);
+            syms.push_back(s);
+            fr.bind(name, make_int(i * 10));
+        }
+        // 同名覆盖 v_0 -> 99999
+        fr.bind("v_0", make_int(99999));
+
+        auto r0 = fr.lookup_local("v_0");
+        CHECK(r0.has_value() && is_int(*r0) && as_int(*r0) == 99999,
+              "6119 AC1: name lookup reflects latest shadowed binding");
+        auto rs0 = fr.lookup_local_by_symid(syms[0]);
+        CHECK(rs0.has_value() && is_int(*rs0) && as_int(*rs0) == 99999,
+              "6119 AC1: symid lookup reflects latest shadowed binding");
+        auto r255 = fr.lookup_local_by_symid(syms[255]);
+        CHECK(r255.has_value() && is_int(*r255) && as_int(*r255) == 2550,
+              "6119 AC1: middle binding hit via lazy flat index");
+        CHECK(!fr.lookup_local("nonexistent_key").has_value(),
+              "6119 AC1: missing name returns nullopt");
+        CHECK(!fr.lookup_local_by_symid(pool.intern("nonexistent_sym")).has_value(),
+              "6119 AC1: missing symid returns nullopt");
+
+        // 变更失效并刷新：索引已构建后追加新绑定与覆盖绑定
+        fr.bind("v_new_after_index", make_int(777));
+        fr.bind("v_255", make_int(8888));
+        auto rnew = fr.lookup_local("v_new_after_index");
+        CHECK(rnew.has_value() && is_int(*rnew) && as_int(*rnew) == 777,
+              "6119 AC2: new binding visible after index invalidation");
+        auto r255_new = fr.lookup_local_by_symid(syms[255]);
+        CHECK(r255_new.has_value() && is_int(*r255_new) && as_int(*r255_new) == 8888,
+              "6119 AC2: shadowed binding updated after index invalidation");
+    }
+
+    // 2. 多跳大捕获帧（4 跳 × 512 绑定）+ set! 写回 + 跨跳遮蔽 + 并发查找 + 微基准
+    {
+        constexpr int kHops = 4;
+        constexpr int kPerHop = 512;
+        std::vector<EnvId> chain;
+        chain.reserve(kHops);
+        std::vector<SymId> target_syms;
+        std::vector<std::string> target_names;
+
+        EnvId parent = NULL_ENV_ID;
+        for (int h = 0; h < kHops; ++h) {
+            Env e;
+            e.set_pool(&pool);
+            for (int i = 0; i < kPerHop; ++i) {
+                const std::string name = "h" + std::to_string(h) + "_k" + std::to_string(i);
+                const SymId s = pool.intern(name);
+                e.bind_symid(s, make_int(h * 10000 + i));
+                if (i == 0 || i == kPerHop / 2 || i == kPerHop - 1) {
+                    target_syms.push_back(s);
+                    target_names.push_back(name);
+                }
+            }
+            // 跨跳遮蔽键 shared_x：最近一跳（h == kHops - 1）应胜出
+            e.bind_symid(pool.intern("shared_x"), make_int(100 + h));
+            if (h == 0) {
+                // 最底跳放一个可 set! 的 cell
+                const auto cid = ev.cells().size();
+                ev.cells().push_back(make_int(42));
+                e.bind_symid(pool.intern("mut_cell"), aura::compiler::types::make_cell(cid));
+            }
+            parent = ev.alloc_env_frame_from_env(e, parent);
+            chain.push_back(parent);
+        }
+        const EnvId leaf = chain.back();
+
+        // 校验跨跳遮蔽与多跳查找
+        const SymId sym_shared = pool.intern("shared_x");
+        const SymId sym_mut = pool.intern("mut_cell");
+        auto v_shared = ev.lookup_by_symid_chain(leaf, sym_shared, &pool);
+        CHECK(v_shared.has_value() && is_int(*v_shared) && as_int(*v_shared) == 100 + (kHops - 1),
+              "6119 AC3: closest hop wins shadowing in lookup_by_symid_chain");
+        auto v_raw = ev.lookup_raw_by_name_chain(leaf, "h0_k0");
+        CHECK(v_raw.has_value() && is_int(*v_raw) && as_int(*v_raw) == 0,
+              "6119 AC3: lookup_raw_by_name_chain finds deepest hop binding");
+        auto v_ref = ev.lookup_by_symid_chain_ref(leaf, pool.intern("h0_k0"));
+        CHECK(v_ref.has_value() && v_ref->index == chain[0],
+              "6119 AC3: lookup_by_symid_chain_ref returns exact owning frame");
+
+        // 通过 Env::lookup_cell_index + set! 写回最底跳 cell
+        Env child;
+        child.set_owner(&ev);
+        child.set_pool(&pool);
+        child.set_parent_id(leaf);
+        auto cell_idx = child.lookup_cell_index("mut_cell");
+        CHECK(cell_idx.has_value(), "6119 AC4: lookup_cell_index locates multi-hop cell");
+        if (cell_idx.has_value()) {
+            ev.cells()[*cell_idx] = make_int(2026);
+        }
+        auto v_mut = ev.lookup_by_symid_chain(leaf, sym_mut, &pool);
+        CHECK(v_mut.has_value() && is_int(*v_mut) && as_int(*v_mut) == 2026,
+              "6119 AC4: set! write-back visible through lookup_by_symid_chain");
+        auto v_env = child.lookup("mut_cell");
+        CHECK(v_env.has_value() && is_int(*v_env) && as_int(*v_env) == 2026,
+              "6119 AC4: set! write-back visible through Env::lookup");
+
+        // 并发多线程查找（4 线程并发走 per-hop 单分片锁 + 惰性扁平哈希索引）
+        std::atomic<bool> conc_ok{true};
+        std::vector<std::thread> workers;
+        for (int t = 0; t < 4; ++t) {
+            workers.emplace_back([&, t]() {
+                for (int iter = 0; iter < 5000; ++iter) {
+                    const std::size_t k = static_cast<std::size_t>(iter + t) % target_syms.size();
+                    auto r1 = ev.lookup_by_symid_chain(leaf, target_syms[k], &pool);
+                    auto r2 = ev.lookup_raw_by_name_chain(leaf, target_names[k]);
+                    if (!r1.has_value() || !r2.has_value() || !is_int(*r1) || !is_int(*r2) ||
+                        as_int(*r1) != as_int(*r2)) {
+                        conc_ok.store(false, std::memory_order_relaxed);
+                        break;
+                    }
+                }
+            });
+        }
+        for (auto& th : workers)
+            th.join();
+        CHECK(conc_ok.load(), "6119 AC5: 4-thread concurrent chain lookups consistent");
+
+        // 微基准：100,000 次 4 跳 × 512 绑定最深跳查找
+        constexpr int kBenchIters = 100000;
+        const SymId deep_sym = pool.intern("h0_k0");
+        const auto t0 = std::chrono::steady_clock::now();
+        std::int64_t sink = 0;
+        for (int i = 0; i < kBenchIters; ++i) {
+            auto r = ev.lookup_by_symid_chain(leaf, deep_sym, &pool);
+            if (r.has_value() && is_int(*r))
+                sink += as_int(*r) + 1;
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        std::println("  [bench #6119] 100k x 4-hop x 512-bind lookup_by_symid_chain: {:.2f} ms "
+                     "({:.1f} ns/op, sink={})",
+                     ms, (ms * 1e6) / kBenchIters, sink);
+        CHECK(sink == kBenchIters, "6119 bench checksum");
+    }
+}
+
 } // namespace aura_envframe_epoch_batch
 
 int main() {
@@ -1843,6 +2005,8 @@ int main() {
     aura_envframe_epoch_batch::run_4790_reuse_takes_shard_lock();
     aura_envframe_epoch_batch::run_4790_env_frame_exhaustion_is_loud();
     aura_envframe_epoch_batch::run_4790_file_mode_reclaim_is_conservative();
+    std::println("\n=== Issue #6119: EnvFrame lazy flat hash index + per-hop lock ===");
+    aura_envframe_epoch_batch::run_6119_envframe_lookup_index();
     if (::aura::test::g_failed)
         return 1;
     std::println(

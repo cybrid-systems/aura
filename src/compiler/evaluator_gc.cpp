@@ -2874,6 +2874,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 if (fr.is_tlab_spare()) {
                     fr.set_tlab_spare(false);
                 } else {
+                    fr.invalidate_lookup_index();
                     fr.bindings_.clear();
                     fr.bindings_symid_.clear();
                     fr.bindings_linear_ownership_state_.clear();
@@ -3349,6 +3350,7 @@ void Evaluator::tw_frame_sweep_run(TwSweepDeferred& d) {
                 if (id >= n_frames)
                     continue;
                 EnvFrame& fr = env_frames_[id];
+                fr.invalidate_lookup_index();
                 fr.bindings_.clear();
                 fr.bindings_symid_.clear();
                 fr.bindings_linear_ownership_state_.clear();
@@ -4247,6 +4249,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                         withheld_for_deferred_clear = true;
                     } else {
                         EnvFrame& fr = env_frames_[i];
+                        fr.invalidate_lookup_index();
                         fr.bindings_.clear();
                         fr.bindings_symid_.clear();
                         fr.bindings_linear_ownership_state_.clear();
@@ -6970,6 +6973,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     withheld_for_deferred_clear = true;
                                 } else {
                                     EnvFrame& fr = env_frames_[i];
+                                    fr.invalidate_lookup_index();
                                     fr.bindings_.clear();
                                     fr.bindings_symid_.clear();
                                     fr.bindings_linear_ownership_state_.clear();

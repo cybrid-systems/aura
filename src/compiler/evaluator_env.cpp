@@ -812,16 +812,13 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             // let-shadowing `gv` cell last. Forward scan returns the STALE
             // copy; last-match matches Env::lookup's local reverse-scan
             // and the symid scan below (rbegin) — shadowing semantics.
-            for (auto it = pfr.bindings_.rbegin(); it != pfr.bindings_.rend(); ++it) {
-                auto& b = *it;
-                if (b.first == n) {
-                    if (is_cell(b.second)) {
-                        auto ci = as_cell_id(b.second);
-                        if (ci < owner_->cells().size())
-                            return owner_->cells()[ci];
-                    }
-                    return b.second;
+            if (auto v = pfr.lookup_local_name_only(n)) {
+                if (is_cell(*v)) {
+                    auto ci = as_cell_id(*v);
+                    if (ci < owner_->cells().size())
+                        return owner_->cells()[ci];
                 }
+                return *v;
             }
             // Issue #1482: EnvFrame primary storage is bindings_symid_
             // (string bindings_ often empty post-capture).
@@ -830,16 +827,13 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             // at capture). Raw-id matches across pools are collisions.
             if (pool_ && hop_sym != aura::ast::INVALID_SYM && !pfr.bindings_symid_.empty() &&
                 pfr.pool_ == pool_) {
-                for (auto it = pfr.bindings_symid_.rbegin(); it != pfr.bindings_symid_.rend();
-                     ++it) {
-                    if (it->first == hop_sym) {
-                        if (is_cell(it->second)) {
-                            auto ci = as_cell_id(it->second);
-                            if (ci < owner_->cells().size())
-                                return owner_->cells()[ci];
-                        }
-                        return it->second;
+                if (auto v = pfr.lookup_local_by_symid(hop_sym)) {
+                    if (is_cell(*v)) {
+                        auto ci = as_cell_id(*v);
+                        if (ci < owner_->cells().size())
+                            return owner_->cells()[ci];
                     }
+                    return *v;
                 }
             }
             // Issue #4734: capture this frame's link and whether it is the
@@ -2095,6 +2089,7 @@ void EnvFrame::bind_symid(aura::ast::SymId s, types::EvalValue v) {
 // (no frame-level lock; pool intern not TS without external serialize).
 void EnvFrame::bind_with_linear_state(const std::string& n, types::EvalValue v,
                                       std::uint8_t state) {
+    invalidate_lookup_index();
     bindings_.emplace_back(n, v);
     // If pool_ can resolve name → SymId, keep primary SoA in sync.
     if (pool_) {
@@ -2127,6 +2122,7 @@ void EnvFrame::bind_with_linear_state(const std::string& n, types::EvalValue v,
 
 void EnvFrame::bind_symid_with_linear_state(aura::ast::SymId s, types::EvalValue v,
                                             std::uint8_t state) {
+    invalidate_lookup_index();
     bindings_symid_.emplace_back(s, v);
     linear_rt::note_state_written(state); // #4683
     bindings_linear_ownership_state_.push_back(state);
@@ -2286,16 +2282,114 @@ bool EnvFrame::set_linear_ownership_state_by_name(const std::string& n, std::uin
 // lookup_by_symid_chain (and legacy Env paths) using the
 // owning Evaluator's central cells_ pmr::vector. This
 // makes frames fully index-driven and reallocation-safe.
+std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
+    std::span<const std::pair<std::string, types::EvalValue>> bindings,
+    std::span<const std::pair<aura::ast::SymId, types::EvalValue>> bindings_symid) {
+    auto out = std::make_shared<EnvFrameLookupIndex>();
+    out->sym_count_ = bindings_symid.size();
+    out->name_count_ = bindings.size();
+
+    if (bindings_symid.size() > kThreshold) {
+        std::size_t cap = 16;
+        const std::size_t target = bindings_symid.size() * 2 + 1;
+        while (cap < target)
+            cap <<= 1;
+        out->sym_slots_.resize(cap);
+        out->sym_mask_ = cap - 1;
+        // 倒序插入：首次写入即最新绑定（与 rbegin() -> rend() 遮蔽语义完全一致）
+        for (std::size_t rev = bindings_symid.size(); rev > 0; --rev) {
+            const std::size_t i = rev - 1;
+            const aura::ast::SymId key = bindings_symid[i].first;
+            std::size_t idx = hash_symid(key) & out->sym_mask_;
+            for (;;) {
+                SymSlot& slot = out->sym_slots_[idx];
+                if (slot.index == kEmptySlot) {
+                    slot.key = key;
+                    slot.index = static_cast<std::uint32_t>(i);
+                    break;
+                }
+                if (slot.key == key)
+                    break;
+                idx = (idx + 1) & out->sym_mask_;
+            }
+        }
+    }
+
+    if (bindings.size() > kThreshold) {
+        std::size_t cap = 16;
+        const std::size_t target = bindings.size() * 2 + 1;
+        while (cap < target)
+            cap <<= 1;
+        out->name_slots_.resize(cap);
+        out->name_mask_ = cap - 1;
+        for (std::size_t rev = bindings.size(); rev > 0; --rev) {
+            const std::size_t i = rev - 1;
+            const std::string_view key = bindings[i].first;
+            const std::uint64_t h = hash_name(key);
+            std::size_t idx = static_cast<std::size_t>(h) & out->name_mask_;
+            for (;;) {
+                NameSlot& slot = out->name_slots_[idx];
+                if (slot.index == kEmptySlot) {
+                    slot.hash = h;
+                    slot.index = static_cast<std::uint32_t>(i);
+                    break;
+                }
+                if (slot.hash == h && bindings[slot.index].first == key)
+                    break;
+                idx = (idx + 1) & out->name_mask_;
+            }
+        }
+    }
+
+    return out;
+}
+
+const EnvFrameLookupIndex* EnvFrame::ensure_lookup_index() const noexcept {
+    const std::size_t nc = bindings_.size();
+    const std::size_t sc = bindings_symid_.size();
+    if (nc <= EnvFrameLookupIndex::kThreshold && sc <= EnvFrameLookupIndex::kThreshold)
+        return nullptr;
+    if (const auto* idx = lookup_index_cache_.ptr_.load(std::memory_order_acquire)) {
+        if (idx->name_count() == nc && idx->sym_count() == sc)
+            return idx;
+    }
+    ExportIndexSpinGuard lk(lookup_index_cache_.build_lock_);
+    const EnvFrameLookupIndex* raw = lookup_index_cache_.ptr_.load(std::memory_order_relaxed);
+    if (raw != nullptr && raw->name_count() == nc && raw->sym_count() == sc)
+        return raw;
+    try {
+        auto built = EnvFrameLookupIndex::build(bindings_, bindings_symid_);
+        raw = built.get();
+        lookup_index_cache_.owner_ = std::move(built);
+        lookup_index_cache_.ptr_.store(raw, std::memory_order_release);
+        return raw;
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
+}
+
+std::optional<types::EvalValue> EnvFrame::lookup_local_name_only(std::string_view n) const {
+    if (bindings_.size() > EnvFrameLookupIndex::kThreshold) {
+        if (const auto* idx = ensure_lookup_index()) {
+            if (auto slot = idx->lookup_name(bindings_, n))
+                return bindings_[*slot].second;
+            return std::nullopt;
+        }
+    }
+    for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
+        if (it->first == n) {
+            return it->second;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<types::EvalValue> EnvFrame::lookup_local(const std::string& n) const {
     // Issue #2251 env_gen fence lives on Evaluator chain walks
     // (lookup_by_symid_chain / walk_env_frames), not frame-local
     // pure lookup — EnvFrame has no Evaluator members.
-    for (auto it = bindings_.rbegin(); it != bindings_.rend(); ++it) {
-        if (it->first == n) {
-            return it
-                ->second; // sentinel returned; deref happens at caller (Evaluator chain or legacy)
-        }
-    }
+    if (auto v = lookup_local_name_only(n))
+        return v;
     if (!export_views_.empty())
         return lookup_export_views(n);
     return std::nullopt;
@@ -2307,6 +2401,13 @@ std::optional<types::EvalValue> EnvFrame::lookup_local(const std::string& n) con
 // P0 migration: same as lookup_local — return raw sentinel
 // (cell or not). Central deref lives in Evaluator.
 std::optional<types::EvalValue> EnvFrame::lookup_local_by_symid(aura::ast::SymId s) const {
+    if (bindings_symid_.size() > EnvFrameLookupIndex::kThreshold) {
+        if (const auto* idx = ensure_lookup_index()) {
+            if (auto slot = idx->lookup_symid(s))
+                return bindings_symid_[*slot].second;
+            return std::nullopt;
+        }
+    }
     for (auto it = bindings_symid_.rbegin(); it != bindings_symid_.rend(); ++it) {
         if (it->first == s) {
             return it->second;
@@ -2359,6 +2460,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         std::unique_lock<std::shared_mutex> wlock(
             env_frame_shards_[env_frame_shard_index(id)].mu); // Issue #4790
         EnvFrame& fr = env_frames_[id];
+        fr.invalidate_lookup_index();
         fr.bindings_.clear();
         fr.bindings_symid_.clear();
         fr.bindings_linear_ownership_state_.clear();
@@ -2548,6 +2650,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     }
     // e is `const`, so .bindings()/.bindings_symid() return
     // std::span (const overload).
+    fr.invalidate_lookup_index();
     auto bss = e.bindings_symid();
     fr.bindings_symid_.assign(bss.begin(), bss.end());
     // Dual-path capture: preserve string-keyed cells (Define without pool).
@@ -5391,30 +5494,9 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
     // foreign-generation bindings.
     std::optional<types::EvalValue> result;
     const auto version_snap = defuse_version_.load(std::memory_order_acquire);
-    // Hold the shared lock across the walk so frame refs stay
-    // valid; refresh_stale_frame_in_walk needs the shared lock
-    // to be held (consistent with materialize_call_env).
-    std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
-    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-        rlock[ef_i] =
-            std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
-    // Issue #2251: env_gen fence on parent walks. If the start
-    // frame has a non-zero stamp that does NOT match current
-    // env_gen, treat as foreign-generation (sibling region parent
-    // restamped mid-walk). Empty-Env safe fallback: return
-    // std::nullopt (caller treats as unbound). No silent use of
-    // foreign-generation bindings.
-    // Issue #4529: the fence read now lives UNDER the shard locks —
-    // the unlocked fence read raced restore_panic_checkpoint's deque
-    // truncate (operator[] past size asserts on a background fiber).
-    if (start != NULL_ENV_ID && start < env_frames_.size()) {
-        const auto& fr = env_frames_[start];
-        if (fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
-            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
-                m->env_gen_fence_reject_total.fetch_add(1, std::memory_order_relaxed);
-            return std::nullopt;
-        }
-    }
+    // Issue #6119: 沿 #4558 / #5523 模式改为逐跳单分片共享锁，替代一次锁全 64 分片。
+    // 结构性写者（compact / truncate）会独占全部 64 分片，因此单跳共享锁在读当前帧期间
+    // 足以排除并发缩容，且每跳在锁内重新校验 size() 以捕获跨跳发生的截断。
     // Issue #4072: do not use walk_env_frames here. That helper treats
     // INVALID_VERSION as !OK and aborts the chain, and a visitor that
     // only checks version_ < snap never sees INVALID_VERSION (uint64
@@ -5423,9 +5505,16 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
     std::size_t hops = 0;
     const auto hop_cap = env_frames_.size() + 1;
     while (cur != NULL_ENV_ID && hops < hop_cap) {
+        std::shared_lock<std::shared_mutex> hop_rlock(
+            env_frame_shards_[env_frame_shard_index(cur)].mu);
         if (static_cast<std::size_t>(cur) >= env_frames_.size())
             break;
         const EnvFrame& fr = env_frames_[cur];
+        if (hops == 0 && fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
+                m->env_gen_fence_reject_total.fetch_add(1, std::memory_order_relaxed);
+            return std::nullopt;
+        }
         // Issue #4351/#4352: skip SymId-only frames whose keys were
         // interned in a different pool than the query (raw-id cross-pool
         // match = collision). Their string bindings (if any) were already
@@ -5439,7 +5528,7 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
         }
         // Issue #264: frames stamped before the current mutation epoch.
         // Issue #4099: skip the frame and continue at parent_id, same
-        // as INVALID_VERSION. Reading bindings after a version wash
+        // as INVALID_VERSION. Refreshing without rewriting bindings
         // returned a pre-compact cell index as if the frame were current.
         if (fr.version_ < version_snap) {
             bump_envframe_version_mismatch_in_walk();
@@ -5479,33 +5568,28 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
 }
 
 // Issue #5969: name-keyed parent-chain lookup returning the raw binding.
-// Mirrors lookup_by_symid_chain's fence / shard-lock protocol, but does
+// Mirrors lookup_by_symid_chain's fence / per-hop shard-lock protocol, but does
 // NOT dereference a cell sentinel: the TW native tier passes the loop env
 // prefix through to the JIT, and the self binding must stay a cell so the
 // snapshot's CellGet rewrite can find it.
 std::optional<types::EvalValue> Evaluator::lookup_raw_by_name_chain(EnvId start,
                                                                     std::string_view name) const {
     std::optional<types::EvalValue> result;
-    const std::string key(name);
     const auto version_snap = defuse_version_.load(std::memory_order_acquire);
-    std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
-    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-        rlock[ef_i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu);
-    if (start != NULL_ENV_ID && start < env_frames_.size()) {
-        const auto& fr = env_frames_[start];
-        if (fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
-            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
-                m->env_gen_fence_reject_total.fetch_add(1, std::memory_order_relaxed);
-            return std::nullopt;
-        }
-    }
     EnvId cur = start;
     std::size_t hops = 0;
     const auto hop_cap = env_frames_.size() + 1;
     while (cur != NULL_ENV_ID && hops < hop_cap) {
+        std::shared_lock<std::shared_mutex> hop_rlock(
+            env_frame_shards_[env_frame_shard_index(cur)].mu);
         if (static_cast<std::size_t>(cur) >= env_frames_.size())
             break;
         const EnvFrame& fr = env_frames_[cur];
+        if (hops == 0 && fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
+            if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
+                m->env_gen_fence_reject_total.fetch_add(1, std::memory_order_relaxed);
+            return std::nullopt;
+        }
         if (fr.version_ == INVALID_VERSION) {
             bump_envframe_version_mismatch_in_walk();
             cur = fr.parent_id;
@@ -5519,7 +5603,10 @@ std::optional<types::EvalValue> Evaluator::lookup_raw_by_name_chain(EnvId start,
             ++hops;
             continue;
         }
-        if (auto v = fr.lookup_local(key)) {
+        auto v = fr.lookup_local_name_only(name);
+        if (!v.has_value() && !fr.export_views_.empty())
+            v = fr.lookup_export_views(name);
+        if (v.has_value()) {
             result = *v;
             break;
         }
@@ -5530,43 +5617,37 @@ std::optional<types::EvalValue> Evaluator::lookup_raw_by_name_chain(EnvId start,
 }
 
 // Issue #2268: Ref-returning parent-chain lookup. Returns the
-// EnvFrameRef of the first frame whose `bindings_symid_`
-// contains `s` (closest frame wins, shadowing semantics match
+// EnvFrameRef of the first frame whose bindings_symid_
+// contains s (closest frame wins, shadowing semantics match
 // lookup_by_symid_chain). The caller can then
 // resolve_if_valid() at use-site time to detect stamp drift
-// between capture and use. Walks under env_frames_mtx_ shared
-// lock (same as lookup_by_symid_chain) so the captured stamp
-// is the one taken under the lock.
+// between capture and use.
 std::optional<EnvFrameRef> Evaluator::lookup_by_symid_chain_ref(EnvId start,
                                                                 aura::ast::SymId s) const {
     std::optional<EnvFrameRef> result;
-    std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
-    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-        rlock[ef_i] =
-            std::shared_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
-    // Issue #2251: env_gen fence on parent walks. Same as
-    // lookup_by_symid_chain — start-frame stamp mismatch
-    // yields std::nullopt (no foreign-generation Ref).
-    // Issue #4529: moved UNDER the shard locks — the unlocked fence
-    // read raced restore_panic_checkpoint's deque truncate.
-    if (start != NULL_ENV_ID && start < env_frames_.size()) {
-        const auto& fr = env_frames_[start];
-        if (fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
+    EnvId cur = start;
+    std::size_t hops = 0;
+    const auto hop_cap = env_frames_.size() + 1;
+    while (cur != NULL_ENV_ID && hops < hop_cap) {
+        std::shared_lock<std::shared_mutex> hop_rlock(
+            env_frame_shards_[env_frame_shard_index(cur)].mu);
+        const auto r = resolve_env_frame_detailed_assume_env_frame_locks(cur);
+        if (!r)
+            break;
+        const EnvFrame& fr = *r.frame();
+        if (hops == 0 && fr.env_gen_stamp_ != 0 && fr.env_gen_stamp_ != env_generation_) {
             if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                 m->env_gen_fence_reject_total.fetch_add(1, std::memory_order_relaxed);
             return std::nullopt;
         }
-    }
-    // Issue #4529: locked-caller face — this walk holds the full shard
-    // array; per-hop re-locking would deadlock under a waiting writer.
-    walk_env_frames_locked_caller(start, [&](EnvId cur, const EnvFrame& fr) {
         auto v = fr.lookup_local_by_symid(s);
         if (v.has_value()) {
             result = EnvFrameRef(cur, fr.env_gen_stamp_);
-            return false; // stop walking — closest frame wins
+            break;
         }
-        return true; // continue walking
-    });
+        cur = fr.parent_id;
+        ++hops;
+    }
     // Issue #2360: track the held lookup Ref for densify/steal.
     if (result.has_value())
         (void)register_live_env_frame_ref(*result);
@@ -6326,6 +6407,7 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
                 owner_->refresh_stale_frame_in_walk(cur, "Env::lookup_cell_ptr");
                 return true; // continue walking past the stale frame
             }
+            // 保持原有前向扫描（首个匹配即停）语义；此处不改用反向的索引查找。
             for (auto& b : f.bindings_) {
                 if (b.first == n) {
                     if (is_cell(b.second)) {
@@ -6542,23 +6624,36 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
             const bool behind = f.version_ < version_snap;
             if (behind)
                 owner_->refresh_stale_frame_in_walk(cur, "Env::lookup_cell_index");
-            for (auto it = f.bindings_.rbegin(); it != f.bindings_.rend(); ++it) {
-                if (it->first == n) {
-                    if (is_cell(it->second))
-                        return as_cell_id(it->second);
-                    if (!behind)
-                        return std::nullopt;
+            if (!behind) {
+                if (auto v = f.lookup_local_name_only(n)) {
+                    if (is_cell(*v))
+                        return as_cell_id(*v);
+                    return std::nullopt;
                 }
-            }
-            // SymId path on parent frames (pool-local keys only, #4351).
-            if (hop_sym != aura::ast::INVALID_SYM && !f.bindings_symid_.empty() &&
-                f.pool_ == pool_) {
-                for (auto it = f.bindings_symid_.rbegin(); it != f.bindings_symid_.rend(); ++it) {
-                    if (it->first == hop_sym) {
+                // SymId path on parent frames (pool-local keys only, #4351).
+                if (hop_sym != aura::ast::INVALID_SYM && !f.bindings_symid_.empty() &&
+                    f.pool_ == pool_) {
+                    if (auto v = f.lookup_local_by_symid(hop_sym)) {
+                        if (is_cell(*v))
+                            return as_cell_id(*v);
+                        return std::nullopt;
+                    }
+                }
+            } else {
+                for (auto it = f.bindings_.rbegin(); it != f.bindings_.rend(); ++it) {
+                    if (it->first == n) {
                         if (is_cell(it->second))
                             return as_cell_id(it->second);
-                        if (!behind)
-                            return std::nullopt;
+                    }
+                }
+                if (hop_sym != aura::ast::INVALID_SYM && !f.bindings_symid_.empty() &&
+                    f.pool_ == pool_) {
+                    for (auto it = f.bindings_symid_.rbegin(); it != f.bindings_symid_.rend();
+                         ++it) {
+                        if (it->first == hop_sym) {
+                            if (is_cell(it->second))
+                                return as_cell_id(it->second);
+                        }
                     }
                 }
             }

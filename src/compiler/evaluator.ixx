@@ -2017,7 +2017,157 @@ export struct CopyableAtomicU64 {
     }
 };
 
+// Issue #6119: EnvFrame 惰性不可变扁平开放寻址哈希索引（SymId -> slot / name -> slot）。
+// 复刻 #6117 ExportViewIndex 模式：小帧（<= kThreshold）保持零开销反向线性扫描，
+// 大帧首次查找时惰性构建并原子发布；键直接通过 slot 下标引用 EnvFrame::bindings_，
+// 零悬垂指针、可安全跨拷贝共享。数据成员全部私有（clang-tidy module gate）。
+export class EnvFrameLookupIndex {
+public:
+    static constexpr std::size_t kThreshold = 8;
+
+    [[nodiscard]] std::size_t sym_count() const noexcept { return sym_count_; }
+    [[nodiscard]] std::size_t name_count() const noexcept { return name_count_; }
+
+    [[nodiscard]] std::optional<std::size_t> lookup_symid(aura::ast::SymId sym) const noexcept {
+        if (sym_slots_.empty())
+            return std::nullopt;
+        std::size_t pos = hash_symid(sym) & sym_mask_;
+        for (;;) {
+            const SymSlot& slot = sym_slots_[pos];
+            if (slot.index == kEmptySlot)
+                return std::nullopt;
+            if (slot.key == sym)
+                return static_cast<std::size_t>(slot.index);
+            pos = (pos + 1) & sym_mask_;
+        }
+    }
+
+    [[nodiscard]] std::optional<std::size_t>
+    lookup_name(std::span<const std::pair<std::string, types::EvalValue>> bindings,
+                std::string_view name) const noexcept {
+        if (name_slots_.empty())
+            return std::nullopt;
+        const std::uint64_t hashed = hash_name(name);
+        std::size_t pos = static_cast<std::size_t>(hashed) & name_mask_;
+        for (;;) {
+            const NameSlot& slot = name_slots_[pos];
+            if (slot.index == kEmptySlot)
+                return std::nullopt;
+            if (slot.hash == hashed && slot.index < bindings.size() &&
+                bindings[slot.index].first == name)
+                return static_cast<std::size_t>(slot.index);
+            pos = (pos + 1) & name_mask_;
+        }
+    }
+
+    [[nodiscard]] static std::shared_ptr<const EnvFrameLookupIndex>
+    build(std::span<const std::pair<std::string, types::EvalValue>> bindings,
+          std::span<const std::pair<aura::ast::SymId, types::EvalValue>> bindings_symid);
+
+private:
+    static constexpr std::uint32_t kEmptySlot = ~std::uint32_t{0};
+
+    struct SymSlot {
+        aura::ast::SymId key = aura::ast::INVALID_SYM;
+        std::uint32_t index = kEmptySlot;
+    };
+
+    struct NameSlot {
+        std::uint64_t hash = 0;
+        std::uint32_t index = kEmptySlot;
+    };
+
+    [[nodiscard]] static constexpr std::size_t hash_symid(aura::ast::SymId sym) noexcept {
+        std::uint32_t mixed = static_cast<std::uint32_t>(sym);
+        mixed ^= mixed >> 16U;
+        mixed *= 0x7feb352dU;
+        mixed ^= mixed >> 15U;
+        mixed *= 0x846ca68bU;
+        mixed ^= mixed >> 16U;
+        return static_cast<std::size_t>(mixed);
+    }
+
+    [[nodiscard]] static constexpr std::uint64_t hash_name(std::string_view text) noexcept {
+        std::uint64_t hashed = 14695981039346656037ULL;
+        for (const char chr : text) {
+            hashed ^= static_cast<std::uint64_t>(static_cast<unsigned char>(chr));
+            hashed *= 1099511628211ULL;
+        }
+        return hashed;
+    }
+
+    std::size_t sym_count_ = 0;
+    std::size_t name_count_ = 0;
+    std::vector<SymSlot> sym_slots_;
+    std::size_t sym_mask_ = 0;
+    std::vector<NameSlot> name_slots_;
+    std::size_t name_mask_ = 0;
+};
+
+export class EnvFrameLookupCache {
+public:
+    EnvFrameLookupCache() noexcept = default;
+    EnvFrameLookupCache(const EnvFrameLookupCache& other) noexcept {
+        if (other.ptr_.load(std::memory_order_acquire) != nullptr) {
+            while (other.build_lock_.exchange(1, std::memory_order_acquire) != 0) {
+            }
+            owner_ = other.owner_;
+            other.build_lock_.store(0, std::memory_order_release);
+            ptr_.store(owner_.get(), std::memory_order_release);
+        }
+    }
+    EnvFrameLookupCache& operator=(const EnvFrameLookupCache& other) noexcept {
+        if (this == &other)
+            return *this;
+        std::shared_ptr<const EnvFrameLookupIndex> snap;
+        if (other.ptr_.load(std::memory_order_acquire) != nullptr) {
+            while (other.build_lock_.exchange(1, std::memory_order_acquire) != 0) {
+            }
+            snap = other.owner_;
+            other.build_lock_.store(0, std::memory_order_release);
+        }
+        owner_ = std::move(snap);
+        ptr_.store(owner_.get(), std::memory_order_release);
+        return *this;
+    }
+    EnvFrameLookupCache(EnvFrameLookupCache&& other) noexcept {
+        owner_ = std::move(other.owner_);
+        ptr_.store(owner_.get(), std::memory_order_release);
+        other.ptr_.store(nullptr, std::memory_order_release);
+    }
+    EnvFrameLookupCache& operator=(EnvFrameLookupCache&& other) noexcept {
+        if (this == &other)
+            return *this;
+        owner_ = std::move(other.owner_);
+        ptr_.store(owner_.get(), std::memory_order_release);
+        other.ptr_.store(nullptr, std::memory_order_release);
+        return *this;
+    }
+    ~EnvFrameLookupCache() = default;
+
+    void reset() noexcept {
+        ptr_.store(nullptr, std::memory_order_release);
+        owner_.reset();
+    }
+
+    [[nodiscard]] const EnvFrameLookupIndex* load() const noexcept {
+        return ptr_.load(std::memory_order_acquire);
+    }
+
+private:
+    mutable std::shared_ptr<const EnvFrameLookupIndex> owner_;
+    mutable std::atomic<const EnvFrameLookupIndex*> ptr_{nullptr};
+    mutable std::atomic<std::uint8_t> build_lock_{0};
+
+    friend struct EnvFrame;
+};
+
 export struct EnvFrame {
+private:
+    // Issue #6119: 惰性扁平哈希索引缓存（私有，避免 module tidy 公共成员计数上升）
+    EnvFrameLookupCache lookup_index_cache_;
+
+public:
     EnvId parent_id = NULL_ENV_ID;
     const Primitives* primitives_ = nullptr;
     const aura::ast::StringPool* pool_ = nullptr;
@@ -2189,6 +2339,11 @@ public:
     [[nodiscard]] bool ensure_dual_path_consistent_fast() const noexcept;
     // Local-only lookup (no parent walk). Phase 2.2 will add
     // walk-aware variants alongside `Evaluator::walk_env_frames`.
+    // Issue #6119: 惰性扁平哈希索引缓存与查找辅助
+    void invalidate_lookup_index() noexcept { lookup_index_cache_.reset(); }
+    [[nodiscard]] const EnvFrameLookupIndex* ensure_lookup_index() const noexcept;
+    [[nodiscard]] std::optional<types::EvalValue>
+    lookup_local_name_only(std::string_view name) const;
     [[nodiscard]] std::optional<types::EvalValue> lookup_local(const std::string& n) const
         pre(!n.empty());
     [[nodiscard]] std::optional<types::EvalValue> lookup_local_by_symid(aura::ast::SymId s) const;
