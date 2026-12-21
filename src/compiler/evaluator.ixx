@@ -1046,8 +1046,63 @@ export_view_lookup(const ExportTableView& view, std::string_view name) noexcept 
 
 // Issue #6117: 不可变扁平开放寻址导出视图索引，将多模块 lookup_export_views 从 O(N_views *
 // N_transitive) 降至 O(1)。
-export struct ExportViewIndex {
-    struct Slot {
+export class ExportViewIndex {
+public:
+    enum class LookupStatus : std::uint8_t {
+        Miss = 0,
+        Hit = 1,
+        DetachedFallback = 2,
+    };
+
+    class LookupResult {
+    public:
+        LookupResult(LookupStatus result_status = LookupStatus::Miss,
+                     const ExportEntry* found_entry = nullptr) noexcept
+            : status_(result_status)
+            , entry_(found_entry) {}
+        [[nodiscard]] LookupStatus status() const noexcept { return status_; }
+        [[nodiscard]] const ExportEntry* entry() const noexcept { return entry_; }
+
+    private:
+        LookupStatus status_ = LookupStatus::Miss;
+        const ExportEntry* entry_ = nullptr;
+    };
+
+    [[nodiscard]] static constexpr std::uint64_t hash_name(std::string_view name) noexcept {
+        std::uint64_t name_hash = 14695981039346656037ULL;
+        for (const char character : name) {
+            name_hash ^= static_cast<unsigned char>(character);
+            name_hash *= 1099511628211ULL;
+        }
+        return name_hash;
+    }
+
+    [[nodiscard]] LookupResult lookup(std::string_view name) const noexcept {
+        if (slots_.empty())
+            return {LookupStatus::Miss, nullptr};
+        const std::uint64_t name_hash = hash_name(name);
+        std::size_t idx = static_cast<std::size_t>(name_hash) & mask_;
+        for (;;) {
+            const Slot& slot = slots_[idx];
+            if (slot.key_ptr == nullptr)
+                return {LookupStatus::Miss, nullptr};
+            if (slot.hash == name_hash && slot.key_len == name.size() &&
+                std::string_view(slot.key_ptr, slot.key_len) == name) {
+                if ((slot.table != nullptr &&
+                     slot.table->detached.load(std::memory_order_acquire)) ||
+                    (slot.owner != nullptr && slot.owner->detached.load(std::memory_order_acquire)))
+                    return {LookupStatus::DetachedFallback, nullptr};
+                return {LookupStatus::Hit, slot.entry};
+            }
+            idx = (idx + 1) & mask_;
+        }
+    }
+
+    [[nodiscard]] static std::shared_ptr<const ExportViewIndex>
+    build(std::span<const ExportTableView> views);
+
+private:
+    class Slot {
         std::uint64_t hash = 0;
         const char* key_ptr = nullptr;
         std::uint32_t key_len = 0;
@@ -1056,56 +1111,36 @@ export struct ExportViewIndex {
         // 挂载到 Env 的父视图所属表：传递视图的可见性同时取决于父表是否 detached
         // （export_view_lookup_entry 在父表 detached 时不查 transitive_views）。
         const ExportTable* owner = nullptr;
+        friend class ExportViewIndex;
     };
 
-    enum class LookupStatus : std::uint8_t {
-        Miss = 0,
-        Hit = 1,
-        DetachedFallback = 2,
-    };
-
-    struct LookupResult {
-        LookupStatus status = LookupStatus::Miss;
-        const ExportEntry* entry = nullptr;
-    };
-
-    [[nodiscard]] static constexpr std::uint64_t hash_name(std::string_view s) noexcept {
-        std::uint64_t h = 14695981039346656037ULL;
-        for (const char ch : s) {
-            h ^= static_cast<unsigned char>(ch);
-            h *= 1099511628211ULL;
-        }
-        return h;
-    }
-
-    std::vector<Slot> slots;
-    std::size_t mask = 0;
-    std::string prefixed_key_arena;
-    std::vector<std::shared_ptr<const ExportTable>> kept_tables;
-
-    [[nodiscard]] LookupResult lookup(std::string_view name) const noexcept {
-        if (slots.empty())
-            return {LookupStatus::Miss, nullptr};
-        const std::uint64_t h = hash_name(name);
-        std::size_t idx = static_cast<std::size_t>(h) & mask;
-        for (;;) {
-            const Slot& s = slots[idx];
-            if (s.key_ptr == nullptr)
-                return {LookupStatus::Miss, nullptr};
-            if (s.hash == h && s.key_len == name.size() &&
-                std::string_view(s.key_ptr, s.key_len) == name) {
-                if ((s.table != nullptr && s.table->detached.load(std::memory_order_acquire)) ||
-                    (s.owner != nullptr && s.owner->detached.load(std::memory_order_acquire)))
-                    return {LookupStatus::DetachedFallback, nullptr};
-                return {LookupStatus::Hit, s.entry};
-            }
-            idx = (idx + 1) & mask;
-        }
-    }
-
-    [[nodiscard]] static std::shared_ptr<const ExportViewIndex>
-    build(std::span<const ExportTableView> views);
+    std::vector<Slot> slots_;
+    std::size_t mask_ = 0;
+    std::string prefixed_key_arena_;
+    std::vector<std::shared_ptr<const ExportTable>> kept_tables_;
 };
+
+// Issue #6117: shared lookup path for capture snapshots and env frames. Kept as
+// a free helper so CapSnapshot stays an aggregate (all-public data fields).
+[[nodiscard]] inline std::optional<types::EvalValue>
+lookup_indexed_export_views(const std::vector<ExportTableView>& export_views,
+                            const std::shared_ptr<const ExportViewIndex>& export_view_index,
+                            std::string_view name) noexcept {
+    if (export_views.empty())
+        return std::nullopt;
+    if (export_view_index) {
+        const auto result = export_view_index->lookup(name);
+        if (result.status() == ExportViewIndex::LookupStatus::Hit)
+            return result.entry()->value;
+        if (result.status() == ExportViewIndex::LookupStatus::Miss)
+            return std::nullopt;
+    }
+    for (auto vit = export_views.rbegin(); vit != export_views.rend(); ++vit) {
+        if (auto val = export_view_lookup(*vit, name))
+            return val;
+    }
+    return std::nullopt;
+}
 
 
 export class Env final {
@@ -1878,23 +1913,6 @@ export struct CapSnapshot {
     bool has_linear = false;
     std::vector<ExportTableView> export_views_;
     std::shared_ptr<const ExportViewIndex> export_view_index_;
-    [[nodiscard]] std::optional<types::EvalValue>
-    lookup_export_views(std::string_view name) const noexcept {
-        if (export_views_.empty())
-            return std::nullopt;
-        if (export_view_index_) {
-            const auto res = export_view_index_->lookup(name);
-            if (res.status == ExportViewIndex::LookupStatus::Hit)
-                return res.entry->value;
-            if (res.status == ExportViewIndex::LookupStatus::Miss)
-                return std::nullopt;
-        }
-        for (auto vit = export_views_.rbegin(); vit != export_views_.rend(); ++vit) {
-            if (auto val = export_view_lookup(*vit, name))
-                return val;
-        }
-        return std::nullopt;
-    }
     std::shared_ptr<const CapSnapshot> parent;
 };
 
@@ -2059,6 +2077,7 @@ export struct EnvFrame {
 
 private:
     CopyableAtomicU64 has_cap_snap_{0};
+    std::shared_ptr<const ExportViewIndex> export_view_index_;
 
 public:
     // Issue #1903: back-pointer to owning Evaluator. Used by
@@ -2086,6 +2105,13 @@ public:
     // route counter bumps through the Evaluator.
     void set_owner(Evaluator* e) noexcept { owner_ = e; }
     [[nodiscard]] Evaluator* owner() const noexcept { return owner_; }
+    [[nodiscard]] const std::shared_ptr<const ExportViewIndex>& export_view_index() const noexcept {
+        return export_view_index_;
+    }
+    void set_export_view_index(std::shared_ptr<const ExportViewIndex> index) noexcept {
+        export_view_index_ = std::move(index);
+    }
+    void reset_export_view_index() noexcept { export_view_index_.reset(); }
 
     // P0 (EnvFrame SoA migration): removed raw cells_ pointer.
     // EnvFrame is now pure data (bindings + parent_id index).
@@ -2107,23 +2133,9 @@ public:
     std::vector<std::uint8_t> bindings_linear_ownership_state_;
     // Issue #6101: 捕获源 Env 挂载的只读导出表视图（仅拷贝轻量 shared_ptr 列表）
     std::vector<ExportTableView> export_views_;
-    std::shared_ptr<const ExportViewIndex> export_view_index_;
     [[nodiscard]] std::optional<types::EvalValue>
     lookup_export_views(std::string_view name) const noexcept {
-        if (export_views_.empty())
-            return std::nullopt;
-        if (export_view_index_) {
-            const auto res = export_view_index_->lookup(name);
-            if (res.status == ExportViewIndex::LookupStatus::Hit)
-                return res.entry->value;
-            if (res.status == ExportViewIndex::LookupStatus::Miss)
-                return std::nullopt;
-        }
-        for (std::size_t idx = export_views_.size(); idx > 0; --idx) {
-            if (auto val = export_view_lookup(export_views_[idx - 1], name))
-                return val;
-        }
-        return std::nullopt;
+        return lookup_indexed_export_views(export_views_, export_view_index_, name);
     }
     // Issue #4373: set by the Lambda walker's #4350/#4474
     // top_capture_is_live_safe branch — this frame is an EMPTY capture

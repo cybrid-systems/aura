@@ -639,7 +639,8 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
         for (const CapSnapshot* snap = cap_snap_.get(); snap; snap = snap->parent.get()) {
             if (auto it = snap->name_index_.find(n); it != snap->name_index_.end())
                 return snap->bindings_[it->second].second;
-            if (auto v = snap->lookup_export_views(n))
+            if (auto v =
+                    lookup_indexed_export_views(snap->export_views_, snap->export_view_index_, n))
                 return v;
         }
     }
@@ -740,7 +741,8 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                      snap = snap->parent.get()) {
                     if (auto it = snap->name_index_.find(n); it != snap->name_index_.end())
                         return snap->bindings_[it->second].second;
-                    if (auto v = snap->lookup_export_views(n))
+                    if (auto v = lookup_indexed_export_views(snap->export_views_,
+                                                             snap->export_view_index_, n))
                         return v;
                 }
             }
@@ -1693,14 +1695,14 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
     std::size_t prefixed_bytes = 0;
     std::unordered_set<const ExportTable*> seen_tables;
     seen_tables.reserve(dedup.size() * 2 + 1);
-    out->kept_tables.reserve(dedup.size());
+    out->kept_tables_.reserve(dedup.size());
     for (const FlatView& fv : dedup) {
         const ExportTableView* vp = fv.view;
         const ExportTable& tbl = *vp->table;
         if (fv.owner && *fv.owner && seen_tables.insert(fv.owner->get()).second)
-            out->kept_tables.push_back(*fv.owner);
+            out->kept_tables_.push_back(*fv.owner);
         if (seen_tables.insert(&tbl).second)
-            out->kept_tables.push_back(vp->table);
+            out->kept_tables_.push_back(vp->table);
         upper_keys += tbl.entries.size();
         if (!vp->prefix.empty()) {
             for (const auto& entry : tbl.entries) {
@@ -1719,34 +1721,34 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
     const std::size_t min_cap = upper_keys * 2;
     while (cap < min_cap)
         cap <<= 1;
-    out->slots.resize(cap);
-    out->mask = cap - 1;
-    out->prefixed_key_arena.reserve(prefixed_bytes);
+    out->slots_.resize(cap);
+    out->mask_ = cap - 1;
+    out->prefixed_key_arena_.reserve(prefixed_bytes);
 
     auto put = [&](std::string_view key, const ExportEntry* entry, const ExportTable* tbl,
                    const ExportTable* owner) {
-        const std::uint64_t h = ExportViewIndex::hash_name(key);
-        std::size_t idx = static_cast<std::size_t>(h) & out->mask;
+        const std::uint64_t name_hash = ExportViewIndex::hash_name(key);
+        std::size_t idx = static_cast<std::size_t>(name_hash) & out->mask_;
         for (;;) {
-            Slot& s = out->slots[idx];
-            if (s.key_ptr == nullptr) {
-                s.hash = h;
-                s.key_ptr = key.data();
-                s.key_len = static_cast<std::uint32_t>(key.size());
-                s.entry = entry;
-                s.table = tbl;
-                s.owner = owner;
+            Slot& slot = out->slots_[idx];
+            if (slot.key_ptr == nullptr) {
+                slot.hash = name_hash;
+                slot.key_ptr = key.data();
+                slot.key_len = static_cast<std::uint32_t>(key.size());
+                slot.entry = entry;
+                slot.table = tbl;
+                slot.owner = owner;
                 return;
             }
-            if (s.hash == h && s.key_len == key.size() &&
-                std::string_view(s.key_ptr, s.key_len) == key) {
+            if (slot.hash == name_hash && slot.key_len == key.size() &&
+                std::string_view(slot.key_ptr, slot.key_len) == key) {
                 // 后写入覆盖先写入（保持后 require 优先 / 同视图前缀优先语义）
-                s.entry = entry;
-                s.table = tbl;
-                s.owner = owner;
+                slot.entry = entry;
+                slot.table = tbl;
+                slot.owner = owner;
                 return;
             }
-            idx = (idx + 1) & out->mask;
+            idx = (idx + 1) & out->mask_;
         }
     };
 
@@ -1763,12 +1765,12 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
             for (const auto& entry : tbl->entries) {
                 if (entry.name.empty())
                     continue;
-                const std::size_t off = out->prefixed_key_arena.size();
-                out->prefixed_key_arena.append(pref);
-                out->prefixed_key_arena.append(entry.name);
-                const std::string_view k(out->prefixed_key_arena.data() + off,
-                                         pref.size() + entry.name.size());
-                put(k, &entry, tbl, owner);
+                const std::size_t offset = out->prefixed_key_arena_.size();
+                out->prefixed_key_arena_.append(pref);
+                out->prefixed_key_arena_.append(entry.name);
+                const std::string_view key_view(out->prefixed_key_arena_.data() + offset,
+                                                pref.size() + entry.name.size());
+                put(key_view, &entry, tbl, owner);
             }
         }
     }
@@ -1814,10 +1816,10 @@ const ExportEntry* Env::lookup_export_views_entry(std::string_view n) const noex
     if (export_views_.empty())
         return nullptr;
     if (const auto* idx = ensure_export_view_index()) {
-        const auto res = idx->lookup(n);
-        if (res.status == ExportViewIndex::LookupStatus::Hit)
-            return res.entry;
-        if (res.status == ExportViewIndex::LookupStatus::Miss)
+        const auto result = idx->lookup(n);
+        if (result.status() == ExportViewIndex::LookupStatus::Hit)
+            return result.entry();
+        if (result.status() == ExportViewIndex::LookupStatus::Miss)
             return nullptr;
         // DetachedFallback: 某视图已被 gc_module 卸载，回退至精确倒序扫描以命中下层未卸载导出
     }
@@ -1924,7 +1926,8 @@ std::optional<types::EvalValue> Env::lookup_by_symid(aura::ast::SymId s) const {
         for (const CapSnapshot* snap = cap_snap_.get(); snap; snap = snap->parent.get()) {
             if (auto it = snap->name_index_.find(name); it != snap->name_index_.end())
                 return snap->bindings_[it->second].second;
-            if (auto v = snap->lookup_export_views(name))
+            if (auto v = lookup_indexed_export_views(snap->export_views_, snap->export_view_index_,
+                                                     name))
                 return v;
         }
     }
@@ -2361,7 +2364,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         fr.bindings_linear_ownership_state_.clear();
         if (!fr.export_views_.empty())
             fr.export_views_.clear();
-        fr.export_view_index_.reset();
+        fr.reset_export_view_index();
         fr.parent_id = parent_id;
         fr.primitives_ = primitives;
         fr.pool_ = nullptr;
@@ -2551,7 +2554,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     auto bs = e.bindings();
     fr.bindings_.assign(bs.begin(), bs.end());
     fr.export_views_ = e.export_views();
-    fr.export_view_index_ = e.snapshot_export_view_index();
+    fr.set_export_view_index(e.snapshot_export_view_index());
     // Issue #4351/#4352: record the pool the SymId keys were interned in.
     // SymIds are pool-local; a raw-id match against keys from a DIFFERENT
     // pool is a collision (e.g. `cons`@loaded-pool == `foldl`@prelude-pool
@@ -2834,8 +2837,8 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
         ns->bindings_ = cfr.bindings_;
         ns->export_views_ = cfr.export_views_;
         ns->export_view_index_ =
-            cfr.export_view_index_
-                ? cfr.export_view_index_
+            cfr.export_view_index()
+                ? cfr.export_view_index()
                 : (!ns->export_views_.empty() ? ExportViewIndex::build(ns->export_views_)
                                               : nullptr);
         ns->symid_index_.reserve(ns->bindings_symid_.size() * 2 + 1);
@@ -6174,7 +6177,8 @@ static bool cap_snap_cell(const std::shared_ptr<const CapSnapshot>& root, std::s
                 cell_out = as_cell_id(bound);
             return true;
         }
-        if (auto val = snap->lookup_export_views(n)) {
+        if (auto val =
+                lookup_indexed_export_views(snap->export_views_, snap->export_view_index_, n)) {
             if (is_cell(*val))
                 cell_out = as_cell_id(*val);
             return true;
