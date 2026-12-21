@@ -61,9 +61,7 @@ module;
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#ifndef AURA_BUILD_GIT_SHA
-#define AURA_BUILD_GIT_SHA "unknown"
-#endif
+#include "aura_build_info.h" // Issue #6159: build-time generated git sha
 #include <poll.h>
 #include <ctime> // Issue #6030: tier2 upgrade short-script CPU gate
 #include "serve/fiber.h"

@@ -206,6 +206,21 @@ CASES = (
         "cli_build_info.ResolveGitSha.test_scripts_pass_sha_and_image_label",
     ),
     (
+        6159,
+        "test_resolution_priority_and_no_rewrite",
+        "cli_build_info.BuildInfoHeader.test_resolution_priority_and_no_rewrite",
+    ),
+    (
+        6159,
+        "test_non_git_unknown_and_required_fail_closed",
+        "cli_build_info.BuildInfoHeader.test_non_git_unknown_and_required_fail_closed",
+    ),
+    (
+        6159,
+        "test_incremental_rebuild_tracks_head",
+        "cli_build_info.BuildInfoHeader.test_incremental_rebuild_tracks_head",
+    ),
+    (
         5170,
         "test_preset_dev_before_serve_grants_write",
         "cli_mode_order.TestIssue5170ModeOrder.test_preset_dev_before_serve_grants_write",

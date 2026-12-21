@@ -110,6 +110,12 @@ function(aura_target_cxx_modules TARGET)
     endif()
 
     target_sources(${TARGET} PUBLIC FILE_SET CXX_MODULES BASE_DIRS src FILES ${_module_files})
+    # Issue #6159: service.ixx (and main.cpp on aura) includes the build-time
+    # generated git-sha header; make the generator run before any compile/scan.
+    if(TARGET aura_build_info)
+        add_dependencies(${TARGET} aura_build_info)
+        target_include_directories(${TARGET} PRIVATE ${AURA_BUILD_INFO_DIR})
+    endif()
 endfunction()
 
 # Shared -fcontracts flags for contract_handler / contract_stub.

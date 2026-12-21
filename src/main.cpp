@@ -1,3 +1,4 @@
+#include "aura_build_info.h"       // Issue #6159: build-time generated git sha
 #include "core/escape_analysis.hh" // Issue #5735: --dump-ir escape annotations
 #include "core/boot_timing.hh"
 #include "core/runtime_config.hh"
@@ -1316,9 +1317,6 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
 
 #ifndef AURA_BUILD_VERSION
 #define AURA_BUILD_VERSION "dev"
-#endif
-#ifndef AURA_BUILD_GIT_SHA
-#define AURA_BUILD_GIT_SHA "unknown"
 #endif
 
 

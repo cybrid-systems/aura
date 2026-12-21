@@ -319,28 +319,17 @@ if(NOT DEFINED AURA_BUILD_VERSION)
         set(AURA_BUILD_VERSION "dev")
     endif()
 endif()
-# #5067: prefer an explicit sha (release workflow sets AURA_GIT_SHA /
-# -DAURA_BUILD_GIT_SHA from GITHUB_SHA). git rev-parse in the release
-# container failed with "dubious ownership" and the package shipped
-# "commit unknown". Full hash, not a 9-char abbreviation.
-if(NOT DEFINED AURA_BUILD_GIT_SHA OR AURA_BUILD_GIT_SHA STREQUAL "")
-    if(DEFINED ENV{AURA_GIT_SHA} AND NOT "$ENV{AURA_GIT_SHA}" STREQUAL "")
-        set(AURA_BUILD_GIT_SHA "$ENV{AURA_GIT_SHA}")
-    else()
-        execute_process(COMMAND git -C "${CMAKE_SOURCE_DIR}" rev-parse HEAD
-            OUTPUT_VARIABLE AURA_BUILD_GIT_SHA OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    endif()
-endif()
-if(AURA_BUILD_GIT_SHA STREQUAL "")
-    set(AURA_BUILD_GIT_SHA "unknown")
-endif()
+# #5067/#6159: the git sha is resolved at BUILD time into a generated header
+# (cmake/AuraBuildInfo.cmake), not baked into CMakeCache at configure time.
+# Priority stays explicit -D > $AURA_GIT_SHA > git rev-parse HEAD > unknown.
+# An explicit -D applies to this configure only; the cache entry is cleared so
+# a later plain reconfigure tracks HEAD again (pass -D again to pin a sha).
+include(${CMAKE_SOURCE_DIR}/cmake/AuraBuildInfoTarget.cmake)
+aura_setup_build_info()
 set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-    "AURA_BUILD_VERSION=\"${AURA_BUILD_VERSION}\"" "AURA_BUILD_GIT_SHA=\"${AURA_BUILD_GIT_SHA}\"")
-# Issue #5213: module disk-cache keys must change with the binary. The
-# compiler module does not compile main.cpp, so the same SHA is attached
-# to the service TU that builds the cache path.
-set_property(SOURCE src/compiler/service.ixx APPEND PROPERTY COMPILE_DEFINITIONS
-    "AURA_BUILD_GIT_SHA=\"${AURA_BUILD_GIT_SHA}\"")
+    "AURA_BUILD_VERSION=\"${AURA_BUILD_VERSION}\"")
+# Issue #5213: module disk-cache keys must change with the binary; both
+# main.cpp and service.ixx include the build-time generated SHA header.
 # Issue #5036: the REPL banner prints the same version token as
 # `aura --version`, so the REPL TU needs the same definition.
 set_property(SOURCE src/repl/repl.cppm APPEND PROPERTY COMPILE_DEFINITIONS
