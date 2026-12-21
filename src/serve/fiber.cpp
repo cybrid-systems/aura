@@ -179,6 +179,9 @@ extern "C" int aura_force_safepoint_on_orphan_enabled_default() __attribute__((w
 extern "C" void** aura_ext_current_roots_slot() noexcept {
     return g_current_fiber != nullptr ? g_current_fiber->ext_call_roots_slot() : nullptr;
 }
+extern "C" void** aura_ext_current_host_slot() noexcept {
+    return g_current_fiber != nullptr ? g_current_fiber->ext_host_binding_slot() : nullptr;
+}
 extern "C" void aura_orch_note_residual_body_age_ms(std::uint64_t age_ms) __attribute__((weak));
 extern "C" void aura_orch_bump_force_safepoint_on_orphan_total() __attribute__((weak));
 

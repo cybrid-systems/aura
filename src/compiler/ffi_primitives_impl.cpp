@@ -8,6 +8,7 @@
 // multiple evaluators with independent FFI state.
 
 module;
+#include "compiler/ext_host_frame.hh"     // Issue #6164: fiber-local ext host frame
 #include "compiler/ffi_addr.hh"           // #4936 named FFI address conversions
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
@@ -140,21 +141,21 @@ void FFIRuntime::register_primitives(RegisterFn add,
     register_pin_primitives(add);
 }
 
-// Issue #6010: per-Evaluator host bindings. Extensions run on the calling
-// thread (or a captured blocking-worker binding), so the active host is a
-// TLS stack instead of three process-global last-writer-wins pointers. The
-// registry lets JIT-fast extension calls find the owning Evaluator from
-// aura_jit_get_ffi_fast_owner()'s string_heap key; unregister runs in
-// ~Evaluator so destruction cannot leave dangling host pointers.
+// Issue #6010 / #6164: per-Evaluator host bindings that follow the logical
+// fiber across worker thread switches (via Fiber::ext_host_binding_), falling
+// back to a thread-local head outside a fiber. Intrusive stack frames avoid
+// heap allocation and fiber-switch copying. The registry lets JIT-fast
+// extension calls find the owning Evaluator from aura_jit_get_ffi_fast_owner()'s
+// string_heap key; unregister runs in ~Evaluator so destruction cannot leave
+// dangling host pointers.
 namespace {
     struct ExtHostBinding {
         FFIRuntime* runtime = nullptr;
         ::aura::compiler::LockedStringHeap* strings = nullptr;
         std::vector<void*>* opaques = nullptr;
     };
-    constexpr std::size_t kExtHostBindingStackMax = 64;
-    thread_local std::array<ExtHostBinding, kExtHostBindingStackMax> t_ext_host_stack{};
-    thread_local std::size_t t_ext_host_depth = 0;
+    extern "C" void** aura_ext_current_host_slot() noexcept __attribute__((weak));
+    thread_local void* t_ext_host_head = nullptr;
     std::mutex g_ext_host_registry_mu;
     std::unordered_map<const void*, ExtHostBinding> g_ext_host_registry;
     std::atomic<std::uint64_t> g_ext_host_registry_gen{0};
@@ -169,44 +170,70 @@ namespace {
     thread_local std::uint64_t t_ext_implicit_gen = 0;
     thread_local bool t_ext_implicit_valid = false;
 
-    [[nodiscard]] const ExtHostBinding* ext_host_current_binding() noexcept {
-        if (t_ext_host_depth != 0)
-            return &t_ext_host_stack[t_ext_host_depth - 1];
-        if (t_ext_implicit_valid) {
-            if (g_ext_host_registry_gen.load(std::memory_order_acquire) == t_ext_implicit_gen)
-                return &t_ext_implicit_binding;
-            t_ext_implicit_valid = false;
-        }
+    [[nodiscard]] void** ext_host_fiber_slot() noexcept {
+        if (aura_ext_current_host_slot != nullptr)
+            return aura_ext_current_host_slot();
         return nullptr;
     }
+    [[nodiscard]] void** ext_host_head_slot() noexcept {
+        if (void** slot = ext_host_fiber_slot(); slot != nullptr)
+            return slot;
+        return &t_ext_host_head;
+    }
+    [[nodiscard]] const AuraExtHostFrame* ext_host_current_frame() noexcept {
+        return static_cast<const AuraExtHostFrame*>(*ext_host_head_slot());
+    }
+    [[nodiscard]] ExtHostBinding ext_host_current_binding_value() noexcept {
+        if (const auto* frame = ext_host_current_frame(); frame != nullptr) {
+            return ExtHostBinding{
+                static_cast<FFIRuntime*>(frame->runtime),
+                static_cast<::aura::compiler::LockedStringHeap*>(frame->strings),
+                static_cast<std::vector<void*>*>(frame->opaques),
+            };
+        }
+        if (t_ext_implicit_valid) {
+            if (g_ext_host_registry_gen.load(std::memory_order_acquire) == t_ext_implicit_gen)
+                return t_ext_implicit_binding;
+            t_ext_implicit_valid = false;
+        }
+        return ExtHostBinding{};
+    }
     [[nodiscard]] FFIRuntime* ext_host_runtime() noexcept {
-        const auto* b = ext_host_current_binding();
-        return b != nullptr ? b->runtime : nullptr;
+        if (const auto* frame = ext_host_current_frame(); frame != nullptr)
+            return static_cast<FFIRuntime*>(frame->runtime);
+        return ext_host_current_binding_value().runtime;
     }
     [[nodiscard]] ::aura::compiler::LockedStringHeap* ext_host_strings() noexcept {
-        const auto* b = ext_host_current_binding();
-        return b != nullptr ? b->strings : nullptr;
+        if (const auto* frame = ext_host_current_frame(); frame != nullptr)
+            return static_cast<::aura::compiler::LockedStringHeap*>(frame->strings);
+        return ext_host_current_binding_value().strings;
     }
     [[nodiscard]] std::vector<void*>* ext_host_opaques() noexcept {
-        const auto* b = ext_host_current_binding();
-        return b != nullptr ? b->opaques : nullptr;
+        if (const auto* frame = ext_host_current_frame(); frame != nullptr)
+            return static_cast<std::vector<void*>*>(frame->opaques);
+        return ext_host_current_binding_value().opaques;
     }
-    [[nodiscard]] bool ext_host_push_if_needed_impl(FFIRuntime* runtime,
-                                                    ::aura::compiler::LockedStringHeap* strings,
-                                                    std::vector<void*>* opaques) noexcept {
-        if (t_ext_host_depth != 0) {
-            const auto& cur = t_ext_host_stack[t_ext_host_depth - 1];
-            if (cur.runtime == runtime && cur.strings == strings && cur.opaques == opaques)
-                return false;
-        }
-        if (t_ext_host_depth >= kExtHostBindingStackMax)
+    [[nodiscard]] bool ext_host_push_frame_if_needed_impl(AuraExtHostFrame* frame, void* runtime,
+                                                          void* strings, void* opaques) noexcept {
+        contract_assert(frame != nullptr);
+        void** slot = ext_host_head_slot();
+        const auto* cur = static_cast<const AuraExtHostFrame*>(*slot);
+        if (cur != nullptr && cur->runtime == runtime && cur->strings == strings &&
+            cur->opaques == opaques)
             return false;
-        t_ext_host_stack[t_ext_host_depth++] = ExtHostBinding{runtime, strings, opaques};
+        frame->runtime = runtime;
+        frame->strings = strings;
+        frame->opaques = opaques;
+        frame->prev = cur;
+        *slot = frame;
         return true;
     }
-    void ext_host_pop_impl() noexcept {
-        if (t_ext_host_depth != 0)
-            --t_ext_host_depth;
+    void ext_host_pop_frame_impl(const AuraExtHostFrame* frame) noexcept {
+        contract_assert(frame != nullptr);
+        void** slot = ext_host_head_slot();
+        contract_assert(*slot == frame);
+        if (*slot == frame)
+            *slot = const_cast<AuraExtHostFrame*>(frame->prev);
     }
     [[nodiscard]] ExtHostBinding ext_host_lookup_by_owner(const void* owner) noexcept {
         const auto gen = g_ext_host_registry_gen.load(std::memory_order_acquire);
@@ -242,8 +269,8 @@ namespace {
         t_ext_implicit_valid = found.runtime != nullptr;
     }
     [[nodiscard]] ExtHostBinding ext_host_resolve_binding() noexcept {
-        if (const auto* cur = ext_host_current_binding(); cur != nullptr && cur->runtime != nullptr)
-            return *cur;
+        if (const ExtHostBinding cur = ext_host_current_binding_value(); cur.runtime != nullptr)
+            return cur;
         const void* owner = nullptr;
         if (aura_jit_get_ffi_fast_owner != nullptr)
             owner = aura_jit_get_ffi_fast_owner();
@@ -255,42 +282,55 @@ namespace {
     public:
         explicit ExtHostBindingScope(const ExtHostBinding& binding) noexcept {
             if (binding.runtime != nullptr)
-                pushed_ =
-                    ext_host_push_if_needed_impl(binding.runtime, binding.strings, binding.opaques);
+                pushed_ = ext_host_push_frame_if_needed_impl(&frame_, binding.runtime,
+                                                             binding.strings, binding.opaques);
         }
         ~ExtHostBindingScope() {
             if (pushed_)
-                ext_host_pop_impl();
+                ext_host_pop_frame_impl(&frame_);
         }
         ExtHostBindingScope(const ExtHostBindingScope&) = delete;
         ExtHostBindingScope& operator=(const ExtHostBindingScope&) = delete;
 
     private:
+        AuraExtHostFrame frame_{};
         bool pushed_ = false;
     };
-    // Hot-path scope for aura_ext_invoke: if a thread-local or stack binding
-    // is already active, both constructor and destructor are no-ops.
+    // Hot-path scope for aura_ext_invoke: if a fiber binding is already active
+    // (or outside a fiber, a stack/implicit binding is active), both constructor
+    // and destructor are no-ops. Inside a fiber without a frame (e.g. JIT-fast
+    // call outside eval_flat), binds the fiber slot so wait_fd cross-worker
+    // resumes retain the host binding (#6164).
     class ExtHostCallScope {
     public:
         ExtHostCallScope() noexcept {
-            if (ext_host_current_binding() != nullptr)
+            if (void** fiber_slot = ext_host_fiber_slot(); fiber_slot != nullptr) {
+                if (*fiber_slot != nullptr)
+                    return;
+                const ExtHostBinding binding = ext_host_resolve_binding();
+                if (binding.runtime != nullptr)
+                    pushed_ = ext_host_push_frame_if_needed_impl(&frame_, binding.runtime,
+                                                                 binding.strings, binding.opaques);
+                return;
+            }
+            if (ext_host_current_binding_value().runtime != nullptr)
                 return;
             const ExtHostBinding binding = ext_host_resolve_binding();
             if (binding.runtime != nullptr)
-                pushed_ =
-                    ext_host_push_if_needed_impl(binding.runtime, binding.strings, binding.opaques);
+                pushed_ = ext_host_push_frame_if_needed_impl(&frame_, binding.runtime,
+                                                             binding.strings, binding.opaques);
         }
         ~ExtHostCallScope() {
             if (pushed_)
-                ext_host_pop_impl();
+                ext_host_pop_frame_impl(&frame_);
         }
         ExtHostCallScope(const ExtHostCallScope&) = delete;
         ExtHostCallScope& operator=(const ExtHostCallScope&) = delete;
 
     private:
+        AuraExtHostFrame frame_{};
         bool pushed_ = false;
     };
-    thread_local int g_ext_string_mode = 0;
     thread_local std::string g_ext_text;
 
     // ── Issue #5702: BLOCKING calls on an offload thread ─────────────
@@ -364,15 +404,14 @@ namespace {
     extern "C" const char* aura_jit_pool_string_len(std::size_t index, std::size_t* out_len);
 } // namespace
 
-// Issue #6010: evaluator-side scope hooks and teardown registration.
-extern "C" bool aura_ext_host_push_if_needed(void* runtime, void* strings, void* opaques) noexcept {
-    return ext_host_push_if_needed_impl(static_cast<FFIRuntime*>(runtime),
-                                        static_cast<::aura::compiler::LockedStringHeap*>(strings),
-                                        static_cast<std::vector<void*>*>(opaques));
+// Issue #6010 / #6164: evaluator-side scope hooks and teardown registration.
+extern "C" bool aura_ext_host_push_frame_if_needed(AuraExtHostFrame* frame, void* runtime,
+                                                   void* strings, void* opaques) noexcept {
+    return ext_host_push_frame_if_needed_impl(frame, runtime, strings, opaques);
 }
 
-extern "C" void aura_ext_host_pop() noexcept {
-    ext_host_pop_impl();
+extern "C" void aura_ext_host_pop_frame(const AuraExtHostFrame* frame) noexcept {
+    ext_host_pop_frame_impl(frame);
 }
 
 extern "C" void aura_ext_unregister_host(void* strings) noexcept {
@@ -454,6 +493,7 @@ namespace {
     }
 
     void ext_keep_eval(aura_v value); // Issue #5841, defined below
+    [[nodiscard]] int current_ext_string_mode() noexcept;
 
     extern "C" aura_v aura_ext_host_make_string(const char* bytes, std::size_t len) {
         try {
@@ -464,7 +504,7 @@ namespace {
                 item.text.assign(bytes != nullptr ? bytes : "", bytes != nullptr ? len : 0);
                 return ext_defer(std::move(item));
             }
-            if (g_ext_string_mode == 1)
+            if (current_ext_string_mode() == 1)
                 return aura_alloc_string_len(bytes != nullptr ? bytes : "",
                                              bytes != nullptr ? len : 0);
             ext_ensure_roots_frame();
@@ -510,7 +550,7 @@ namespace {
             if (!AURA_IS_STRING(value) || AURA_STRING_SPACE(value) != 0)
                 return -1;
             const auto index = static_cast<std::size_t>(AURA_STRING_SLOT(value));
-            if (g_ext_string_mode == 1) {
+            if (current_ext_string_mode() == 1) {
                 std::size_t text_len = 0;
                 const char* text = aura_jit_pool_string_len(index, &text_len);
                 if (text == nullptr)
@@ -563,6 +603,7 @@ namespace {
         // Empty (no allocation) for calls that make no heap values.
         std::vector<std::int64_t> pending;
         std::vector<std::int64_t> jit_pairs;
+        int string_mode = 0;
         bool jit_pushed = false;
     };
     thread_local ExtCallRoots* t_ext_roots = nullptr;
@@ -583,6 +624,11 @@ namespace {
         }
         t_ext_roots = roots;
     }
+    [[nodiscard]] int current_ext_string_mode() noexcept {
+        if (const auto* roots = current_ext_roots(); roots != nullptr)
+            return roots->string_mode;
+        return 0;
+    }
     void ext_flush_roots(ExtCallRoots& roots);
 } // namespace
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count)
@@ -594,8 +640,9 @@ namespace {
     // result materialization) on this thread.
     class ExtCallRootScope {
     public:
-        ExtCallRootScope()
+        explicit ExtCallRootScope(int string_mode = 0)
             : previous_(current_ext_roots()) {
+            roots_.string_mode = string_mode;
             set_current_ext_roots(&roots_);
         }
         ~ExtCallRootScope() {
@@ -664,7 +711,7 @@ namespace {
             return ext_host_error(as_list ? "make_list: null items" : "make_vector: null items");
         if (len > std::numeric_limits<std::uint32_t>::max())
             return ext_host_error(as_list ? "make_list: too long" : "make_vector: too long");
-        if (as_list && g_ext_string_mode == 1 && aura_alloc_pair != nullptr &&
+        if (as_list && current_ext_string_mode() == 1 && aura_alloc_pair != nullptr &&
             aura_pair_roots_push != nullptr && aura_pair_roots_pop != nullptr) {
             // --jit: the program's lists are JIT pairs (aura_jit_list).
             std::int64_t tail = AURA_V_VOID;
@@ -707,8 +754,8 @@ namespace {
             // --jit: make_string returned a JIT-pool string; evaluator
             // containers hold evaluator-heap strings (the PrimCall bridge,
             // convert_str_for_eval, does the same for JIT-built vectors).
-            if (g_ext_string_mode == 1 && AURA_IS_STRING(word) && AURA_STRING_SPACE(word) == 0 &&
-                ext_host_strings() != nullptr) {
+            if (current_ext_string_mode() == 1 && AURA_IS_STRING(word) &&
+                AURA_STRING_SPACE(word) == 0 && ext_host_strings() != nullptr) {
                 std::size_t text_len = 0;
                 const char* text = aura_jit_pool_string_len(
                     static_cast<std::size_t>(AURA_STRING_SLOT(word)), &text_len);
@@ -771,8 +818,9 @@ namespace {
                 return ext_host_error("make_rows: too many cells");
             if (nrows == 0)
                 return AURA_V_VOID;
-            const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
-                              ext_host_runtime() != nullptr && ext_host_runtime()->has_ext_rows();
+            const bool fast = g_ext_call == nullptr && current_ext_string_mode() != 1 &&
+                              ncols != 0 && ext_host_runtime() != nullptr &&
+                              ext_host_runtime()->has_ext_rows();
             if (!fast) {
                 std::vector<aura_v> heads(nrows);
                 for (std::size_t r = 0; r < nrows; ++r) {
@@ -1025,8 +1073,8 @@ namespace {
             if (nrows == 0)
                 return AURA_V_VOID;
             const std::size_t n = nrows * ncols;
-            const bool fast = g_ext_call == nullptr && g_ext_string_mode != 1 && ncols != 0 &&
-                              ext_host_runtime() != nullptr &&
+            const bool fast = g_ext_call == nullptr && current_ext_string_mode() != 1 &&
+                              ncols != 0 && ext_host_runtime() != nullptr &&
                               ext_host_runtime()->has_ext_rows_typed();
             if (!fast) {
                 // BLOCKING / --jit / bare-runtime path: one validation pass,
@@ -1472,7 +1520,6 @@ namespace {
 // definition must not sit in the anonymous namespace.
 extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t nargs, int mode,
                                std::int64_t* out, char* err, std::size_t err_cap) {
-    const int previous = g_ext_string_mode;
     std::int64_t dummy = 0;
     const std::int64_t* argv = args != nullptr ? args : &dummy;
     if (out == nullptr || fn == nullptr) {
@@ -1481,22 +1528,18 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
         return -1;
     }
     const ExtHostCallScope host_scope;
-    g_ext_string_mode = mode;
-    // Issue #5841: values the extension makes stay rooted until it returns.
-    const ExtCallRootScope roots;
+    // Issue #5841 / #6164: values and string_mode stay rooted on the fiber until return.
+    const ExtCallRootScope roots(mode);
     try {
         using Tagged = std::int64_t (*)(const std::int64_t*, std::size_t);
         *out = fn_from_void<Tagged>(fn)(argv, nargs);
-        g_ext_string_mode = previous;
         return 0;
     } catch (const std::exception&) {
-        g_ext_string_mode = previous;
         if (err != nullptr && err_cap > 0)
             std::snprintf(err, err_cap, "error: extension raised an exception");
         return -1;
     } catch (...) {
         // [SILENCE-PRIM-#615] extern "C" must not throw; record the failure.
-        g_ext_string_mode = previous;
         if (err != nullptr && err_cap > 0)
             std::snprintf(err, err_cap, "error: extension raised an exception");
         return -1;

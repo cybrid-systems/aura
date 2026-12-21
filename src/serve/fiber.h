@@ -960,6 +960,9 @@ public:
     // Read by ffi_primitives_impl through an extern C hook so roots follow
     // the logical fiber without relying on worker-thread TLS across switches.
     void** ext_call_roots_slot() noexcept { return &ext_call_roots_; }
+    // Issue #6164: pointer slot for the active AuraExtHostFrame so extension
+    // host bindings follow the logical fiber across worker thread switches.
+    void** ext_host_binding_slot() noexcept { return &ext_host_binding_; }
 
     // Issue #4883: offload wait generation. A completion carries the
     // generation observed at submit time; a late completion for an older
@@ -1872,6 +1875,8 @@ private:
     // Issue #5950: active aura_ext ExtCallRootScope pointer while this fiber
     // is running; saved/cleared across switches like lock_depths_.
     void* ext_call_roots_ = nullptr;
+    // Issue #6164: active AuraExtHostFrame pointer while this fiber is running.
+    void* ext_host_binding_ = nullptr;
     std::atomic<std::uint64_t> assigned_tenant_id_{0};
     // Issue #3049: tenant id charged against ResourceQuota at spawn.
     std::atomic<std::uint64_t> quota_tenant_id_{0};

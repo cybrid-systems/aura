@@ -54,6 +54,11 @@ CASES = (
         "blocking handles resolved concurrently stay rooted under GC churn",
         "ExtOffload.test_blocking_handle_roots",
     ),
+    (
+        6164,
+        "FIBER_AWARE wait_fd cross-worker resume preserves ext host binding for containers and bytes",
+        "ExtOffload.test_fiber_aware_cross_worker_host_binding",
+    ),
 )
 
 _PRELUDE = """
@@ -266,6 +271,183 @@ class ExtOffload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             proc = _run(Path(td), body, workers=4)
             self._ok(proc)
+
+    def test_fiber_aware_cross_worker_host_binding(self) -> None:
+        # Issue #6164: an AURA_EXT_FIBER_AWARE extension that parks in wait_fd
+        # and resumes on a different worker OS thread must retain its host
+        # binding so make_vector / make_list / make_bytes / make_string succeed.
+        ext_src = r"""
+#define _GNU_SOURCE
+#include "aura_ext.h"
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+const uint32_t aura_ext_abi = AURA_EXT_ABI;
+const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+static const aura_host_api* g_host = NULL;
+
+struct poke_arg {
+    int wfd;
+    int delay_ms;
+};
+
+static void* poke_thread(void* p) {
+    struct poke_arg* a = (struct poke_arg*)p;
+    usleep((useconds_t)a->delay_ms * 1000u);
+    char b = 'x';
+    ssize_t n = write(a->wfd, &b, 1);
+    (void)n;
+    close(a->wfd);
+    free(a);
+    return NULL;
+}
+
+static long current_tid(void) {
+    return (long)syscall(SYS_gettid);
+}
+
+static aura_v fn_wait_and_build(const aura_v* args, size_t nargs) {
+    int64_t tag = 0;
+    if (nargs < 1 || g_host->as_int(args[0], &tag) != 0)
+        return g_host->make_error("bad tag");
+    int fds[2] = {-1, -1};
+    if (pipe(fds) != 0)
+        return g_host->make_error("pipe failed");
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    fcntl(fds[1], F_SETFL, O_NONBLOCK);
+
+    struct poke_arg* pa = (struct poke_arg*)malloc(sizeof(*pa));
+    if (!pa) {
+        close(fds[0]);
+        close(fds[1]);
+        return g_host->make_error("oom");
+    }
+    pa->wfd = fds[1];
+    pa->delay_ms = 15 + (int)((15 - (tag % 16)) * 3);
+    pthread_t th;
+    if (pthread_create(&th, NULL, poke_thread, pa) != 0) {
+        free(pa);
+        close(fds[0]);
+        close(fds[1]);
+        return g_host->make_error("pthread_create failed");
+    }
+    pthread_detach(th);
+
+    long before = current_tid();
+    int rc = g_host->wait_fd(fds[0], AURA_EXT_FD_READ, 5000);
+    if (rc != AURA_EXT_OK) {
+        close(fds[0]);
+        return g_host->make_error("wait_fd failed");
+    }
+    char buf[8];
+    ssize_t n = read(fds[0], buf, sizeof(buf));
+    (void)n;
+    close(fds[0]);
+    long after = current_tid();
+    int migrated = (before != after) ? 1 : 0;
+
+    aura_v s = g_host->make_string("ok", 2);
+    const uint8_t raw[3] = {0x41, 0x42, (uint8_t)(tag & 0xff)};
+    aura_v b = g_host->make_bytes(raw, 3);
+    aura_v litems[2] = {g_host->make_int(tag), s};
+    aura_v lst = g_host->make_list(litems, 2);
+    aura_v vitems[4] = {g_host->make_int(migrated), s, b, lst};
+    return g_host->make_vector(vitems, 4);
+}
+
+int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*)) {
+    g_host = host;
+    static const aura_prim_desc prims[] = {
+        {"wait_and_build", "(i64) -> any", 0, AURA_EXT_FIBER_AWARE, fn_wait_and_build},
+    };
+    reg(&prims[0]);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            c_path = work / "cross6164.c"
+            so_path = work / "cross6164.so"
+            c_path.write_text(ext_src)
+            built = subprocess.run(
+                [
+                    "gcc",
+                    "-shared",
+                    "-fPIC",
+                    "-O2",
+                    "-pthread",
+                    "-I",
+                    str(ROOT / "include"),
+                    str(c_path),
+                    "-o",
+                    str(so_path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(built.returncode, 0, built.stderr)
+
+            body = f"""
+(require "std/ffi" all:)
+(require "std/bytes" all:)
+(define img (ext:load "{so_path}" "cross6164"))
+(define wait-and-build (ext:func img "wait_and_build"))
+(define (check label got expected)
+  (if (equal? got expected)
+      #t
+      (begin
+        (display (string-append "FAIL " label ": got=" (format "~a" got)
+                                " expected=" (format "~a" expected) "\n"))
+        (error (string-append "check failed: " label)))))
+(define (run-one idx)
+  (let ((res (wait-and-build idx)))
+    (check "is-vec" (vector? res) #t)
+    (check "vec-len" (vector-length res) 4)
+    (check "str" (vector-ref res 1) "ok")
+    (check "bytes-len" (bytes-length (vector-ref res 2)) 3)
+    (check "bytes-b2" (bytes-ref (vector-ref res 2) 2) (modulo idx 256))
+    (check "list" (vector-ref res 3) (list idx "ok"))
+    (vector-ref res 0)))
+(define fs (map (lambda (i) (fiber:spawn (lambda () (run-one i)))) (iota 24)))
+(define migrated-count 0)
+(for-each (lambda (f) (set! migrated-count (+ migrated-count (fiber:join f)))) fs)
+(display (string-append "VAL migrated=" (number->string migrated-count) "\n"))
+(display "DONE\n")
+"""
+            script = work / "case6164.aura"
+            script.write_text(body)
+            env = dict(os.environ)
+            env.pop("AURA_PKG_INDEX", None)
+            env.pop("AURA_SANDBOX", None)
+            env["AURA_PIPELINE_STRICT"] = "0"
+            proc = subprocess.run(
+                [
+                    str(AURA_BIN),
+                    "--worker-threads=4",
+                    "--quiet",
+                    "--preset",
+                    "prod",
+                    "--grant",
+                    "ffi",
+                    "--fiber-backend=scheduler",
+                    str(script),
+                ],
+                cwd=work,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self._ok(proc)
+            vals = _values(proc.stdout)
+            migrated = int(vals.get("migrated", "0"))
+            print(f"cross6164_migrated={migrated}")
+            self.assertGreater(migrated, 0, f"expected cross-worker migrations, got {proc.stdout}")
 
 
 if __name__ == "__main__":

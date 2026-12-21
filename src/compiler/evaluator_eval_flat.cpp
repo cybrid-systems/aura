@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "compiler/ext_host_frame.hh"     // Issue #6164: fiber-local ext host frame
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "compiler/lock_order_audit.h"    // Issue #6046: no preempt under mutation locks
 #include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
@@ -79,9 +80,7 @@ extern "C" int aura_ext_invoke(void* fn, const std::int64_t* args, std::size_t n
 // Issue #5702: BLOCKING aura_ext call on the offload pool (ffi_primitives_impl.cpp).
 extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std::size_t nargs,
                                         std::int64_t* out, char* err, std::size_t err_cap);
-// Issue #6010: per-evaluator ext host binding scope (ffi_primitives_impl.cpp).
-extern "C" bool aura_ext_host_push_if_needed(void* runtime, void* strings, void* opaques) noexcept;
-extern "C" void aura_ext_host_pop() noexcept;
+// Issue #6010 / #6164: per-evaluator ext host binding scope (ext_host_frame.hh).
 extern "C" int aura_fiber_cancel_take_current() noexcept;
 
 // Issue #6019: cooperative scheduler-fiber time slice. Called from hot
@@ -161,16 +160,17 @@ namespace {
 class EvaluatorExtHostScope6010 {
 public:
     EvaluatorExtHostScope6010(void* runtime, void* strings, void* opaques) noexcept {
-        pushed_ = aura_ext_host_push_if_needed(runtime, strings, opaques);
+        pushed_ = aura_ext_host_push_frame_if_needed(&frame_, runtime, strings, opaques);
     }
     ~EvaluatorExtHostScope6010() {
         if (pushed_)
-            aura_ext_host_pop();
+            aura_ext_host_pop_frame(&frame_);
     }
     EvaluatorExtHostScope6010(const EvaluatorExtHostScope6010&) = delete;
     EvaluatorExtHostScope6010& operator=(const EvaluatorExtHostScope6010&) = delete;
 
 private:
+    ::aura::compiler::AuraExtHostFrame frame_{};
     bool pushed_ = false;
 };
 } // namespace
