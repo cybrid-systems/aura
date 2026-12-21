@@ -812,7 +812,18 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             // let-shadowing `gv` cell last. Forward scan returns the STALE
             // copy; last-match matches Env::lookup's local reverse-scan
             // and the symid scan below (rbegin) — shadowing semantics.
-            if (auto v = pfr.lookup_local_name_only(n)) {
+            if (pfr.bindings_.size() <= EnvFrameLookupIndex::kThreshold) {
+                for (auto it = pfr.bindings_.rbegin(); it != pfr.bindings_.rend(); ++it) {
+                    if (it->first == n) {
+                        if (is_cell(it->second)) {
+                            auto ci = as_cell_id(it->second);
+                            if (ci < owner_->cells().size())
+                                return owner_->cells()[ci];
+                        }
+                        return it->second;
+                    }
+                }
+            } else if (auto v = pfr.lookup_local_name_only(n)) {
                 if (is_cell(*v)) {
                     auto ci = as_cell_id(*v);
                     if (ci < owner_->cells().size())

@@ -4429,11 +4429,6 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
     if (!fb_on && profile_on && arg_row->args_saturated.load(std::memory_order_relaxed) != 0)
         return;
     for (std::uint32_t i = 0; i < argc; ++i) {
-        if (!fb_on && profile_on &&
-            arg_row->arg_lat.at(i).load(std::memory_order_relaxed) == feedback::kOther &&
-            arg_row->arg_val_state.at(i).load(std::memory_order_relaxed) ==
-                feedback::kValStateMulti)
-            continue;
         const EvalValue& v = args[i];
         std::uint8_t lat = feedback::kOther;
         if (is_int(v))
@@ -4443,6 +4438,18 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
         if (!profile_on) {
             feedback::note_arg(arg_row, 0, {i, 0, lat});
             continue;
+        }
+        if (!fb_on) {
+            const auto cur_lat = arg_row->arg_lat.at(i).load(std::memory_order_relaxed);
+            const auto cur_val = arg_row->arg_val_state.at(i).load(std::memory_order_relaxed);
+            if (cur_val == feedback::kValStateMulti) {
+                // Value profile is terminal; only a type-lattice widening
+                // still needs a write, and no value sample is needed.
+                if (cur_lat == lat || feedback::detail::lat_terminal(cur_lat))
+                    continue;
+                feedback::note_arg_profile(arg_row, {i, 0, lat}, nullptr);
+                continue;
+            }
         }
         const auto sample = feedback_value_sample(v, ev);
         if (fb_on)
@@ -15481,7 +15488,34 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                             auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
                             if (!fresh_fn || !is_closure(*fresh_fn))
                                 break;
-                            if (as_closure_id(*fresh_fn) == stale_cid)
+                            const auto fresh_cid = as_closure_id(*fresh_fn);
+                            bool retry = fresh_cid != stale_cid;
+                            if (!retry) {
+                                // Issue #4712: an unchanged sibling closure
+                                // keeps its id when set-code installs a fresh
+                                // workspace flat (the old flat stays alive).
+                                // Re-enter once its workspace epoch no longer
+                                // marks it as a recycled current-flat body.
+                                std::shared_lock<std::shared_mutex> rlock(
+                                    closures_shards_[closures_shard_index(fresh_cid)].mu);
+                                auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
+                                auto it = cmap.find(fresh_cid);
+                                if (it != cmap.end() && it->second.lifetime_valid_for_views()) {
+                                    const auto& fresh_cl = it->second;
+                                    const auto live_epoch =
+                                        workspace_mutation_epoch_.load(std::memory_order_acquire);
+                                    const bool same_executor =
+                                        workspace_mutation_writer_.load(
+                                            std::memory_order_acquire) == workspace_eval_token();
+                                    const bool on_current_flat = fresh_cl.flat != nullptr &&
+                                                                 fresh_cl.flat == workspace_flat_;
+                                    retry =
+                                        fresh_cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
+                                        !on_current_flat ||
+                                        fresh_cl.workspace_epoch == live_epoch || same_executor;
+                                }
+                            }
+                            if (!retry)
                                 continue;
                             TwPinResult pin_fresh(fresh_fn);
                             auto retried = eval_flat_on_closure(cur, v, eval_env, fresh_fn, callee);
