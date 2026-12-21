@@ -3,8 +3,8 @@
 
 module;
 
-#include "runtime_shared.h"
 #include "observability_metrics.h"
+#include "runtime_shared.h"
 
 module aura.compiler.evaluator;
 
@@ -59,16 +59,17 @@ struct DefUseIndex {
     using StringPool = aura::ast::StringPool;
     using NodeTag = aura::ast::NodeTag;
     static constexpr auto INVALID_SYM = aura::ast::INVALID_SYM;
+    static constexpr std::uint32_t kNoScope = std::numeric_limits<std::uint32_t>::max();
 
     struct ScopeNode {
         NodeId node = 0;
-        std::uint32_t parent = std::uint32_t(-1);
+        std::uint32_t parent = kNoScope;
         std::uint32_t first_child = 0;
-        std::uint16_t child_count = 0;
+        std::uint32_t child_count = 0;
         std::uint32_t def_first = 0;
-        std::uint16_t def_count = 0;
+        std::uint32_t def_count = 0;
         std::uint32_t ref_first = 0;
-        std::uint16_t ref_count = 0;
+        std::uint32_t ref_count = 0;
         std::uint32_t use_first = 0;
         std::uint32_t use_count = 0;
         bool dirty = false;
@@ -78,7 +79,14 @@ struct DefUseIndex {
     struct SymRef {
         SymId sym = INVALID_SYM;
         std::uint32_t use_start = 0;
-        std::uint16_t use_count = 0;
+        std::uint32_t use_count = 0;
+    };
+
+    // Issue #6120: 64-bit unpacked (start, count) range removes the 16-bit
+    // 65535 overflow limit on sym_scopes_vals_ offset and per-sym scope count.
+    struct SymRange {
+        std::uint32_t start = 0;
+        std::uint32_t count = 0;
     };
 
     // Arena data — all flat vectors, no pointers
@@ -88,10 +96,19 @@ struct DefUseIndex {
     std::vector<SymRef> refs_;
     std::vector<NodeId> uses_;
 
+    // Issue #6120: O(1) dense NodeId -> scope_idx maps eliminate O(N * scopes)
+    // quadratic scans during build, collect_uses, and mark_dirty.
+    std::vector<std::uint32_t> node_to_scope_;
+    std::vector<std::uint32_t> scope_node_to_idx_;
+    std::vector<std::vector<std::uint32_t>> scope_children_;
+    std::vector<std::vector<NodeId>> scope_calls_;
+    std::vector<std::uint32_t> dirty_scopes_;
+
     // Cross-scope: sym → all scopes that define/reference it
     std::vector<SymId> sym_scopes_keys_;
     std::vector<std::uint32_t> sym_scopes_vals_;
-    std::vector<std::uint32_t> sym_to_range_;
+    std::vector<SymRange> sym_to_range_;
+    std::size_t live_sym_scope_entries_ = 0;
 
     // ── Call-graph index (#10) ─────────────────────────────────
     // callers_of_: SymId → all Call nodes that call this symbol
@@ -105,31 +122,12 @@ struct DefUseIndex {
     StringPool* pool_ = nullptr;
     bool built_ = false;
     std::size_t flat_size_at_build_ = 0;
+    std::size_t root_child_count_at_build_ = 0;
 
     // ── Per-symbol version (Issue #107 part 5) ──────────────────
-    // Tracks which syms have been touched (mutated) since the last
-    // index refresh. Each touch bumps global_version_; after a refresh
-    // (full build or incremental update_callers_for), the affected
-    // syms are removed from stale_syms_. Syms not in stale_syms_ are
-    // guaranteed to have fresh callers_of_ / callee_of_ data.
-    //
-    // Why per-sym and not just one global counter (defuse_version_):
-    // - Granular invalidation: a mutation to sym X only invalidates X.
-    //   Other syms' cached data stays valid; we can skip their re-scan.
-    // - Observability: query:index-stats reports how many syms are
-    //   stale, which is useful for cache-hit rate diagnostics.
-    // - Forward-compatible: future fine-grained refresh paths (refresh
-    //   only stale syms without full flat scan) can use this directly.
-    //
-    // Note: stale_syms_ is a superset of "syms that changed". After
-    // a full build, stale_syms_ is empty. After touch_sym(s), {s} is
-    // added. After update_callers_for(S), all s ∈ S are removed.
     std::unordered_set<SymId> stale_syms_;
     std::uint64_t global_version_ = 0;
 
-    // Mark a sym as touched: its callers_of_ / callee_of_ data may
-    // now be stale. Bumps global_version_ so is_sym_stale() returns
-    // true for this sym until mark_sym_fresh() is called.
     void touch_sym(SymId s) {
         if (s == INVALID_SYM)
             return;
@@ -137,9 +135,6 @@ struct DefUseIndex {
         ++global_version_;
     }
 
-    // Touch multiple syms at once. Bumps global_version_ once
-    // regardless of |syms| (the bump is a logical "mutation epoch"
-    // marker, not a per-sym counter).
     void touch_syms(const std::unordered_set<SymId>& syms) {
         if (syms.empty())
             return;
@@ -150,23 +145,15 @@ struct DefUseIndex {
         ++global_version_;
     }
 
-    // Check if a sym's data is stale.
     bool is_sym_stale(SymId s) const { return stale_syms_.count(s) > 0; }
-
-    // Mark a sym as fresh (its callers_of_ / callee_of_ data is
-    // up-to-date with the current flat).
     void mark_sym_fresh(SymId s) { stale_syms_.erase(s); }
 
-    // Mark a set of syms as fresh.
     void mark_syms_fresh(const std::unordered_set<SymId>& syms) {
         for (auto s : syms)
             stale_syms_.erase(s);
     }
 
-    // Mark all syms as fresh (called after a full build).
     void mark_all_fresh() { stale_syms_.clear(); }
-
-    // Stats accessors.
     std::size_t stale_count() const { return stale_syms_.size(); }
     std::uint64_t current_version() const { return global_version_; }
 
@@ -176,9 +163,15 @@ struct DefUseIndex {
         def_nodes_.clear();
         refs_.clear();
         uses_.clear();
+        node_to_scope_.clear();
+        scope_node_to_idx_.clear();
+        scope_children_.clear();
+        scope_calls_.clear();
+        dirty_scopes_.clear();
         sym_scopes_keys_.clear();
         sym_scopes_vals_.clear();
         sym_to_range_.clear();
+        live_sym_scope_entries_ = 0;
         callers_of_.clear();
         callee_of_.clear();
         stale_syms_.clear();
@@ -186,181 +179,164 @@ struct DefUseIndex {
         flat_ = nullptr;
         pool_ = nullptr;
         built_ = false;
+        flat_size_at_build_ = 0;
+        root_child_count_at_build_ = 0;
+    }
+
+    static bool is_scope_creator_tag(NodeTag tag) noexcept {
+        switch (tag) {
+            case NodeTag::Define:
+            case NodeTag::Lambda:
+            case NodeTag::Let:
+            case NodeTag::LetRec:
+            case NodeTag::Begin:
+            // Issue #317: SV Interface + Modport create their own scope.
+            case NodeTag::Interface:
+            case NodeTag::Modport:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    void collect_scope_defs_for_node(const FlatAST& flat, NodeId nid, ScopeNode& sn) {
+        const auto v = flat.get(nid);
+        sn.def_first = static_cast<std::uint32_t>(def_syms_.size());
+        switch (v.tag) {
+            case NodeTag::Define:
+                def_syms_.push_back(v.sym_id);
+                def_nodes_.push_back(nid);
+                break;
+            case NodeTag::Lambda:
+                for (auto pid : v.params) {
+                    def_syms_.push_back(pid);
+                    def_nodes_.push_back(nid);
+                }
+                break;
+            case NodeTag::Let:
+            case NodeTag::LetRec:
+                def_syms_.push_back(v.sym_id);
+                def_nodes_.push_back(nid);
+                break;
+            case NodeTag::Interface:
+                def_syms_.push_back(v.sym_id);
+                def_nodes_.push_back(nid);
+                break;
+            case NodeTag::Modport:
+                def_syms_.push_back(v.sym_id);
+                def_nodes_.push_back(nid);
+                for (std::uint32_t pi = 0; pi < 64U; ++pi) {
+                    const auto port_sym = flat.param_at(nid, pi);
+                    if (port_sym == INVALID_SYM)
+                        break;
+                    def_syms_.push_back(port_sym);
+                    def_nodes_.push_back(nid);
+                }
+                break;
+            default:
+                break;
+        }
+        sn.def_count = static_cast<std::uint32_t>(def_syms_.size()) - sn.def_first;
     }
 
     // ── Build from scratch ──────────────────────────────────────
-    // Single-pass: walk AST nodes 0..N-1, detect scope boundaries,
-    // collect defs, build scope tree, then collect uses per scope.
+    // O(N) single-DFS build using dense NodeId -> scope_idx arrays.
     void build(FlatAST& flat, StringPool& pool) {
         destroy();
         flat_ = &flat;
         pool_ = &pool;
-        flat_size_at_build_ = flat.size();
+        const std::size_t n_nodes = flat.size();
+        flat_size_at_build_ = n_nodes;
+        root_child_count_at_build_ =
+            (flat.root < n_nodes) ? flat.get(flat.root).children.size() : 0;
 
         // Pre-allocate
-        def_syms_.reserve(flat.size() / 4);
-        def_nodes_.reserve(flat.size() / 4);
-        uses_.reserve(flat.size() / 2);
-        refs_.reserve(flat.size() / 4);
+        def_syms_.reserve(n_nodes / 4 + 1);
+        def_nodes_.reserve(n_nodes / 4 + 1);
+        uses_.reserve(n_nodes / 2 + 1);
+        refs_.reserve(n_nodes / 4 + 1);
+        node_to_scope_.assign(n_nodes, kNoScope);
+        scope_node_to_idx_.assign(n_nodes, kNoScope);
 
-        // Root scope (module-level: node 0)
+        // Root scope (module-level: flat.root)
         scopes_.push_back({});
-        scopes_.back().node = 0;
+        scopes_.back().node = flat.root;
         scopes_.back().dirty = false;
+        scope_children_.emplace_back();
+        scope_calls_.emplace_back();
+        if (flat.root < n_nodes) {
+            node_to_scope_[flat.root] = 0;
+            scope_node_to_idx_[flat.root] = 0;
+        }
 
-        // Pass 1: walk all nodes, build scope tree + collect defs
-        // Use explicit depth-first traversal, NOT scan-by-NodeId
-        // because children may not be contiguous.
+        // Pass 1: single DFS over reachable AST — builds scope tree, collects
+        // defs, and populates node_to_scope_ / scope_node_to_idx_ in O(N).
         struct Frame {
             NodeId node_id;
             std::uint32_t scope_idx;
-            std::size_t child_idx; // which child we're processing
+            std::size_t child_idx;
         };
         std::vector<Frame> stack;
-        stack.push_back({flat.root, 0, 0});
+        if (flat.root < n_nodes)
+            stack.push_back({flat.root, 0, 0});
 
         while (!stack.empty()) {
             auto& f = stack.back();
-            auto v = flat.get(f.node_id);
+            const auto v = flat.get(f.node_id);
 
-            // First visit: check if this node creates a scope
             if (f.child_idx == 0) {
-                bool is_scope_creator = false;
-                switch (v.tag) {
-                    case NodeTag::Define:
-                    case NodeTag::Lambda:
-                    case NodeTag::Let:
-                    case NodeTag::LetRec:
-                    case NodeTag::Begin:
-                    // Issue #317: SV Interface + Modport create
-                    // their own scope (each has its own `name`
-                    // symbol + body/port-syms nested inside).
-                    case NodeTag::Interface:
-                    case NodeTag::Modport:
-                        is_scope_creator = true;
-                        break;
-                    default:
-                        break;
-                }
-
-                if (is_scope_creator && f.node_id != flat.root) {
-                    // Create new scope (except for root which already has scope 0)
-                    auto scope_idx = scopes_.size();
+                if (is_scope_creator_tag(v.tag) && f.node_id != flat.root) {
+                    const auto scope_idx = static_cast<std::uint32_t>(scopes_.size());
                     ScopeNode sn;
                     sn.node = f.node_id;
                     sn.parent = f.scope_idx;
                     sn.dirty = false;
                     scopes_.push_back(sn);
+                    scope_children_.emplace_back();
+                    scope_calls_.emplace_back();
 
-                    // Link into parent
                     auto& parent = scopes_[f.scope_idx];
                     if (parent.child_count == 0)
                         parent.first_child = scope_idx;
                     parent.child_count++;
+                    scope_children_[f.scope_idx].push_back(scope_idx);
 
-                    // Collect defs for this scope
-                    auto& sn2 = scopes_.back();
-                    sn2.def_first = def_syms_.size();
-                    switch (v.tag) {
-                        case NodeTag::Define:
-                            def_syms_.push_back(v.sym_id);
-                            def_nodes_.push_back(f.node_id);
-                            break;
-                        case NodeTag::Lambda:
-                            for (auto pid : v.params) {
-                                def_syms_.push_back(pid);
-                                def_nodes_.push_back(f.node_id);
-                            }
-                            break;
-                        case NodeTag::Let:
-                        case NodeTag::LetRec:
-                            def_syms_.push_back(v.sym_id);
-                            def_nodes_.push_back(f.node_id);
-                            break;
-                        // Issue #317: SV Interface declares its
-                        // `name` symbol; Modport declares its
-                        // `name` + the port-list symbols in its
-                        // scope. Other modules that reference
-                        // the interface / modport name appear as
-                        // uses in this scope's def/use index.
-                        case NodeTag::Interface:
-                            def_syms_.push_back(v.sym_id);
-                            def_nodes_.push_back(f.node_id);
-                            break;
-                        case NodeTag::Modport:
-                            def_syms_.push_back(v.sym_id);
-                            def_nodes_.push_back(f.node_id);
-                            // Walk the port list via param_at (the
-                            // public accessor) and add each port
-                            // sym as a def in the modport scope.
-                            for (std::uint32_t pi = 0; pi < 64; ++pi) {
-                                auto port_sym = flat.param_at(f.node_id, pi);
-                                if (port_sym == INVALID_SYM)
-                                    break;
-                                def_syms_.push_back(port_sym);
-                                def_nodes_.push_back(f.node_id);
-                            }
-                            break;
-                        default:
-                            break;
-                    }
-                    sn2.def_count = def_syms_.size() - sn2.def_first;
-
-                    // Update frame scope
+                    collect_scope_defs_for_node(flat, f.node_id, scopes_[scope_idx]);
+                    scope_node_to_idx_[f.node_id] = scope_idx;
                     f.scope_idx = scope_idx;
                 }
+                node_to_scope_[f.node_id] = f.scope_idx;
             }
 
-            // Process children
             if (f.child_idx < v.children.size()) {
-                auto child = v.child(f.child_idx);
-                auto child_scope = f.scope_idx;
-
-                // Skip scope-creating children (they create their own scope)
-                // But still process them as sub-frames
-                auto cv = flat.get(child);
+                const auto child = v.child(f.child_idx);
+                const auto child_scope = f.scope_idx;
                 f.child_idx++;
-                stack.push_back({child, child_scope, 0});
+                if (child < n_nodes)
+                    stack.push_back({child, child_scope, 0});
             } else {
                 stack.pop_back();
-                // When returning from a scope-creating child, the parent scope stays
             }
         }
 
-        // Pass 2: collect uses per scope
-        // Walk all Variable nodes, associate each with the innermost scope
-        // that could define it (or skip if unbound)
-        // For simplicity: associate each Variable with the scope it belongs to
+        // Pass 2: collect uses per scope in O(N) using node_to_scope_.
         collect_uses(flat);
 
-        // Pass 3: add any unfound defs from full scan (covers edge cases)
-        // This ensures top-level defines and lets are always indexed
-        for (NodeId sid = 0; sid < flat.size(); ++sid) {
-            auto sv = flat.get(sid);
-            aura::ast::SymId def_sym = aura::ast::INVALID_SYM;
-
-            // Check for define/let/letrec that might not be in any scope
-            if (sv.tag == NodeTag::Define || sv.tag == NodeTag::Let || sv.tag == NodeTag::LetRec) {
+        // Pass 3: add any unfound defs from full scan (O(N) via scope_node_to_idx_).
+        for (NodeId sid = 0; sid < n_nodes; ++sid) {
+            const auto sv = flat.get(sid);
+            SymId def_sym = INVALID_SYM;
+            if (sv.tag == NodeTag::Define || sv.tag == NodeTag::Let || sv.tag == NodeTag::LetRec)
                 def_sym = sv.sym_id;
-            } else if (sv.tag == NodeTag::Lambda && sv.params.size() > 0) {
-                // For lambdas at top level, add all params
-            }
 
-            if (def_sym != aura::ast::INVALID_SYM) {
-                // Find which scope this node belongs to
-                std::uint32_t found_scope = 0; // default: root scope
-                for (std::uint32_t si = 0; si < scopes_.size(); ++si) {
-                    auto& sn = scopes_[si];
-                    if (sn.node == sid) {
-                        found_scope = si;
-                        break;
-                    }
-                }
+            if (def_sym != INVALID_SYM) {
+                std::uint32_t found_scope = scope_node_to_idx_[sid];
+                if (found_scope == kNoScope)
+                    found_scope = 0;
 
-                // Check if this sym is already def'd in this scope
                 auto& sn = scopes_[found_scope];
                 bool exists = false;
-                for (std::uint16_t d = 0; d < sn.def_count; ++d) {
+                for (std::uint32_t d = 0; d < sn.def_count; ++d) {
                     if (def_syms_[sn.def_first + d] == def_sym) {
                         exists = true;
                         break;
@@ -368,184 +344,175 @@ struct DefUseIndex {
                 }
 
                 if (!exists) {
-                    // Insert def at the end of this scope's defs
-                    // Need to shift: append new def, update scope's def_range
-                    // For root scope, just append
-                    auto old_def_first = sn.def_first;
-                    auto old_def_count = sn.def_count;
+                    const std::uint32_t old_first = sn.def_first;
+                    const std::uint32_t old_count = sn.def_count;
+                    const auto new_first = static_cast<std::uint32_t>(def_syms_.size());
+                    for (std::uint32_t d = 0; d < old_count; ++d) {
+                        def_syms_.push_back(def_syms_[old_first + d]);
+                        def_nodes_.push_back(def_nodes_[old_first + d]);
+                    }
                     def_syms_.push_back(def_sym);
                     def_nodes_.push_back(sid);
-                    sn.def_first = def_syms_.size() - 1;
-                    sn.def_count = 1 + old_def_count;
+                    sn.def_first = new_first;
+                    sn.def_count = old_count + 1;
                 }
             }
         }
 
-        // Pass 4: build cross-scope sym index
+        // Pass 4: build cross-scope sym index (64-bit SymRange, no 16-bit cap).
         build_sym_index();
 
-        // Pass 5: build call-graph index (#10)
-        // Walk all Call nodes, record callers_of_ and callee_of_
+        // Pass 5: build call-graph index (#10) and per-scope call lists.
         build_call_graph(flat);
 
-        // All syms are now fresh after a full build. (Issue #107 part 5)
-        // global_version_ is kept monotonic (never reset); staleness
-        // is tracked by stale_syms_ membership, not by version compare.
         mark_all_fresh();
-
         built_ = true;
     }
 
-    // ── Collect uses: walk all Variable nodes, group by scope ────
+    // ── Collect uses: O(N) using precomputed node_to_scope_ ─────
     void collect_uses(FlatAST& flat) {
-        // Map: node_id → scope_idx
-        std::unordered_map<NodeId, std::uint32_t> node_to_scope;
-        node_to_scope.reserve(flat.size());
+        const std::size_t n_nodes = flat.size();
+        const std::size_t n_scopes = scopes_.size();
 
-        // Build node-to-scope mapping via DFS
-        struct Frame {
-            NodeId nid;
-            std::uint32_t scope_idx;
-            std::size_t child_idx;
-        };
-        std::vector<Frame> stack;
-        stack.push_back({flat.root, 0, 0});
-
-        while (!stack.empty()) {
-            auto& f = stack.back();
-            auto v = flat.get(f.nid);
-
-            if (f.child_idx == 0) {
-                // First visit: determine scope
-                // Check parent scope
-                auto this_scope = f.scope_idx;
-
-                // If this node creates a scope, find its scope index
-                bool found = false;
-                for (std::size_t si = scopes_.size(); si > 0; --si) {
-                    auto& sn = scopes_[si - 1];
-                    if (sn.node == f.nid && !sn.tombstoned) {
-                        this_scope = si - 1;
-                        found = true;
-                        break;
-                    }
-                }
-                node_to_scope[f.nid] = this_scope;
-
-                if (f.child_idx == 0) {
-                    f.scope_idx = this_scope;
-                }
-            }
-
-            if (f.child_idx < v.children.size()) {
-                auto child = v.child(f.child_idx);
-                f.child_idx++;
-                stack.push_back({child, f.scope_idx, 0});
-            } else {
-                stack.pop_back();
-            }
-        }
-
-        // Now collect Variables grouped by scope
-        // Group by scope: scope_idx → {sym → [node_ids]}
-        struct ScopeVarGroup {
-            std::unordered_map<SymId, std::vector<NodeId>> vars;
-        };
-        std::unordered_map<std::uint32_t, ScopeVarGroup> scope_vars;
-
-        for (NodeId id = 0; id < flat.size(); ++id) {
-            auto v = flat.get(id);
+        std::vector<std::vector<std::pair<SymId, NodeId>>> scope_vars(n_scopes);
+        for (NodeId id = 0; id < n_nodes; ++id) {
+            const auto v = flat.get(id);
             if (v.tag == NodeTag::Variable) {
-                auto scope_it = node_to_scope.find(id);
-                if (scope_it != node_to_scope.end()) {
-                    scope_vars[scope_it->second].vars[v.sym_id].push_back(id);
-                }
+                const std::uint32_t si = node_to_scope_[id];
+                if (si < n_scopes && !scopes_[si].tombstoned)
+                    scope_vars[si].emplace_back(v.sym_id, id);
             }
         }
 
-        // Build refs_ and uses_ from scope_vars
-        for (std::uint32_t si = 0; si < scopes_.size(); ++si) {
+        for (std::uint32_t si = 0; si < n_scopes; ++si) {
             auto& sn = scopes_[si];
-            sn.ref_first = refs_.size();
-            sn.use_first = uses_.size();
+            sn.ref_first = static_cast<std::uint32_t>(refs_.size());
+            sn.use_first = static_cast<std::uint32_t>(uses_.size());
 
-            auto sv_it = scope_vars.find(si);
-            if (sv_it != scope_vars.end()) {
-                for (auto& [sym, nodes] : sv_it->second.vars) {
+            auto& vars = scope_vars[si];
+            if (!vars.empty()) {
+                if (vars.size() > 1) {
+                    std::stable_sort(vars.begin(), vars.end(), [](const auto& a, const auto& b) {
+                        return a.first < b.first;
+                    });
+                }
+                std::size_t idx = 0;
+                while (idx < vars.size()) {
+                    const SymId sym = vars[idx].first;
                     SymRef sr;
                     sr.sym = sym;
-                    sr.use_start = uses_.size();
-                    sr.use_count = static_cast<std::uint16_t>(nodes.size());
-                    for (auto nid : nodes)
-                        uses_.push_back(nid);
+                    sr.use_start = static_cast<std::uint32_t>(uses_.size());
+                    std::size_t end = idx;
+                    while (end < vars.size() && vars[end].first == sym) {
+                        uses_.push_back(vars[end].second);
+                        ++end;
+                    }
+                    sr.use_count = static_cast<std::uint32_t>(end - idx);
                     refs_.push_back(sr);
+                    idx = end;
                 }
             }
 
-            sn.ref_count = static_cast<std::uint16_t>(refs_.size() - sn.ref_first);
-            sn.use_count = uses_.size() - sn.use_first;
+            sn.ref_count = static_cast<std::uint32_t>(refs_.size()) - sn.ref_first;
+            sn.use_count = static_cast<std::uint32_t>(uses_.size()) - sn.use_first;
         }
     }
 
-    // ── Build sym → scopes index ────────────────────────────────
+    // ── Build sym → scopes index (64-bit SymRange, no 16-bit cap) ──
     void build_sym_index() {
         SymId max_sym = 0;
-        for (auto s : def_syms_)
-            if (s != INVALID_SYM && s > max_sym)
-                max_sym = s;
-        for (auto& r : refs_)
-            if (r.sym != INVALID_SYM && r.sym > max_sym)
-                max_sym = r.sym;
-
-        sym_to_range_.resize(max_sym + 1, 0);
-
-        struct Entry {
-            SymId sym;
-            std::uint32_t scope_idx;
-            bool is_def;
-            std::uint32_t local_idx;
-        };
-        std::unordered_map<uint32_t, std::vector<Entry>> entries_by_sym;
-
         for (std::uint32_t si = 0; si < scopes_.size(); ++si) {
-            auto& sn = scopes_[si];
-            for (std::uint16_t d = 0; d < sn.def_count; ++d) {
-                auto sym = def_syms_[sn.def_first + d];
-                entries_by_sym[sym].push_back({sym, si, true, sn.def_first + d});
+            const auto& sn = scopes_[si];
+            if (sn.tombstoned)
+                continue;
+            for (std::uint32_t d = 0; d < sn.def_count; ++d) {
+                const auto s = def_syms_[sn.def_first + d];
+                if (s != INVALID_SYM && s > max_sym)
+                    max_sym = s;
             }
-            for (std::uint16_t r = 0; r < sn.ref_count; ++r) {
-                auto& ref = refs_[sn.ref_first + r];
-                entries_by_sym[ref.sym].push_back({ref.sym, si, false, sn.ref_first + r});
+            for (std::uint32_t r = 0; r < sn.ref_count; ++r) {
+                const auto s = refs_[sn.ref_first + r].sym;
+                if (s != INVALID_SYM && s > max_sym)
+                    max_sym = s;
             }
         }
 
-        sym_scopes_keys_.clear();
-        sym_scopes_vals_.clear();
+        sym_to_range_.assign(static_cast<std::size_t>(max_sym) + 1U, SymRange{});
 
-        for (auto& [sym, entries] : entries_by_sym) {
-            if (sym > max_sym)
+        // Two-pass counting sort into sym_scopes_vals_ (O(defs + refs), zero hash map).
+        for (std::uint32_t si = 0; si < scopes_.size(); ++si) {
+            const auto& sn = scopes_[si];
+            if (sn.tombstoned)
                 continue;
-            sym_to_range_[sym] =
-                (sym_scopes_vals_.size() << 16) | static_cast<uint32_t>(entries.size());
-            for (auto& e : entries) {
-                sym_scopes_keys_.push_back(sym);
-                sym_scopes_vals_.push_back((e.scope_idx << 1) | (e.is_def ? 1u : 0u));
+            for (std::uint32_t d = 0; d < sn.def_count; ++d) {
+                const auto s = def_syms_[sn.def_first + d];
+                if (s != INVALID_SYM && s <= max_sym)
+                    sym_to_range_[s].count++;
+            }
+            for (std::uint32_t r = 0; r < sn.ref_count; ++r) {
+                const auto s = refs_[sn.ref_first + r].sym;
+                if (s != INVALID_SYM && s <= max_sym)
+                    sym_to_range_[s].count++;
+            }
+        }
+
+        std::uint32_t total = 0;
+        for (auto& rng : sym_to_range_) {
+            rng.start = total;
+            total += rng.count;
+        }
+
+        sym_scopes_keys_.assign(total, INVALID_SYM);
+        sym_scopes_vals_.assign(total, 0U);
+        live_sym_scope_entries_ = total;
+
+        std::vector<std::uint32_t> write_pos(sym_to_range_.size(), 0U);
+        for (std::size_t s = 0; s < sym_to_range_.size(); ++s)
+            write_pos[s] = sym_to_range_[s].start;
+
+        for (std::uint32_t si = 0; si < scopes_.size(); ++si) {
+            const auto& sn = scopes_[si];
+            if (sn.tombstoned)
+                continue;
+            for (std::uint32_t d = 0; d < sn.def_count; ++d) {
+                const auto sym = def_syms_[sn.def_first + d];
+                if (sym != INVALID_SYM && sym <= max_sym) {
+                    const std::uint32_t pos = write_pos[sym]++;
+                    sym_scopes_keys_[pos] = sym;
+                    sym_scopes_vals_[pos] = (si << 1U) | 1U;
+                }
+            }
+            for (std::uint32_t r = 0; r < sn.ref_count; ++r) {
+                const auto sym = refs_[sn.ref_first + r].sym;
+                if (sym != INVALID_SYM && sym <= max_sym) {
+                    const std::uint32_t pos = write_pos[sym]++;
+                    sym_scopes_keys_[pos] = sym;
+                    sym_scopes_vals_[pos] = (si << 1U);
+                }
             }
         }
     }
 
     // ── Build call-graph index (#10) ────────────────────────────
-    // Populates callers_of_ and callee_of_ from all Call nodes.
     void build_call_graph(FlatAST& flat) {
         callers_of_.clear();
-        callee_of_.resize(flat.size(), INVALID_SYM);
-        for (NodeId id = 0; id < flat.size(); ++id) {
-            auto v = flat.get(id);
+        const std::size_t n_nodes = flat.size();
+        callee_of_.assign(n_nodes, INVALID_SYM);
+        for (auto& sc : scope_calls_)
+            sc.clear();
+
+        for (NodeId id = 0; id < n_nodes; ++id) {
+            if (node_to_scope_[id] == kNoScope)
+                continue;
+            const auto v = flat.get(id);
             if (v.tag == NodeTag::Call && !v.children.empty()) {
-                auto callee = flat.get(v.child(0));
+                const auto callee = flat.get(v.child(0));
                 if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM) {
                     callers_of_[callee.sym_id].push_back(id);
                     callee_of_[id] = callee.sym_id;
+                    const std::uint32_t si = node_to_scope_[id];
+                    if (si < scope_calls_.size())
+                        scope_calls_[si].push_back(id);
                 }
             }
         }
@@ -557,35 +524,31 @@ struct DefUseIndex {
         std::vector<NodeId> uses;
     };
 
-    DefUseResult query_def_use(SymId sym) {
+    DefUseResult query_def_use(SymId sym) const {
         DefUseResult r;
         if (sym >= sym_to_range_.size())
             return r;
 
-        auto packed = sym_to_range_[sym];
-        if (packed == 0)
+        const auto rng = sym_to_range_[sym];
+        if (rng.count == 0)
             return r;
 
-        auto start = packed >> 16;
-        auto count = packed & 0xFFFF;
-
-        for (std::uint32_t i = start; i < start + count; ++i) {
-            auto val = sym_scopes_vals_[i];
-            auto scope_idx = val >> 1;
-            if (val & 1) {
-                // is_def
-                auto& sn = scopes_[scope_idx];
-                for (std::uint16_t d = 0; d < sn.def_count; ++d) {
+        for (std::uint32_t i = rng.start; i < rng.start + rng.count; ++i) {
+            const std::uint32_t val = sym_scopes_vals_[i];
+            const std::uint32_t scope_idx = val >> 1U;
+            if (scope_idx >= scopes_.size() || scopes_[scope_idx].tombstoned)
+                continue;
+            const auto& sn = scopes_[scope_idx];
+            if ((val & 1U) != 0U) {
+                for (std::uint32_t d = 0; d < sn.def_count; ++d) {
                     if (def_syms_[sn.def_first + d] == sym)
                         r.defs.push_back(def_nodes_[sn.def_first + d]);
                 }
             } else {
-                // is_ref — collect use nodes
-                auto& sn = scopes_[scope_idx];
-                for (std::uint16_t ri = 0; ri < sn.ref_count; ++ri) {
-                    auto& ref = refs_[sn.ref_first + ri];
+                for (std::uint32_t ri = 0; ri < sn.ref_count; ++ri) {
+                    const auto& ref = refs_[sn.ref_first + ri];
                     if (ref.sym == sym) {
-                        for (std::uint16_t u = 0; u < ref.use_count; ++u)
+                        for (std::uint32_t u = 0; u < ref.use_count; ++u)
                             r.uses.push_back(uses_[ref.use_start + u]);
                     }
                 }
@@ -595,30 +558,24 @@ struct DefUseIndex {
     }
 
     // ── Query: caller nodes for a symbol ────────────────────────
-    // O(1) callee lookup: which symbol does a Call node invoke?
-    // Returns INVALID_SYM if not a call or not indexed.
     SymId query_callee(NodeId node) const {
         if (node < callee_of_.size())
             return callee_of_[node];
         return INVALID_SYM;
     }
 
-    // O(1) caller query using callers_of_ index (built during build())
-    // Fallback: if index not available (build_call_graph wasn't run), do O(N) scan
-    std::vector<NodeId> query_callers(SymId sym, FlatAST& flat) {
-        // Try indexed path first
-        if (!callers_of_.empty()) {
-            auto it = callers_of_.find(sym);
+    std::vector<NodeId> query_callers(SymId sym, FlatAST& flat) const {
+        if (built_) {
+            const auto it = callers_of_.find(sym);
             if (it != callers_of_.end())
                 return it->second;
             return {};
         }
-        // Fallback: O(N) scan for unindexed state
         std::vector<NodeId> callers;
         for (NodeId id = 0; id < flat.size(); ++id) {
-            auto v = flat.get(id);
+            const auto v = flat.get(id);
             if (v.tag == NodeTag::Call && !v.children.empty()) {
-                auto callee = flat.get(v.child(0));
+                const auto callee = flat.get(v.child(0));
                 if (callee.tag == NodeTag::Variable && callee.sym_id == sym)
                     callers.push_back(id);
             }
@@ -626,76 +583,373 @@ struct DefUseIndex {
         return callers;
     }
 
-    // ── Mark scope containing a node as dirty ───────────────────
+    // ── Mark scope containing a node as dirty (O(1) via node_to_scope_) ──
+    void mark_scope_dirty(std::uint32_t scope_idx) {
+        if (scope_idx >= scopes_.size() || scopes_[scope_idx].tombstoned)
+            return;
+        if (!scopes_[scope_idx].dirty) {
+            scopes_[scope_idx].dirty = true;
+            dirty_scopes_.push_back(scope_idx);
+        }
+    }
+
     void mark_dirty(NodeId node) {
         if (!built_ || scopes_.empty())
             return;
-        for (auto& sn : scopes_) {
-            if (sn.tombstoned)
-                continue;
-            if (sn.node == node) {
-                mark_dirty_up(sn);
-                return;
-            }
+        if (node < scope_node_to_idx_.size() && scope_node_to_idx_[node] != kNoScope) {
+            mark_scope_dirty(scope_node_to_idx_[node]);
+            return;
         }
-        for (auto& sn : scopes_)
-            sn.dirty = true;
+        if (node < node_to_scope_.size() && node_to_scope_[node] != kNoScope) {
+            mark_scope_dirty(node_to_scope_[node]);
+            return;
+        }
+        // Unknown node (e.g. newly appended at root): fall back to marking root dirty.
+        mark_scope_dirty(0);
     }
 
-    void mark_dirty_up(ScopeNode& sn) {
-        sn.dirty = true;
-        if (sn.parent < scopes_.size() && !scopes_[sn.parent].tombstoned)
-            mark_dirty_up(scopes_[sn.parent]);
-    }
-
-    // ── Incremental rebuild ─────────────────────────────────────
-    bool rebuild_dirty(FlatAST& flat, StringPool& pool) {
-        if (!built_) {
-            build(flat, pool);
-            return true;
-        }
-        if (flat_ != &flat || flat.size() != flat_size_at_build_) {
-            build(flat, pool);
-            return true;
-        }
-        bool any_dirty = false;
-        for (auto& sn : scopes_) {
-            if (sn.dirty) {
-                any_dirty = true;
-                break;
-            }
-        }
-        if (!any_dirty)
+    // Mark all scopes that define or reference any symbol in `syms`.
+    // Returns true if at least one non-root scope was marked and root was not marked.
+    bool mark_dirty_for_syms(const std::unordered_set<SymId>& syms) {
+        if (!built_ || scopes_.empty() || syms.empty())
             return false;
-        build(flat, pool);
+        bool marked_any = false;
+        for (const auto sym : syms) {
+            if (sym >= sym_to_range_.size())
+                continue;
+            const auto rng = sym_to_range_[sym];
+            for (std::uint32_t i = rng.start; i < rng.start + rng.count; ++i) {
+                const std::uint32_t si = sym_scopes_vals_[i] >> 1U;
+                if (si < scopes_.size() && !scopes_[si].tombstoned) {
+                    if (si == 0)
+                        return false;
+                    mark_scope_dirty(si);
+                    marked_any = true;
+                }
+            }
+        }
+        return marked_any;
+    }
+
+    // ── True per-dirty-scope incremental rebuild (Issue #6120) ──
+    bool rebuild_dirty(FlatAST& flat, StringPool& pool) {
+        if (!built_ || flat_ != &flat || flat.size() < flat_size_at_build_ || scopes_.empty()) {
+            build(flat, pool);
+            return true;
+        }
+        if (dirty_scopes_.empty())
+            return false;
+
+        // If root scope is dirty or root's direct child count changed, do full build.
+        const std::size_t cur_root_children =
+            (flat.root < flat.size()) ? flat.get(flat.root).children.size() : 0;
+        if (scopes_[0].dirty || cur_root_children != root_child_count_at_build_) {
+            build(flat, pool);
+            return true;
+        }
+
+        // Prune dirty_scopes_ to root-most dirty scopes (skip scopes whose ancestor is also dirty).
+        std::vector<std::uint32_t> roots;
+        roots.reserve(dirty_scopes_.size());
+        for (const std::uint32_t si : dirty_scopes_) {
+            if (si >= scopes_.size() || scopes_[si].tombstoned || !scopes_[si].dirty)
+                continue;
+            bool ancestor_dirty = false;
+            std::uint32_t p = scopes_[si].parent;
+            while (p != kNoScope && p < scopes_.size()) {
+                if (scopes_[p].dirty) {
+                    ancestor_dirty = true;
+                    break;
+                }
+                p = scopes_[p].parent;
+            }
+            if (!ancestor_dirty)
+                roots.push_back(si);
+        }
+        if (roots.empty()) {
+            dirty_scopes_.clear();
+            return false;
+        }
+
+        // Grow dense NodeId tables if flat expanded.
+        const std::size_t n_nodes = flat.size();
+        if (node_to_scope_.size() < n_nodes)
+            node_to_scope_.resize(n_nodes, kNoScope);
+        if (scope_node_to_idx_.size() < n_nodes)
+            scope_node_to_idx_.resize(n_nodes, kNoScope);
+        if (callee_of_.size() < n_nodes)
+            callee_of_.resize(n_nodes, INVALID_SYM);
+
+        std::unordered_set<std::uint32_t> removed_or_rebuilt_scopes;
+        std::unordered_set<SymId> affected_syms;
+        std::vector<std::uint32_t> newly_active_scopes;
+
+        auto erase_call_site = [&](NodeId call_id) {
+            if (call_id >= callee_of_.size())
+                return;
+            const SymId callee = callee_of_[call_id];
+            if (callee == INVALID_SYM)
+                return;
+            callee_of_[call_id] = INVALID_SYM;
+            const auto it = callers_of_.find(callee);
+            if (it != callers_of_.end()) {
+                auto& vec = it->second;
+                std::erase(vec, call_id);
+                if (vec.empty())
+                    callers_of_.erase(it);
+            }
+        };
+
+        auto record_scope_syms = [&](std::uint32_t si) {
+            const auto& sn = scopes_[si];
+            for (std::uint32_t d = 0; d < sn.def_count; ++d) {
+                const auto s = def_syms_[sn.def_first + d];
+                if (s != INVALID_SYM)
+                    affected_syms.insert(s);
+            }
+            for (std::uint32_t r = 0; r < sn.ref_count; ++r) {
+                const auto s = refs_[sn.ref_first + r].sym;
+                if (s != INVALID_SYM)
+                    affected_syms.insert(s);
+            }
+        };
+
+        for (const std::uint32_t root_si : roots) {
+            // 1. Collect old subtree scopes of root_si and tear down old data.
+            std::vector<std::uint32_t> old_sub;
+            old_sub.push_back(root_si);
+            for (std::size_t q = 0; q < old_sub.size(); ++q) {
+                const std::uint32_t cur = old_sub[q];
+                for (const std::uint32_t ch : scope_children_[cur]) {
+                    if (ch < scopes_.size() && !scopes_[ch].tombstoned)
+                        old_sub.push_back(ch);
+                }
+            }
+
+            for (const std::uint32_t os : old_sub) {
+                removed_or_rebuilt_scopes.insert(os);
+                record_scope_syms(os);
+                for (const NodeId cid : scope_calls_[os])
+                    erase_call_site(cid);
+                scope_calls_[os].clear();
+                scope_children_[os].clear();
+                scopes_[os].dirty = false;
+                if (os != root_si) {
+                    if (scopes_[os].node < scope_node_to_idx_.size() &&
+                        scope_node_to_idx_[scopes_[os].node] == os) {
+                        scope_node_to_idx_[scopes_[os].node] = kNoScope;
+                    }
+                    scopes_[os].tombstoned = true;
+                    scopes_[os].def_count = 0;
+                    scopes_[os].ref_count = 0;
+                    scopes_[os].use_count = 0;
+                    scopes_[os].child_count = 0;
+                }
+            }
+
+            // 2. Re-walk ONLY root_si's subtree in flat.
+            const NodeId root_node = scopes_[root_si].node;
+            scopes_[root_si].child_count = 0;
+            scopes_[root_si].first_child = 0;
+            collect_scope_defs_for_node(flat, root_node, scopes_[root_si]);
+            scope_node_to_idx_[root_node] = root_si;
+            node_to_scope_[root_node] = root_si;
+
+            std::vector<std::uint32_t> sub_scopes;
+            sub_scopes.push_back(root_si);
+
+            // Map from local index in sub_scopes -> (sym, var_node)
+            std::unordered_map<std::uint32_t, std::vector<std::pair<SymId, NodeId>>> local_vars;
+
+            struct Frame {
+                NodeId node_id;
+                std::uint32_t scope_idx;
+                std::size_t child_idx;
+            };
+            std::vector<Frame> stack;
+            stack.push_back({root_node, root_si, 0});
+
+            while (!stack.empty()) {
+                auto& f = stack.back();
+                const auto v = flat.get(f.node_id);
+
+                if (f.child_idx == 0) {
+                    if (f.node_id != root_node && is_scope_creator_tag(v.tag)) {
+                        const auto new_si = static_cast<std::uint32_t>(scopes_.size());
+                        ScopeNode sn;
+                        sn.node = f.node_id;
+                        sn.parent = f.scope_idx;
+                        sn.dirty = false;
+                        scopes_.push_back(sn);
+                        scope_children_.emplace_back();
+                        scope_calls_.emplace_back();
+
+                        auto& parent = scopes_[f.scope_idx];
+                        if (parent.child_count == 0)
+                            parent.first_child = new_si;
+                        parent.child_count++;
+                        scope_children_[f.scope_idx].push_back(new_si);
+
+                        collect_scope_defs_for_node(flat, f.node_id, scopes_[new_si]);
+                        scope_node_to_idx_[f.node_id] = new_si;
+                        sub_scopes.push_back(new_si);
+                        f.scope_idx = new_si;
+                    }
+                    node_to_scope_[f.node_id] = f.scope_idx;
+
+                    if (v.tag == NodeTag::Variable) {
+                        local_vars[f.scope_idx].emplace_back(v.sym_id, f.node_id);
+                    } else if (v.tag == NodeTag::Call && !v.children.empty()) {
+                        const auto callee = flat.get(v.child(0));
+                        if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM) {
+                            callers_of_[callee.sym_id].push_back(f.node_id);
+                            callee_of_[f.node_id] = callee.sym_id;
+                            scope_calls_[f.scope_idx].push_back(f.node_id);
+                        }
+                    }
+                }
+
+                if (f.child_idx < v.children.size()) {
+                    const auto child = v.child(f.child_idx);
+                    const auto child_scope = f.scope_idx;
+                    f.child_idx++;
+                    if (child < n_nodes)
+                        stack.push_back({child, child_scope, 0});
+                } else {
+                    stack.pop_back();
+                }
+            }
+
+            // 3. Emit refs_ and uses_ for each scope in sub_scopes.
+            for (const std::uint32_t si : sub_scopes) {
+                auto& sn = scopes_[si];
+                sn.ref_first = static_cast<std::uint32_t>(refs_.size());
+                sn.use_first = static_cast<std::uint32_t>(uses_.size());
+
+                const auto it = local_vars.find(si);
+                if (it != local_vars.end() && !it->second.empty()) {
+                    auto& vars = it->second;
+                    std::sort(vars.begin(), vars.end(), [](const auto& a, const auto& b) {
+                        return a.first != b.first ? a.first < b.first : a.second < b.second;
+                    });
+                    std::size_t idx = 0;
+                    while (idx < vars.size()) {
+                        const SymId sym = vars[idx].first;
+                        SymRef sr;
+                        sr.sym = sym;
+                        sr.use_start = static_cast<std::uint32_t>(uses_.size());
+                        std::size_t end = idx;
+                        while (end < vars.size() && vars[end].first == sym) {
+                            uses_.push_back(vars[end].second);
+                            ++end;
+                        }
+                        sr.use_count = static_cast<std::uint32_t>(end - idx);
+                        refs_.push_back(sr);
+                        idx = end;
+                    }
+                }
+                sn.ref_count = static_cast<std::uint32_t>(refs_.size()) - sn.ref_first;
+                sn.use_count = static_cast<std::uint32_t>(uses_.size()) - sn.use_first;
+
+                record_scope_syms(si);
+                newly_active_scopes.push_back(si);
+            }
+        }
+
+        // 4. Patch sym_to_range_ / sym_scopes_vals_ ONLY for affected_syms.
+        SymId max_affected = 0;
+        for (const auto s : affected_syms) {
+            if (s != INVALID_SYM && s > max_affected)
+                max_affected = s;
+        }
+        if (static_cast<std::size_t>(max_affected) >= sym_to_range_.size())
+            sym_to_range_.resize(static_cast<std::size_t>(max_affected) + 1U, SymRange{});
+
+        // Group new entries from newly_active_scopes by sym.
+        std::unordered_map<SymId, std::vector<std::uint32_t>> new_entries_by_sym;
+        for (const std::uint32_t si : newly_active_scopes) {
+            const auto& sn = scopes_[si];
+            for (std::uint32_t d = 0; d < sn.def_count; ++d) {
+                const auto sym = def_syms_[sn.def_first + d];
+                if (sym != INVALID_SYM)
+                    new_entries_by_sym[sym].push_back((si << 1U) | 1U);
+            }
+            for (std::uint32_t r = 0; r < sn.ref_count; ++r) {
+                const auto sym = refs_[sn.ref_first + r].sym;
+                if (sym != INVALID_SYM)
+                    new_entries_by_sym[sym].push_back(si << 1U);
+            }
+        }
+
+        std::vector<std::uint32_t> merged;
+        for (const auto sym : affected_syms) {
+            if (sym == INVALID_SYM)
+                continue;
+            const auto old_rng = sym_to_range_[sym];
+            merged.clear();
+            merged.reserve(old_rng.count + 4U);
+
+            for (std::uint32_t i = old_rng.start; i < old_rng.start + old_rng.count; ++i) {
+                const std::uint32_t val = sym_scopes_vals_[i];
+                const std::uint32_t si = val >> 1U;
+                if (removed_or_rebuilt_scopes.count(si) == 0 && si < scopes_.size() &&
+                    !scopes_[si].tombstoned) {
+                    merged.push_back(val);
+                }
+            }
+            const auto nit = new_entries_by_sym.find(sym);
+            if (nit != new_entries_by_sym.end()) {
+                for (const std::uint32_t val : nit->second)
+                    merged.push_back(val);
+            }
+
+            if (live_sym_scope_entries_ >= old_rng.count)
+                live_sym_scope_entries_ -= old_rng.count;
+            else
+                live_sym_scope_entries_ = 0;
+            live_sym_scope_entries_ += merged.size();
+
+            if (merged.empty()) {
+                sym_to_range_[sym] = SymRange{0U, 0U};
+            } else {
+                const auto new_start = static_cast<std::uint32_t>(sym_scopes_vals_.size());
+                for (const std::uint32_t val : merged) {
+                    sym_scopes_keys_.push_back(sym);
+                    sym_scopes_vals_.push_back(val);
+                }
+                sym_to_range_[sym] = SymRange{new_start, static_cast<std::uint32_t>(merged.size())};
+            }
+        }
+
+        // Compact sym_scopes_vals_ if dead entries exceed 2x live entries (bounded memory).
+        if (sym_scopes_vals_.size() > 65536U &&
+            sym_scopes_vals_.size() > live_sym_scope_entries_ * 2U) {
+            build_sym_index();
+        }
+
+        dirty_scopes_.clear();
+        flat_size_at_build_ = n_nodes;
+        root_child_count_at_build_ = cur_root_children;
+        mark_syms_fresh(affected_syms);
         return true;
     }
 
     // ── Incremental: update callers_of_ for specific syms ─────
-    // Used after mutations that only modify existing nodes
-    // (rebind/set-body/replace-pattern) without adding new nodes.
-    // Full flat scan still needed but scope tree + defs/uses preserved.
-    //
-    // After this call, all syms in `affected_syms` have fresh
-    // callers_of_ / callee_of_ data. We mark them as fresh in the
-    // per-sym version tracker (Issue #107 part 5) so subsequent
-    // ensure_defuse() calls don't redundantly re-touch them.
     void update_callers_for(FlatAST& flat, const std::unordered_set<SymId>& affected_syms) {
         if (!built_ || affected_syms.empty())
             return;
-        // Clear old callers entries for affected syms
         for (auto sym : affected_syms)
             callers_of_.erase(sym);
-        // Reset callee_of_ for call nodes that referenced affected syms
         for (NodeId id = 0; id < callee_of_.size(); ++id) {
             if (callee_of_[id] != INVALID_SYM && affected_syms.count(callee_of_[id]))
                 callee_of_[id] = INVALID_SYM;
         }
-        // Full scan to find new Call nodes referencing affected syms
         for (NodeId id = 0; id < flat.size(); ++id) {
-            auto v = flat.get(id);
+            if (id >= node_to_scope_.size() || node_to_scope_[id] == kNoScope)
+                continue;
+            const auto v = flat.get(id);
             if (v.tag == NodeTag::Call && !v.children.empty()) {
-                auto callee = flat.get(v.child(0));
+                const auto callee = flat.get(v.child(0));
                 if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM &&
                     affected_syms.count(callee.sym_id)) {
                     callers_of_[callee.sym_id].push_back(id);
@@ -703,24 +957,11 @@ struct DefUseIndex {
                 }
             }
         }
-        // Mark refreshed syms as fresh. (Issue #107 part 5)
-        // We erase from stale_syms_ even if they weren't stale before
-        // (idempotent); the data is now up-to-date either way.
         mark_syms_fresh(affected_syms);
     }
 };
 
 // ── DefUseIndex ownership helper (ASAN fix #107 leak) ───────────
-// Free a DefUseIndex held in a void* slot and null the slot. Defined
-// after the struct body so DefUseIndex's destructor is visible (a
-// forward-declared type's destructor is not, so `delete static_cast
-// <DefUseIndex*>(...)` won't compile from sites before the struct).
-// The function is small and the call sites pass `&defuse_index_`,
-// which is the same idiom as `defuse_touch_fn_` and friends.
-//
-// Note: we can't use std::unique_ptr<DefUseIndex> in the header
-// because DefUseIndex is a TU-local type (defined in this TU;
-// only). The void* slot + this helper is the PIMPL-shaped equivalent.
 void defuse_index_destroy(void** slot) {
     if (!slot || !*slot)
         return;
@@ -728,16 +969,156 @@ void defuse_index_destroy(void** slot) {
     *slot = nullptr;
 }
 
+// Issue #6120: direct DefUseIndex regression + microbenchmark self-test.
+bool run_defuse_index_6120_self_test(std::string& report) {
+    using aura::ast::FlatAST;
+    using aura::ast::NodeId;
+    using aura::ast::StringPool;
+    using aura::ast::SymId;
+
+    std::ostringstream oss;
+
+    // 1. Large scope count (2000 scopes) + single-scope dirty incremental rebuild equivalence
+    //    and microbenchmark vs full build.
+    {
+        FlatAST flat;
+        StringPool pool;
+        constexpr std::uint32_t kNumScopes = 2000;
+        const SymId helper_sym = pool.intern("helper_fn");
+        const SymId alt_sym = pool.intern("alt_fn");
+
+        std::vector<NodeId> top_defs;
+        top_defs.reserve(kNumScopes + 2U);
+        top_defs.push_back(flat.add_define(helper_sym, flat.add_literal(1)));
+        top_defs.push_back(flat.add_define(alt_sym, flat.add_literal(2)));
+
+        std::vector<NodeId> fn_defs;
+        fn_defs.reserve(kNumScopes);
+        for (std::uint32_t i = 0; i < kNumScopes; ++i) {
+            const SymId fn_sym = pool.intern("fn_" + std::to_string(i));
+            const NodeId callee_var = flat.add_variable(helper_sym);
+            const NodeId arg = flat.add_literal(static_cast<std::int64_t>(i));
+            const std::array<NodeId, 1> call_args{arg};
+            const NodeId call = flat.add_call(callee_var, call_args);
+            const NodeId def = flat.add_define(fn_sym, call);
+            fn_defs.push_back(def);
+            top_defs.push_back(def);
+        }
+        flat.root = flat.add_begin(top_defs);
+
+        DefUseIndex idx;
+        const auto t_build0 = std::chrono::steady_clock::now();
+        idx.build(flat, pool);
+        const auto t_build1 = std::chrono::steady_clock::now();
+        const double build_ms =
+            std::chrono::duration<double, std::milli>(t_build1 - t_build0).count();
+
+        const auto du_helper_before = idx.query_def_use(helper_sym);
+        const auto callers_before = idx.query_callers(helper_sym, flat);
+        if (du_helper_before.defs.size() != 1 || du_helper_before.uses.size() != kNumScopes ||
+            callers_before.size() != kNumScopes) {
+            oss << "FAIL: initial 2000-scope build mismatch (defs=" << du_helper_before.defs.size()
+                << ", uses=" << du_helper_before.uses.size()
+                << ", callers=" << callers_before.size() << ")";
+            report = oss.str();
+            return false;
+        }
+
+        // Mutate a single scope (fn_1000): replace its body call from helper_fn -> alt_fn.
+        const NodeId target_def = fn_defs[1000];
+        const NodeId new_callee = flat.add_variable(alt_sym);
+        const NodeId new_arg = flat.add_literal(9999);
+        const std::array<NodeId, 1> new_args{new_arg};
+        const NodeId new_call = flat.add_call(new_callee, new_args);
+        flat.set_child(target_def, 0, new_call);
+
+        const auto t_inc0 = std::chrono::steady_clock::now();
+        idx.mark_dirty(target_def);
+        const bool did_inc = idx.rebuild_dirty(flat, pool);
+        const auto t_inc1 = std::chrono::steady_clock::now();
+        const double inc_ms = std::chrono::duration<double, std::milli>(t_inc1 - t_inc0).count();
+
+        if (!did_inc) {
+            report = "FAIL: rebuild_dirty returned false after mark_dirty";
+            return false;
+        }
+
+        // Compare incremental result against a fresh full build.
+        DefUseIndex fresh;
+        fresh.build(flat, pool);
+
+        auto sort_vec = [](std::vector<NodeId> v) {
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        for (const SymId s : {helper_sym, alt_sym, pool.intern("fn_1000"), pool.intern("fn_0")}) {
+            const auto a = idx.query_def_use(s);
+            const auto b = fresh.query_def_use(s);
+            if (sort_vec(a.defs) != sort_vec(b.defs) || sort_vec(a.uses) != sort_vec(b.uses)) {
+                oss << "FAIL: incremental query_def_use mismatch for sym " << s;
+                report = oss.str();
+                return false;
+            }
+            if (sort_vec(idx.query_callers(s, flat)) != sort_vec(fresh.query_callers(s, flat))) {
+                oss << "FAIL: incremental query_callers mismatch for sym " << s;
+                report = oss.str();
+                return false;
+            }
+        }
+        if (idx.query_callee(new_call) != alt_sym) {
+            report = "FAIL: incremental query_callee mismatch for new_call";
+            return false;
+        }
+
+        oss << "[bench #6120] 2000-scope full build: " << build_ms
+            << " ms, single-scope rebuild_dirty: " << inc_ms << " ms";
+    }
+
+    // 2. sym_scopes_vals_ > 65535 overflow regression (previously truncated at 16-bit).
+    {
+        FlatAST flat;
+        StringPool pool;
+        constexpr std::uint32_t kScopes = 70000;
+        const SymId shared_sym = pool.intern("shared_over_65535");
+        const SymId tail_sym = pool.intern("tail_after_65535");
+
+        std::vector<NodeId> top;
+        top.reserve(kScopes + 2U);
+        top.push_back(flat.add_define(shared_sym, flat.add_literal(0)));
+        for (std::uint32_t i = 0; i < kScopes; ++i) {
+            const SymId s = pool.intern("s_" + std::to_string(i));
+            top.push_back(flat.add_define(s, flat.add_variable(shared_sym)));
+        }
+        top.push_back(flat.add_define(tail_sym, flat.add_variable(tail_sym)));
+        flat.root = flat.add_begin(top);
+
+        DefUseIndex idx;
+        idx.build(flat, pool);
+
+        const auto du_shared = idx.query_def_use(shared_sym);
+        const auto du_tail = idx.query_def_use(tail_sym);
+        if (idx.sym_scopes_vals_.size() <= 65535U || du_shared.uses.size() != kScopes ||
+            du_shared.defs.size() != 1U || du_tail.defs.size() != 1U || du_tail.uses.size() != 1U) {
+            oss << " | FAIL: >65535 sym_scopes_vals_ regression (vals="
+                << idx.sym_scopes_vals_.size() << ", shared_uses=" << du_shared.uses.size()
+                << ", tail_defs=" << du_tail.defs.size() << ", tail_uses=" << du_tail.uses.size()
+                << ")";
+            report = oss.str();
+            return false;
+        }
+        oss << " | >65535 boundary OK (sym_scopes_vals_=" << idx.sym_scopes_vals_.size()
+            << ", shared_uses=" << du_shared.uses.size() << ")";
+    }
+
+    report = oss.str();
+    return true;
+}
 
 void Evaluator::install_defuse_subsystem() {
     // ═══════════════════════════════════════════════════════════════
     // P9: Def-Use Analysis (P1 — scope-level cached)
     // ═══════════════════════════════════════════════════════════════
 
-    // ── 依赖图查询回调注册 ─────────────────────────────────────
-    // 在 def-use 索引中注册依赖图查询函数，供 mutation 原语
-    // (mutate :rebind / set-body) 在变更前查询调用者节点。
-    // 定义在这里（DefUseIndex 完整类型已知后），绕开前向声明问题。
     dep_caller_fn_ = [](void* idx_ptr, aura::ast::SymId sym) -> std::vector<aura::ast::NodeId> {
         if (!idx_ptr)
             return {};
@@ -746,12 +1127,6 @@ void Evaluator::install_defuse_subsystem() {
         return std::move(result.uses);
     };
 
-    // ── Per-sym version touch callback (#107 part 5) ───────────
-    // Registers a callback that mutations can use to mark a sym as
-    // stale in the DefUseIndex. Same forward-decl workaround as
-    // dep_caller_fn_. When defuse_index_ is null (no index yet), the
-    // callback is a no-op; the next ensure_defuse() will build from
-    // scratch anyway.
     defuse_touch_fn_ = [](void* idx_ptr, aura::ast::SymId sym) {
         if (!idx_ptr)
             return;
@@ -759,21 +1134,10 @@ void Evaluator::install_defuse_subsystem() {
         idx->touch_sym(sym);
     };
 
-    // Helper: get or rebuild the def-use index
-    // Tracks defuse_version_ to detect mutations since last build.
-    // (#10) Tracks rebuild count and clears affected_syms_ after rebuild.
-    // (#107 part 5) Per-sym version: DefUseIndex itself tracks which
-    // syms are stale (DefUseIndex::stale_syms_). The mutation paths
-    // that report affected_syms (mutate :rebind / set-body) also call
-    // defuse_touch_fn_ to mark the sym stale in the index. The
-    // staleness set is used for observability (query:index-stats)
-    // and for the update_callers_for() path to know which syms need
-    // fresh data. We deliberately do NOT short-circuit ensure_defuse
-    // on staleness: if a mutation reports an affected sym, we must
-    // refresh it, even if the per-sym version wasn't bumped (defense
-    // in depth: the affected_syms_ list is the authoritative source
-    // for "this sym needs re-indexing", and the per-sym version is
-    // a co-located observation).
+    // Helper: get or rebuild the def-use index.
+    // Issue #6120: non-invalidating DefUseIndex refreshes bump defuse_version_
+    // monotonically without locking all 64 env_frame_shards_ or sweeping
+    // env_frames_ (readers check env_frame_stale_floor_ lazily).
     auto ensure_defuse = [this]() -> DefUseIndex* {
         if (!workspace_flat_ || !workspace_pool_)
             return nullptr;
@@ -781,24 +1145,9 @@ void Evaluator::install_defuse_subsystem() {
         if (!idx) {
             auto fresh = std::make_unique<DefUseIndex>();
             idx = fresh.get();
-            defuse_index_ = fresh.release(); // owned by the slot; freed by defuse_index_destroy
+            defuse_index_ = fresh.release();
             idx->build(*workspace_flat_, *workspace_pool_);
-            // Issue #1129 / #4109: monotonic bump (never reset to a
-            // hardcoded 1 — snapshots must stay comparable) + ride every
-            // non-invalid frame to the new defuse so the rebuild does not
-            // strand captures behind the re-climbing counter (materialize
-            // #4109 empties behind frames).
-            const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
-            {
-                std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount> wlock;
-                for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-                    wlock[ef_i] = std::unique_lock<std::shared_mutex>(
-                        env_frame_shards_[ef_i].mu); // Issue #3900
-                for (auto& fr : env_frames_) {
-                    if (fr.version_ != INVALID_VERSION)
-                        fr.version_ = ver;
-                }
-            }
+            (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
             defuse_rebuild_count_++;
             defuse_affected_syms_.clear();
             // Issue #3638: cold build-from-scratch walks the whole tree =
@@ -818,57 +1167,45 @@ void Evaluator::install_defuse_subsystem() {
         }
         defuse_affected_syms_.clear();
 
-        // Incremental path: only rebuild callers_of_ for affected syms
-        // when flat size hasn't changed (mutations that modify existing nodes).
-        // Issue #1255: precise incremental DefUse maintenance after structural mutate.
+        // Incremental path 1: flat size unchanged — refresh callers for affected syms.
         if (!affected_sym_ids.empty()) {
             if (workspace_flat_->size() == idx->flat_size_at_build_) {
                 idx->update_callers_for(*workspace_flat_, affected_sym_ids);
-                // Issue #1129 / #4109: monotonic bump + frame ride-up (see
-                // the cold-build site above) — a reset to 1 re-strands
-                // every capture once the counter re-climbs past the frame
-                // versions (materialize #4109 empties behind frames).
-                const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
-                {
-                    std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount> wlock;
-                    for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-                        wlock[ef_i] = std::unique_lock<std::shared_mutex>(
-                            env_frame_shards_[ef_i].mu); // Issue #3900
-                    for (auto& fr : env_frames_) {
-                        if (fr.version_ != INVALID_VERSION)
-                            fr.version_ = ver;
-                    }
-                }
+                (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
                 ++defuse_incremental_updates_;
                 if (compiler_metrics_) {
                     auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
                     m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
                 }
-                // Issue #3638: incremental maintenance served the query from
-                // the defuse index = defuse-axis hit.
+                g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+                return idx;
+            }
+            // Incremental path 2 (#6120): flat grew by in-scope mutation — mark affected
+            // non-root scopes dirty and rebuild only those dirty scopes.
+            const std::size_t cur_root_children =
+                (workspace_flat_->root < workspace_flat_->size())
+                    ? workspace_flat_->get(workspace_flat_->root).children.size()
+                    : 0;
+            if (workspace_flat_->size() > idx->flat_size_at_build_ &&
+                cur_root_children == idx->root_child_count_at_build_ &&
+                idx->mark_dirty_for_syms(affected_sym_ids)) {
+                idx->rebuild_dirty(*workspace_flat_, *workspace_pool_);
+                (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
+                ++defuse_incremental_updates_;
+                if (compiler_metrics_) {
+                    auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
+                    m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
+                }
                 g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
                 return idx;
             }
         }
 
-        // Fallback: full rebuild (flat size changed or many affected syms)
+        // Fallback: full rebuild (flat size changed structurally or no scoped affected syms)
         idx->build(*workspace_flat_, *workspace_pool_);
-        // Issue #1129 / #4109: monotonic bump + frame ride-up (see the
-        // cold-build site above).
-        const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
-        {
-            std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount> wlock;
-            for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-                wlock[ef_i] =
-                    std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // Issue #3900
-            for (auto& fr : env_frames_) {
-                if (fr.version_ != INVALID_VERSION)
-                    fr.version_ = ver;
-            }
-        }
+        (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
         defuse_rebuild_count_++;
         ++defuse_full_rebuild_fallbacks_;
-        // Issue #3638: full rebuild = defuse-axis full-scan fallback.
         g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
         if (compiler_metrics_) {
             auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -879,8 +1216,6 @@ void Evaluator::install_defuse_subsystem() {
 
     // Helper: build Aura result list from NodeIds
     auto nodes_to_list = [this](std::span<const DefUseIndex::NodeId> nodes) -> EvalValue {
-        // Issue #1397: per-iter push_back must be atomic for stable
-        // pair index across fiber:spawn workers sharing the Evaluator.
         std::scoped_lock lock(alloc_storage_lock_);
         EvalValue list = make_void();
         for (auto it = nodes.rbegin(); it != nodes.rend(); ++it) {
@@ -895,8 +1230,6 @@ void Evaluator::install_defuse_subsystem() {
         auto result = idx->query_def_use(sym);
         auto def_list = nodes_to_list(result.defs);
         auto use_list = nodes_to_list(result.uses);
-        // Issue #1397: stable result_pid across workers - the underlying
-        // pairs_ push_back must be atomic.
         std::scoped_lock lock(alloc_storage_lock_);
         auto result_pid = pairs_.size();
         pairs_.push_back({def_list, use_list});
@@ -935,9 +1268,6 @@ void Evaluator::install_defuse_subsystem() {
             auto def_list = nodes_to_list(duo.defs);
             auto use_list = nodes_to_list(duo.uses);
             auto caller_list = nodes_to_list(callers);
-            // Issue #1397: 3-arg result list build (caller_list /
-            // use_list / def_list) must be atomic so the indices
-            // c1/c2/c3 used in the make_pair linkages stay stable.
             std::scoped_lock lock(alloc_storage_lock_);
             auto c1 = pairs_.size();
             pairs_.push_back({caller_list, make_void()});
@@ -947,24 +1277,12 @@ void Evaluator::install_defuse_subsystem() {
             pairs_.push_back({def_list, make_pair(c2)});
             return make_pair(c3);
         },
-        // Issue #1129: rebuild must MONOTONICALLY bump defuse_version_
-        // (never reset to hardcoded 1) so snapshots stay comparable.
+        // Issue #1129 / #6120: rebuild monotonically bumps defuse_version_
+        // without locking all 64 env_frame_shards_ or sweeping env_frames_.
         [this](void* idx) -> EvalValue {
             auto* du_idx = static_cast<DefUseIndex*>(idx);
             du_idx->build(*workspace_flat_, *workspace_pool_);
-            // Issue #1129: monotonic bump; restamp frames so rebuild does
-            // not leave the entire arena permanently stale.
             const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
-            {
-                std::array<std::unique_lock<std::shared_mutex>, kEnvFramesShardCount> wlock;
-                for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
-                    wlock[ef_i] = std::unique_lock<std::shared_mutex>(
-                        env_frame_shards_[ef_i].mu); // Issue #3900
-                for (auto& fr : env_frames_) {
-                    if (fr.version_ != INVALID_VERSION)
-                        fr.version_ = ver;
-                }
-            }
             defuse_rebuild_count_++;
             defuse_affected_syms_.clear();
             return make_int(static_cast<std::int64_t>(ver));
@@ -973,8 +1291,6 @@ void Evaluator::install_defuse_subsystem() {
             auto* du_idx = static_cast<DefUseIndex*>(idx);
             auto& flat = *workspace_flat_;
             auto make_kv = [&](std::string_view k, std::int64_t v) -> types::EvalValue {
-                // Issue #1397: per-kv push_back atomic for stable
-                // pair index across fiber:spawn workers.
                 std::scoped_lock lock(alloc_storage_lock_);
                 auto kv_ref = make_pair(pairs_.size());
                 auto k_sym = string_heap_.mint(std::string(k));
@@ -985,9 +1301,6 @@ void Evaluator::install_defuse_subsystem() {
             };
             auto stats = make_void();
             auto push_kv = [&](std::string_view k, std::int64_t v) {
-                // Issue #1397: per-kv-link push_back atomic so the
-                // linkage (new_ref from make_kv -> linked into stats)
-                // is stable across workers.
                 std::scoped_lock lock(alloc_storage_lock_);
                 auto kv_ref = make_kv(k, v);
                 auto new_ref = make_pair(pairs_.size());

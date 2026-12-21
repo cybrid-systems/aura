@@ -3447,7 +3447,7 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     // copy is what apply_closure eval_flat's. Same empty Env as
     // INVALID_VERSION. Do not add a Guard; Soft takes this path too.
     {
-        const auto cur_defuse = defuse_version_.load(std::memory_order_acquire);
+        const auto cur_defuse = env_frame_stale_floor();
         const bool terminal = fr.version_ == INVALID_VERSION;
         const bool behind = !terminal && fr.version_ < cur_defuse;
         // Issue #2579: a live module/tree-walker body keeps private
@@ -4074,7 +4074,7 @@ bool Evaluator::is_env_frame_stale(EnvId id) const {
     // truncate (index past the shrunken size asserts / SIGABRT).
     if (id >= env_frames_.size())
         return false;
-    return env_frames_[id].version_ < defuse_version_.load(std::memory_order_acquire);
+    return env_frames_[id].version_ < env_frame_stale_floor();
 }
 
 // Issue #1478 / #1539 / #1542: linear post-mutate enforcement.
@@ -4366,7 +4366,7 @@ void Evaluator::refresh_stale_frame_in_walk(EnvId id, const char* site) const {
     // path. We index env_frames_ directly since we're in a
     // member function (the frame lifetime is safe because the
     // caller's shared lock excludes alloc_env_frame writes).
-    const std::uint64_t current = defuse_version_.load(std::memory_order_acquire);
+    const std::uint64_t current = env_frame_stale_floor();
     const EnvFrame& fr = env_frames_[id];
     // Issue #356: never "refresh" a post-rollback invalid
     // frame. INVALID_VERSION is terminal — the bindings may
@@ -4565,6 +4565,7 @@ std::uint64_t Evaluator::bump_defuse_and_restamp(std::uint64_t entry_version,
     for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
         barrier[ef_i] = std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // #3900
     const auto cur = defuse_version_.fetch_add(1, std::memory_order_release) + 1;
+    advance_defuse_stale_floor(cur);
     total_mutations_.fetch_add(1, std::memory_order_relaxed);
     restamp_live_capture_frames_locked(cur, entry_version, log_from);
     return cur;
@@ -4580,6 +4581,7 @@ std::uint64_t Evaluator::bump_defuse_and_ride_frames() noexcept {
     for (std::size_t ef_i = 0; ef_i < kEnvFramesShardCount; ++ef_i)
         barrier[ef_i] = std::unique_lock<std::shared_mutex>(env_frame_shards_[ef_i].mu); // #3900
     const auto cur = defuse_version_.fetch_add(1, std::memory_order_release) + 1;
+    advance_defuse_stale_floor(cur);
     // No total_mutations_ bump here: the pre-#4730 call sites (service
     // dual-epoch lockstep, hygiene-checkpoint restore) only advanced the
     // version. Keep their stats byte-identical.
@@ -4616,7 +4618,7 @@ bool Evaluator::is_env_frame_invalid(EnvId id) const {
 // closure_needs_safe_fallback on their next apply.
 std::uint64_t Evaluator::resync_live_closure_env_versions_on_invalidate() {
     std::uint64_t resynced = 0;
-    const std::uint64_t current = defuse_version_.load(std::memory_order_acquire);
+    const std::uint64_t current = env_frame_stale_floor();
     std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_lock;
     for (std::size_t cl_i = 0; cl_i < kClosuresShardCount; ++cl_i)
         cl_lock[cl_i] = std::shared_lock<std::shared_mutex>(closures_shards_[cl_i].mu);
@@ -4802,7 +4804,8 @@ std::size_t Evaluator::truncate_env_frames_to_checkpoint() {
     });
     // Issue #1927 / #1955: dual-epoch lockstep with compact_env_frames —
     // defuse_version_ (EnvFrame freshness) + bridge_epoch (closure).
-    defuse_version_.fetch_add(1, std::memory_order_release);
+    const auto truncate_ver = defuse_version_.fetch_add(1, std::memory_order_release) + 1;
+    advance_defuse_stale_floor(truncate_ver);
     // Issue #4109: the dual-epoch bump re-definitions nothing — ride the
     // surviving frames to the new defuse under the barrier this function
     // already holds, so panic-restore does not strand captures behind a
@@ -4956,7 +4959,7 @@ Evaluator::resolve_env_frame_detailed_assume_env_frame_locks(EnvId id) const noe
         return {nullptr, EnvFrameResolveStatus::INVALID_VERSION};
     }
     // Issue #1890: version drift is STALE (refreshable), not invalid.
-    const auto cur = defuse_version_.load(std::memory_order_acquire);
+    const auto cur = env_frame_stale_floor();
     if (cur != 0 && fr.version_ < cur) {
         note_distinguished();
         return {&fr, EnvFrameResolveStatus::STALE_VERSION, fr.version_};
@@ -4990,7 +4993,7 @@ EnvFrameResolveResultMut Evaluator::resolve_env_frame_mut_detailed(EnvId id) noe
         note_distinguished();
         return {nullptr, EnvFrameResolveStatus::INVALID_VERSION};
     }
-    const auto cur = defuse_version_.load(std::memory_order_acquire);
+    const auto cur = env_frame_stale_floor();
     if (cur != 0 && fr.version_ < cur) {
         note_distinguished();
         return {&fr, EnvFrameResolveStatus::STALE_VERSION};
@@ -5126,7 +5129,8 @@ std::size_t Evaluator::compact_env_frames() {
         // post-compact epoch marker (consistency with the
         // non-empty path). Issue #1510/#1526: also bump bridge_epoch
         // (+ AOT table via service hook) for dual-domain lockstep.
-        defuse_version_.fetch_add(1, std::memory_order_release);
+        const auto empty_compact_ver = defuse_version_.fetch_add(1, std::memory_order_release) + 1;
+        advance_defuse_stale_floor(empty_compact_ver);
         const bool bumped_via_hook = bridge_epoch_bump_fn_ && compiler_service_;
         if (bumped_via_hook)
             bridge_epoch_bump_fn_(compiler_service_);
@@ -5167,7 +5171,7 @@ std::size_t Evaluator::compact_env_frames() {
         compact_gc_coord.after_cascade();
         return 0;
     }
-    const auto current_defuse = defuse_version_.load(std::memory_order_acquire);
+    const auto current_defuse = env_frame_stale_floor();
 
     // Issue #4448: the ctor-allocated root frame (top_'s parent) is a live
     // root even when no Closure references it. Without this pin, a compact
@@ -5320,7 +5324,8 @@ std::size_t Evaluator::compact_env_frames() {
     // Then restamp survivor Closure::bridge_epoch to the NEW epoch so
     // remapped env_id + matching bridge_epoch stay dual-check consistent
     // (JIT will not see "fresh epoch + dangling env_id" race).
-    defuse_version_.fetch_add(1, std::memory_order_release);
+    const auto compact_ver = defuse_version_.fetch_add(1, std::memory_order_release) + 1;
+    advance_defuse_stale_floor(compact_ver);
     ++env_generation_;
     // Issue #4448: clear the #4350 capture-snapshot cache in the same
     // critical section as the env_generation_ bump — EnvIds were just
@@ -5493,7 +5498,7 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
     // std::nullopt (caller treats as unbound). No silent use of
     // foreign-generation bindings.
     std::optional<types::EvalValue> result;
-    const auto version_snap = defuse_version_.load(std::memory_order_acquire);
+    const auto version_snap = env_frame_stale_floor();
     // Issue #6119: 沿 #4558 / #5523 模式改为逐跳单分片共享锁，替代一次锁全 64 分片。
     // 结构性写者（compact / truncate）会独占全部 64 分片，因此单跳共享锁在读当前帧期间
     // 足以排除并发缩容，且每跳在锁内重新校验 size() 以捕获跨跳发生的截断。
@@ -5575,7 +5580,7 @@ Evaluator::lookup_by_symid_chain(EnvId start, aura::ast::SymId s,
 std::optional<types::EvalValue> Evaluator::lookup_raw_by_name_chain(EnvId start,
                                                                     std::string_view name) const {
     std::optional<types::EvalValue> result;
-    const auto version_snap = defuse_version_.load(std::memory_order_acquire);
+    const auto version_snap = env_frame_stale_floor();
     EnvId cur = start;
     std::size_t hops = 0;
     const auto hop_cap = env_frames_.size() + 1;
@@ -5981,7 +5986,7 @@ void Evaluator::walk_env_frame_roots(std::vector<std::int64_t>& pair_roots_out,
     // (mark vectors also de-dup via the set() semantic).
     // For now, just always set — the GC's mark_env_frame_roots
     // is idempotent (set() is a no-op if already set).
-    const auto version_snap = defuse_version_.load(std::memory_order_acquire);
+    const auto version_snap = env_frame_stale_floor();
     // Hold the shared lock across the iteration so refresh_stale_frame_in_walk
     // can safely bump the frame's version_ (same precondition as
     // materialize_call_env + lookup_by_symid_chain).
@@ -6382,7 +6387,7 @@ EvalValue* Env::lookup_cell_ptr(std::string_view n, std::vector<EvalValue>* cell
     // Issue #5838: the shared top env is the live authority; its frame-0
     // parent is the stale module snapshot (see Env::lookup).
     if (owner_ && parent_id_ != NULL_ENV_ID && !is_shared_top_env()) {
-        const auto version_snap = owner_->get_defuse_version();
+        const auto version_snap = owner_->env_frame_stale_floor();
         EvalValue* result = nullptr;
         // Issue #355: take the shared lock for the duration of
         // the walk so refresh_stale_frame_in_walk can bump the
@@ -6596,7 +6601,7 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // Issue #5838: the shared top env is the live authority; its frame-0
     // parent is the stale module snapshot (see Env::lookup).
     if (owner_ && parent_id_ != NULL_ENV_ID && !is_shared_top_env()) {
-        const auto version_snap = owner_->get_defuse_version();
+        const auto version_snap = owner_->env_frame_stale_floor();
         // Issue #5523: intern once for the whole SoA walk (the #4558
         // Env::lookup pattern) instead of once per hop under the shard locks.
         std::uint64_t hop_sym = aura::ast::INVALID_SYM;

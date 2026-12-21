@@ -1968,6 +1968,44 @@ static void run_6119_envframe_lookup_index() {
     }
 }
 
+static void run_6120_defuse_index_and_lazy_epoch() {
+    std::println("\n--- #6120: DefUseIndex O(N) build, >65535 SymRange, dirty-scope rebuild & lazy "
+                 "epoch ---");
+    std::string report;
+    const bool ok = aura::compiler::run_defuse_index_6120_self_test(report);
+    std::println("  {}", report);
+    CHECK(ok, "6120 AC1-AC3: DefUseIndex self-test (2000-scope O(N), >65535 SymRange, single-scope "
+              "rebuild_dirty equivalence)");
+
+    aura::compiler::CompilerService cs;
+    CHECK(cs.eval("(set-code \"(define (inc x) (+ x 1)) (define (make-adder k) (lambda (y) (+ k "
+                  "y))) (define add5 (make-adder 5)) (add5 10)\")")
+              .has_value(),
+          "6120 AC4: setup workspace with closure capture");
+    auto r1 = cs.eval("(eval-current)");
+    CHECK(r1 && aura::compiler::types::is_int(*r1) && aura::compiler::types::as_int(*r1) == 15,
+          "6120 AC4: initial closure eval returns 15");
+
+    auto& ev = cs.evaluator();
+    const auto v0 = ev.defuse_version_for_test();
+    const auto floor0 = ev.env_frame_stale_floor();
+    CHECK(cs.eval("(query :def-use \"inc\")").has_value(),
+          "6120 AC4: query :def-use builds DefUseIndex");
+    const auto v1 = ev.defuse_version_for_test();
+    const auto floor1 = ev.env_frame_stale_floor();
+    CHECK(v1 > v0, "6120 AC4: DefUseIndex refresh bumps defuse_version_ monotonically");
+    CHECK(floor1 == floor0, "6120 AC4: DefUseIndex refresh does not raise env_frame_stale_floor_");
+
+    auto r2 = cs.eval("(add5 12)");
+    CHECK(r2 && aura::compiler::types::is_int(*r2) && aura::compiler::types::as_int(*r2) == 17,
+          "6120 AC4: live capture frame remains valid after DefUseIndex refresh without 64-shard "
+          "sweep");
+
+    ev.bump_defuse_version_for_test();
+    CHECK(ev.env_frame_stale_floor() == ev.defuse_version_for_test(),
+          "6120 AC4: invalidating bump still advances env_frame_stale_floor_");
+}
+
 } // namespace aura_envframe_epoch_batch
 
 int main() {
@@ -2007,6 +2045,9 @@ int main() {
     aura_envframe_epoch_batch::run_4790_file_mode_reclaim_is_conservative();
     std::println("\n=== Issue #6119: EnvFrame lazy flat hash index + per-hop lock ===");
     aura_envframe_epoch_batch::run_6119_envframe_lookup_index();
+    std::println(
+        "\n=== Issue #6120: DefUseIndex O(N) + >65535 + dirty-scope rebuild + lazy epoch ===");
+    aura_envframe_epoch_batch::run_6120_defuse_index_and_lazy_epoch();
     if (::aura::test::g_failed)
         return 1;
     std::println(

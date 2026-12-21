@@ -1465,7 +1465,9 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
             // taking workspace_mtx_ (the typecheck-current primitive would
             // re-enter the lock and deadlock). The manual bump is therefore
             // outside the #1904 migration scope — see Issue #107 part 4.
-            ev.defuse_version_.fetch_add(1, std::memory_order_acq_rel); // #1904-allow legacy-lock
+            const auto agent_ver = ev.defuse_version_.fetch_add(1, std::memory_order_acq_rel) +
+                                   1; // #1904-allow legacy-lock
+            ev.advance_defuse_stale_floor(agent_ver);
             ev.total_mutations_.fetch_add(1, std::memory_order_relaxed);
             auto src_fn = ev.primitives_.lookup("current-source");
             if (src_fn) {

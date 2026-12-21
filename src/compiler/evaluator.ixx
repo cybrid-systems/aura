@@ -3630,6 +3630,7 @@ namespace primitives_detail {
 } // namespace primitives_detail
 
 void defuse_index_destroy(void** slot);
+export bool run_defuse_index_6120_self_test(std::string& report);
 
 // Workspace layering (P13) — shared by workspace-tree TU + workspace primitives TU.
 export struct WorkspaceNode {
@@ -11193,6 +11194,11 @@ private:
     //     memory_order_acquire — synchronizes with prior releases.
     //   - read for stats / debug: memory_order_relaxed is fine.
     std::atomic<std::uint64_t> defuse_version_{0};
+    // Issue #6120: monotonic staleness floor for EnvFrame lazy epoch checks.
+    // Invalidating bumps advance both defuse_version_ and defuse_stale_floor_;
+    // non-invalidating DefUseIndex refreshes bump defuse_version_ only without
+    // locking all 64 env_frame_shards_ or sweeping env_frames_.
+    std::atomic<std::uint64_t> defuse_stale_floor_{0};
     // Issue #5477: workspace content epoch. Every structural workspace
     // write bumps it before the write starts, stamped with the fiber /
     // thread that owns the write. A tree-walker body that entered over
@@ -11265,7 +11271,19 @@ public:
     }
     // Test-only aliases (stable name for existing tests).
     std::uint64_t defuse_version_for_test() const { return defuse_version(); }
-    void bump_defuse_version_for_test() { defuse_version_.fetch_add(1, std::memory_order_acq_rel); }
+    void advance_defuse_stale_floor(std::uint64_t ver) noexcept {
+        auto cur = defuse_stale_floor_.load(std::memory_order_relaxed);
+        while (cur < ver && !defuse_stale_floor_.compare_exchange_weak(
+                                cur, ver, std::memory_order_release, std::memory_order_relaxed)) {
+        }
+    }
+    [[nodiscard]] std::uint64_t env_frame_stale_floor() const noexcept {
+        return defuse_stale_floor_.load(std::memory_order_acquire);
+    }
+    void bump_defuse_version_for_test() {
+        const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        advance_defuse_stale_floor(ver);
+    }
 
     // Issue #2043: linear-ownership epoch accessors (acq/rel).
     [[nodiscard]] std::uint64_t linear_ownership_epoch() const noexcept {
