@@ -664,6 +664,322 @@ int run_test_query_index_composite() {
         }
     }
 
+
+    // ── Issue #6122: query:calls / query:defines / ref-counts / marker / macro-introduced ──
+    {
+        std::println("\n--- #6122: indexed workspace queries equivalence + microbench ---");
+        CompilerService cs;
+        // Build a large workspace (>= 10k nodes) with defines, calls, target calls, and bool
+        // literals.
+        std::string code = "(begin ";
+        code.reserve(60000);
+        code += "(define target (lambda (x) (+ x 1))) ";
+        for (int i = 0; i < 60; ++i) {
+            code += "(define fn" + std::to_string(i) + " (lambda (v) (+ v " + std::to_string(i) +
+                    "))) ";
+        }
+        for (int i = 0; i < 12; ++i)
+            code += "(target " + std::to_string(i) + ") ";
+        for (int i = 0; i < 2400; ++i)
+            code += "(+ " + std::to_string(i) + " " + std::to_string(i + 1) + ") ";
+        code += ")";
+        CHECK(cs.eval("(set-code \"" + code + "\")").has_value(), "#6122: load large workspace");
+        (void)cs.eval("(eval-current)");
+
+        auto& ev = cs.evaluator();
+        auto* flat = ev.workspace_flat();
+        auto* pool = ev.workspace_pool();
+        CHECK(flat != nullptr && pool != nullptr && flat->size() >= 10000,
+              "#6122: workspace has >= 10000 nodes");
+
+        // Helper to decode a list of NodeId ints from EvalValue (Soft mode bare list).
+        auto decode_id_list = [&](const aura::compiler::types::EvalValue& v) {
+            std::vector<aura::ast::NodeId> ids;
+            auto cur = v;
+            const auto& pairs = ev.pairs();
+            while (aura::compiler::types::is_pair(cur)) {
+                const auto pidx = aura::compiler::types::as_pair_idx(cur);
+                if (pidx >= pairs.size())
+                    break;
+                if (aura::compiler::types::is_int(pairs[pidx].car))
+                    ids.push_back(static_cast<aura::ast::NodeId>(
+                        aura::compiler::types::as_int(pairs[pidx].car)));
+                cur = pairs[pidx].cdr;
+            }
+            return ids;
+        };
+
+        // Mark a few live Call and Define nodes as MacroIntroduced and BoolLiteral to test marker
+        // buckets.
+        std::vector<aura::ast::NodeId> sample_calls;
+        std::vector<aura::ast::NodeId> sample_defines;
+        for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+            if (flat->is_free_slot(id))
+                continue;
+            const auto nv = flat->get(id);
+            if (nv.tag == aura::ast::NodeTag::Call && sample_calls.size() < 6)
+                sample_calls.push_back(id);
+            if (nv.tag == aura::ast::NodeTag::Define && sample_defines.size() < 4)
+                sample_defines.push_back(id);
+        }
+        CHECK(sample_calls.size() == 6 && sample_defines.size() == 4,
+              "#6122: sample Call and Define nodes collected");
+        flat->set_marker(sample_calls[0], aura::ast::SyntaxMarker::MacroIntroduced);
+        flat->set_marker(sample_calls[1], aura::ast::SyntaxMarker::MacroIntroduced);
+        flat->set_marker(sample_calls[2], aura::ast::SyntaxMarker::BoolLiteral);
+        flat->set_marker(sample_defines[0], aura::ast::SyntaxMarker::MacroIntroduced);
+        flat->set_marker(sample_defines[1], aura::ast::SyntaxMarker::BoolLiteral);
+
+        // Reference brute-force reachability from root (same as pre-#6122 DFS).
+        auto compute_on_root = [&]() {
+            std::vector<unsigned char> on_root(flat->size(), 0);
+            std::vector<aura::ast::NodeId> stack{flat->root};
+            while (!stack.empty()) {
+                const auto cur = stack.back();
+                stack.pop_back();
+                if (cur == aura::ast::NULL_NODE || cur >= flat->size() || on_root[cur] ||
+                    flat->is_free_slot(cur))
+                    continue;
+                on_root[cur] = 1;
+                for (auto ch : flat->get(cur).children)
+                    stack.push_back(ch);
+            }
+            return on_root;
+        };
+
+        auto check_all_equivalence = [&](std::string_view phase) {
+            const auto on_root = compute_on_root();
+            const auto target_sym = pool->intern("target");
+            const auto fn5_sym = pool->intern("fn5");
+
+            // 1) query:calls "target" and query:calls (0-arg)
+            std::vector<aura::ast::NodeId> ref_calls_target;
+            std::vector<aura::ast::NodeId> ref_calls_all;
+            for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                if (flat->is_free_slot(id) || !on_root[id])
+                    continue;
+                const auto v = flat->get(id);
+                if (v.tag != aura::ast::NodeTag::Call || v.children.empty())
+                    continue;
+                ref_calls_all.push_back(id);
+                const auto callee = flat->get(v.child(0));
+                if (callee.tag == aura::ast::NodeTag::Variable && callee.sym_id == target_sym)
+                    ref_calls_target.push_back(id);
+            }
+            std::reverse(ref_calls_target.begin(), ref_calls_target.end());
+            std::reverse(ref_calls_all.begin(), ref_calls_all.end());
+
+            auto r_calls_t = cs.eval("(query :calls \"target\")");
+            CHECK(r_calls_t.has_value() && decode_id_list(*r_calls_t) == ref_calls_target,
+                  std::string("#6122 ") + std::string(phase) + ": query:calls target exact match");
+            auto r_calls_a = cs.eval("(query :calls)");
+            CHECK(r_calls_a.has_value() && decode_id_list(*r_calls_a) == ref_calls_all,
+                  std::string("#6122 ") + std::string(phase) + ": query:calls all exact match");
+
+            // 2) query:defines "fn5" and query:defines (0-arg)
+            std::vector<aura::ast::NodeId> ref_def_fn5;
+            std::vector<aura::ast::NodeId> ref_def_all;
+            for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                if (flat->is_free_slot(id))
+                    continue;
+                const auto v = flat->get(id);
+                if (v.tag != aura::ast::NodeTag::Define)
+                    continue;
+                ref_def_all.push_back(id);
+                if (v.sym_id == fn5_sym)
+                    ref_def_fn5.push_back(id);
+            }
+            std::reverse(ref_def_fn5.begin(), ref_def_fn5.end());
+            std::reverse(ref_def_all.begin(), ref_def_all.end());
+
+            auto r_def_5 = cs.eval("(query :defines \"fn5\")");
+            CHECK(r_def_5.has_value() && decode_id_list(*r_def_5) == ref_def_fn5,
+                  std::string("#6122 ") + std::string(phase) + ": query:defines fn5 exact match");
+            auto r_def_a = cs.eval("(query :defines)");
+            CHECK(r_def_a.has_value() && decode_id_list(*r_def_a) == ref_def_all,
+                  std::string("#6122 ") + std::string(phase) + ": query:defines all exact match");
+            auto r_def_rec = cs.eval("(query :defines :records \"fn5\")");
+            CHECK(r_def_rec.has_value() && aura::compiler::types::is_pair(*r_def_rec),
+                  std::string("#6122 ") + std::string(phase) + ": query:defines :records fn5");
+
+            // 3) query:ref-counts (root -> 0, child -> 1, out-of-range -> 0)
+            auto r_rc_root =
+                cs.eval("(engine:metrics \"query:ref-counts\" " + std::to_string(flat->root) + ")");
+            CHECK(r_rc_root.has_value() && aura::compiler::types::is_int(*r_rc_root) &&
+                      aura::compiler::types::as_int(*r_rc_root) == 0,
+                  std::string("#6122 ") + std::string(phase) + ": query:ref-counts root == 0");
+            const auto live_child = flat->children(flat->root)[0];
+            auto r_rc_child =
+                cs.eval("(engine:metrics \"query:ref-counts\" " + std::to_string(live_child) + ")");
+            CHECK(r_rc_child.has_value() && aura::compiler::types::is_int(*r_rc_child) &&
+                      aura::compiler::types::as_int(*r_rc_child) == 1,
+                  std::string("#6122 ") + std::string(phase) + ": query:ref-counts child == 1");
+            auto r_rc_oob = cs.eval("(engine:metrics \"query:ref-counts\" 9999999)");
+            CHECK(r_rc_oob.has_value() && aura::compiler::types::is_int(*r_rc_oob) &&
+                      aura::compiler::types::as_int(*r_rc_oob) == 0,
+                  std::string("#6122 ") + std::string(phase) + ": query:ref-counts oob == 0");
+
+            // 4) query:defines-by-marker & query:calls-by-marker
+            std::vector<aura::ast::NodeId> ref_def_macro;
+            std::vector<aura::ast::NodeId> ref_call_macro;
+            for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                if (flat->is_free_slot(id))
+                    continue;
+                const auto v = flat->get(id);
+                if (v.tag == aura::ast::NodeTag::Define &&
+                    v.marker == aura::ast::SyntaxMarker::MacroIntroduced)
+                    ref_def_macro.push_back(id);
+                if (v.tag == aura::ast::NodeTag::Call &&
+                    v.marker == aura::ast::SyntaxMarker::MacroIntroduced)
+                    ref_call_macro.push_back(id);
+            }
+            std::reverse(ref_def_macro.begin(), ref_def_macro.end());
+            std::reverse(ref_call_macro.begin(), ref_call_macro.end());
+            auto r_dm = cs.eval("(query :defines-by-marker \"MacroIntroduced\")");
+            CHECK(r_dm.has_value() && decode_id_list(*r_dm) == ref_def_macro,
+                  std::string("#6122 ") + std::string(phase) +
+                      ": defines-by-marker MacroIntroduced");
+            auto r_cm = cs.eval("(query :calls-by-marker \"MacroIntroduced\")");
+            CHECK(r_cm.has_value() && decode_id_list(*r_cm) == ref_call_macro,
+                  std::string("#6122 ") + std::string(phase) + ": calls-by-marker MacroIntroduced");
+
+            // 5) query:by-marker & query:macro-introduced with ordering and limit
+            std::vector<aura::ast::NodeId> ref_macro_all;
+            std::vector<aura::ast::NodeId> ref_bool_all;
+            for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                if (flat->is_free_slot(id))
+                    continue;
+                const auto m = flat->marker(id);
+                if (m == aura::ast::SyntaxMarker::MacroIntroduced)
+                    ref_macro_all.push_back(id);
+                if (m == aura::ast::SyntaxMarker::BoolLiteral)
+                    ref_bool_all.push_back(id);
+            }
+            auto ref_macro_lim2 = ref_macro_all;
+            if (ref_macro_lim2.size() > 2)
+                ref_macro_lim2.resize(2);
+            std::reverse(ref_macro_all.begin(), ref_macro_all.end());
+            std::reverse(ref_macro_lim2.begin(), ref_macro_lim2.end());
+            std::reverse(ref_bool_all.begin(), ref_bool_all.end());
+
+            auto r_bm_m = cs.eval("(query :by-marker \"MacroIntroduced\")");
+            CHECK(r_bm_m.has_value() && decode_id_list(*r_bm_m) == ref_macro_all,
+                  std::string("#6122 ") + std::string(phase) + ": by-marker MacroIntroduced exact");
+            auto r_bm_ml2 = cs.eval("(query :by-marker \"MacroIntroduced\" :limit 2)");
+            CHECK(r_bm_ml2.has_value() && decode_id_list(*r_bm_ml2) == ref_macro_lim2,
+                  std::string("#6122 ") + std::string(phase) +
+                      ": by-marker MacroIntroduced limit 2");
+            auto r_bm_b = cs.eval("(query :by-marker \"BoolLiteral\")");
+            CHECK(r_bm_b.has_value() && decode_id_list(*r_bm_b) == ref_bool_all,
+                  std::string("#6122 ") + std::string(phase) + ": by-marker BoolLiteral exact");
+            // query:macro-introduced is sunk via sink_query_prim (#3175) and backed by
+            // ev.snapshot_marker_bucket(MacroIntroduced); verify bucket directly too.
+            auto mb_macro = ev.snapshot_marker_bucket(aura::ast::SyntaxMarker::MacroIntroduced, 0);
+            std::sort(mb_macro.begin(), mb_macro.end());
+            std::reverse(mb_macro.begin(), mb_macro.end());
+            CHECK(mb_macro == ref_macro_all, std::string("#6122 ") + std::string(phase) +
+                                                 ": snapshot_marker_bucket(MacroIntroduced) exact");
+        };
+
+        // Phase 1: initial equivalence
+        check_all_equivalence("initial");
+
+        // Phase 2: mutate to create detached orphan subtrees containing (target ...) calls +
+        // unstamp marker
+        const auto root_ch = flat->children(flat->root);
+        // Replace 3 of the (target ...) call children under root with literals, creating detached
+        // orphan calls.
+        for (std::size_t idx = 61; idx < 64 && idx < root_ch.size(); ++idx) {
+            const auto lit = flat->add_literal(999);
+            flat->set_child(flat->root, static_cast<std::uint32_t>(idx), lit);
+        }
+        flat->mark_dirty(flat->root);
+        flat->bump_generation();
+        flat->mark_tag_arity_index_dirty();
+        flat->mark_incoming_parent_index_dirty();
+        // Unstamp one MacroIntroduced node back to User to verify marker bucket stale-sync.
+        (void)flat->unstamp_macro_introduced(sample_calls[0]);
+
+        check_all_equivalence("post-orphan-and-unstamp");
+
+        // Phase 3: Microbenchmark on >= 10k nodes (warm indexed queries)
+        constexpr int kBenchIters = 200;
+        const auto bench_query = [&](const char* label, const std::string& expr) {
+            // Warm up
+            (void)cs.eval(expr);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < kBenchIters; ++i)
+                (void)cs.eval(expr);
+            const auto t1 = std::chrono::steady_clock::now();
+            const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+            std::println("  [bench #6122] {} x{} on {} nodes: {:.2f} ms ({:.1f} us/op)", label,
+                         kBenchIters, flat->size(), ms, (ms * 1000.0) / kBenchIters);
+        };
+        bench_query("query:calls target", "(query :calls \"target\")");
+        bench_query("query:defines fn5", "(query :defines \"fn5\")");
+        bench_query("query:ref-counts", "(engine:metrics \"query:ref-counts\" " +
+                                            std::to_string(flat->children(flat->root)[0]) + ")");
+        bench_query("query:by-marker MacroIntroduced", "(query :by-marker \"MacroIntroduced\")");
+        // Direct C++ index vs brute-force full scan comparison on >= 10k nodes.
+        {
+            const auto target_sym = pool->intern("target");
+            const auto fn5_sym = pool->intern("fn5");
+            const auto probe_child = flat->children(flat->root)[0];
+            (void)ev.query_callers_indexed(target_sym);
+            (void)flat->defines_for_sym(fn5_sym);
+            (void)flat->ref_count_of(probe_child);
+            (void)ev.snapshot_marker_bucket(aura::ast::SyntaxMarker::MacroIntroduced, 0);
+
+            const auto t_idx0 = std::chrono::steady_clock::now();
+            std::size_t idx_sink = 0;
+            for (int i = 0; i < kBenchIters; ++i) {
+                idx_sink += ev.query_callers_indexed(target_sym).size();
+                idx_sink += flat->defines_for_sym(fn5_sym).size();
+                idx_sink += static_cast<std::size_t>(flat->ref_count_of(probe_child));
+                idx_sink +=
+                    ev.snapshot_marker_bucket(aura::ast::SyntaxMarker::MacroIntroduced, 0).size();
+            }
+            const auto t_idx1 = std::chrono::steady_clock::now();
+
+            const auto t_scan0 = std::chrono::steady_clock::now();
+            std::size_t scan_sink = 0;
+            for (int i = 0; i < kBenchIters; ++i) {
+                for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                    if (flat->is_free_slot(id))
+                        continue;
+                    const auto v = flat->get(id);
+                    if (v.tag == aura::ast::NodeTag::Call && !v.children.empty()) {
+                        const auto c = flat->get(v.child(0));
+                        if (c.tag == aura::ast::NodeTag::Variable && c.sym_id == target_sym)
+                            ++scan_sink;
+                    }
+                    if (v.tag == aura::ast::NodeTag::Define && v.sym_id == fn5_sym)
+                        ++scan_sink;
+                    for (auto ch : v.children) {
+                        if (ch == probe_child) {
+                            ++scan_sink;
+                            break;
+                        }
+                    }
+                    if (v.marker == aura::ast::SyntaxMarker::MacroIntroduced)
+                        ++scan_sink;
+                }
+            }
+            const auto t_scan1 = std::chrono::steady_clock::now();
+            const double idx_ms =
+                std::chrono::duration<double, std::milli>(t_idx1 - t_idx0).count();
+            const double scan_ms =
+                std::chrono::duration<double, std::milli>(t_scan1 - t_scan0).count();
+            std::println("  [bench #6122] 4-query bundle x{} on {} nodes: indexed={:.2f} ms "
+                         "({:.1f} us/bundle) "
+                         "vs full-scan={:.2f} ms ({:.1f} us/bundle), speedup={:.1f}x (sink={}/{})",
+                         kBenchIters, flat->size(), idx_ms, (idx_ms * 1000.0) / kBenchIters,
+                         scan_ms, (scan_ms * 1000.0) / kBenchIters,
+                         idx_ms > 0.0 ? scan_ms / idx_ms : 0.0, idx_sink, scan_sink);
+            CHECK(idx_ms < scan_ms, "#6122: indexed 4-query bundle faster than full scan");
+        }
+    }
+
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

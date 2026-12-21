@@ -63,6 +63,18 @@ namespace {
 
 } // namespace
 
+bool Evaluator::tag_arity_index_synced_locked() const noexcept {
+    if (!workspace_flat_ || tag_arity_index_workspace_ != workspace_flat_)
+        return false;
+    if (tag_arity_index_.empty())
+        return false;
+    const auto& flat = *workspace_flat_;
+    return flat.size() == tag_arity_index_synced_size_ &&
+           flat.generation() == tag_arity_index_synced_gen_ &&
+           flat.tag_arity_stale_seq() == tag_arity_index_synced_stale_seq_ &&
+           flat.root == tag_arity_index_synced_root_;
+}
+
 void Evaluator::tag_arity_index_insert_node(const aura::ast::FlatAST& flat,
                                             aura::ast::NodeId id) const {
     // Issue #371: nested helper under the writer held by
@@ -120,6 +132,21 @@ void Evaluator::tag_arity_index_insert_node(const aura::ast::FlatAST& flat,
     } else {
         tag_arity_user_pos_[id] = kTagArityPosNone;
     }
+    // Issue #6122: parallel marker bucket index (User=0, MacroIntroduced=1, BoolLiteral=2).
+    if (id >= marker_indexed_kind_.size())
+        marker_indexed_kind_.resize(static_cast<std::size_t>(id) + 1, kMarkerKindNone);
+    if (id >= marker_pos_.size())
+        marker_pos_.resize(static_cast<std::size_t>(id) + 1, kTagArityPosNone);
+    const auto mkind = static_cast<std::uint8_t>(flat.marker(id));
+    if (mkind < kMarkerBucketCount) {
+        auto& mb = marker_buckets_[mkind];
+        marker_pos_[id] = static_cast<std::uint32_t>(mb.size());
+        marker_indexed_kind_[id] = mkind;
+        mb.push_back(id);
+    } else {
+        marker_pos_[id] = kTagArityPosNone;
+        marker_indexed_kind_[id] = kMarkerKindNone;
+    }
     tag_arity_indexed_key_[id] = key;
 }
 
@@ -161,6 +188,32 @@ void Evaluator::tag_arity_index_remove_node(aura::ast::NodeId id) const {
     };
     erase_from(tag_arity_index_, tag_arity_pos_);
     erase_from(tag_arity_index_user_, tag_arity_user_pos_);
+    if (id < marker_indexed_kind_.size() && marker_indexed_kind_[id] < kMarkerBucketCount) {
+        const auto mkind = marker_indexed_kind_[id];
+        const auto mpos = (id < marker_pos_.size()) ? marker_pos_[id] : kTagArityPosNone;
+        marker_indexed_kind_[id] = kMarkerKindNone;
+        if (id < marker_pos_.size())
+            marker_pos_[id] = kTagArityPosNone;
+        auto& mb = marker_buckets_[mkind];
+        if (mpos < mb.size() && mb[mpos] == id) {
+            const auto back_id = mb.back();
+            mb[mpos] = back_id;
+            mb.pop_back();
+            if (back_id != id && back_id < marker_pos_.size())
+                marker_pos_[back_id] = mpos;
+        } else {
+            for (std::size_t i = 0; i < mb.size(); ++i) {
+                if (mb[i] == id) {
+                    const auto back_id = mb.back();
+                    mb[i] = back_id;
+                    mb.pop_back();
+                    if (back_id != id && back_id < marker_pos_.size())
+                        marker_pos_[back_id] = static_cast<std::uint32_t>(i);
+                    break;
+                }
+            }
+        }
+    }
     tag_arity_indexed_key_[id] = kTagArityKeyNone;
 }
 
@@ -172,6 +225,10 @@ void Evaluator::tag_arity_index_rebuild_full(const aura::ast::FlatAST& flat) con
     tag_arity_indexed_key_.clear();
     tag_arity_pos_.clear();
     tag_arity_user_pos_.clear();
+    for (auto& mb : marker_buckets_)
+        mb.clear();
+    marker_indexed_kind_.clear();
+    marker_pos_.clear();
     tag_arity_index_workspace_ = workspace_flat_;
     const std::size_t n = flat.size();
     tag_arity_index_.reserve(n);
@@ -179,6 +236,8 @@ void Evaluator::tag_arity_index_rebuild_full(const aura::ast::FlatAST& flat) con
     tag_arity_indexed_key_.resize(n, kTagArityKeyNone);
     tag_arity_pos_.resize(n, kTagArityPosNone);
     tag_arity_user_pos_.resize(n, kTagArityPosNone);
+    marker_indexed_kind_.resize(n, kMarkerKindNone);
+    marker_pos_.resize(n, kTagArityPosNone);
     for (aura::ast::NodeId id = 0; id < n; ++id)
         tag_arity_index_insert_node(flat, id);
     tag_arity_index_synced_size_ = n;
@@ -200,6 +259,10 @@ void Evaluator::tag_arity_index_append_nodes(const aura::ast::FlatAST& flat,
         tag_arity_pos_.resize(n, kTagArityPosNone);
     if (tag_arity_user_pos_.size() < n)
         tag_arity_user_pos_.resize(n, kTagArityPosNone);
+    if (marker_indexed_kind_.size() < n)
+        marker_indexed_kind_.resize(n, kMarkerKindNone);
+    if (marker_pos_.size() < n)
+        marker_pos_.resize(n, kTagArityPosNone);
     for (aura::ast::NodeId id = static_cast<aura::ast::NodeId>(from_id); id < n; ++id)
         tag_arity_index_insert_node(flat, id);
     tag_arity_index_synced_size_ = n;
@@ -243,6 +306,10 @@ void Evaluator::tag_arity_index_prune_stale_entries(const aura::ast::FlatAST& fl
                 tag_arity_pos_.resize(n);
             if (tag_arity_user_pos_.size() > n)
                 tag_arity_user_pos_.resize(n);
+            if (marker_indexed_kind_.size() > n)
+                marker_indexed_kind_.resize(n);
+            if (marker_pos_.size() > n)
+                marker_pos_.resize(n);
         }
         if (tag_arity_index_synced_root_ != root &&
             tag_arity_index_synced_root_ != aura::ast::NULL_NODE &&
@@ -252,6 +319,8 @@ void Evaluator::tag_arity_index_prune_stale_entries(const aura::ast::FlatAST& fl
         for (const auto id : stale_ids) {
             if (is_stale_node(id, /*clear_key=*/false))
                 tag_arity_index_remove_node(id);
+            else if (id < n)
+                tag_arity_index_insert_node(flat, id);
         }
         tag_arity_index_synced_stale_seq_ = new_stale_seq;
         tag_arity_index_synced_root_ = root;
@@ -287,6 +356,29 @@ void Evaluator::tag_arity_index_prune_stale_entries(const aura::ast::FlatAST& fl
     prune_map(tag_arity_index_, tag_arity_pos_, /*clear_key=*/true);
     // Issue #1501: keep user-only hygiene index in sync.
     prune_map(tag_arity_index_user_, tag_arity_user_pos_, /*clear_key=*/false);
+    // Issue #6122: keep marker buckets in sync on fallback prune.
+    for (std::size_t mk = 0; mk < kMarkerBucketCount; ++mk) {
+        auto& mb = marker_buckets_[mk];
+        std::size_t i = 0;
+        while (i < mb.size()) {
+            const auto id = mb[i];
+            const bool bad = is_stale_node(id, /*clear_key=*/false) ||
+                             static_cast<std::size_t>(flat.marker(id)) != mk;
+            if (bad) {
+                if (id < marker_pos_.size())
+                    marker_pos_[id] = kTagArityPosNone;
+                if (id < marker_indexed_kind_.size())
+                    marker_indexed_kind_[id] = kMarkerKindNone;
+                const auto back_id = mb.back();
+                mb[i] = back_id;
+                mb.pop_back();
+                if (back_id != id && back_id < marker_pos_.size())
+                    marker_pos_[back_id] = static_cast<std::uint32_t>(i);
+            } else {
+                ++i;
+            }
+        }
+    }
     tag_arity_index_synced_stale_seq_ = new_stale_seq;
     tag_arity_index_synced_root_ = root;
 }
@@ -452,6 +544,10 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
         tag_arity_indexed_key_.clear();
         tag_arity_pos_.clear();
         tag_arity_user_pos_.clear();
+        for (auto& mb : marker_buckets_)
+            mb.clear();
+        marker_indexed_kind_.clear();
+        marker_pos_.clear();
         tag_arity_index_workspace_ = nullptr;
         tag_arity_index_synced_size_ = 0;
         tag_arity_index_synced_gen_ = 0;
@@ -474,10 +570,15 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
 
     const std::size_t cur_size = flat.size();
     const auto cur_gen = flat.generation();
-    if (cur_size == tag_arity_index_synced_size_ && cur_gen == tag_arity_index_synced_gen_)
+    const auto cur_stale_seq = flat.tag_arity_stale_seq();
+    if (cur_size == tag_arity_index_synced_size_ && cur_gen == tag_arity_index_synced_gen_ &&
+        cur_stale_seq == tag_arity_index_synced_stale_seq_ &&
+        flat.root == tag_arity_index_synced_root_)
         return; // Issue #2763 AC4 quiet: already synced, zero rebuild work
 
-    if (cur_gen == tag_arity_index_synced_gen_ && cur_size > tag_arity_index_synced_size_) {
+    if (cur_gen == tag_arity_index_synced_gen_ && cur_size > tag_arity_index_synced_size_ &&
+        cur_stale_seq == tag_arity_index_synced_stale_seq_ &&
+        flat.root == tag_arity_index_synced_root_) {
         // Append-only growth → delta path (#1503 / #2763).
         tag_arity_index_append_nodes(flat, tag_arity_index_synced_size_);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
@@ -738,6 +839,27 @@ Evaluator::snapshot_tag_all_arities(std::uint32_t tag, std::uint8_t trigger,
     if (skip_macro_introduced)
         tag_arity_hygiene_index_served_total_.fetch_add(1, std::memory_order_relaxed);
     return collect(map);
+}
+
+// Issue #6122: snapshot parallel marker bucket (User / MacroIntroduced / BoolLiteral).
+std::vector<aura::ast::NodeId> Evaluator::snapshot_marker_bucket(aura::ast::SyntaxMarker target,
+                                                                 std::uint8_t trigger) const {
+    const auto mkind = static_cast<std::size_t>(target);
+    if (mkind >= kMarkerBucketCount)
+        return {};
+    {
+        std::shared_lock<std::shared_mutex> rlock(tag_arity_index_mtx_);
+        if (tag_arity_index_synced_locked()) {
+            if (compiler_metrics_)
+                g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+            return marker_buckets_[mkind];
+        }
+    }
+    std::unique_lock<std::shared_mutex> wlock(tag_arity_index_mtx_);
+    build_tag_arity_index_unlocked(trigger);
+    if (compiler_metrics_)
+        g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+    return marker_buckets_[mkind];
 }
 
 void Evaluator::verify_pattern_result_hygiene(const aura::ast::FlatAST& flat, EvalValue result,

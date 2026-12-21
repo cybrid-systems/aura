@@ -826,6 +826,28 @@ void build_workspace_query_resolve_prims(WorkspaceQueryPrims& P) {
 // define-hygienic-macro*), DefineType. define-struct is a stdlib macro, so its
 // expanded (define ...) forms are ordinary Define records, stamped
 // MacroIntroduced by the hygiene path.
+// Issue #6122: O(depth) reachability check from flat.root via parent_of,
+// avoiding O(N) whole-tree DFS on every query:calls / indexed query.
+static bool is_reachable_from_root_6122(const aura::ast::FlatAST& flat,
+                                        aura::ast::NodeId id) noexcept {
+    const auto root = flat.root;
+    if (root == aura::ast::NULL_NODE || root >= flat.size() || flat.is_free_slot(root))
+        return true;
+    if (id == aura::ast::NULL_NODE || id >= flat.size() || flat.is_free_slot(id))
+        return false;
+    aura::ast::NodeId cur = id;
+    const std::size_t max_steps = flat.size();
+    for (std::size_t steps = 0; steps <= max_steps; ++steps) {
+        if (cur == root)
+            return true;
+        const auto p = flat.parent_of(cur);
+        if (p == aura::ast::NULL_NODE || p == cur || p >= flat.size() || flat.is_free_slot(p))
+            return false;
+        cur = p;
+    }
+    return false;
+}
+
 static EvalValue build_define_records(WorkspaceQueryState& ws, Evaluator& ev,
                                       aura::ast::SymId only_sym) {
     auto& flat = *ws.workspace_flat;
@@ -917,8 +939,24 @@ static EvalValue build_define_records(WorkspaceQueryState& ws, Evaluator& ev,
     };
     EvalValue records = make_void();
     std::vector<EvalValue> built;
-    for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-        if (flat.is_free_slot(id))
+    // Issue #6122: collect Define / MacroDef / DefineType candidates via indexes.
+    std::vector<aura::ast::NodeId> def_candidates =
+        (only_sym != aura::ast::INVALID_SYM) ? flat.defines_for_sym(only_sym) : flat.all_defines();
+    {
+        auto macro_defs = ev.snapshot_tag_all_arities(
+            static_cast<std::uint32_t>(aura::ast::NodeTag::MacroDef), /*trigger=*/0,
+            /*skip_macro_introduced=*/false);
+        auto type_defs = ev.snapshot_tag_all_arities(
+            static_cast<std::uint32_t>(aura::ast::NodeTag::DefineType), /*trigger=*/0,
+            /*skip_macro_introduced=*/false);
+        def_candidates.insert(def_candidates.end(), macro_defs.begin(), macro_defs.end());
+        def_candidates.insert(def_candidates.end(), type_defs.begin(), type_defs.end());
+        std::sort(def_candidates.begin(), def_candidates.end());
+        def_candidates.erase(std::unique(def_candidates.begin(), def_candidates.end()),
+                             def_candidates.end());
+    }
+    for (aura::ast::NodeId id : def_candidates) {
+        if (id >= flat.size() || flat.is_free_slot(id))
             continue;
         auto v = flat.get(id);
         const bool is_define = v.tag == aura::ast::NodeTag::Define;
@@ -2089,7 +2127,8 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
     // captured); Soft keeps the historical bare list (zero-cost).
     ev.primitives().add_hidden(
         "query:calls",
-        [ws, mev, begin_query_epoch, end_query_epoch_maybe_result](const auto& a) -> EvalValue {
+        [ws, mev, &ev, begin_query_epoch,
+         end_query_epoch_maybe_result](const auto& a) -> EvalValue {
             std::shared_lock<std::shared_mutex> rlock(ws.workspace_mtx);
             // Issue #278 follow-up: 0-arg call returns ALL
             // call sites in the workspace (regardless of
@@ -2114,29 +2153,22 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
             auto& flat = *ws.workspace_flat;
             const auto qe = begin_query_epoch(&flat); // Issue #2192 / #4088
             EvalValue result = make_void();
-            // Issue #4364: rebind and set-body unlink the replaced body but
-            // leave its Call slots live (node_gen_ != 0). A size() scan still
-            // counts those sites, so the list only grows until set-code
-            // rebuilds the tree. Keep calls reachable from the current root.
-            std::vector<unsigned char> on_root;
-            if (flat.root != aura::ast::NULL_NODE && flat.root < flat.size() &&
-                !flat.is_free_slot(flat.root)) {
-                on_root.assign(static_cast<std::size_t>(flat.size()), 0);
-                std::vector<aura::ast::NodeId> pending;
-                pending.push_back(flat.root);
-                while (!pending.empty()) {
-                    const auto cur = pending.back();
-                    pending.pop_back();
-                    if (cur == aura::ast::NULL_NODE || cur >= flat.size() || on_root[cur] ||
-                        flat.is_free_slot(cur))
-                        continue;
-                    on_root[cur] = 1;
-                    auto reached = flat.get(cur);
-                    for (auto child : reached.children)
-                        pending.push_back(child);
-                }
-            }
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
+            // Issue #6122: route 1-arg (query :calls name) through DefUseIndex::callers_of_
+            // and 0-arg (query :calls) through tag-arity Call buckets, filtering detached
+            // subtrees (#4364) via O(depth) parent_of reachability instead of full-tree DFS.
+            const bool has_live_root = flat.root != aura::ast::NULL_NODE &&
+                                       flat.root < flat.size() && !flat.is_free_slot(flat.root);
+            std::vector<aura::ast::NodeId> candidates =
+                (sym != aura::ast::INVALID_SYM && has_live_root)
+                    ? ev.query_callers_indexed(sym)
+                    : ev.snapshot_tag_all_arities(
+                          static_cast<std::uint32_t>(aura::ast::NodeTag::Call), /*trigger=*/0,
+                          /*skip_macro_introduced=*/false);
+            std::vector<aura::ast::NodeId> matched;
+            matched.reserve(candidates.size());
+            for (aura::ast::NodeId id : candidates) {
+                if (id >= flat.size())
+                    continue;
                 // Issue #4162: skip free/ghost orphan slots (#1299/#1300
                 // pattern) — free_orphan_nodes_from leaves tag_ in place,
                 // so a tombstone Call must not match and get stamped into
@@ -2144,7 +2176,7 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 if (flat.is_free_slot(id))
                     continue;
                 // Issue #4364: detached body of a replaced define.
-                if (!on_root.empty() && !on_root[static_cast<std::size_t>(id)])
+                if (!is_reachable_from_root_6122(flat, id))
                     continue;
                 auto v = flat.get(id);
                 if (v.tag != aura::ast::NodeTag::Call || v.children.empty())
@@ -2154,6 +2186,11 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
                     if (callee.tag != aura::ast::NodeTag::Variable || callee.sym_id != sym)
                         continue;
                 }
+                matched.push_back(id);
+            }
+            std::sort(matched.begin(), matched.end());
+            matched.erase(std::unique(matched.begin(), matched.end()), matched.end());
+            for (aura::ast::NodeId id : matched) {
                 auto pid = ws.pairs.size();
                 ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
                 result = make_pair(pid);
@@ -2223,15 +2260,10 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
             }
             const auto qe = begin_query_epoch(&flat); // Issue #2192
             EvalValue result = make_void();
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-                // Issue #1299/#1300: skip free/ghost orphan slots after rollback.
-                if (flat.is_free_slot(id))
-                    continue;
-                auto v = flat.get(id);
-                if (v.tag != aura::ast::NodeTag::Define)
-                    continue;
-                if (sym != aura::ast::INVALID_SYM && v.sym_id != sym)
-                    continue;
+            // Issue #6122: named lookup via defines_for_sym, unnamed via all_defines().
+            const auto defines =
+                (sym != aura::ast::INVALID_SYM) ? flat.defines_for_sym(sym) : flat.all_defines();
+            for (aura::ast::NodeId id : defines) {
                 auto pid = ws.pairs.size();
                 ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
                 result = make_pair(pid);
@@ -3293,17 +3325,8 @@ void register_workspace_query_index_parts(WorkspaceQueryPrims& P, PrimRegistrar 
                 if (target >= flat.size())
                     return make_int(0);
             }
-            std::int64_t count = 0;
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-                auto v = flat.get(id);
-                for (std::size_t ci = 0; ci < v.children.size(); ++ci) {
-                    if (v.child(ci) == target) {
-                        ++count;
-                        break; // each id counts at most once
-                    }
-                }
-            }
-            return make_int(count);
+            // Issue #6122: O(deg) distinct parent count via incoming_parent_edges_.
+            return make_int(flat.ref_count_of(target));
         });
 
     // Issue #4088: query:dirty-subtree production-face re-registration.
@@ -3430,11 +3453,14 @@ void register_workspace_query_index_parts(WorkspaceQueryPrims& P, PrimRegistrar 
             auto& flat = *ws.workspace_flat;
             const auto qe = begin_query_epoch(&flat); // Issue #2192 / #4088
             EvalValue result = make_void();
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
+            // Issue #6122: use Define bucket index (all_defines) instead of full scan.
+            for (aura::ast::NodeId id : flat.all_defines()) {
                 // Issue #4162: skip free/ghost orphan slots (#1299/#1300
                 // pattern) — free_orphan_nodes_from leaves tag_/marker_ in
                 // place, so a tombstone Define must not match in the
                 // production schema-2 QueryResult.
+                if (id >= flat.size())
+                    continue;
                 if (flat.is_free_slot(id))
                     continue;
                 auto v = flat.get(id);
@@ -3471,7 +3497,8 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
     // list to the schema-2 stamped hash; Soft keeps the bare list.
     ev.primitives().add_hidden(
         "query:calls-by-marker",
-        [ws, mev, begin_query_epoch, end_query_epoch_maybe_result](const auto& a) -> EvalValue {
+        [ws, mev, &ev, begin_query_epoch,
+         end_query_epoch_maybe_result](const auto& a) -> EvalValue {
             std::shared_lock<std::shared_mutex> rlock(ws.workspace_mtx);
             if (a.empty() || !is_string(a[0]))
                 return mev("bad-arg", "usage: (query :calls-by-marker marker-name)");
@@ -3496,13 +3523,27 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
             auto& flat = *ws.workspace_flat;
             const auto qe = begin_query_epoch(&flat); // Issue #2192 / #4088
             EvalValue result = make_void();
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-                auto v = flat.get(id);
-                if (v.tag == aura::ast::NodeTag::Call && v.marker == target) {
-                    auto pid = ws.pairs.size();
-                    ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
-                    result = make_pair(pid);
-                }
+            // Issue #6122: use tag-arity Call bucket instead of full flat scan.
+            const bool skip_macro = (target == aura::ast::SyntaxMarker::User);
+            auto candidates = ev.snapshot_tag_all_arities(
+                static_cast<std::uint32_t>(aura::ast::NodeTag::Call), /*trigger=*/0, skip_macro);
+            std::vector<aura::ast::NodeId> matched;
+            matched.reserve(candidates.size());
+            for (aura::ast::NodeId id : candidates) {
+                if (id >= flat.size() || flat.is_free_slot(id))
+                    continue;
+                if (flat.marker(id) != target)
+                    continue;
+                if (flat.get(id).tag != aura::ast::NodeTag::Call)
+                    continue;
+                matched.push_back(id);
+            }
+            std::sort(matched.begin(), matched.end());
+            matched.erase(std::unique(matched.begin(), matched.end()), matched.end());
+            for (aura::ast::NodeId id : matched) {
+                auto pid = ws.pairs.size();
+                ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
+                result = make_pair(pid);
             }
             // Issue #4088: Production auto-upgrades to the schema-2 stamped
             // hash inside end_query_epoch_maybe_result; Soft keeps the bare list.
@@ -3704,13 +3745,26 @@ void register_workspace_query_marker_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 return end_query_epoch_maybe_result(qe, &flat, result, as_query_result);
             }
 
-            // Unconstrained marker-only: full walk (no tag arity key).
+            // Unconstrained marker-only: not a tag+marker composite hit (#2403 AC1),
+            // served via parallel marker bucket (#6122) instead of full flat scan.
             ev.bump_query_index_composite_miss();
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-                if (limit >= 0 && emitted >= limit)
-                    break;
+            auto candidates = ev.snapshot_marker_bucket(target, /*trigger=*/0);
+            std::vector<aura::ast::NodeId> matched;
+            matched.reserve(candidates.size());
+            for (aura::ast::NodeId id : candidates) {
+                if (id >= flat.size() || flat.is_free_slot(id))
+                    continue;
                 if (flat.marker(id) != target)
                     continue;
+                matched.push_back(id);
+            }
+            if (limit >= 0 && static_cast<std::size_t>(limit) < matched.size()) {
+                std::partial_sort(matched.begin(), matched.begin() + limit, matched.end());
+                matched.resize(static_cast<std::size_t>(limit));
+            } else {
+                std::sort(matched.begin(), matched.end());
+            }
+            for (aura::ast::NodeId id : matched) {
                 auto pid = ws.pairs.size();
                 ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
                 result = make_pair(pid);
@@ -3970,7 +4024,8 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
     // (pass limit=1).
     sink_query_prim(
         "query:macro-introduced",
-        [ws, mev, begin_query_epoch, end_query_epoch_maybe_result](const auto& a) -> EvalValue {
+        [ws, mev, &ev, begin_query_epoch,
+         end_query_epoch_maybe_result](const auto& a) -> EvalValue {
             std::shared_lock<std::shared_mutex> rlock(ws.workspace_mtx);
             if (a.size() > 1)
                 return mev("bad-arg",
@@ -3996,35 +4051,39 @@ void register_workspace_query_hygiene_parts(WorkspaceQueryPrims& P, PrimRegistra
             // occupant). Soft / Off keeps the cheap bare list (zero-cost
             // contract). The body is currently sunk (#3175 — compiled, not
             // registered); the gate keeps the contract for any future surfacing.
-            if (aura::compiler::typed_audit::production_defaults_active()) {
-                const auto qe = begin_query_epoch(&flat);
-                EvalValue result = make_void();
-                std::int64_t emitted = 0;
-                for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-                    if (limit >= 0 && emitted >= limit)
-                        break;
-                    if (flat.is_macro_introduced(id)) {
-                        auto pid = ws.pairs.size();
-                        ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
-                        result = make_pair(pid);
-                        ++emitted;
-                    }
+            // Issue #6122: serve via parallel MacroIntroduced marker bucket.
+            auto build_macro_list = [&]() -> EvalValue {
+                auto candidates = ev.snapshot_marker_bucket(
+                    aura::ast::SyntaxMarker::MacroIntroduced, /*trigger=*/0);
+                std::vector<aura::ast::NodeId> matched;
+                matched.reserve(candidates.size());
+                for (aura::ast::NodeId id : candidates) {
+                    if (id >= flat.size() || flat.is_free_slot(id))
+                        continue;
+                    if (!flat.is_macro_introduced(id))
+                        continue;
+                    matched.push_back(id);
                 }
-                return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
-            }
-            EvalValue result = make_void();
-            std::int64_t emitted = 0;
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-                if (limit >= 0 && emitted >= limit)
-                    break;
-                if (flat.is_macro_introduced(id)) {
+                if (limit >= 0 && static_cast<std::size_t>(limit) < matched.size()) {
+                    std::partial_sort(matched.begin(), matched.begin() + limit, matched.end());
+                    matched.resize(static_cast<std::size_t>(limit));
+                } else {
+                    std::sort(matched.begin(), matched.end());
+                }
+                EvalValue result = make_void();
+                for (aura::ast::NodeId id : matched) {
                     auto pid = ws.pairs.size();
                     ws.push_stamped_pair({make_int(static_cast<std::int64_t>(id)), result});
                     result = make_pair(pid);
-                    ++emitted;
                 }
+                return result;
+            };
+            if (aura::compiler::typed_audit::production_defaults_active()) {
+                const auto qe = begin_query_epoch(&flat);
+                EvalValue result = build_macro_list();
+                return end_query_epoch_maybe_result(qe, &flat, result, /*as_query_result=*/false);
             }
-            return result;
+            return build_macro_list();
         });
 
     // (query:marker-stats) — Issue #247: aggregate SyntaxMarker

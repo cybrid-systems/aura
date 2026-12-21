@@ -2506,6 +2506,7 @@ public:
     // Issue #2416 / #2452: atomic dirty so mark_release is visible to
     // ensure/collect acquire (no stale clean index after link_children).
     mutable std::atomic<bool> incoming_parent_index_dirty_{true};
+    mutable OwnedSharedMutex incoming_parent_index_mtx_;
     mutable std::atomic<std::uint64_t> incoming_parent_index_rebuilds_{0};
     mutable std::atomic<std::uint64_t> incoming_parent_index_lookups_{0};
     mutable std::atomic<std::uint64_t> incoming_parent_index_hits_{0};
@@ -3956,6 +3957,20 @@ public:
                 std::abort();
             }
         }
+        return out;
+    }
+
+    // Issue #6122: collect all live Define nodes from define_index_4682_ (O(#defines)).
+    [[nodiscard]] std::vector<NodeId> all_defines() const {
+        // Reuse collect_by_tag (ensures the tag-arity index) so this const
+        // accessor needs no additional const_cast.
+        std::vector<NodeId> out;
+        for (auto id : collect_by_tag(static_cast<std::uint32_t>(NodeTag::Define))) {
+            if (id < size() && !is_free_slot(id) && tag_[id] == NodeTag::Define)
+                out.push_back(id);
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     }
     // Issue #447: query-stats accessors.
@@ -6561,7 +6576,8 @@ public:
     }
 
     // Issue #1689: rebuild child→[(parent,idx)...] from children_ SoA.
-    void rebuild_incoming_parent_index() const {
+    // Caller must hold incoming_parent_index_mtx_ exclusively.
+    void rebuild_incoming_parent_index_locked_() const {
         const auto n = size();
         incoming_parent_edges_.assign(n, std::pmr::vector<std::pair<NodeId, std::uint32_t>>{});
         for (NodeId id = 0; id < n; ++id) {
@@ -6580,10 +6596,18 @@ public:
         incoming_parent_index_rebuilds_.fetch_add(1, std::memory_order_relaxed);
     }
 
+    void rebuild_incoming_parent_index() const {
+        const std::unique_lock<std::shared_mutex> wlock(incoming_parent_index_mtx_.mutable_get());
+        rebuild_incoming_parent_index_locked_();
+    }
+
     void ensure_incoming_parent_index() const {
         // Issue #2452: acquire load — sees mark_release from writers.
+        if (!incoming_parent_index_dirty_.load(std::memory_order_acquire))
+            return;
+        const std::unique_lock<std::shared_mutex> wlock(incoming_parent_index_mtx_.mutable_get());
         if (incoming_parent_index_dirty_.load(std::memory_order_acquire))
-            rebuild_incoming_parent_index();
+            rebuild_incoming_parent_index_locked_();
     }
 
     // Issue #1689: O(deg) collect of all (parent, child_index) edges to
@@ -6593,6 +6617,7 @@ public:
         incoming_parent_index_lookups_.fetch_add(1, std::memory_order_relaxed);
         ensure_incoming_parent_index();
         incoming_parent_index_hits_.fetch_add(1, std::memory_order_relaxed);
+        const std::shared_lock<std::shared_mutex> rlock(incoming_parent_index_mtx_.mutable_get());
         std::vector<std::pair<NodeId, std::uint32_t>> edges;
         if (target == NULL_NODE || target >= incoming_parent_edges_.size())
             return edges;
@@ -6604,6 +6629,29 @@ public:
             return a.second > b.second;
         });
         return edges;
+    }
+
+    // Issue #6122: O(deg) distinct parent count for query:ref-counts via incoming_parent_edges_.
+    [[nodiscard]] std::int64_t ref_count_of(NodeId target) const {
+        if (target == NULL_NODE || target >= size())
+            return 0;
+        incoming_parent_index_lookups_.fetch_add(1, std::memory_order_relaxed);
+        ensure_incoming_parent_index();
+        incoming_parent_index_hits_.fetch_add(1, std::memory_order_relaxed);
+        const std::shared_lock<std::shared_mutex> rlock(incoming_parent_index_mtx_.mutable_get());
+        if (target >= incoming_parent_edges_.size())
+            return 0;
+        const auto& src = incoming_parent_edges_[target];
+        std::int64_t count = 0;
+        NodeId last_parent = NULL_NODE;
+        for (const auto& [pid, cidx] : src) {
+            (void)cidx;
+            if (pid == last_parent || pid >= size() || is_free_slot(pid))
+                continue;
+            last_parent = pid;
+            ++count;
+        }
+        return count;
     }
 
     [[nodiscard]] std::uint64_t incoming_parent_index_rebuilds() const noexcept {
@@ -9762,7 +9810,10 @@ public:
         // #142). A silent no-op on stale id would let a
         // macro-introduced node appear user-written.
         pre(id < marker_.size()) {
-        marker_[id] = m;
+        if (marker_[id] != m) {
+            marker_[id] = m;
+            note_tag_arity_stale_node_(id);
+        }
     }
     SyntaxMarker marker(NodeId id) const {
         return id < marker_.size() ? marker_[id] : SyntaxMarker::User;
@@ -11905,8 +11956,10 @@ public:
                 // Reset marker: MacroIntroduced → User (no longer query-visible
                 // as macro-introduced; matches the user's intent that the
                 // experimental macro/agent step was rolled back).
-                if (id < marker_.size())
+                if (id < marker_.size() && marker_[id] != SyntaxMarker::User) {
                     marker_[id] = SyntaxMarker::User;
+                    note_tag_arity_stale_node_(id);
+                }
                 // Optional provenance zeroing (AC2): keeps metadata
                 // columns consistent (no dangling provenance) when
                 // !keep_provenance. For experimental rollback this is

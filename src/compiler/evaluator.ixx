@@ -10066,6 +10066,13 @@ private:
     // tag_arity_index_user_[key] for O(1) swap-remove deletion.
     mutable std::vector<std::uint32_t> tag_arity_pos_;
     mutable std::vector<std::uint32_t> tag_arity_user_pos_;
+    // Issue #6122: parallel marker bucket index (User=0, MacroIntroduced=1, BoolLiteral=2)
+    // maintained in lockstep with tag_arity_index_ via O(1) swap-remove.
+    static constexpr std::size_t kMarkerBucketCount = 3;
+    static constexpr std::uint8_t kMarkerKindNone = 0xFFu;
+    mutable std::array<std::vector<ast::NodeId>, kMarkerBucketCount> marker_buckets_;
+    mutable std::vector<std::uint8_t> marker_indexed_kind_;
+    mutable std::vector<std::uint32_t> marker_pos_;
     // Issue #1501: user-only (non-MacroIntroduced) parallel index so
     // query:pattern hygiene default serves O(1) buckets without
     // scanning MacroIntroduced roots out of the full (tag,arity) map.
@@ -10154,15 +10161,7 @@ private:
     // predicate (workspace anchor + size + generation). Caller MUST hold
     // tag_arity_index_mtx_ (shared or exclusive); the values it reads are
     // written only under the exclusive lock.
-    [[nodiscard]] bool tag_arity_index_synced_locked() const noexcept {
-        if (!workspace_flat_ || tag_arity_index_workspace_ != workspace_flat_)
-            return false;
-        if (tag_arity_index_.empty())
-            return false;
-        const auto& flat = *workspace_flat_;
-        return flat.size() == tag_arity_index_synced_size_ &&
-               flat.generation() == tag_arity_index_synced_gen_;
-    }
+    [[nodiscard]] bool tag_arity_index_synced_locked() const noexcept;
     void maybe_eager_rebuild_pattern_index_after_cow() const noexcept;
     void bump_pattern_index_rebuild_trigger(std::uint8_t trigger) const noexcept;
     void tag_arity_index_insert_node(const ast::FlatAST& flat, ast::NodeId id) const;
@@ -10192,6 +10191,10 @@ private:
         tag_arity_indexed_key_.clear();
         tag_arity_pos_.clear();
         tag_arity_user_pos_.clear();
+        for (auto& mb : marker_buckets_)
+            mb.clear();
+        marker_indexed_kind_.clear();
+        marker_pos_.clear();
         tag_arity_index_workspace_ = nullptr;
         tag_arity_index_synced_size_ = 0;
         tag_arity_index_synced_gen_ = 0;
@@ -11252,6 +11255,7 @@ private:
 
     // ── Def-Use Analysis (P1) ───────────────────────────────────
     void* defuse_index_ = nullptr;
+    mutable std::mutex defuse_index_mtx_;
     // Issue #184: defuse_version_ is std::atomic so other fibers /
     // threads can read it without a torn read, and so the version
     // bump performed by enter_mutation_boundary() is a release-store
@@ -22419,6 +22423,13 @@ public:
         std::uint32_t tag,
         std::uint8_t trigger = static_cast<std::uint8_t>(PatternIndexRebuildTrigger::LazyQuery),
         bool skip_macro_introduced = false) const;
+    // Issue #6122: parallel marker bucket snapshot (User / MacroIntroduced / BoolLiteral).
+    [[nodiscard]] std::vector<ast::NodeId>
+    snapshot_marker_bucket(ast::SyntaxMarker target,
+                           std::uint8_t trigger = static_cast<std::uint8_t>(
+                               PatternIndexRebuildTrigger::LazyQuery)) const;
+    // Issue #6122: DefUseIndex::callers_of_ lookup for query:calls.
+    [[nodiscard]] std::vector<ast::NodeId> query_callers_indexed(ast::SymId sym);
     // Issue #1372: race-window hits (0 with snapshot path). Exposed
     // via query:pattern-index-stats-hash "race-window-hits".
     [[nodiscard]] std::uint64_t get_tag_arity_index_race_window_hits() const noexcept {
