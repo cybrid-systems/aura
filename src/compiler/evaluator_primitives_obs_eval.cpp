@@ -3307,6 +3307,18 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                 insert_kv("gc-pending-reclaim", aura_gc_pending_reclaim() ? 1 : 0);
                 insert_kv("gc-fiber-bodies-running",
                           static_cast<std::int64_t>(aura_fiber_bodies_running_probe()));
+                // Issue #6131: JIT pair root stack overflow observability.
+                insert_kv("gc-pair-roots-overflow-total",
+                          static_cast<std::int64_t>(aura_pair_roots_overflow_total()));
+                insert_kv("gc-pair-roots-last-overflow-depth",
+                          static_cast<std::int64_t>(aura_pair_roots_last_overflow_depth()));
+                insert_kv("gc-pair-roots-max-overflow-depth",
+                          static_cast<std::int64_t>(aura_pair_roots_max_overflow_depth()));
+                insert_kv(
+                    "gc-pair-roots-conservative-fallbacks",
+                    static_cast<std::int64_t>(aura_pair_roots_conservative_fallbacks_total()));
+                insert_kv("gc-pair-roots-active-overflow",
+                          static_cast<std::int64_t>(aura_pair_roots_active_overflow()));
                 insert_kv("gc-fiber-bodies-uncertified",
                           static_cast<std::int64_t>(aura_fiber_bodies_uncertified_probe()));
                 insert_kv(

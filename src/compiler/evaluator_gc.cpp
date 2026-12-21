@@ -60,6 +60,7 @@ namespace {
 }
 } // namespace
 extern "C" void aura_pair_roots_scan_all(void (*cb)(std::int64_t, void*), void* ud);
+extern "C" std::uint32_t aura_pair_roots_overflowed();
 extern "C" std::uint64_t aura_pair_roots_total_depth();
 extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" std::uint32_t aura_pair_roots_depth();
@@ -2798,6 +2799,14 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                         *static_cast<FileModeMarkContext*>(ud));
         },
         &mark_ctx);
+    if (aura_pair_roots_overflowed() != 0) [[unlikely]] {
+        const std::size_t n_cons = std::min(mark_ctx.seen_pair.size(), mark_ctx.pairs.size());
+        for (std::size_t ci = 0; ci < n_cons; ++ci) {
+            if (!mark_ctx.pairs.slot_on_freelist(ci))
+                file_reclaim_mark_child(types::EvalValue{static_cast<std::int64_t>((ci << 6) | 1u)},
+                                        mark_ctx);
+        }
+    }
     aura_host_gc_for_each_snapshot(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
@@ -4014,6 +4023,14 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
                                         *static_cast<FileModeMarkContext*>(ud));
         },
         &ref_ctx);
+    if (aura_pair_roots_overflowed() != 0) [[unlikely]] {
+        const std::size_t n_cons = std::min(ref_ctx.seen_pair.size(), ref_ctx.pairs.size());
+        for (std::size_t ci = 0; ci < n_cons; ++ci) {
+            if (!ref_ctx.pairs.slot_on_freelist(ci))
+                file_reclaim_mark_child(types::EvalValue{static_cast<std::int64_t>((ci << 6) | 1u)},
+                                        ref_ctx);
+        }
+    }
     aura_host_gc_for_each_snapshot(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
@@ -4639,6 +4656,14 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                         *static_cast<FileModeMarkContext*>(ud));
         },
         &mark_ctx);
+    if (aura_pair_roots_overflowed() != 0) [[unlikely]] {
+        const std::size_t n_cons = std::min(mark_ctx.seen_pair.size(), mark_ctx.pairs.size());
+        for (std::size_t ci = 0; ci < n_cons; ++ci) {
+            if (!mark_ctx.pairs.slot_on_freelist(ci))
+                file_reclaim_mark_child(types::EvalValue{static_cast<std::int64_t>((ci << 6) | 1u)},
+                                        mark_ctx);
+        }
+    }
     aura_host_gc_for_each_snapshot(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
@@ -6314,6 +6339,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                                             *static_cast<FileModeMarkContext*>(ud));
             },
             &init_ctx);
+        if (aura_pair_roots_overflowed() != 0) [[unlikely]] {
+            const std::size_t n_cons = std::min(init_ctx.seen_pair.size(), init_ctx.pairs.size());
+            for (std::size_t ci = 0; ci < n_cons; ++ci) {
+                if (!init_ctx.pairs.slot_on_freelist(ci))
+                    file_reclaim_mark_child(
+                        types::EvalValue{static_cast<std::int64_t>((ci << 6) | 1u)}, init_ctx);
+            }
+        }
         aura_host_gc_for_each_snapshot(
             [](std::int64_t raw, void* ud) {
                 file_reclaim_mark_child(types::EvalValue{raw},
@@ -6585,6 +6618,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                 *static_cast<FileModeMarkContext*>(ud));
                 },
                 &mark_ctx);
+            if (aura_pair_roots_overflowed() != 0) [[unlikely]] {
+                const std::size_t n_cons =
+                    std::min(mark_ctx.seen_pair.size(), mark_ctx.pairs.size());
+                for (std::size_t ci = 0; ci < n_cons; ++ci) {
+                    if (!mark_ctx.pairs.slot_on_freelist(ci))
+                        file_reclaim_mark_child(
+                            types::EvalValue{static_cast<std::int64_t>((ci << 6) | 1u)}, mark_ctx);
+                }
+            }
             aura_host_gc_for_each_snapshot(
                 [](std::int64_t raw, void* ud) {
                     file_reclaim_mark_child(types::EvalValue{raw},
@@ -6816,6 +6858,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                                                 *static_cast<FileModeMarkContext*>(ud));
                 },
                 &mark_ctx);
+            if (aura_pair_roots_overflowed() != 0) [[unlikely]] {
+                const std::size_t n_cons =
+                    std::min(mark_ctx.seen_pair.size(), mark_ctx.pairs.size());
+                for (std::size_t ci = 0; ci < n_cons; ++ci) {
+                    if (!mark_ctx.pairs.slot_on_freelist(ci))
+                        file_reclaim_mark_child(
+                            types::EvalValue{static_cast<std::int64_t>((ci << 6) | 1u)}, mark_ctx);
+                }
+            }
             // Shade stays in this STW. SATB is already off, so yielding to the
             // mutator here would miss a write into an already-shaded object.
             // Remark has marked the previous live set, so this walk stops at

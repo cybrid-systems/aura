@@ -14,7 +14,9 @@
 
 #include "core/escape_analysis.hh"
 #include "core/region_heap.hh"
+#include "core/cpp26_contract_stats.h"
 #include "core/runtime_config.hh"
+#include <contracts>
 #include "runtime_shared.h"
 #include "gc_card_table.hh"
 
@@ -834,29 +836,46 @@ static void note_pair_capacity_exhausted_5518() noexcept {
 }
 
 
-// ── Issue #5518 phase 2: JIT slot roots ───────────────────────────────
+// ── Issue #5518 phase 2 / #6131: JIT slot roots ───────────────────────
 // A root-mode JIT frame mirrors every tagged slot value into one contiguous
 // array and pushes it here for the life of the call. The evaluator mark
 // scans the chain, so a pair held only by a native frame survives a
-// collection (#5631). Overflows disable reclamation (never the scan of the
-// frames that did register).
+// collection (#5631).
+//
+// Issue #6131: when nesting exceeds the inline 256-frame fast buffer, the
+// cold overflow path records global visibility counters + a rate-limited
+// first-overflow warning and spills frames into per-context overflow_recs
+// (keeping exact scanning and reclamation active). If spill allocation fails
+// (or conservative mode is forced), the context enters conservative fallback
+// (retaining all live pairs) until depth unwinds back to <= kPairRootMax,
+// automatically restoring exact reclamation with no sticky disable.
 namespace {
 constexpr std::uint32_t kPairRootMax = 256;
+
+template <typename Cb>
+concept PairRootScanCallback = requires(Cb cb, std::int64_t raw, void* ud) {
+    { cb(raw, ud) } -> std::same_as<void>;
+};
+
 struct PairRootRec {
     const std::int64_t* slots;
     std::uint32_t count;
 };
 
-// Issue #5518: the root chain is per EXECUTION CONTEXT, not per thread. A
-// fiber carries its own context so a migrate between workers keeps push/pop
-// balanced; the binder (Fiber::resume / trampoline) points TLS at it. The
-// no-fiber path (interpreter, main thread) uses a lazily registered TLS
-// fallback.
+// Issue #5518 / #6131: the root chain is per EXECUTION CONTEXT, not per
+// thread. A fiber carries its own context so a migrate between workers keeps
+// push/pop balanced; the binder (Fiber::resume / trampoline) points TLS at
+// it. The no-fiber path (interpreter, main thread) uses a lazily registered
+// TLS fallback.
+// Invariant: depth <= kPairRootMax => overflow_recs.empty() &&
+// unrecorded_overflow == 0; depth > kPairRootMax => depth == kPairRootMax +
+// overflow_recs.size() + unrecorded_overflow.
 struct PairRootCtx {
     PairRootRec recs[kPairRootMax];
     std::uint32_t depth = 0;
-    std::uint32_t overflow = 0;
+    std::uint32_t unrecorded_overflow = 0;
     bool registered = false;
+    std::vector<PairRootRec> overflow_recs;
 };
 
 thread_local PairRootCtx t_pair_roots_thread;
@@ -864,6 +883,20 @@ thread_local PairRootCtx* t_pair_roots_cur = nullptr;
 
 std::mutex g_pair_roots_reg_mtx;
 std::vector<PairRootCtx*> g_pair_roots_registered;
+
+// Issue #6131: global overflow visibility counters.
+std::atomic<std::uint64_t> g_pair_roots_overflow_total{0};
+std::atomic<std::uint32_t> g_pair_roots_last_overflow_depth{0};
+std::atomic<std::uint32_t> g_pair_roots_max_overflow_depth{0};
+std::atomic<std::uint64_t> g_pair_roots_conservative_fallbacks_total{0};
+std::atomic<std::uint32_t> g_pair_roots_force_conservative_test{0};
+
+void update_max_overflow_depth(std::uint32_t depth) noexcept {
+    std::uint32_t cur = g_pair_roots_max_overflow_depth.load(std::memory_order_relaxed);
+    while (depth > cur && !g_pair_roots_max_overflow_depth.compare_exchange_weak(
+                              cur, depth, std::memory_order_relaxed, std::memory_order_relaxed)) {
+    }
+}
 
 void roots_register(PairRootCtx* c) {
     if (!c || c->registered)
@@ -889,7 +922,10 @@ void roots_unregister(PairRootCtx* c) {
 
 // Deregister the fallback at thread exit: a stale pointer would be scanned.
 struct ThreadRootGuard {
-    ~ThreadRootGuard() { roots_unregister(&t_pair_roots_thread); }
+    ~ThreadRootGuard() {
+        contract_assert(t_pair_roots_thread.depth == 0);
+        roots_unregister(&t_pair_roots_thread);
+    }
 };
 thread_local ThreadRootGuard t_pair_roots_guard;
 
@@ -898,6 +934,76 @@ PairRootCtx* roots_ctx() {
         return t_pair_roots_cur;
     roots_register(&t_pair_roots_thread);
     return &t_pair_roots_thread;
+}
+
+template <PairRootScanCallback Cb> void scan_ctx_records(const PairRootCtx& c, Cb cb, void* ud) {
+    const std::uint32_t inline_n = c.depth < kPairRootMax ? c.depth : kPairRootMax;
+    for (std::uint32_t i = 0; i < inline_n; ++i) {
+        const PairRootRec& rec = c.recs[i];
+        for (std::uint32_t j = 0; j < rec.count; ++j)
+            cb(rec.slots[j], ud);
+    }
+    for (const PairRootRec& rec : c.overflow_recs) {
+        for (std::uint32_t j = 0; j < rec.count; ++j)
+            cb(rec.slots[j], ud);
+    }
+}
+
+template <PairRootScanCallback Cb>
+[[gnu::noinline]] void scan_jit_pairs_conservatively(Cb cb, void* ud) {
+    const std::uint64_t jit_base = aura_pair_jit_base();
+    const std::uint64_t high_water = aura_pair_jit_high_water();
+    for (std::uint64_t id = jit_base; id < high_water; ++id) {
+        if (g_pair_slots[static_cast<std::size_t>(id)] != nullptr) {
+            cb(static_cast<std::int64_t>((id << 6) | 1u), ud);
+        }
+    }
+}
+
+[[gnu::noinline]] void push_overflow_cold(PairRootCtx* c, const std::int64_t* slots,
+                                          std::uint32_t count) {
+    std::uint32_t new_depth = 0;
+    {
+        std::scoped_lock lock(g_pair_roots_reg_mtx);
+        new_depth = c->depth + 1;
+        const bool force_conservative =
+            g_pair_roots_force_conservative_test.load(std::memory_order_relaxed) != 0;
+        bool spilled = false;
+        if (!force_conservative && c->unrecorded_overflow == 0) {
+            try {
+                c->overflow_recs.push_back(PairRootRec{slots, count});
+                spilled = true;
+            } catch (const std::bad_alloc&) {
+                spilled = false;
+            }
+        }
+        if (!spilled) {
+            ++c->unrecorded_overflow;
+            g_pair_roots_conservative_fallbacks_total.fetch_add(1, std::memory_order_relaxed);
+        }
+        c->depth = new_depth;
+    }
+    const std::uint64_t prev = g_pair_roots_overflow_total.fetch_add(1, std::memory_order_relaxed);
+    g_pair_roots_last_overflow_depth.store(new_depth, std::memory_order_relaxed);
+    update_max_overflow_depth(new_depth);
+    if (prev == 0) {
+        std::fprintf(stderr,
+                     "aura: warning: JIT pair root stack overflowed inline capacity (%u) "
+                     "at depth=%u; activating overflow root tracking / conservative fallback "
+                     "(#6131)\n",
+                     kPairRootMax, new_depth);
+    }
+}
+
+[[gnu::noinline]] void pop_overflow_cold(PairRootCtx* c) {
+    std::scoped_lock lock(g_pair_roots_reg_mtx);
+    contract_assert(c->depth > kPairRootMax);
+    if (c->unrecorded_overflow > 0) {
+        --c->unrecorded_overflow;
+    } else if (!c->overflow_recs.empty()) {
+        c->overflow_recs.pop_back();
+    }
+    --c->depth;
 }
 
 std::atomic<void (*)()> g_pair_gc_hook{nullptr};
@@ -914,6 +1020,7 @@ extern "C" void aura_pair_roots_ctx_free(void* ctx) {
     auto* c = static_cast<PairRootCtx*>(ctx);
     if (!c)
         return;
+    contract_assert(c->depth == 0);
     roots_unregister(c);
     delete c;
 }
@@ -926,28 +1033,37 @@ extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t co
     if (!slots || count == 0)
         return;
     auto* c = roots_ctx();
-    if (c->depth >= kPairRootMax) {
-        c->overflow = 1;
+    if (c->depth < kPairRootMax) [[likely]] {
+        c->recs[c->depth++] = PairRootRec{slots, count};
         return;
     }
-    c->recs[c->depth++] = PairRootRec{slots, count};
+    push_overflow_cold(c, slots, count);
 }
 
 extern "C" void aura_pair_roots_pop() {
     auto* c = roots_ctx();
-    if (c->depth != 0)
+    AURA_HOT_CHECK(c->depth != 0);
+    if (c->depth == 0) [[unlikely]]
+        return;
+    if (c->depth <= kPairRootMax) [[likely]] {
         --c->depth;
+        return;
+    }
+    pop_overflow_cold(c);
 }
 
 extern "C" void aura_pair_roots_scan(void (*cb)(std::int64_t, void*), void* ud) {
     if (!cb)
         return;
     auto* c = roots_ctx();
-    for (std::uint32_t i = 0; i < c->depth; ++i) {
-        const PairRootRec& rec = c->recs[i];
-        for (std::uint32_t j = 0; j < rec.count; ++j)
-            cb(rec.slots[j], ud);
+    bool need_conservative = false;
+    {
+        std::scoped_lock lock(g_pair_roots_reg_mtx);
+        scan_ctx_records(*c, cb, ud);
+        need_conservative = c->unrecorded_overflow > 0;
     }
+    if (need_conservative) [[unlikely]]
+        scan_jit_pairs_conservatively(cb, ud);
 }
 
 // Every registered execution context: used by the collector (all parked
@@ -955,14 +1071,17 @@ extern "C" void aura_pair_roots_scan(void (*cb)(std::int64_t, void*), void* ud) 
 extern "C" void aura_pair_roots_scan_all(void (*cb)(std::int64_t, void*), void* ud) {
     if (!cb)
         return;
-    std::scoped_lock lock(g_pair_roots_reg_mtx);
-    for (auto* c : g_pair_roots_registered) {
-        for (std::uint32_t i = 0; i < c->depth; ++i) {
-            const PairRootRec& rec = c->recs[i];
-            for (std::uint32_t j = 0; j < rec.count; ++j)
-                cb(rec.slots[j], ud);
+    bool need_conservative = false;
+    {
+        std::scoped_lock lock(g_pair_roots_reg_mtx);
+        for (auto* c : g_pair_roots_registered) {
+            scan_ctx_records(*c, cb, ud);
+            if (c->unrecorded_overflow > 0)
+                need_conservative = true;
         }
     }
+    if (need_conservative) [[unlikely]]
+        scan_jit_pairs_conservatively(cb, ud);
 }
 
 extern "C" std::uint32_t aura_pair_roots_depth() {
@@ -977,16 +1096,51 @@ extern "C" std::uint64_t aura_pair_roots_total_depth() {
     return total;
 }
 
+// Issue #6131: returns 1 only while at least one context is actively in
+// unrecorded-overflow conservative fallback (clears automatically on unwind).
 extern "C" std::uint32_t aura_pair_roots_overflowed() {
     auto* c = roots_ctx();
-    if (c->overflow)
+    if (c->unrecorded_overflow != 0)
         return 1;
     std::scoped_lock lock(g_pair_roots_reg_mtx);
     for (auto* r : g_pair_roots_registered) {
-        if (r->overflow)
+        if (r->unrecorded_overflow != 0)
             return 1;
     }
     return 0;
+}
+
+extern "C" std::uint32_t aura_pair_roots_active_overflow() {
+    auto* c = roots_ctx();
+    if (c->depth > kPairRootMax)
+        return 1;
+    std::scoped_lock lock(g_pair_roots_reg_mtx);
+    for (auto* r : g_pair_roots_registered) {
+        if (r->depth > kPairRootMax)
+            return 1;
+    }
+    return 0;
+}
+
+extern "C" std::uint64_t aura_pair_roots_overflow_total() {
+    return g_pair_roots_overflow_total.load(std::memory_order_relaxed);
+}
+
+extern "C" std::uint32_t aura_pair_roots_last_overflow_depth() {
+    return g_pair_roots_last_overflow_depth.load(std::memory_order_relaxed);
+}
+
+extern "C" std::uint32_t aura_pair_roots_max_overflow_depth() {
+    return g_pair_roots_max_overflow_depth.load(std::memory_order_relaxed);
+}
+
+extern "C" std::uint64_t aura_pair_roots_conservative_fallbacks_total() {
+    return g_pair_roots_conservative_fallbacks_total.load(std::memory_order_relaxed);
+}
+
+extern "C" std::uint32_t aura_pair_roots_set_force_conservative_for_test(std::uint32_t enable) {
+    return g_pair_roots_force_conservative_test.exchange(enable != 0 ? 1u : 0u,
+                                                         std::memory_order_acq_rel);
 }
 
 extern "C" void aura_set_pair_gc_hook(void (*fn)()) {

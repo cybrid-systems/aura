@@ -574,6 +574,18 @@ extern "C" void aura_jit_frame_enter();
 extern "C" void aura_jit_frame_leave();
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count);
 extern "C" void aura_pair_roots_pop();
+extern "C" std::uint32_t aura_pair_roots_depth();
+extern "C" std::uint64_t aura_pair_roots_total_depth();
+extern "C" std::uint32_t aura_pair_roots_overflowed();
+extern "C" std::uint32_t aura_pair_roots_active_overflow();
+extern "C" std::uint64_t aura_pair_roots_overflow_total();
+extern "C" std::uint32_t aura_pair_roots_last_overflow_depth();
+extern "C" std::uint32_t aura_pair_roots_max_overflow_depth();
+extern "C" std::uint64_t aura_pair_roots_conservative_fallbacks_total();
+extern "C" std::uint32_t aura_pair_gc_armed();
+// Issue #6131 test hook: force conservative fallback on overflow so tests can
+// deterministically verify conservative full-root scanning and unwind recovery.
+extern "C" std::uint32_t aura_pair_roots_set_force_conservative_for_test(std::uint32_t enable);
 std::uint64_t aura_jit_frames_active();
 
 // Slot free list for reclaimed JIT heap pairs (thread-local: a slot freed by

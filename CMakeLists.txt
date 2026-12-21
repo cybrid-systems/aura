@@ -3793,6 +3793,10 @@ add_dependencies(all_test_issue_targets test_env_export_gc_concurrent)
 aura_add_issue_test(test_env_frame_lookup_cache_race)
 aura_issue_test_link_light(test_env_frame_lookup_cache_race)
 add_dependencies(all_test_issue_targets test_env_frame_lookup_cache_race)
+# Issue #6131: JIT pair root stack overflow visibility + conservative fallback.
+aura_add_issue_test(test_pair_roots_overflow)
+aura_issue_test_link_light(test_pair_roots_overflow)
+add_dependencies(all_test_issue_targets test_pair_roots_overflow)
 
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.
