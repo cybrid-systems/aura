@@ -3171,12 +3171,14 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             restore_pressure();
         return;
     }
+    const bool cell_pressure = tw_cell_pressure_due_.load(std::memory_order_relaxed);
     const bool due =
         tw_closure_allocs_.load(std::memory_order_relaxed) >= tw_closure_allocs_trigger_ ||
         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
             file_heap_allocs_trigger_ ||
         file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
-            file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+            file_heap_bytes_trigger_.load(std::memory_order_relaxed) ||
+        cell_pressure;
     const bool pending_reclaim = aura_gc_pending_reclaim();
     // Issue #5742: the sample itself runs on the visit back-edge (one /proc
     // read per 1024 node visits); here we only consume the pressure flag.
@@ -3318,7 +3320,7 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
                 // pressure signal and must not snooze either. Any pool growth
                 // since the last mark is likewise cell pressure.
                 bool cell_pool_growing = false;
-                if (since_sweep >= kReclaimTriggerFloor && !fiber_busy) {
+                if ((since_sweep >= kReclaimTriggerFloor || cell_pressure) && !fiber_busy) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     pair_freelist_empty = pair_reuse_freelist_.empty();
                     const bool cell_freelist_short =
@@ -3348,6 +3350,8 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
             }
         }
     }
+    if (cell_pressure)
+        tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
     if (inc_gc_enabled_5715() && ir_inflight::distinct_drivers() == 0) {
         // One bounded slice. A cycle that does not finish here is continued at
         // the next safepoint by the assist stride (also for a short SATB

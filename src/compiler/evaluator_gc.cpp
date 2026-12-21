@@ -4333,6 +4333,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 return gc_pin_registry_->pinned.get(i) || cells_.slot_pinned(i);
             });
         cells_.reclaim_empty_blocks();
+        tw_cell_freelist_at_sweep_.store(cell_reuse_eval_.size(), std::memory_order_relaxed);
         // A plain parent waiting in fiber:join takes a blocked-wait
         // collection while the body keeps allocating (#5761). Keep pair
         // slots in place for that mid-body sweep so the running body's pair
@@ -5769,6 +5770,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         st.set_satb_active(true);
         inc_gc_marking_.store(true, std::memory_order_release);
         inc_gc_active_.store(true, std::memory_order_release);
+        tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
         cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 
         const std::uint64_t roots_init_end_us = aura::gc_trace::now_steady_us();
@@ -6660,6 +6662,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.live_cells += (cells_.size() - st.n_cells);
                     cells_.refresh_live_counts();
                     cells_.reclaim_empty_blocks();
+                    tw_cell_freelist_at_sweep_.store(cell_reuse_eval_.size(),
+                                                     std::memory_order_relaxed);
                     st.sticky_old_cells = st.live_cells;
                     st.cells_swept_this_cycle = true;
                     st.allocs_at_cells_swept =
@@ -7213,6 +7217,8 @@ void Evaluator::abandon_file_heap_freelists() {
     vector_on_freelist_.clear();
     cell_reuse_eval_.clear();
     cells_.clear_all_freelist();
+    tw_cell_freelist_at_sweep_.store(0, std::memory_order_relaxed);
+    tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
     cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 }
 
@@ -7233,6 +7239,8 @@ void Evaluator::note_file_heap_truncated(std::size_t pairs_n, std::size_t cells_
     std::erase_if(pair_reuse_freelist_, [pairs_n](std::size_t id) { return id >= pairs_n; });
     cells_.clear_freelist_from(cells_n);
     std::erase_if(cell_reuse_eval_, [cells_n](std::size_t id) { return id >= cells_n; });
+    tw_cell_freelist_at_sweep_.store(0, std::memory_order_relaxed);
+    tw_cell_pressure_due_.store(false, std::memory_order_relaxed);
     cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
 }
 

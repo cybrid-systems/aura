@@ -7945,7 +7945,8 @@ public:
                file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed) >=
                    file_heap_allocs_trigger_ ||
                file_heap_bytes_since_reclaim_.load(std::memory_order_relaxed) >=
-                   file_heap_bytes_trigger_.load(std::memory_order_relaxed);
+                   file_heap_bytes_trigger_.load(std::memory_order_relaxed) ||
+               tw_cell_pressure_due_.load(std::memory_order_relaxed);
     }
     // Issue #4481: TW-side in-flight roots (call-env bindings, pinned arg
     // vectors, live results) for reclaim_file_mode_unreachable — an IR
@@ -9032,6 +9033,32 @@ private:
         EvalFlatCursor& cur, const aura::ast::NodeView& v, const Env& eval_env);
 
     ClosureId next_id() { return next_id_.fetch_add(1, std::memory_order_relaxed); }
+    // Issue #6060: a shared-heap cell workload on a large live pair heap can
+    // consume most of the cell pool before the scaled allocation window fires.
+    // Arm a cell-pressure reclaim while the freelist still has headroom so the
+    // incremental mark/sweep starts before alloc_cell has to append fresh slots.
+    // Only arm when the last cell sweep returned at least twice the reserve (a
+    // live-pinned pool has nothing to reclaim) and the pool is currently
+    // shrinking; a pending cycle or a completed arm needs no duplicate trigger.
+    void maybe_arm_cell_pressure_locked(std::size_t extra_free) noexcept {
+        if (inc_gc_active_.load(std::memory_order_relaxed) ||
+            tw_cell_pressure_due_.load(std::memory_order_relaxed))
+            return;
+        const std::size_t pool_slots = cells_.size();
+        if (pool_slots == 0)
+            return;
+        // Only a heap-scaled window above the fixed #4525 burst ceiling can
+        // outrun the cell pool; keep the burst-doubling ramp authoritative so
+        // small heaps keep their historical mark cadence (#4525).
+        if (file_heap_allocs_trigger_.load(std::memory_order_relaxed) <= kReclaimTriggerCeiling)
+            return;
+        const std::size_t reserve = std::clamp<std::size_t>(pool_slots / 8, 256, 32768);
+        const std::size_t after_sweep = tw_cell_freelist_at_sweep_.load(std::memory_order_relaxed);
+        if (after_sweep < reserve * 2)
+            return;
+        if (cell_reuse_eval_.size() + extra_free < reserve)
+            tw_cell_pressure_due_.store(true, std::memory_order_relaxed);
+    }
     [[nodiscard]] std::size_t alloc_cell(const types::EvalValue& v,
                                          bool attach_request_arena = true) {
         // Issue #6021: per-frame 64-cell batch. The first cell of a batch
@@ -9140,6 +9167,7 @@ private:
                 cells_.set_owner(cell_id, 0);
                 wtlab.cell_ids.at(wtlab.cell_count++) = cell_id;
             }
+            maybe_arm_cell_pressure_locked(wtlab.cell_count);
             if (wtlab.cell_count > 0) {
                 const auto cell_id = wtlab.cell_ids.at(--wtlab.cell_count);
                 return publish_cell(cell_id);
@@ -12541,6 +12569,13 @@ private:
     // pacer cooldown snooze compares against it to see whether the cell
     // freelist ran dry and alloc_cell is appending fresh slots this window.
     std::atomic<std::size_t> tw_cell_slots_at_mark_{0};
+    // Issue #6060: cell-pressure early trigger. The allocation window is sized
+    // from all live objects (a large pair heap lifts it above the cell pool's
+    // capacity), so a cell-heavy loop can empty the cell freelist before the
+    // window is due. The alloc refill path arms this when the post-sweep
+    // headroom drops below the reserve; tw_reclaim_due then starts the cycle.
+    std::atomic<bool> tw_cell_pressure_due_{false};
+    std::atomic<std::size_t> tw_cell_freelist_at_sweep_{0};
     std::atomic<std::uint64_t> tw_last_freed_{0};
     // Issue #5733: a server whose world keeps growing pays the glibc heap
     // high-water in RSS long after the sweep freed the objects. Once per
