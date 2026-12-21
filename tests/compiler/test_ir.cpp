@@ -6,6 +6,7 @@
 #pragma GCC optimize("no-var-tracking-assignments")
 
 #include "core/runtime_config.hh"
+#include "core/transparent_string_hash.hh"
 #include "compiler/observability_metrics.h"
 #include "compiler/typed_mutation_audit.h"
 #include <cstdlib>  // setenv / unsetenv(#4321), mkdtemp (#5213)
@@ -7198,7 +7199,8 @@ int main() {
             aura::ast::NodeId root = 0;
             build_ast(flat, pool, root);
             flat.root = root;
-            std::unordered_set<std::string> dirty = {"x"};
+            std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+                dirty = {"x"};
             std::vector<aura::compiler::OwnershipNote> notes;
             bool pass =
                 aura::compiler::OwnershipEnv::validate_ownership(flat, pool, root, dirty, notes);

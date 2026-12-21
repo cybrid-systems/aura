@@ -3,6 +3,7 @@
 
 module;
 #include <cstdio>
+#include "core/transparent_string_hash.hh"
 #include <cstdlib> // #2988 AURA_MUTATE_INVALIDATE_COARSE
 
 #include "runtime_shared.h"
@@ -3967,7 +3968,9 @@ std::optional<EvalValue> RegSplitParts::rebind_typecheck_and_gate(
         std::string threw;
         if (!guard->run_or_rollback(
                 [&] {
-                    std::unordered_set<std::string> linear_bindings;
+                    std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                       std::equal_to<>>
+                        linear_bindings;
                     aura::compiler::discover_linear_bindings_in_subtree(
                         flat, *ev.workspace_pool_, old_define, linear_bindings);
                     for (std::size_t ui = 0; ui < dep_callers.size(); ++ui) {
@@ -4704,7 +4707,9 @@ std::optional<EvalValue> RegSplitParts::set_body_typecheck_and_validate(
         std::string threw;
         if (!guard->run_or_rollback(
                 [&] {
-                    std::unordered_set<std::string> linear_bindings;
+                    std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                       std::equal_to<>>
+                        linear_bindings;
                     aura::compiler::discover_linear_bindings_in_subtree(flat, *ev.workspace_pool_,
                                                                         id, linear_bindings);
                     for (std::size_t ui = 0; ui < dep_callers.size(); ++ui) {
@@ -12342,6 +12347,22 @@ cascade_wanted_syms(const Names& names, Pool& pool) {
     return out;
 }
 
+static void scan_path2_defines_fallback(
+    const aura::ast::FlatAST& flat,
+    const std::optional<std::unordered_set<aura::ast::SymId>>& wanted,
+    std::unordered_map<aura::ast::SymId, std::vector<aura::ast::NodeId>>& define_by_sym,
+    std::uint64_t& path2_index_nodes) {
+    for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
+        if (flat.is_free_slot(id) || flat.tag(id) != aura::ast::NodeTag::Define)
+            continue;
+        const auto sid = flat.get(id).sym_id;
+        if (sid == aura::ast::INVALID_SYM || (wanted && wanted->count(sid) == 0))
+            continue;
+        define_by_sym[sid].push_back(id);
+        ++path2_index_nodes;
+    }
+}
+
 void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_begin,
                                                      bool defer_relower) noexcept {
     aura::compiler::phase_stats::Scope phase_cascade(aura::compiler::phase_stats::Cascade);
@@ -12465,28 +12486,25 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             return !(e && e[0] == '0');
         }();
         define_by_sym.reserve(std::max<std::size_t>(16, flat.size() / 8));
-        auto add_def = [&](aura::ast::NodeId id) {
-            if (id >= flat.size() || flat.is_free_slot(id))
-                return;
-            if (flat.tag(id) != aura::ast::NodeTag::Define)
-                return;
-            auto v = flat.get(id);
-            if (v.sym_id == aura::ast::INVALID_SYM)
-                return;
-            if (wanted && wanted->count(v.sym_id) == 0)
-                return;
-            define_by_sym[v.sym_id].push_back(id);
-            ++path2_index_nodes;
-        };
         if (use_tag_index) {
-            auto ids = flat.collect_by_tag(static_cast<std::uint32_t>(aura::ast::NodeTag::Define));
-            std::sort(ids.begin(), ids.end());
-            ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
-            for (auto id : ids)
-                add_def(id);
+            auto load = [&](aura::ast::SymId sid) {
+                if (define_by_sym.contains(sid))
+                    return;
+                if (auto ids = flat.defines_for_sym(sid); !ids.empty()) {
+                    path2_index_nodes += ids.size();
+                    define_by_sym.emplace(sid, std::move(ids));
+                }
+            };
+            if (wanted) {
+                for (const auto sid : *wanted)
+                    load(sid);
+            } else {
+                for (const auto& nm : defuse_affected_syms_)
+                    if (!nm.empty())
+                        load(pool.intern(nm));
+            }
         } else {
-            for (aura::ast::NodeId id = 0; id < flat.size(); ++id)
-                add_def(id);
+            scan_path2_defines_fallback(flat, wanted, define_by_sym, path2_index_nodes);
         }
         for (const auto& n : defuse_affected_syms_) {
             if (n.empty())

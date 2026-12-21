@@ -62,6 +62,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include "core/transparent_string_hash.hh"
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -165,7 +166,7 @@ template <typename V> struct FiberOverlay {
     std::uint64_t base_epoch = 0;
     std::uint64_t base_seq = 0;
     bool active = false;
-    std::unordered_map<std::string, V> writes;
+    std::unordered_map<std::string, V, aura::core::TransparentStringHash, std::equal_to<>> writes;
     // Issue #4715 follow-up: shared-env bindings this body READ while the
     // overlay was open (name -> commit-log seq at first read). Commit
     // validates them against the log so a value computed from a stale read
@@ -179,7 +180,9 @@ template <typename V> struct FiberOverlay {
     // payload (the "old-or-new, never torn" property). Names written through
     // the EDSL (mutate :overlay-define / set!) carry no cell here; their commit
     // materializes one.
-    std::unordered_map<std::string, std::uint64_t> cells;
+    std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        cells;
     // Issue #4771: non-zero while a prepare() ticket holds this overlay's
     // reservations; the overlay is frozen (writes refused) until finalize /
     // cancel / rollback.
@@ -297,7 +300,7 @@ public:
         auto fit = oit->second.overlays.find(fiber);
         if (fit == oit->second.overlays.end() || !fit->second.active)
             return std::nullopt;
-        auto cit = fit->second.cells.find(std::string(name));
+        auto cit = fit->second.cells.find(name);
         if (cit == fit->second.cells.end())
             return std::nullopt;
         return cit->second;
@@ -338,7 +341,7 @@ public:
         auto fit = oit->second.overlays.find(fiber);
         if (fit == oit->second.overlays.end() || !fit->second.active)
             return false;
-        auto wit = fit->second.writes.find(std::string(name));
+        auto wit = fit->second.writes.find(name);
         if (wit == fit->second.writes.end())
             return false;
         out = wit->second;

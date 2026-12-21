@@ -126,7 +126,7 @@ std::shared_ptr<DualVersionTable::Slot>
 DualVersionTable::get_or_create_slot(std::string_view name) {
     {
         const std::shared_lock<std::shared_mutex> rlock(slots_mtx_);
-        const auto iter = slots_.find(std::string(name));
+        const auto iter = slots_.find(name);
         if (iter != slots_.end())
             return iter->second;
     }
@@ -139,7 +139,7 @@ DualVersionTable::get_or_create_slot(std::string_view name) {
 
 std::shared_ptr<DualVersionTable::Slot> DualVersionTable::find_slot(std::string_view name) const {
     const std::shared_lock<std::shared_mutex> rlock(slots_mtx_);
-    const auto iter = slots_.find(std::string(name));
+    const auto iter = slots_.find(name);
     if (iter == slots_.end())
         return nullptr;
     return iter->second;

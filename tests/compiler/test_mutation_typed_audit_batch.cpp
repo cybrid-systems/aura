@@ -1214,6 +1214,40 @@ int run_pred_memo_1872() {
         CHECK(n == 5, "evicted 5");
         // Oldest last_used (0..4) should be gone; 5..9 remain.
         CHECK(map.find(0) == map.end() && map.find(9) != map.end(), "evicts oldest stamps");
+
+        // Issue #6125: no-op when size <= max_entries.
+        const std::size_t noop_evicted = evict_until(map, 5, &n);
+        CHECK(noop_evicted == 0 && map.size() == 5 && n == 5, "#6125: no-op when within cap");
+
+        // Issue #6125: single-item eviction path (k == 1).
+        const std::size_t one_evicted = evict_until(map, 4, &n);
+        CHECK(one_evicted == 1 && map.size() == 4 && n == 6, "#6125: single eviction count");
+        CHECK(map.find(5) == map.end() && map.find(6) != map.end(),
+              "#6125: single eviction removes oldest stamp");
+
+        // Issue #6125: large batch eviction via nth_element with scrambled stamps & ties.
+        std::unordered_map<int, MemoStub> batch_map;
+        for (int idx = 0; idx < 4000; ++idx) {
+            const int key = (idx * 7919) % 4000;
+            batch_map[key] = MemoStub{static_cast<std::uint64_t>(key / 2), key};
+        }
+        std::size_t batch_total = 0;
+        const std::size_t batch_evicted = evict_until(batch_map, 1000, &batch_total);
+        CHECK(batch_evicted == 3000 && batch_total == 3000 && batch_map.size() == 1000,
+              "#6125: batch nth_element evicts exact count");
+        bool all_survivors_recent = true;
+        for (const auto& [key, stub] : batch_map) {
+            if (stub.last_used < 1500) {
+                all_survivors_recent = false;
+                break;
+            }
+        }
+        CHECK(all_survivors_recent, "#6125: batch nth_element keeps only newest stamps");
+
+        // Issue #6125: max_entries == 0 clears all entries cleanly.
+        const std::size_t zero_evicted = evict_until(batch_map, 0, &batch_total);
+        CHECK(zero_evicted == 1000 && batch_map.empty() && batch_total == 4000,
+              "#6125: max_entries==0 clears map");
     }
 
     // ── AC4: binding_gen exact compare in source ──

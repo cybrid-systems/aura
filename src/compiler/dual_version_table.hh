@@ -13,6 +13,7 @@
 #include <shared_mutex>
 #include <string>
 #include <string_view>
+#include "core/transparent_string_hash.hh"
 #include <unordered_map>
 #include <vector>
 
@@ -181,7 +182,9 @@ private:
     void note_call_leave() noexcept;
 
     mutable std::shared_mutex slots_mtx_;
-    std::unordered_map<std::string, std::shared_ptr<Slot>> slots_;
+    std::unordered_map<std::string, std::shared_ptr<Slot>, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        slots_;
 
     mutable std::mutex retired_mtx_;
     std::vector<std::shared_ptr<FunctionVersion>> retired_;

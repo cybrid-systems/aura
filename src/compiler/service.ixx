@@ -2609,7 +2609,8 @@ public:
     // slot lookup, etc. — but bounded by root size.
     bool subtree_needs_tree_walker_fallback(
         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
-        const std::unordered_set<std::string>* extra_known = nullptr) const;
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>*
+            extra_known = nullptr) const;
 
     // Issue #402: public counter accessor for tests.
     [[nodiscard]] std::uint64_t get_needs_tree_walker_fallback_calls() const noexcept {
@@ -2862,7 +2863,8 @@ public:
         std::uint64_t changed_at_rev = 0;
         std::unordered_set<std::string> module_deps;
         std::unordered_map<std::string, std::uint64_t> dep_interface_hashes;
-        std::unordered_set<std::string> exported_names;
+        std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+            exported_names;
         Color color = Color::Red;
     };
 
@@ -4740,10 +4742,9 @@ public:
             if (const auto sym = pool.find_by_name(name)) {
                 aura::ast::NodeId only = aura::ast::NULL_NODE;
                 int n = 0;
-                for (auto id :
-                     flat.collect_by_tag(static_cast<std::uint32_t>(aura::ast::NodeTag::Define))) {
+                for (auto id : flat.defines_for_sym(*sym)) {
                     if (id >= flat.size() || flat.is_free_slot(id) ||
-                        flat.tag(id) != aura::ast::NodeTag::Define || flat.sym_id(id) != *sym)
+                        flat.tag(id) != aura::ast::NodeTag::Define)
                         continue;
                     if (!define_root_reachable_(flat, id))
                         continue;
@@ -7548,14 +7549,16 @@ public:
     int arity_memo_val_4681_ = -1;
     static int workspace_lambda_arity_scan_4681_(aura::ast::FlatAST* f, aura::ast::StringPool* p,
                                                  const std::string& name) {
+        const auto sym = p->find_by_name(name);
+        if (!sym)
+            return -1;
         int found = -1;
         int n = 0;
-        for (auto id : f->collect_by_tag(static_cast<std::uint32_t>(aura::ast::NodeTag::Define))) {
+        for (auto id : f->defines_for_sym(*sym)) {
             if (id >= f->size() || f->is_free_slot(id))
                 continue;
             auto v = f->get(id);
-            if (v.tag != aura::ast::NodeTag::Define || v.children.empty() ||
-                p->resolve(v.sym_id) != name)
+            if (v.tag != aura::ast::NodeTag::Define || v.children.empty())
                 continue;
             ++n;
             auto lv = f->get(v.child(0));
@@ -7663,7 +7666,8 @@ public:
     [[nodiscard]] bool define_body_needs_tree_walker_fallback(
         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
         aura::ast::NodeId body_id, const std::string& self_name = {},
-        const std::unordered_set<std::string>* extra_known = nullptr) const {
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>*
+            extra_known = nullptr) const {
         if (body_id == aura::ast::NULL_NODE || body_id >= flat.size())
             return false;
         std::unordered_set<std::string> param_names;
@@ -7685,7 +7689,8 @@ public:
                                      std::equal_to<>>& value_cells;
             // Whole-program Begin eval: sibling defines register sequentially —
             // body refs to their names are known at gate time (asan-verify 937d53d22).
-            const std::unordered_set<std::string>* extra_known;
+            const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                     std::equal_to<>>* extra_known;
             bool needs_fallback = false;
             void walk(aura::ast::NodeId id) {
                 if (needs_fallback || id == aura::ast::NULL_NODE || id >= f.size())
@@ -10794,7 +10799,9 @@ public:
         return emit_c_var_names_;
     }
     // Issue #5680: top-level define names for the --emit-c support walk.
-    [[nodiscard]] const std::unordered_set<std::string>& emit_c_defined_names() const {
+    [[nodiscard]] const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                           std::equal_to<>>&
+    emit_c_defined_names() const {
         return emit_c_defined_names_;
     }
     // Issue #375: snapshot of the encoding stats computed when
@@ -12844,7 +12851,8 @@ private:
     std::vector<aura::compiler::CellSnapshot> last_cells_;
     std::optional<aura::ir::IRModule> last_ir_mod_;
     std::unordered_map<std::uint32_t, std::string> emit_c_var_names_;
-    std::unordered_set<std::string> emit_c_defined_names_;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        emit_c_defined_names_;
     aura::ir::IRStatsSnapshot
         last_ir_stats_; // Issue #375: snapshot taken on last_ir_mod_ assignment
     std::vector<std::vector<std::uint8_t>> last_escape_maps_;
@@ -12866,9 +12874,12 @@ private:
     bool suppress_module_dirty_cascade_ = false;
     bool verify_module_green_impl_(const std::string& name,
                                    std::unordered_set<std::string>& visiting);
-    void propagate_module_interface_change_(const std::string& changed_mod,
-                                            const std::unordered_set<std::string>& old_exports,
-                                            const std::unordered_set<std::string>& new_exports);
+    void propagate_module_interface_change_(
+        const std::string& changed_mod,
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+            old_exports,
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+            new_exports);
 
     // Persistent AST for mutation workflows (set_code / typed_mutate).
     aura::ast::FlatAST* current_ast_ = nullptr;
@@ -14023,7 +14034,8 @@ public:
 
     // Track names defined via value define (tree-walker path) so subsequent
     // expressions referencing them fall back to tree-walker instead of IR.
-    std::unordered_set<std::string> user_bindings_;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        user_bindings_;
 
     // Strict mode: type errors → rejected instead of warnings only
     bool strict_mode_ = false;

@@ -3,6 +3,7 @@
 // Issue #6118: fast 4-lane checksums, zero-copy slice reuse, and O(changed)
 // atomic .abfb.delta overlays for low-latency single-module edits on exit.
 #include "compiler/super_bundle.hh"
+#include "core/transparent_string_hash.hh"
 #include "offload/offload_pool.h"
 
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <limits>
 #include <memory>
@@ -944,7 +946,8 @@ bool SuperBundleReader::open(const std::string& bundle_path, std::string_view ex
     const bool is_ro = parent_ro || ((base_parsed.flags & kFlagReadOnlyDeploy) != 0) ||
                        ((stat_buf.st_mode & S_IWUSR) == 0);
 
-    std::unordered_map<std::string, std::size_t> by_path;
+    std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash, std::equal_to<>>
+        by_path;
     by_path.reserve(base_parsed.entries.size());
     std::unordered_map<std::string, std::pair<std::uint64_t, std::uint64_t>> base_hashes;
     base_hashes.reserve(base_parsed.entries.size());
@@ -1112,7 +1115,7 @@ std::shared_ptr<void> SuperBundleReader::lookup(std::string_view module_path,
         misses_.fetch_add(1, std::memory_order_relaxed);
         return nullptr;
     }
-    const auto found = by_path_.find(std::string(module_path));
+    const auto found = by_path_.find(module_path);
     if (found == by_path_.end()) {
         misses_.fetch_add(1, std::memory_order_relaxed);
         return nullptr;
@@ -1163,7 +1166,7 @@ bool SuperBundleReader::contains_matching(std::string_view module_path,
                                           std::uint64_t expected_body_hash) const {
     if (!valid())
         return false;
-    const auto found = by_path_.find(std::string(module_path));
+    const auto found = by_path_.find(module_path);
     if (found == by_path_.end())
         return false;
     return entries_[found->second].body_hash == expected_body_hash;

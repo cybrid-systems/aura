@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include "core/transparent_string_hash.hh"
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -205,7 +206,8 @@ private:
 
     std::vector<SuperBundleEntryMeta> entries_;
     std::vector<std::uint8_t> entry_from_delta_;
-    std::unordered_map<std::string, std::size_t> by_path_;
+    std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash, std::equal_to<>>
+        by_path_;
     std::unordered_map<std::string, std::pair<std::uint64_t, std::uint64_t>> base_hashes_;
     std::vector<std::unique_ptr<PredecodeSlot>> slots_;
 

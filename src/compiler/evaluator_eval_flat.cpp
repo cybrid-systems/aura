@@ -9353,23 +9353,30 @@ namespace {
         // a local of the named-let frame, so the SymId miss falls through to
         // the name. Do not cache the integer on the site: the next call has
         // another frame (#5116).
-        const std::string name(pool.resolve(sym));
         std::optional<EvalValue> bound = env.lookup_by_symid(sym);
-        if (!bound && !name.empty()) {
-            if (auto ci = env.lookup_cell_index(name))
-                bound = make_cell(*ci);
-            else
-                bound = env.lookup(name);
+        std::string_view name;
+        if (!bound) {
+            name = pool.resolve(sym);
+            if (!name.empty()) {
+                if (auto ci = env.lookup_cell_index(name))
+                    bound = make_cell(*ci);
+                else
+                    bound = env.lookup(name);
+            }
         }
         bool top_cell = false;
-        if (bound && types::is_cell(*bound) && !name.empty()) {
-            const auto seen = as_cell_id(*bound);
-            if (auto* ev = env.owner()) {
-                if (auto top_ci = ev->top_env().lookup_cell_index(name))
-                    top_cell = *top_ci == seen;
+        if (bound && types::is_cell(*bound)) {
+            if (name.empty())
+                name = pool.resolve(sym);
+            if (!name.empty()) {
+                const auto seen = as_cell_id(*bound);
+                if (auto* ev = env.owner()) {
+                    if (auto top_ci = ev->top_env().lookup_cell_index(name))
+                        top_cell = *top_ci == seen;
+                }
+                // Deref through Env::lookup. Never hold a pointer into cells_.
+                bound = env.lookup(name);
             }
-            // Deref through Env::lookup. Never hold a pointer into cells_.
-            bound = env.lookup(name);
         }
         if (!bound || types::is_cell(*bound))
             return FreeRead5066{FreeReadKind::Cell, 0, false};
@@ -9840,16 +9847,23 @@ namespace {
     // Same probe as read_free_int_5066, keeping a float instead of rejecting it.
     std::optional<Num5302> read_free_num_5302(const aura::ast::StringPool& pool, const Env& env,
                                               aura::ast::SymId sym) {
-        const std::string name(pool.resolve(sym));
         std::optional<types::EvalValue> bound = env.lookup_by_symid(sym);
-        if (!bound && !name.empty()) {
-            if (auto ci = env.lookup_cell_index(name))
-                bound = make_cell(*ci);
-            else
+        std::string_view name;
+        if (!bound) {
+            name = pool.resolve(sym);
+            if (!name.empty()) {
+                if (auto ci = env.lookup_cell_index(name))
+                    bound = make_cell(*ci);
+                else
+                    bound = env.lookup(name);
+            }
+        }
+        if (bound && types::is_cell(*bound)) {
+            if (name.empty())
+                name = pool.resolve(sym);
+            if (!name.empty())
                 bound = env.lookup(name);
         }
-        if (bound && types::is_cell(*bound) && !name.empty())
-            bound = env.lookup(name);
         if (!bound || types::is_cell(*bound))
             return std::nullopt;
         return num_from_value_5302(*bound);
@@ -10273,16 +10287,23 @@ namespace {
 
     std::optional<EvalValue> read_any_5304(const aura::ast::StringPool& pool, const Env& env,
                                            aura::ast::SymId sym) {
-        const std::string name(pool.resolve(sym));
         std::optional<EvalValue> bound = env.lookup_by_symid(sym);
-        if (!bound && !name.empty()) {
-            if (auto ci = env.lookup_cell_index(name))
-                bound = make_cell(*ci);
-            else
+        std::string_view name;
+        if (!bound) {
+            name = pool.resolve(sym);
+            if (!name.empty()) {
+                if (auto ci = env.lookup_cell_index(name))
+                    bound = make_cell(*ci);
+                else
+                    bound = env.lookup(name);
+            }
+        }
+        if (bound && is_cell(*bound)) {
+            if (name.empty())
+                name = pool.resolve(sym);
+            if (!name.empty())
                 bound = env.lookup(name);
         }
-        if (bound && is_cell(*bound) && !name.empty())
-            bound = env.lookup(name);
         if (!bound || is_cell(*bound))
             return std::nullopt;
         return bound;

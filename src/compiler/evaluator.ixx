@@ -5496,7 +5496,7 @@ public:
     // caller's, so a scan for in-flat MacroDef nodes cannot see it — the
     // service gate needs this to route macro calls to the walker.
     [[nodiscard]] bool is_registered_macro(std::string_view name) const {
-        return macros_.find(std::string(name)) != macros_.end();
+        return macros_.find(name) != macros_.end();
     }
     // Issue #4901: registry sequence for FlatAST::macro_view_seq_4901.
     [[nodiscard]] std::uint64_t macro_seq_4901() const noexcept {
@@ -17560,7 +17560,7 @@ public:
         if (primitives().is_render_critical_name(name))
             return true;
         std::scoped_lock<std::mutex> lock(render_critical_defines_mtx_);
-        return render_critical_defines_.find(std::string(name)) != render_critical_defines_.end();
+        return render_critical_defines_.find(name) != render_critical_defines_.end();
     }
     [[nodiscard]] std::size_t render_critical_define_count() const noexcept {
         std::scoped_lock<std::mutex> lock(render_critical_defines_mtx_);

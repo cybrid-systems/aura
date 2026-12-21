@@ -1773,7 +1773,8 @@ export class OwnershipEnv {
         scopes_;
     // Tracks which variable bindings have had structural mutations applied
     // and need ownership re-validation on the next validate pass.
-    std::unordered_set<std::string> ownership_dirty_;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        ownership_dirty_;
 
 public:
     explicit OwnershipEnv() { scopes_.emplace_back(); }
@@ -1848,17 +1849,19 @@ public:
         return ownership_dirty_.count(name) > 0;
     }
     void clear_ownership_dirty() { ownership_dirty_.clear(); }
-    const std::unordered_set<std::string>& ownership_dirty_bindings() const {
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+    ownership_dirty_bindings() const {
         return ownership_dirty_;
     }
 
     // ── Post-Mutation Ownership Validation ────────────────────
     // Walks the AST within the dirty set, re-simulates ownership flow,
     // and reports any violations. Returns true if all checks pass.
-    static bool validate_ownership(const aura::ast::FlatAST& flat,
-                                   const aura::ast::StringPool& pool, aura::ast::NodeId root,
-                                   const std::unordered_set<std::string>& dirty_bindings,
-                                   std::vector<OwnershipNote>& notes_out);
+    static bool validate_ownership(
+        const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+            dirty_bindings,
+        std::vector<OwnershipNote>& notes_out);
 
     // Issue #117: full re-simulation mode. Walks the AST to
     // discover ALL linear-typed bindings (not just dirty ones)
@@ -1900,10 +1903,11 @@ public:
     // walk. Public callers should use validate_ownership or
     // validate_ownership_full. Kept separate so the two
     // discovery paths can share the same walk.
-    static bool validate_ownership_impl(const aura::ast::FlatAST& flat,
-                                        const aura::ast::StringPool& pool, aura::ast::NodeId root,
-                                        const std::unordered_set<std::string>& dirty_bindings,
-                                        std::vector<OwnershipNote>& notes_out);
+    static bool validate_ownership_impl(
+        const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+            dirty_bindings,
+        std::vector<OwnershipNote>& notes_out);
 };
 
 // Issue #1531: AST-level linear escape re-analysis for dirty
@@ -1946,12 +1950,11 @@ export struct OwnershipEscapeSummary {
 // violations into notes_out (kinds: "escape-while-borrowed",
 // "escape-after-move"). Returns false if any violation found.
 // Always fills `out` counters for metrics.
-export bool analyze_linear_escape_for_dirty(const aura::ast::FlatAST& flat,
-                                            const aura::ast::StringPool& pool,
-                                            aura::ast::NodeId root,
-                                            const std::unordered_set<std::string>& dirty_bindings,
-                                            std::vector<OwnershipNote>& notes_out,
-                                            LinearEscapeAnalysisResult& out);
+export bool analyze_linear_escape_for_dirty(
+    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        dirty_bindings,
+    std::vector<OwnershipNote>& notes_out, LinearEscapeAnalysisResult& out);
 
 // Issue #2563 / #2612 / #2623: cross-closure free-capture linear escape discovery.
 // Scans Lambda sites (cone-capped) for free uses of dirty linear bindings that
@@ -1973,11 +1976,11 @@ export struct CrossClosureEscapeResult {
     std::size_t depth2_escape_sites = 0; // escapes found at nested depth only
 };
 
-export bool
-discover_cross_closure_linear_escapes(const aura::ast::FlatAST& flat,
-                                      const aura::ast::StringPool& pool,
-                                      const std::unordered_set<std::string>& dirty_bindings,
-                                      std::size_t cone_cap, CrossClosureEscapeResult& out);
+export bool discover_cross_closure_linear_escapes(
+    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        dirty_bindings,
+    std::size_t cone_cap, CrossClosureEscapeResult& out);
 
 // Issue #1458: discover linear-related bindings under a subtree
 // for post-mutate rebind/set-body ownership validation.
@@ -1985,10 +1988,9 @@ discover_cross_closure_linear_escapes(const aura::ast::FlatAST& flat,
 // infer still calls this same function.
 export bool subtree_has_linear_ops(const aura::ast::FlatAST& flat, aura::ast::NodeId root);
 
-export void discover_linear_bindings_in_subtree(const aura::ast::FlatAST& flat,
-                                                const aura::ast::StringPool& pool,
-                                                aura::ast::NodeId root,
-                                                std::unordered_set<std::string>& out);
+export void discover_linear_bindings_in_subtree(
+    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out);
 
 // Issue #281: moved to the module interface so the
 // InferenceEngine's predicate memo can use it as a value
@@ -2071,7 +2073,8 @@ export class InferenceEngine {
         std::vector<std::string> variant_names;
         std::vector<std::vector<aura::core::TypeId>> variant_fields;
     };
-    std::unordered_map<std::string, AdtCtorDef> ctor_defs_;
+    std::unordered_map<std::string, AdtCtorDef, aura::core::TransparentStringHash, std::equal_to<>>
+        ctor_defs_;
     std::unordered_map<std::string, aura::core::TypeId> adt_instances_;
     // Issue #5939: element types for container instances. The registry has
     // nominal Vector/Hash tags, so the element (and hash key/value) types

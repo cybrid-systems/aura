@@ -1281,7 +1281,8 @@ bool Evaluator::hard_block_cross_batch_linear_escape(
     // 2) AST-level analyze_linear_escape_for_dirty over dirty linear names.
     if (flat && pool && flat->size() > 0 && (has_linear_ast || has_linear_rt)) {
         try {
-            std::unordered_set<std::string> dirty;
+            std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+                dirty;
             // Discover Move/Borrow/Drop bindings under every node that looks
             // like a linear ownership op (full-workspace dirty set).
             if (has_linear_ast) {

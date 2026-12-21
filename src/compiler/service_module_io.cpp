@@ -868,7 +868,8 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
     std::vector<aura::ast::NodeId> top_nodes;
     collect_top_level_nodes(flat, root, top_nodes);
 
-    std::unordered_set<std::string> explicit_exports;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        explicit_exports;
     std::unordered_set<std::string> required_set;
     for (const auto nid : top_nodes) {
         const auto view = flat.get(nid);
@@ -914,7 +915,7 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
     auto is_exported = [&](std::string_view item_name) -> bool {
         if (!result.has_explicit_exports)
             return true;
-        return explicit_exports.find(std::string(item_name)) != explicit_exports.end();
+        return explicit_exports.find(item_name) != explicit_exports.end();
     };
 
     // Detect if any MacroDef is exported; if so, all MacroDefs in the module
@@ -932,7 +933,8 @@ aura::compiler::fingerprint::ModuleFingerprints CompilerService::compute_module_
     // Collect canonical per-item hashes so ordering of independent top-level
     // items does not cause spurious interface invalidation.
     std::vector<std::pair<std::string, std::uint64_t>> iface_items;
-    std::unordered_set<std::string> exported_names_set = explicit_exports;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        exported_names_set = explicit_exports;
 
     for (const auto nid : top_nodes) {
         const auto view = flat.get(nid);
@@ -1112,8 +1114,11 @@ bool CompilerService::verify_module_green_impl_(const std::string& name,
 }
 
 void CompilerService::propagate_module_interface_change_(
-    const std::string& changed_mod, const std::unordered_set<std::string>& old_exports,
-    const std::unordered_set<std::string>& new_exports) {
+    const std::string& changed_mod,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        old_exports,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        new_exports) {
     std::vector<std::string> direct_dependents;
     for (auto& [mname, mstate] : module_states_) {
         if (mname == changed_mod)
@@ -1222,8 +1227,10 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
     const auto prev_it = module_states_.find(name);
     const bool had_prev = prev_it != module_states_.end() && prev_it->second.interface_hash != 0;
     const std::uint64_t prev_interface_hash = had_prev ? prev_it->second.interface_hash : 0;
-    const std::unordered_set<std::string> prev_exports =
-        had_prev ? prev_it->second.exported_names : std::unordered_set<std::string>{};
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        prev_exports = had_prev ? prev_it->second.exported_names
+                                : std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                                     std::equal_to<>>{};
 
     // Issue #6103 (I5): comment/whitespace-only edit fast path. If normalized
     // body_hash is unchanged and all upstream dependency interface hashes match,
@@ -1438,7 +1445,7 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
         const auto view = flat.get(nid);
         if (view.tag == aura::ast::NodeTag::Variable && view.sym_id != aura::ast::INVALID_SYM) {
             const auto sym = pool.resolve(view.sym_id);
-            if (!sym.empty() && state.exported_names.count(std::string(sym)) == 0)
+            if (!sym.empty() && state.exported_names.count(sym) == 0)
                 state.deps.emplace(sym);
         }
     }

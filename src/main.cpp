@@ -2,6 +2,7 @@
 #include "core/boot_timing.hh"
 #include "core/runtime_config.hh"
 #include "core/startup_arena.hh" // Issue #6107: explicit startup phase
+#include "core/transparent_string_hash.hh"
 #include <chrono>
 #include <csignal>
 #include <cstdlib>

@@ -5768,7 +5768,7 @@ int64_t aura_lookup_fn_by_name(const char* name, int64_t* out_local_count, int64
     if (!name || !*name)
         return 0;
     aura_lock_workspace_read();
-    auto it = g_jit_fns_by_name.find(std::string(name));
+    auto it = g_jit_fns_by_name.find(name);
     if (it == g_jit_fns_by_name.end()) {
         aura_unlock_workspace_read();
         return 0;

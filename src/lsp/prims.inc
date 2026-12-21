@@ -54,7 +54,8 @@ inline std::string schema_params(std::string_view schema) {
 struct PrimRegistryView {
     std::unique_ptr<aura::compiler::CompilerService> rt;
     std::vector<PrimView> items;
-    std::unordered_map<std::string, std::size_t> by_name;
+    std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash, std::equal_to<>>
+        by_name;
     bool loaded = false;
 
     // Built on first use: a CompilerService installs the full primitive
@@ -97,7 +98,7 @@ struct PrimRegistryView {
         if (name.empty())
             return nullptr;
         ensure();
-        const auto it = by_name.find(std::string(name));
+        const auto it = by_name.find(name);
         return it == by_name.end() ? nullptr : &items[it->second];
     }
 };

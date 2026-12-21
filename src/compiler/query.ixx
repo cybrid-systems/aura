@@ -485,7 +485,7 @@ ReplaceTemplate parse_rt(TokenStream& ts) {
 }
 
 inline ReplaceTemplate TransformEngine::parse_replace(std::string_view sexpr) {
-    auto it = parse_cache_.find(std::string(sexpr));
+    auto it = parse_cache_.find(sexpr);
     if (it != parse_cache_.end())
         return it->second;
     auto tokens = tokenize_rt(sexpr);

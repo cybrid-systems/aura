@@ -753,7 +753,7 @@ namespace detail {
         [[nodiscard]] std::optional<Ty> parse_type(const Node& n, bool allow_void, bool allow_array,
                                                    bool allow_region);
         [[nodiscard]] const Struct* find_struct(std::string_view name) const {
-            const auto it = struct_index_.find(std::string(name));
+            const auto it = struct_index_.find(name);
             return it == struct_index_.end() ? nullptr : &structs_[it->second];
         }
         [[nodiscard]] std::string c_type(const Ty& t);
@@ -782,7 +782,7 @@ namespace detail {
         std::size_t total_diags_ = 0;
         std::set<std::string> poisoned_; // #5768: names of rejected fields / accessors
         std::vector<Struct> structs_;
-        std::map<std::string, std::size_t> struct_index_;
+        std::map<std::string, std::size_t, std::less<>> struct_index_;
         std::map<std::string, Accessor> accessors_;
         std::map<std::string, Constant> constants_;
         std::deque<Function> functions_; // stable references: lambdas are appended mid-walk
@@ -1735,7 +1735,7 @@ namespace detail {
         }
         [[nodiscard]] bool outer_has(std::string_view name) const {
             for (const auto* o = outer_; o != nullptr; o = o->outer_)
-                if (o->lookup(name) != nullptr || o->loops_.contains(std::string(name)))
+                if (o->lookup(name) != nullptr || o->loops_.contains(name))
                     return true;
             return false;
         }
@@ -1800,7 +1800,7 @@ namespace detail {
         int region_depth_ = 0;
         std::vector<std::vector<std::pair<std::string, Var>>> scopes_;
         std::vector<RegionInfo> regions_;
-        std::map<std::string, const LoopCtx*> loops_; // named loops in scope
+        std::map<std::string, const LoopCtx*, std::less<>> loops_; // named loops in scope
         std::vector<std::unique_ptr<LoopCtx>> loop_store_;
         LoopCtx self_loop_;
         bool self_loopified_ = false;

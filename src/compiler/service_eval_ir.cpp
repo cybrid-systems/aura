@@ -4,6 +4,7 @@
 module;
 
 #include "core/workspace_epoch.hh" // current_mutation_epoch
+#include "core/transparent_string_hash.hh"
 
 #include "core/runtime_config.hh"
 module aura.compiler.service;
@@ -33,8 +34,9 @@ void collect_emit_c_var_names(const aura::ast::FlatAST* flat, const aura::ast::S
 
 // Issue #5680: top-level define names (value and function defines), so the
 // AOT coverage walk can tell a user binding from a primitive family prefix.
-void collect_emit_c_defined_names(const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
-                                  std::unordered_set<std::string>& out) {
+void collect_emit_c_defined_names(
+    const aura::ast::FlatAST* flat, const aura::ast::StringPool* pool,
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out) {
     out.clear();
     if (flat == nullptr || pool == nullptr)
         return;

@@ -4,7 +4,8 @@
 
 module;
 
-#include "core/ownership.hh"           // immortal<T>
+#include "core/ownership.hh" // immortal<T>
+#include "core/transparent_string_hash.hh"
 #include "compiler/pipeline_policy.hh" // tree_walker_fallback_policy
 
 module aura.compiler.service;
@@ -54,7 +55,8 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
         // define names through nested Begins first (so sequential
         // sibling references resolve), then scan each nested sequence
         // with the same define-aware rule.
-        std::unordered_set<std::string> begin_defined;
+        std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+            begin_defined;
         std::function<void(aura::ast::NodeId)> collect_defined = [&](aura::ast::NodeId id) {
             if (id >= flat.size())
                 return;
@@ -306,7 +308,7 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
             auto var_name = pool.resolve(nv.sym_id);
             if (!var_name.empty() && var_name[0] == ':')
                 return true;
-            if (user_bindings_.count(std::string(var_name))) {
+            if (user_bindings_.count(var_name)) {
                 // Issue #1284: also accept ir_cache_v2_ define hits.
                 if (!name_in_ir_define_cache(std::string(var_name)))
                     return true;
@@ -366,7 +368,8 @@ bool CompilerService::needs_tree_walker_fallback(const aura::ast::FlatAST& flat,
 
 bool CompilerService::subtree_needs_tree_walker_fallback(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
-    const std::unordered_set<std::string>* extra_known) const {
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>*
+        extra_known) const {
     if (root == aura::ast::NULL_NODE || root >= flat.size())
         return false;
 
@@ -486,9 +489,9 @@ bool CompilerService::subtree_needs_tree_walker_fallback(
             }
             // Whole-program Begin eval: names defined by sibling forms
             // register sequentially — treat them as known (asan-verify 937d53d22).
-            if (extra_known && extra_known->count(std::string(var_name)))
+            if (extra_known && extra_known->count(var_name))
                 return;
-            if (user_bindings_.count(std::string(var_name))) {
+            if (user_bindings_.count(var_name)) {
                 // Issue #1284: ir_cache_v2_ define cache avoids fallback.
                 if (!name_in_ir_define_cache(std::string(var_name))) {
                     needs = true;

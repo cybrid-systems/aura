@@ -703,7 +703,7 @@ lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
         return std::nullopt;
     };
     for (auto it = state.scopes.rbegin(); it != state.scopes.rend(); ++it) {
-        auto found = it->find(std::string(name));
+        auto found = it->find(name);
         if (found == it->end())
             continue;
         auto& binding = found->second;
@@ -751,7 +751,7 @@ static std::uint32_t lower_flat_begin(
         for (auto c : v.children) {
             if (c < flat.size() && flat.get(c).tag == NodeTag::Define) {
                 auto name = pool.resolve(flat.get(c).sym_id);
-                if (scope.find(std::string(name)) == scope.end()) {
+                if (scope.find(name) == scope.end()) {
                     auto ci = state.alloc_local();
                     state.emit(IROpcode::NewCell, ci);
                     scope[std::string(name)] = Binding{BindingKind::Cell, ci};
@@ -811,7 +811,7 @@ static std::uint32_t lower_flat_define(
                                        : state.scopes.back();
     // Check if already pre-bound by Begin handler (for mutual recursion).
     // If a Cell binding exists, reuse it (no NewCell needed).
-    auto existing = scope.find(std::string(name));
+    auto existing = scope.find(name);
     bool has_cell = (existing != scope.end() && existing->second.kind == BindingKind::Cell);
     std::uint32_t ci = 0;
     if (has_cell) {
@@ -1383,7 +1383,7 @@ static std::uint32_t lower_flat_variable(
     }
     // Look up in scope chain
     for (auto it = state.scopes.rbegin(); it != state.scopes.rend(); ++it) {
-        auto found = it->find(std::string(name));
+        auto found = it->find(name);
         if (found != it->end()) {
             auto& binding = found->second;
             auto slot = state.alloc_local();
@@ -1413,7 +1413,7 @@ static std::uint32_t lower_flat_variable(
         }
     }
     // Free variable from outer lambda
-    auto fv = state.free_var_map.find(std::string(name));
+    auto fv = state.free_var_map.find(name);
     if (fv != state.free_var_map.end()) {
         auto slot = state.alloc_local();
         state.emit(IROpcode::Local, slot, fv->second);
@@ -1432,7 +1432,7 @@ static std::uint32_t lower_flat_variable(
     // is still consulted (for function-define bindings which
     // DO want a closure); this check just runs first.
     if (state.value_cells) {
-        auto vc_it = state.value_cells->find(std::string(name));
+        auto vc_it = state.value_cells->find(name);
         if (vc_it != state.value_cells->end()) {
             auto slot = state.alloc_local();
             state.emit(IROpcode::TopCellLoad, slot, static_cast<std::uint32_t>(vc_it->second));
@@ -1441,7 +1441,7 @@ static std::uint32_t lower_flat_variable(
     }
     // Issue #4681: call slot - live read of the define's cell.
     if (const auto* slots = call_slot_cells_4681()) {
-        auto sit = slots->find(std::string(name));
+        auto sit = slots->find(name);
         if (sit != slots->end()) {
             if (auto* hits = call_slot_hits_4681())
                 hits->push_back(std::string(name));
@@ -1452,7 +1452,7 @@ static std::uint32_t lower_flat_variable(
     }
     // Check if this variable names a cached define function
     if (cache) {
-        auto cache_it = cache->find(std::string(name));
+        auto cache_it = cache->find(name);
         if (cache_it != cache->end()) {
             if (cache_hits) {
                 cache_hits->push_back(std::string(name));
@@ -1477,7 +1477,7 @@ static std::uint32_t lower_flat_variable(
                 auto copy = func;
                 // Remap ConstString pool indices using cached string pool
                 if (state.cache_strings) {
-                    auto str_it = state.cache_strings->find(std::string(name));
+                    auto str_it = state.cache_strings->find(name);
                     if (str_it != state.cache_strings->end() && str_it->second &&
                         !str_it->second->empty()) {
                         const auto& str_pool = *str_it->second;
@@ -1526,7 +1526,7 @@ static std::uint32_t lower_flat_variable(
                 (void)base_fid;
                 // Copy bridge data from cache bridge if available
                 if (state.cache_bridge) {
-                    auto bridge_it = state.cache_bridge->find(std::string(name));
+                    auto bridge_it = state.cache_bridge->find(name);
                     if (bridge_it != state.cache_bridge->end() && ci < bridge_it->second.size()) {
                         // Issue #741: limit bridge shared_ptr copy to
                         // func indices in the impact_scope set (partial
@@ -2648,7 +2648,7 @@ lower_flat_call(LoweringState& state, const FlatAST& flat, StringPool& pool, Nod
         }
 
 
-        auto pcit = prim_call_map.find(std::string(callee_name));
+        auto pcit = prim_call_map.find(callee_name);
         if (pcit != prim_call_map.end()) {
             return lower_call_prim(state, flat, pool, id, v, cache, cache_hits, callee_name,
                                    static_cast<std::uint32_t>(pcit->second));

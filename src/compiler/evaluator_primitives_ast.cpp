@@ -1807,7 +1807,8 @@ void RegSplitParts::register_ast_validate_primitives(PrimRegistrar add, Evaluato
         auto& pool = *ev.workspace_pool_;
 
         // Collect bindings in the AST that involve ownership operations
-        std::unordered_set<std::string> ownership_bindings;
+        std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+            ownership_bindings;
         for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
             auto v = flat.get(id);
             if ((v.tag == aura::ast::NodeTag::Move || v.tag == aura::ast::NodeTag::Borrow ||

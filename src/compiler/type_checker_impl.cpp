@@ -165,9 +165,9 @@ using namespace aura::ast;
 using namespace aura::core;
 using namespace aura::diag;
 
-static void collect_linear_bindings_under_nodes(const FlatAST& flat, const StringPool& pool,
-                                                const std::vector<NodeId>& nodes,
-                                                std::unordered_set<std::string>& out);
+static void collect_linear_bindings_under_nodes(
+    const FlatAST& flat, const StringPool& pool, const std::vector<NodeId>& nodes,
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out);
 
 static void bump_linear_occurrence_predicate_safe(void* metrics) {
     if (!metrics)
@@ -7141,7 +7141,7 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_adt_ctor_call(FlatAST& fl
     const auto callee_v = flat.get(v.child(0));
     if (callee_v.tag != NodeTag::Variable || callee_v.sym_id == INVALID_SYM)
         return std::nullopt;
-    const auto ctor_it = ctor_defs_.find(std::string(pool.resolve(callee_v.sym_id)));
+    const auto ctor_it = ctor_defs_.find(pool.resolve(callee_v.sym_id));
     if (ctor_it == ctor_defs_.end())
         return std::nullopt;
     const AdtCtorDef& def = ctor_it->second;
@@ -12229,10 +12229,10 @@ TypeCheckResult type_check_flat_pure(
 //   3. Let whose value type_id is non-zero and looks linear-stamped
 //      (best-effort without TypeRegistry — type_id may be linear
 //      after infer; zero is ignored)
-static void collect_linear_bindings_under_nodes(const aura::ast::FlatAST& flat,
-                                                const aura::ast::StringPool& pool,
-                                                const std::vector<aura::ast::NodeId>& nodes,
-                                                std::unordered_set<std::string>& out) {
+static void collect_linear_bindings_under_nodes(
+    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+    const std::vector<aura::ast::NodeId>& nodes,
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out) {
     // Issue #4682 step 5b: both discovery patterns need a Linear / Move /
     // Borrow / MutBorrow / Drop node, all counted by the #4598 live counter,
     // so with none live the walk cannot add a name. Skip the O(subtree) walk
@@ -12281,9 +12281,9 @@ static void collect_linear_bindings_under_nodes(const aura::ast::FlatAST& flat,
 
 // Issue #1458: public helper for mutate:rebind / set-body to
 // discover linear bindings under a define/subtree root.
-void discover_linear_bindings_in_subtree(const aura::ast::FlatAST& flat,
-                                         const aura::ast::StringPool& pool, aura::ast::NodeId root,
-                                         std::unordered_set<std::string>& out) {
+void discover_linear_bindings_in_subtree(
+    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out) {
     if (root == aura::ast::NULL_NODE || root >= flat.size())
         return;
     collect_linear_bindings_under_nodes(flat, pool, {root}, out);
@@ -13181,7 +13181,8 @@ namespace {
         for (auto if_id : st.occurrence_targets) {
             if (!subtree_has_linear_ops(st.flat, if_id))
                 continue;
-            std::unordered_set<std::string> if_linear;
+            std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+                if_linear;
             collect_linear_bindings_under_nodes(st.flat, st.pool, {if_id}, if_linear);
             for (const auto& name : if_linear)
                 st.occurrence_linear_dirty.mark_ownership_dirty(name);
@@ -14055,7 +14056,8 @@ namespace {
         st.tc.last_partial_linear_revalidate_fail_ = false;
         bool cone_had_linear = false;
         if (st.flat.root != aura::ast::NULL_NODE && st.flat.root < st.flat.size()) {
-            std::unordered_set<std::string> linear_bindings;
+            std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+                linear_bindings;
             collect_linear_bindings_under_nodes(st.flat, st.pool, st.affected, linear_bindings);
             // Issue #2460 / #1458: also walk discover_linear_bindings_in_subtree
             // for each affected root (O(dirty) linear name discovery).
@@ -14350,9 +14352,11 @@ std::size_t TypeChecker::infer_flat_partial(aura::ast::FlatAST& flat,
 //     the AST. Slower but catches cross-function / closure /
 //     global-scope cases.
 //
-bool OwnershipEnv::validate_ownership(const FlatAST& flat, const StringPool& pool, NodeId root,
-                                      const std::unordered_set<std::string>& dirty_bindings,
-                                      std::vector<OwnershipNote>& notes_out) {
+bool OwnershipEnv::validate_ownership(
+    const FlatAST& flat, const StringPool& pool, NodeId root,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        dirty_bindings,
+    std::vector<OwnershipNote>& notes_out) {
     if (dirty_bindings.empty())
         return true;
     const bool own_ok = validate_ownership_impl(flat, pool, root, dirty_bindings, notes_out);
@@ -14372,10 +14376,11 @@ bool OwnershipEnv::validate_ownership(const FlatAST& flat, const StringPool& poo
 // Escape sites: Call/Apply args (children[1..]), Lambda body return
 // (last child of body if Variable), CellSet-like List forms are rare
 // at AST so we focus on Call + Lambda return + Begin tail return.
-bool analyze_linear_escape_for_dirty(const FlatAST& flat, const StringPool& pool, NodeId root,
-                                     const std::unordered_set<std::string>& dirty_bindings,
-                                     std::vector<OwnershipNote>& notes_out,
-                                     LinearEscapeAnalysisResult& out) {
+bool analyze_linear_escape_for_dirty(
+    const FlatAST& flat, const StringPool& pool, NodeId root,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        dirty_bindings,
+    std::vector<OwnershipNote>& notes_out, LinearEscapeAnalysisResult& out) {
     out = {};
     if (dirty_bindings.empty() || root == NULL_NODE || root >= flat.size())
         return true;
@@ -14526,9 +14531,11 @@ bool analyze_linear_escape_for_dirty(const FlatAST& flat, const StringPool& pool
 // (legacy #2563). Depth ≥2 enters nested Lambda bodies up to hard max 3 (#2623).
 // cone_cap limits nodes scanned (respects #2560 soft/hard); truncation is
 // reported via cap_truncations (caller fail-closes under hard — #2623).
-bool discover_cross_closure_linear_escapes(const FlatAST& flat, const StringPool& pool,
-                                           const std::unordered_set<std::string>& dirty_bindings,
-                                           std::size_t cone_cap, CrossClosureEscapeResult& out) {
+bool discover_cross_closure_linear_escapes(
+    const FlatAST& flat, const StringPool& pool,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        dirty_bindings,
+    std::size_t cone_cap, CrossClosureEscapeResult& out) {
     out = {};
     // Issue #2623: honor 0 (disable) and clamp to hard max 3 (not force to 1).
     const int raw_depth = aura::compiler::typed_audit::linear_cross_closure_depth_cap();
@@ -14693,7 +14700,8 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
     // stamped Linear TypeId.
     if (!flat.has_linear_ops_live() && !flat.has_linear_type_stamp())
         return true;
-    std::unordered_set<std::string> linear_bindings;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        linear_bindings;
     auto discover = [&](this auto&& self, NodeId id) {
         if (id == NULL_NODE || id >= flat.size())
             return;
@@ -14744,9 +14752,11 @@ bool OwnershipEnv::validate_ownership_full(const FlatAST& flat, const StringPool
 // historical API; in the full-re-simulation path it's really
 // "all linear-typed bindings", and in the post-mutation path
 // it's the dirty set. The walk is identical.
-bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool& pool, NodeId root,
-                                           const std::unordered_set<std::string>& dirty_bindings,
-                                           std::vector<OwnershipNote>& notes_out) {
+bool OwnershipEnv::validate_ownership_impl(
+    const FlatAST& flat, const StringPool& pool, NodeId root,
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+        dirty_bindings,
+    std::vector<OwnershipNote>& notes_out) {
     // Build a temporary ownership environment from scratch, seeded with
     // Owned for all dirty bindings. This gives us a clean starting point
     // to detect violations.
@@ -14902,7 +14912,9 @@ bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool
                 return true;
         return false;
     };
-    std::unordered_map<std::string, std::unordered_set<std::size_t>> consumes;
+    std::unordered_map<std::string, std::unordered_set<std::size_t>,
+                       aura::core::TransparentStringHash, std::equal_to<>>
+        consumes;
     for (const auto& [fname, ps] : fn_params) {
         for (const auto& [idx, pname] : ps)
             if (subtree_moves_name(fn_body[fname], pname))
@@ -14919,7 +14931,7 @@ bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool
                 if (v.tag == NodeTag::Call && !v.children.empty()) {
                     const auto callee = flat.get(v.child(0));
                     if (callee.tag == NodeTag::Variable && callee.sym_id != INVALID_SYM) {
-                        auto cit = consumes.find(std::string(pool.resolve(callee.sym_id)));
+                        auto cit = consumes.find(pool.resolve(callee.sym_id));
                         if (cit != consumes.end()) {
                             for (auto idx : cit->second) {
                                 if (idx + 1 >= v.children.size())
@@ -14976,7 +14988,7 @@ bool OwnershipEnv::validate_ownership_impl(const FlatAST& flat, const StringPool
         auto& m = sym_dirty_memo_4682[i];
         if (m == 0) {
             const auto nm = pool.resolve(sym);
-            m = (!nm.empty() && dirty_bindings.count(std::string(nm)) > 0) ? 2 : 1;
+            m = (!nm.empty() && dirty_bindings.count(nm) > 0) ? 2 : 1;
         }
         return m == 2;
     };
@@ -15255,9 +15267,9 @@ namespace {
     // collect_linear_bindings_under_nodes (Linear wrapper +
     // Move/Borrow targets), not only direct Let nodes in the
     // dirty list (which missed nested Lets before).
-    static void discover_linear_bindings(const FlatAST& flat, const StringPool& pool,
-                                         const std::vector<NodeId>& nodes,
-                                         std::unordered_set<std::string>& out) {
+    static void discover_linear_bindings(
+        const FlatAST& flat, const StringPool& pool, const std::vector<NodeId>& nodes,
+        std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>& out) {
         collect_linear_bindings_under_nodes(flat, pool, nodes, out);
     }
 
@@ -16035,7 +16047,8 @@ std::size_t revalidate_linear_after_coercion(aura::ast::FlatAST& flat, const Str
     auto& notes = notes_out ? *notes_out : local_notes;
     const auto notes_before = notes.size();
 
-    std::unordered_set<std::string> linear_bindings;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        linear_bindings;
     std::size_t narrow_propagated = 0;
     std::size_t sites = 0;
 
@@ -16174,7 +16187,8 @@ aura::ast::InvariantStatus post_mutation_invariant_check(aura::ast::FlatAST& fla
     // ── Ownership re-validation on dirty linear bindings ─────────
     // Issue #1875: dirty-path + full re-sim so mutation-after linear
     // violations are not missed when dirty discovery is incomplete.
-    std::unordered_set<std::string> linear_bindings;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        linear_bindings;
     discover_linear_bindings(flat, pool, dirty_nodes, linear_bindings);
     OwnershipEscapeSummary esc_summary;
     bool ran_linear_validation = false;

@@ -6963,7 +6963,7 @@ struct AuraJIT::Impl {
             // Issue #2022: mirror marker into name-keyed tracker when live.
             if (source_marker == 1) {
                 std::scoped_lock<std::mutex> lock(compile_mtx_);
-                auto tit = fn_trackers_.find(std::string(name));
+                auto tit = fn_trackers_.find(name);
                 if (tit != fn_trackers_.end()) {
                     tit->second.source_marker = 1;
                     if (provenance != 0)
@@ -7298,7 +7298,7 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
                 fn_ptr = cached->second.fn;
         }
         if (fn_ptr != nullptr) {
-            auto tit = impl_->fn_trackers_.find(std::string(name));
+            auto tit = impl_->fn_trackers_.find(name);
             if (tit != impl_->fn_trackers_.end()) {
                 tit->second.source_marker = source_marker;
                 if (provenance != 0)
@@ -7316,7 +7316,7 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
             if (!sym)
                 return nullptr;
             fn_ptr = sym->toPtr<ScalarFn>();
-            auto tit = impl_->fn_trackers_.find(std::string(name));
+            auto tit = impl_->fn_trackers_.find(name);
             if (tit != impl_->fn_trackers_.end()) {
                 tit->second.source_marker = source_marker;
                 if (provenance != 0)

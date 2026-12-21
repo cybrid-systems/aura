@@ -55,7 +55,7 @@ std::optional<std::uint32_t> try_lower_linear_type(LoweringState& state,
             return 0u;
         const auto nm = pool.resolve(nv.sym_id);
         for (auto it = state.scopes.rbegin(); it != state.scopes.rend(); ++it) {
-            auto found = it->find(std::string(nm));
+            auto found = it->find(nm);
             if (found != it->end()) {
                 if (found->second.kind == decltype(found->second.kind)::Cell)
                     return found->second.slot + 1u;

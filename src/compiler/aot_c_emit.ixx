@@ -8,6 +8,7 @@
 module;
 
 #include "core/escape_analysis.hh" // Issue #5735: NoEscape stack allocation in AOT-C
+#include "core/transparent_string_hash.hh"
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
@@ -83,7 +84,8 @@ public:
     // Issue #5680: names the user's source defines at the top level. A
     // family prefix (hash-, workspace, ...) must not classify one of these
     // as an unimplemented primitive.
-    void set_defined_names(const std::unordered_set<std::string>* names) noexcept {
+    void set_defined_names(const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                                    std::equal_to<>>* names) noexcept {
         defined_names_ = names;
     }
     // Issue #5569: emit native int64_t/double locals for slots whose
@@ -108,13 +110,15 @@ public:
     [[nodiscard]] const std::unordered_map<std::uint32_t, std::string>* var_names() const noexcept {
         return var_names_;
     }
-    [[nodiscard]] const std::unordered_set<std::string>* defined_names() const noexcept {
+    [[nodiscard]] const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                           std::equal_to<>>*
+    defined_names() const noexcept {
         return defined_names_;
     }
     [[nodiscard]] bool specialize_static() const noexcept { return specialize_static_; }
     [[nodiscard]] bool profile_active() const noexcept { return profile_active_; }
     [[nodiscard]] bool profile_hot(std::string_view name) const {
-        return profile_hot_.contains(std::string(name));
+        return profile_hot_.contains(name);
     }
 
 private:
@@ -123,10 +127,12 @@ private:
     std::uint32_t prelude_lines_ = 0;
     std::vector<std::string> prim_names_;
     const std::unordered_map<std::uint32_t, std::string>* var_names_ = nullptr;
-    const std::unordered_set<std::string>* defined_names_ = nullptr;
+    const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>*
+        defined_names_ = nullptr;
     bool specialize_static_ = true;
     bool profile_active_ = false;
-    std::unordered_set<std::string> profile_hot_;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+        profile_hot_;
 };
 
 // Issue #5551: one located refusal from the coverage walk. `unbound` selects
@@ -3105,7 +3111,8 @@ static void aura_c_use_runtime(void) {
     };
 
     struct CovTable {
-        std::unordered_map<std::string, CovHit> exact;
+        std::unordered_map<std::string, CovHit, aura::core::TransparentStringHash, std::equal_to<>>
+            exact;
         std::vector<CovPrefix> prefixes;
     };
 
@@ -3430,7 +3437,7 @@ static void aura_c_use_runtime(void) {
     }
 
     [[nodiscard]] CovHit lookup_cov(const CovTable& table, std::string_view name) {
-        if (const auto found = table.exact.find(std::string(name)); found != table.exact.end())
+        if (const auto found = table.exact.find(name); found != table.exact.end())
             return found->second;
         for (const auto& rule : table.prefixes) {
             if (!rule.prefix.empty() && name.starts_with(rule.prefix)) {
@@ -3487,9 +3494,12 @@ static void aura_c_use_runtime(void) {
     }
 
     void consider_name(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
-                       const std::unordered_set<std::string>& slots,
-                       const std::unordered_set<std::string>& user_defines, const CovTable& table,
-                       const Site& site, std::string_view name, bool has_slot) {
+                       const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                                std::equal_to<>>& slots,
+                       const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                                std::equal_to<>>& user_defines,
+                       const CovTable& table, const Site& site, std::string_view name,
+                       bool has_slot) {
         if (name.empty() || aot_c_kernel_prim(name))
             return;
         const auto hit = lookup_cov(table, name);
@@ -3500,7 +3510,7 @@ static void aura_c_use_runtime(void) {
         // binding, not an unimplemented primitive; only an actual primitive
         // name (has_slot) may be refused through the prefix rule. An
         // undefined name in call position still hits the rule below.
-        if (hit.prefix && !has_slot && user_defines.contains(std::string(name)))
+        if (hit.prefix && !has_slot && user_defines.contains(name))
             return;
         if (hit.kind == CovKind::Reject) {
             note_refusal(result, saw_unbound, saw_other, site, false,
@@ -3568,20 +3578,25 @@ static void aura_c_use_runtime(void) {
     // A done-batch prefix still classifies `char-upper-case?` and `hash-set`
     // as todo. Those are module functions, so the caller looks them up in
     // the module before treating the prefix as a missing primitive.
-    [[nodiscard]] bool named_in_support(const CovTable& table,
-                                        const std::unordered_set<std::string>& known,
-                                        std::string_view name) {
+    [[nodiscard]] bool
+    named_in_support(const CovTable& table,
+                     const std::unordered_set<std::string, aura::core::TransparentStringHash,
+                                              std::equal_to<>>& known,
+                     std::string_view name) {
         if (name.empty())
             return false;
         if (lookup_cov(table, name).kind != CovKind::Missing)
             return true;
-        return known.contains(std::string(name));
+        return known.contains(name);
     }
 
     // Defines keep their names. Sentinels are not callable std functions.
-    [[nodiscard]] std::unordered_map<std::string, std::uint32_t>
+    [[nodiscard]] std::unordered_map<std::string, std::uint32_t, aura::core::TransparentStringHash,
+                                     std::equal_to<>>
     user_functions(const aura::ir::IRModule& mod) {
-        std::unordered_map<std::string, std::uint32_t> found;
+        std::unordered_map<std::string, std::uint32_t, aura::core::TransparentStringHash,
+                           std::equal_to<>>
+            found;
         for (std::uint32_t index = 0; index < mod.functions.size(); ++index) {
             const auto& name = mod.functions[index].name;
             if (name.empty() || name == "__top__" || name == "__lambda__" ||
@@ -3595,14 +3610,14 @@ static void aura_c_use_runtime(void) {
     // True when `name` is a module function. `blocker` is the first
     // non-native primitive in that function, or empty when the body is
     // only native primitives and other calls.
-    [[nodiscard]] bool
-    module_function(const std::unordered_map<std::string, std::uint32_t>& user_funcs,
-                    const std::vector<std::string>& blockers, std::string_view name,
-                    std::string& blocker) {
+    [[nodiscard]] bool module_function(
+        const std::unordered_map<std::string, std::uint32_t, aura::core::TransparentStringHash,
+                                 std::equal_to<>>& user_funcs,
+        const std::vector<std::string>& blockers, std::string_view name, std::string& blocker) {
         blocker.clear();
         if (name.empty())
             return false;
-        const auto found = user_funcs.find(std::string(name));
+        const auto found = user_funcs.find(name);
         if (found == user_funcs.end())
             return false;
         if (found->second < blockers.size())
@@ -3641,15 +3656,19 @@ static void aura_c_use_runtime(void) {
         return {};
     }
 
-    void walk_function(AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
-                       const std::vector<std::string>& prim_names,
-                       const std::unordered_set<std::string>& known,
-                       const std::unordered_set<std::string>& user_defines, const CovTable& table,
-                       const std::vector<std::string>& blockers,
-                       const std::unordered_map<std::string, std::uint32_t>& user_funcs,
-                       const std::unordered_map<std::uint32_t, std::string>* var_names,
-                       const aura::ir::IRModule& mod, std::uint32_t func_index,
-                       std::string_view origin, std::uint32_t prelude_lines) {
+    void walk_function(
+        AotCSupportResult& result, bool& saw_unbound, bool& saw_other,
+        const std::vector<std::string>& prim_names,
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+            known,
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>&
+            user_defines,
+        const CovTable& table, const std::vector<std::string>& blockers,
+        const std::unordered_map<std::string, std::uint32_t, aura::core::TransparentStringHash,
+                                 std::equal_to<>>& user_funcs,
+        const std::unordered_map<std::uint32_t, std::string>* var_names,
+        const aura::ir::IRModule& mod, std::uint32_t func_index, std::string_view origin,
+        std::uint32_t prelude_lines) {
         const auto& func = mod.functions[func_index];
         std::vector<SlotFact> facts;
         std::unordered_map<std::uint32_t, SlotFact> cell_values;
@@ -3714,8 +3733,8 @@ static void aura_c_use_runtime(void) {
                         // instead of the batch prefix (`char`, `hash`, ...).
                         if (where.user && !tracked) {
                             const auto name = var_name_at(var_names, inst.source_ast_node_id);
-                            const auto found = name.empty() ? user_funcs.end()
-                                                            : user_funcs.find(std::string(name));
+                            const auto found =
+                                name.empty() ? user_funcs.end() : user_funcs.find(name);
                             if (found != user_funcs.end()) {
                                 loaded.kind = SlotFact::Kind::Closure;
                                 loaded.func_id = found->second;
@@ -3723,8 +3742,7 @@ static void aura_c_use_runtime(void) {
                                 loaded.name = std::string(name);
                             } else if (named_in_support(table, known, name)) {
                                 consider_name(result, saw_unbound, saw_other, known, user_defines,
-                                              table, where.site, name,
-                                              known.contains(std::string(name)));
+                                              table, where.site, name, known.contains(name));
                             }
                         }
                         remember_slot(facts, ops[0], loaded);
@@ -3751,7 +3769,7 @@ static void aura_c_use_runtime(void) {
                         if (pname.empty())
                             break;
                         consider_name(result, saw_unbound, saw_other, known, user_defines, table,
-                                      where.site, pname, known.contains(std::string(pname)));
+                                      where.site, pname, known.contains(pname));
                         break;
                     }
                     case aura::ir::IROpcode::Call: {
@@ -3829,9 +3847,10 @@ static void aura_c_use_runtime(void) {
             result.set_exit_code(1);
             return;
         }
-        const std::unordered_set<std::string> known(request.prim_names().begin(),
-                                                    request.prim_names().end());
-        const std::unordered_set<std::string> no_user_defines;
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+            known(request.prim_names().begin(), request.prim_names().end());
+        const std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>
+            no_user_defines;
         const auto& user_defines =
             request.defined_names() != nullptr ? *request.defined_names() : no_user_defines;
         bool saw_unbound = false;

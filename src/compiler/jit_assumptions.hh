@@ -18,6 +18,7 @@
 #define AURA_COMPILER_JIT_ASSUMPTIONS_HH
 
 #include "core/runtime_config.hh"
+#include "core/transparent_string_hash.hh"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -134,7 +135,7 @@ public:
         auto& sh = shard(name);
         {
             std::shared_lock rl(sh.mu);
-            if (auto it = sh.map.find(std::string(name)); it != sh.map.end())
+            if (auto it = sh.map.find(name); it != sh.map.end())
                 return it->second.get();
         }
         std::unique_lock wl(sh.mu);
@@ -146,7 +147,7 @@ public:
     [[nodiscard]] std::uint64_t peek(std::string_view name) {
         auto& sh = shard(name);
         std::shared_lock rl(sh.mu);
-        auto it = sh.map.find(std::string(name));
+        auto it = sh.map.find(name);
         return it == sh.map.end() ? 1 : it->second->v.load(std::memory_order_acquire);
     }
     // Release-store the next version; returns it.
@@ -161,7 +162,9 @@ public:
 private:
     struct Shard {
         std::shared_mutex mu;
-        std::unordered_map<std::string, std::unique_ptr<VersionWord>> map;
+        std::unordered_map<std::string, std::unique_ptr<VersionWord>,
+                           aura::core::TransparentStringHash, std::equal_to<>>
+            map;
     };
     static constexpr std::size_t kShards = 16;
     std::array<Shard, kShards> shards_;
@@ -225,11 +228,11 @@ public:
     }
     [[nodiscard]] bool stormed(std::string_view fn) const {
         std::scoped_lock g(mu_);
-        return stormed_.count(std::string(fn)) != 0;
+        return stormed_.count(fn) != 0;
     }
     [[nodiscard]] std::uint64_t count(std::string_view fn) const {
         std::scoped_lock g(mu_);
-        const auto it = counts_.find(std::string(fn));
+        const auto it = counts_.find(fn);
         return it == counts_.end() ? 0 : it->second;
     }
     void clear_for_test() {
@@ -248,8 +251,10 @@ public:
 
 private:
     mutable std::mutex mu_;
-    std::unordered_map<std::string, std::uint64_t> counts_;
-    std::unordered_set<std::string> stormed_;
+    std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
+                       std::equal_to<>>
+        counts_;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>> stormed_;
 };
 
 // One recorded dependency: the stable word plus the version observed when
