@@ -8,6 +8,7 @@ module;
 #include "compiler/pure_init_snapshot.hh"
 #include "compiler/module_fingerprint.hh"
 #include "compiler/super_bundle.hh"
+#include <unordered_set>
 #include "core/boot_timing.hh"             // Issue #6099: cache hit/miss reporting
 #include "core/sandbox.hh"                 // Issue #6100: macro fingerprint sandbox state
 #include "core/transparent_string_hash.hh" // TransparentStringHash
@@ -154,9 +155,10 @@ bool CompilerService::flush_super_bundle(bool read_only_deploy, const std::strin
         if (!prof_path.empty())
             (void)aura::compiler::bundle::save_coload_profile(prof_path, records);
     }
+    const auto* reuse = super_bundle_reader_.valid() ? &super_bundle_reader_ : nullptr;
     const bool built = aura::compiler::bundle::build_super_bundle(
         target_bundle, records, sanitized_build_sha_(),
-        ::aura::compiler::pure_init::current_config_bits(), read_only_deploy);
+        ::aura::compiler::pure_init::current_config_bits(), read_only_deploy, reuse);
     if (built) {
         coload_tracker_.mark_clean();
         metrics_.super_bundle_rebuilds.fetch_add(1, std::memory_order_relaxed);
@@ -182,6 +184,59 @@ void CompilerService::maybe_flush_super_bundle_on_exit_() {
         !st.open || st.misses > 0 || records.size() > static_cast<std::size_t>(st.entry_count);
     if (!needs_rebuild)
         return;
+
+    // Issue #6118: when an existing writable base .abfb is large enough and
+    // only a small subset of modules changed/added since the base was built,
+    // write an O(changed) atomic .abfb.delta overlay instead of synchronously
+    // rewriting the entire multi-tens-of-MB base file on exit.
+    constexpr std::size_t kMinBaseBytesForDelta = 4ull * 1024ull * 1024ull;
+    constexpr std::size_t kMaxDeltaEntries = 16;
+    if (super_bundle_reader_.valid() && !super_bundle_reader_.is_read_only() &&
+        super_bundle_reader_.base_checksum() != 0 &&
+        super_bundle_reader_.base_file_size() >= kMinBaseBytesForDelta) {
+        std::vector<aura::compiler::bundle::CoLoadRecord> delta_recs;
+        std::unordered_set<std::string> seen_paths;
+        seen_paths.reserve(records.size());
+        for (const auto& rec : records) {
+            seen_paths.insert(rec.module_path);
+            if (!super_bundle_reader_.matches_base_entry(rec))
+                delta_recs.push_back(rec);
+        }
+        for (const auto& prev_delta : super_bundle_reader_.delta_records()) {
+            if (!seen_paths.contains(prev_delta.module_path) &&
+                !super_bundle_reader_.matches_base_entry(prev_delta)) {
+                delta_recs.push_back(prev_delta);
+            }
+        }
+        const std::string target_bundle = super_bundle_path();
+        if (delta_recs.empty()) {
+            if (!target_bundle.empty())
+                ::unlink(aura::compiler::bundle::delta_bundle_path(target_bundle).c_str());
+            coload_tracker_.mark_clean();
+            return;
+        }
+        if (delta_recs.size() <= kMaxDeltaEntries && !target_bundle.empty() && ensure_cache_dir()) {
+            const auto prof_path = coload_profile_path();
+            if (!prof_path.empty())
+                (void)aura::compiler::bundle::save_coload_profile(prof_path, records);
+            if (aura::compiler::bundle::build_super_bundle_delta(
+                    target_bundle, delta_recs, sanitized_build_sha_(),
+                    ::aura::compiler::pure_init::current_config_bits(),
+                    super_bundle_reader_.base_checksum(), &super_bundle_reader_)) {
+                struct stat delta_st{};
+                const std::string dpath = aura::compiler::bundle::delta_bundle_path(target_bundle);
+                const bool over_budget = (::lstat(dpath.c_str(), &delta_st) == 0 &&
+                                          static_cast<std::size_t>(delta_st.st_size) * 4u >
+                                              super_bundle_reader_.base_file_size());
+                if (!over_budget) {
+                    coload_tracker_.mark_clean();
+                    metrics_.super_bundle_rebuilds.fetch_add(1, std::memory_order_relaxed);
+                    return;
+                }
+            }
+        }
+    }
+
     (void)flush_super_bundle(/*read_only_deploy=*/false);
 }
 

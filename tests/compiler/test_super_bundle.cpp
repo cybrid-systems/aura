@@ -3,6 +3,7 @@
 // wave-parallel pre-decoding & read-only deploy.
 #include "compiler/module_fingerprint.hh"
 #include "compiler/observability_metrics.h"
+#include "compiler/pure_init_snapshot.hh"
 #include "compiler/super_bundle.hh"
 
 #include <chrono>
@@ -275,11 +276,199 @@ void test_super_bundle_warm_load_edit_corrupt_and_readonly() {
     }
 }
 
+
+void test_super_bundle_delta_overlay_reuse_corrupt_and_compact() {
+    ScopedTempDir tmp("delta");
+    const auto xdg = tmp.dir / "xdg";
+    const auto mods = tmp.dir / "mods";
+    std::error_code ec;
+    std::filesystem::create_directories(xdg, ec);
+    std::filesystem::create_directories(mods, ec);
+    ::chmod(xdg.c_str(), 0700);
+    ::chmod(mods.c_str(), 0700);
+
+    const auto leaf_path = mods / "leaf.aura";
+    const auto mid_path = mods / "mid.aura";
+    const auto top_path = mods / "top.aura";
+
+    write_text(leaf_path, "(define (leaf-val x) (+ x 10))\n"
+                          "(export leaf-val)\n");
+    write_text(mid_path, "(require \"" + leaf_path.string() +
+                             "\")\n"
+                             "(define (mid-val x) (* (leaf-val x) 2))\n"
+                             "(export mid-val)\n");
+    write_text(top_path, "(require \"" + mid_path.string() +
+                             "\")\n"
+                             "(define (top-val x) (+ (mid-val x) 5))\n"
+                             "(export top-val)\n");
+
+    const std::string eval_expr = "(begin (require \"" + top_path.string() + "\") (top-val 7))";
+
+    ScopedEnvVar env_xdg("XDG_CACHE_HOME", xdg.c_str());
+    ScopedEnvVar env_sb("AURA_SUPER_BUNDLE", nullptr);
+    ScopedEnvVar env_sb_path("AURA_SUPER_BUNDLE_PATH", nullptr);
+
+    // 1. Build base .abfb via cold run + explicit flush.
+    {
+        CompilerService svc;
+        auto res = svc.eval(eval_expr);
+        check(res.has_value() && is_int(*res) && as_int(*res) == 39, "delta base cold run == 39");
+        check(svc.flush_super_bundle(/*read_only_deploy=*/false), "delta base flush succeeds");
+    }
+
+    const auto bundle_path = CompilerService::super_bundle_path();
+    const auto prof_path = CompilerService::coload_profile_path();
+    const auto delta_path = aura::compiler::bundle::delta_bundle_path(bundle_path);
+    check(!std::filesystem::exists(delta_path), "no delta after full flush");
+
+    // 2. Edit leaf.aura, run with AURA_SUPER_BUNDLE=0 to produce updated loose .abfc
+    //    without rebuilding base .abfb, then emit a delta overlay directly.
+    write_text(leaf_path, "(define (leaf-val x) (+ x 30))\n"
+                          "(export leaf-val)\n");
+    {
+        ScopedEnvVar disable_sb("AURA_SUPER_BUNDLE", "0");
+        CompilerService svc;
+        auto res = svc.eval(eval_expr);
+        check(res.has_value() && is_int(*res) && as_int(*res) == 79,
+              "loose rebuild for delta == 79");
+    }
+
+    std::vector<CoLoadRecord> base_recs;
+    check(load_coload_profile(prof_path, base_recs) && base_recs.size() == 3,
+          "loaded 3 base coload records");
+
+    // Read base .abfb with SuperBundleReader to get base_checksum and test reuse/delta.
+    const std::string build_sha = []() {
+        const auto bpath = CompilerService::super_bundle_path();
+        const auto fname = std::filesystem::path(bpath).filename().string();
+        const std::string prefix = "super_bundle_";
+        const std::string suffix = ".abfb";
+        if (fname.size() <= prefix.size() + suffix.size())
+            return std::string{};
+        return fname.substr(prefix.size(), fname.size() - prefix.size() - suffix.size());
+    }();
+    const auto cfg_bits = ::aura::compiler::pure_init::current_config_bits();
+
+    aura::compiler::bundle::SuperBundleReader reader;
+    check(reader.open(bundle_path, build_sha, cfg_bits, /*allow_readonly_deploy=*/true),
+          "open base bundle for delta test");
+    const std::uint64_t base_cksum = reader.base_checksum();
+    check(base_cksum != 0, "base_checksum is non-zero");
+
+    // Compute updated leaf record with new body hash & loose .abfc path.
+    std::string leaf_src;
+    {
+        std::ifstream ifs(leaf_path, std::ios::binary);
+        leaf_src.assign(std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>());
+    }
+    const auto new_body_hash = aura::compiler::fingerprint::compute_body_hash(leaf_src);
+    CoLoadRecord leaf_delta;
+    for (const auto& rec : base_recs) {
+        if (rec.module_path == leaf_path.string()) {
+            leaf_delta = rec;
+            break;
+        }
+    }
+    leaf_delta.body_hash = new_body_hash;
+    // Locate the newly written loose .abfc file for the edited leaf.aura.
+    for (const auto& entry : std::filesystem::directory_iterator(xdg / "aura" / "modules")) {
+        if (entry.path().extension() != ".abfc")
+            continue;
+        const std::string pstr = entry.path().string();
+        bool in_base = false;
+        for (const auto& rec : base_recs) {
+            if (rec.abfc_path == pstr) {
+                in_base = true;
+                break;
+            }
+        }
+        if (!in_base) {
+            leaf_delta.abfc_path = pstr;
+            break;
+        }
+    }
+    check(!reader.matches_base_entry(leaf_delta), "edited leaf does not match base");
+
+    // Verify zero-copy slice reuse works for unmodified entries.
+    aura::compiler::bundle::ReusableSlice reused;
+    for (const auto& rec : base_recs) {
+        if (rec.module_path != leaf_path.string()) {
+            check(reader.matches_base_entry(rec), "unmodified module matches base");
+            check(reader.find_reusable_slice(rec, reused) && reused.data != nullptr &&
+                      reused.size > 0,
+                  "unmodified module provides reusable slice");
+        }
+    }
+
+    check(aura::compiler::bundle::build_super_bundle_delta(bundle_path, {leaf_delta}, build_sha,
+                                                           cfg_bits, base_cksum, &reader),
+          "build_super_bundle_delta succeeds");
+    check(std::filesystem::exists(delta_path), "delta file created");
+    reader.close();
+
+    // 3. Warm run with base + delta overlay: all 3 modules hit, 0 misses!
+    {
+        CompilerService svc;
+        auto res = svc.eval(eval_expr);
+        check(res.has_value() && is_int(*res) && as_int(*res) == 79,
+              "warm run with delta overlay returns 79");
+        const auto st = svc.super_bundle_stats();
+        check(st.open, "base+delta bundle is open");
+        check(st.hits == 3 && st.misses == 0, "base+delta warm run hits all 3 modules");
+        check(st.mmap_count == 2, "base+delta uses 2 mmaps");
+    }
+
+    // 4. Corrupt delta overlay: base stays open (2 hits), edited leaf falls back (1 miss).
+    {
+        std::fstream df(delta_path, std::ios::in | std::ios::out | std::ios::binary);
+        check(df.is_open(), "open delta for corruption test");
+        df.seekg(0, std::ios::end);
+        const auto len = df.tellg();
+        if (len > 160) {
+            const auto pos = len - std::streamoff{16};
+            df.seekg(pos, std::ios::beg);
+            char byte = 0;
+            df.read(&byte, 1);
+            byte = static_cast<char>(byte ^ 0xA5);
+            df.seekp(pos, std::ios::beg);
+            df.write(&byte, 1);
+        }
+    }
+    {
+        CompilerService svc;
+        auto res = svc.eval(eval_expr);
+        check(res.has_value() && is_int(*res) && as_int(*res) == 79,
+              "corrupt delta safely falls back and returns 79");
+        const auto st = svc.super_bundle_stats();
+        check(st.open, "base bundle stays open despite corrupt delta");
+        check(st.checksum_failures >= 1, "corrupt delta records checksum failure");
+        check(st.hits == 2 && st.misses == 1, "base serves 2 unmodified modules, 1 miss");
+    }
+
+    // 5. Explicit compaction via flush_super_bundle removes delta and returns to 1 mmap.
+    {
+        CompilerService svc;
+        auto res = svc.eval(eval_expr);
+        check(res.has_value() && is_int(*res) && as_int(*res) == 79, "pre-compact run == 79");
+        check(svc.flush_super_bundle(/*read_only_deploy=*/false), "compaction flush succeeds");
+    }
+    check(!std::filesystem::exists(delta_path), "compaction removes companion delta file");
+    {
+        CompilerService svc;
+        auto res = svc.eval(eval_expr);
+        check(res.has_value() && is_int(*res) && as_int(*res) == 79, "post-compact run == 79");
+        const auto st = svc.super_bundle_stats();
+        check(st.open && st.mmap_count == 1 && st.hits == 3 && st.misses == 0,
+              "post-compact warm run uses 1 mmap and hits all 3 modules");
+    }
+}
+
 } // namespace
 
 int main() {
     test_coload_tracker_and_profile();
     test_super_bundle_warm_load_edit_corrupt_and_readonly();
+    test_super_bundle_delta_overlay_reuse_corrupt_and_compact();
     if (g_failures == 0) {
         std::cout << "test_super_bundle: ALL PASSED\n";
         return 0;
