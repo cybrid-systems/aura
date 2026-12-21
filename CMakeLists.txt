@@ -3797,6 +3797,10 @@ add_dependencies(all_test_issue_targets test_env_frame_lookup_cache_race)
 aura_add_issue_test(test_pair_roots_overflow)
 aura_issue_test_link_light(test_pair_roots_overflow)
 add_dependencies(all_test_issue_targets test_pair_roots_overflow)
+# Issue #6130: Self-managed heap (RegionHeap / slab / RequestArena) ASan poison/unpoison.
+aura_add_issue_test(test_region_heap_poison)
+aura_issue_test_link_light(test_region_heap_poison)
+add_dependencies(all_test_issue_targets test_region_heap_poison)
 
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.

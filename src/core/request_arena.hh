@@ -7,6 +7,7 @@
 
 #include "core/escape_analysis.hh"
 #include "core/perf_obs.hh"
+#include "core/asan_annotations.hh"
 #include "core/region_heap.hh"
 #include "core/runtime_config.hh"
 
@@ -174,6 +175,7 @@ struct BumpChunk {
                 chunk->l1_region = reg;
                 chunk->cap = reg->region_bytes - hdr;
                 chunk->used = 0;
+                aura::asan::poison(chunk->data, chunk->cap);
                 return chunk;
             }
         }
@@ -185,6 +187,7 @@ struct BumpChunk {
         chunk->l1_region = nullptr;
         chunk->cap = cap_bytes;
         chunk->used = 0;
+        aura::asan::poison(chunk->data, chunk->cap);
         return chunk;
     }
 
@@ -194,6 +197,7 @@ struct BumpChunk {
         if (auto* reg = chunk->l1_region) {
             aura::region_heap::global_heap().release_l1_region(reg);
         } else {
+            aura::asan::unpoison(chunk->data, chunk->cap);
             std::free(chunk);
         }
     }
@@ -282,6 +286,7 @@ struct RequestArenaFrame {
         if (aligned + bytes <= cur->cap) {
             void* ptr = cur->data + aligned;
             cur->used = aligned + bytes;
+            aura::asan::unpoison(ptr, bytes);
             return ptr;
         }
         const std::size_t next_cap = bytes > kDefaultChunkBytes ? bytes + 4096 : kDefaultChunkBytes;
@@ -290,6 +295,7 @@ struct RequestArenaFrame {
             return nullptr;
         extra_chunks = nc;
         nc->used = bytes;
+        aura::asan::unpoison(nc->data, bytes);
         return nc->data;
     }
 
@@ -355,8 +361,10 @@ struct RequestArenaFrame {
             BumpChunk::release(extra_chunks);
             extra_chunks = p;
         }
-        if (head_chunk)
+        if (head_chunk) {
             head_chunk->used = 0;
+            aura::asan::poison(head_chunk->data, head_chunk->cap);
+        }
         pairs_head = nullptr;
         vectors_head = nullptr;
         strings_head = nullptr;
@@ -416,6 +424,7 @@ struct RequestArenaFrame {
             if (do_poison && head_chunk->used > 0)
                 std::memset(head_chunk->data, kPoisonByte, head_chunk->used);
             head_chunk->used = 0;
+            aura::asan::poison(head_chunk->data, head_chunk->cap);
         }
         id = 0;
         pairs_head = nullptr;

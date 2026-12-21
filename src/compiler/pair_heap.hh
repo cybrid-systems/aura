@@ -259,6 +259,7 @@ public:
             throw std::length_error("PairHeap: pair capacity exceeded (kMaxBlocks * kBlockSize)");
         Block* blk = ensure_block_locked(idx >> kBlockShift);
         revive_if_reclaimed(blk);
+        aura::asan::unpoison(&blk->entries[idx & kBlockMask], sizeof(Pair));
         blk->entries[idx & kBlockMask] = pair_val;
         mark_new_live_slot(blk, idx & kBlockMask);
         published_.store(idx + 1, std::memory_order_release);
@@ -312,7 +313,10 @@ public:
             for (std::size_t idx = start; idx < end_;) {
                 Block* blk = heap_->ensure_block_locked(idx >> kBlockShift);
                 heap_->revive_if_reclaimed(blk);
-                idx += std::min(end_ - idx, kBlockSize - (idx & kBlockMask));
+                const std::size_t off = idx & kBlockMask;
+                const std::size_t run = std::min(end_ - idx, kBlockSize - off);
+                aura::asan::unpoison(&blk->entries[off], run * sizeof(Pair));
+                idx += run;
             }
         }
 
@@ -343,6 +347,7 @@ public:
             for (std::size_t idx = old_count; idx < target_count; ++idx) {
                 Block* blk = ensure_block_locked(idx >> kBlockShift);
                 revive_if_reclaimed(blk);
+                aura::asan::unpoison(&blk->entries[idx & kBlockMask], sizeof(Pair));
                 blk->entries[idx & kBlockMask] = Pair{types::make_void(), types::make_void()};
                 mark_new_live_slot(blk, idx & kBlockMask);
             }
@@ -358,6 +363,7 @@ public:
             Block* blk = slot.load(std::memory_order_relaxed);
             if (blk != nullptr) {
                 revive_if_reclaimed(blk);
+                aura::asan::unpoison(blk->entries.data(), sizeof(blk->entries));
                 blk->header.reset();
             }
         }
@@ -376,6 +382,7 @@ public:
         const std::size_t avail_in_blk = kBlockSize - offset_in_blk;
         const std::size_t grant = std::min(want_count, avail_in_blk);
         const std::size_t finish_idx = start_idx + grant;
+        aura::asan::unpoison(&blk->entries[offset_in_blk], grant * sizeof(Pair));
         for (std::size_t pos = offset_in_blk; pos < offset_in_blk + grant; ++pos) {
             blk->entries[pos].car = types::make_void();
             blk->entries[pos].cdr = types::make_void();
@@ -525,6 +532,7 @@ public:
                             std::atomic_ref<std::int64_t>(dst.cdr.val)
                                 .store(voidv.val, std::memory_order_release);
                             mirror_void(base + local);
+                            aura::asan::poison(&dst, sizeof(Pair));
                         }
                     }
                     std::uint64_t bits = dead_mask;
@@ -541,6 +549,12 @@ public:
                 if (revived != 0) {
                     if (was_reclaimed)
                         revive_if_reclaimed(blk);
+                    std::uint64_t rbits = revived;
+                    while (rbits != 0) {
+                        const std::size_t bit = static_cast<std::size_t>(std::countr_zero(rbits));
+                        rbits &= (rbits - 1);
+                        aura::asan::unpoison(&blk->entries[word_start + bit], sizeof(Pair));
+                    }
                     new_free &= ~revived;
                 }
                 if (new_free != free_mask)
@@ -584,6 +598,7 @@ public:
         const std::size_t local = idx & kBlockMask;
         (void)blk->header.free_set(local);
         (void)blk->header.mark_clear(local);
+        aura::asan::poison(&blk->entries[local], sizeof(Pair));
     }
     void clear_slot_freelist(std::size_t idx) noexcept {
         if (!slot_in_range(idx)) [[unlikely]]
@@ -593,6 +608,7 @@ public:
             return;
         revive_if_reclaimed(blk);
         const std::size_t local = idx & kBlockMask;
+        aura::asan::unpoison(&blk->entries[local], sizeof(Pair));
         if (blk->header.free_clear(local))
             mark_block_card(blk, local);
     }
@@ -631,8 +647,11 @@ public:
             if (base >= keep)
                 continue;
             const std::size_t end = std::min(keep - base, kBlockSize);
-            for (std::size_t slot = base + end; slot < base + kBlockSize; ++slot)
-                (void)blk->header.bit_clear(blk->header.free_bits, slot - base);
+            for (std::size_t slot = base + end; slot < base + kBlockSize; ++slot) {
+                const std::size_t local = slot - base;
+                (void)blk->header.bit_clear(blk->header.free_bits, local);
+                aura::asan::unpoison(&blk->entries[local], sizeof(Pair));
+            }
         }
         refresh_live_counts();
     }
@@ -643,6 +662,7 @@ public:
                 continue;
             for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w)
                 blk->header.free_bits[w].store(0, std::memory_order_relaxed);
+            aura::asan::unpoison(blk->entries.data(), sizeof(blk->entries));
         }
         refresh_live_counts();
     }
@@ -879,6 +899,7 @@ private:
     static void destroy_block(Block* blk) noexcept {
         if (blk == nullptr)
             return;
+        aura::asan::unpoison(blk->entries.data(), sizeof(blk->entries));
         std::destroy_at(blk);
         aura::region_heap::global_heap().free_sized_aligned(blk, sizeof(Block), alignof(Block));
     }
@@ -894,6 +915,7 @@ private:
             }
             return;
         }
+        aura::asan::unpoison(blk->entries.data(), sizeof(blk->entries));
         for (auto& entry : blk->entries) {
             entry.car = types::make_void();
             entry.cdr = types::make_void();

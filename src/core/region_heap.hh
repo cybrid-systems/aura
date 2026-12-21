@@ -15,6 +15,8 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+
+#include "core/asan_annotations.hh"
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -386,6 +388,7 @@ public:
         for (std::size_t idx = 0; idx < count; ++idx) {
             SuperblockHeader* sb = superblocks_[idx].load(std::memory_order_relaxed);
             if (sb) {
+                aura::asan::unpoison(sb, kSuperblockBytes);
                 std::destroy_at(sb);
                 superblocks_[idx].store(nullptr, std::memory_order_relaxed);
                 platform::unmap_anonymous(sb, kSuperblockBytes);
@@ -421,6 +424,7 @@ public:
         reg->in_full_list.store(false, std::memory_order_relaxed);
         reg->free_head = nullptr;
         (void)reg->remote_free_head.exchange(nullptr, std::memory_order_acquire);
+        aura::asan::unpoison(reg->base, reg->region_bytes);
         l1_active_count_.fetch_add(1, std::memory_order_relaxed);
         return reg;
     }
@@ -438,6 +442,7 @@ public:
         reg->bump_cursor.store(0, std::memory_order_relaxed);
         reg->free_head = nullptr;
         reg->checked_out = 0;
+        aura::asan::poison(reg->base, reg->region_bytes);
         free_list_.push_front(reg);
         maybe_scavenge_locked(/*force_all=*/false);
     }
@@ -472,6 +477,7 @@ public:
         FreeNode* node = bin.nodes[bin.count];
         RegionDesc* reg = bin.regions[bin.count];
         reg->live_slots.fetch_add(1, std::memory_order_relaxed);
+        aura::asan::unpoison(node, kSizeClasses[sc]);
         return node;
     }
 
@@ -534,6 +540,7 @@ public:
             reg->in_full_list.store(false, std::memory_order_relaxed);
             partial_lists_[sc].push_front(reg);
         }
+        aura::asan::unpoison(node, kSizeClasses[sc]);
         return node;
     }
 
@@ -577,13 +584,18 @@ public:
             if (bin.count == RegionCacheBin::kCapacity) [[unlikely]] {
                 (void)flush_bin(*tc, sc, bin, RegionCacheBin::kCapacity / 2, /*trigger=*/true);
             }
+            aura::asan::poison(ptr, kSizeClasses[sc]);
             bin.nodes[bin.count] = static_cast<FreeNode*>(ptr);
             bin.regions[bin.count] = reg;
             ++bin.count;
             return;
         }
-        // Cross-thread / ownerless free: lock-free MPSC push onto the owning
-        // region's remote stack; the owner drains it on refill or scavenge.
+        // Cross-thread / ownerless free: poison the slot body beyond FreeNode
+        // before publishing so concurrent drain can safely read node->next
+        // without racing on ASan shadow bytes; drain poisons the FreeNode head.
+        if (kSizeClasses[sc] > sizeof(FreeNode))
+            aura::asan::poison(static_cast<std::uint8_t*>(ptr) + sizeof(FreeNode),
+                               kSizeClasses[sc] - sizeof(FreeNode));
         FreeNode* node = static_cast<FreeNode*>(ptr);
         FreeNode* head = reg->remote_free_head.load(std::memory_order_relaxed);
         do {
@@ -889,6 +901,7 @@ private:
             reg.superblock_id = sb->id;
             reg.tier.store(Tier::Free, std::memory_order_relaxed);
             reg.scavenged.store(true, std::memory_order_relaxed);
+            aura::asan::poison(reg.base, reg.region_bytes);
             free_list_.push_back(&reg);
         }
         superblocks_[count].store(sb, std::memory_order_release);
@@ -936,7 +949,9 @@ private:
     [[nodiscard]] FreeNode* pop_region_slot_locked(RegionDesc* reg) noexcept {
         if (reg->free_head != nullptr) {
             FreeNode* node = reg->free_head;
+            aura::asan::unpoison(node, sizeof(FreeNode));
             reg->free_head = node->next;
+            aura::asan::poison(node, sizeof(FreeNode));
             return node;
         }
         const auto bump = reg->bump_cursor.load(std::memory_order_relaxed);
@@ -955,8 +970,10 @@ private:
             return 0;
         std::uint32_t count = 0;
         while (list != nullptr) {
+            aura::asan::unpoison(list, sizeof(FreeNode));
             FreeNode* next = list->next;
             list->next = reg->free_head;
+            aura::asan::poison(list, sizeof(FreeNode));
             reg->free_head = list;
             list = next;
             ++count;
@@ -998,6 +1015,7 @@ private:
         reg->owner_tid.store(0, std::memory_order_relaxed);
         reg->free_head = nullptr;
         (void)reg->remote_free_head.exchange(nullptr, std::memory_order_acquire);
+        aura::asan::poison(reg->base, reg->region_bytes);
         std::scoped_lock lk(list_mu_);
         free_list_.push_front(reg);
     }
@@ -1103,7 +1121,9 @@ private:
                     freed_any = true;
                     continue;
                 }
+                aura::asan::unpoison(node, sizeof(FreeNode));
                 node->next = reg->free_head;
+                aura::asan::poison(node, sizeof(FreeNode));
                 reg->free_head = node;
                 if (reg->in_full_list.load(std::memory_order_relaxed))
                     move_to_partial_locked(reg, sc);

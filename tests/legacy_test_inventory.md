@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1017 | Preferred destination suites |
-| **Total scanned** | **1017** | |
+| `tests/core/test_*.cpp` | 1018 | Preferred destination suites |
+| **Total scanned** | **1018** | |
 
 ### Related artifacts
 
@@ -43,7 +43,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 94 | 94 | P2 — link-profile heavy; migrate AC smoke first |
 | `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 138 | 138 | P2 — often thin schema probes; collapse into obs matrix |
-| `uncategorized` | Uncategorized / mixed | 0 | 0 | 95 | 95 | P3 — review case-by-case |
+| `uncategorized` | Uncategorized / mixed | 0 | 0 | 96 | 96 | P3 — review case-by-case |
 
 ## Patterns, harness usage, coupling
 
@@ -971,6 +971,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_regex_redos_timeout.cpp`
 - `tests/core/test_region_dense_atomic.cpp`
 - `tests/core/test_region_heap_alloc.cpp`
+- `tests/compiler/test_region_heap_poison.cpp`
 - `tests/compiler/test_region_priority_deopt_throttle.cpp`
 - `tests/compiler/test_reload_recovery_query.cpp`
 - `tests/compiler/test_relower_fallback_reason.cpp`
@@ -2233,13 +2234,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_verify_parse_shared_helper.cpp` (—) [domain_suite, theme_compiler] — Issue #1771 (#1978 renamed): issue# moved from filename to header.
 - `tests/compiler/test_workspace_mtx_contention.cpp` (—) [domain_suite, theme_compiler] — AC1: Source cites #2523; residual strategy documented
 
-### `uncategorized` — Uncategorized / mixed (95)
+### `uncategorized` — Uncategorized / mixed (96)
 
 **Target:** manual triage before domain placement
 
 **Priority:** P3 — review case-by-case
 
-#### domain/ (95)
+#### domain/ (96)
 
 - `tests/core/test_address_bits_scratch.cpp` (—) [domain_suite, theme_core] — AC1: bit_cast round-trips a pointer and an integer address
 - `tests/compiler/test_and_or_error_value.cpp` (—) [domain_suite, theme_compiler] — (#4535 contract: only the UNCAUGHT face prints).
@@ -2318,6 +2319,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_pure_init_snapshot.cpp` (—) [domain_suite, theme_compiler] — test_pure_init_snapshot.cpp - Issue #6102 (I4): Pure-Init value snapshot
 - `tests/compiler/test_query_namespace_audit.cpp` (—) [domain_suite, theme_compiler] — test_query_namespace_audit.cpp — Issue #562:
 - `tests/compiler/test_reemit_defer_batch.cpp` (—) [small, batch_driver, domain_suite, theme_compiler] — test_reemit_defer_batch.cpp — thematic multi-TU batch
+- `tests/compiler/test_region_heap_poison.cpp` (—) [domain_suite, theme_compiler] — slabs / RequestArena) ASan manual poison/unpoison verification,
 - `tests/compiler/test_sandbox_mode_authority.cpp` (—) [large, domain_suite, theme_compiler] — triple-state drift). Tests verify that the SOLE writer
 - `tests/serve/test_serve_legacy_issue_batch.cpp` (—) [batch_driver, domain_suite, theme_serve] — test_serve_legacy_issue_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_side_effect_security_gate_hardfail.cpp` (—) [domain_suite, theme_compiler] — AC1: Intentionally broken fixture prim (side-effect name, no

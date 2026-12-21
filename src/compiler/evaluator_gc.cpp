@@ -2431,8 +2431,10 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     {
         std::scoped_lock lock(alloc_storage_lock_);
         roots.reserve(cells_.size() + 4096);
-        for (std::size_t i = 0; i < cells_.size(); ++i)
-            roots.push_back(cells_.load_slot(CellSlotId::from_size(i)));
+        for (std::size_t i = 0; i < cells_.size(); ++i) {
+            if (!cells_.slot_on_freelist(i))
+                roots.push_back(cells_.load_slot(CellSlotId::from_size(i)));
+        }
     }
     // Issue #6101: 去重扫描所有活跃 ExportTable，确保视图引用的模块导出值 100% GC 可达。
     std::unordered_set<const ExportTable*> visited_export_tables;
@@ -5572,7 +5574,7 @@ void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
             st->seen_ev_cell[index] = 1;
         cells_.set_slot_mark(index, 1);
     }
-    if (index < cells_.size())
+    if (index < cells_.size() && !cells_.slot_on_freelist(index))
         inc_gc_satb_push(cells_.load_slot(CellSlotId::from_size(index)));
 }
 
@@ -7920,13 +7922,15 @@ void Evaluator::drain_all_pair_tlabs_locked() noexcept {
         [&](std::size_t slot_id) {
             if (slot_id >= cur_size)
                 return;
-            (void)pairs_.store_slot(PairSlotId::from_size(slot_id), Pair{voidv, voidv});
+            // Prefetched TLAB free_buf slots keep their freelist bit (and
+            // under ASan, stay poisoned) until consumed; only unconsumed bump
+            // slots need voiding and freelist marking/poisoning here.
+            if (!pairs_.slot_on_freelist(slot_id)) {
+                (void)pairs_.store_slot(PairSlotId::from_size(slot_id), Pair{voidv, voidv});
+                pairs_.set_slot_freelist(slot_id);
+            }
             pair_workspace_reachable_.clear(slot_id);
             pairs_.set_owner(slot_id, 0);
-            if (!pairs_.slot_on_freelist(slot_id))
-                pairs_.set_slot_freelist(slot_id);
-            // Prefetched TLAB free_buf slots keep their freelist bit until
-            // consumed, so the sweep skips them; return them to the list here.
             pair_reuse_freelist_.push_back(slot_id);
         },
         [&](std::size_t alloc_count, std::size_t hit_count) {

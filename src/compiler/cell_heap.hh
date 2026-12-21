@@ -129,6 +129,7 @@ public:
         Block* b = ensure_block_locked(i);
         revive_if_reclaimed(b);
         mark_new_live_slot(b, i & kBlockMask);
+        aura::asan::unpoison(&b->v[i & kBlockMask], sizeof(b->v[0]));
         b->v[i & kBlockMask].store(v.val, std::memory_order_relaxed);
         published_.store(i + 1, std::memory_order_release);
     }
@@ -150,6 +151,7 @@ public:
                 Block* b = ensure_block_locked(i);
                 revive_if_reclaimed(b);
                 mark_new_live_slot(b, i & kBlockMask);
+                aura::asan::unpoison(&b->v[i & kBlockMask], sizeof(b->v[0]));
                 b->v[i & kBlockMask].store(0, std::memory_order_relaxed);
             }
         }
@@ -164,6 +166,7 @@ public:
             if (b == nullptr)
                 continue;
             revive_if_reclaimed(b);
+            aura::asan::unpoison(b->v.data(), sizeof(b->v));
             b->header.reset();
             for (auto& owner : b->owners)
                 owner.store(0, std::memory_order_relaxed);
@@ -281,6 +284,7 @@ public:
                                 static_cast<std::size_t>(std::countr_zero(bits));
                             bits &= (bits - 1);
                             blk->v[word_start + bit].store(void_val, std::memory_order_release);
+                            aura::asan::poison(&blk->v[word_start + bit], sizeof(blk->v[0]));
                         }
                     }
                     std::uint64_t bits = dead_mask;
@@ -296,6 +300,12 @@ public:
                 if (revived != 0) {
                     if (was_reclaimed)
                         revive_if_reclaimed(blk);
+                    std::uint64_t rbits = revived;
+                    while (rbits != 0) {
+                        const std::size_t bit = static_cast<std::size_t>(std::countr_zero(rbits));
+                        rbits &= (rbits - 1);
+                        aura::asan::unpoison(&blk->v[word_start + bit], sizeof(blk->v[0]));
+                    }
                     new_free &= ~revived;
                 }
                 if (new_free != free_mask)
@@ -327,6 +337,7 @@ public:
         const std::size_t local = i & kBlockMask;
         (void)b->header.free_set(local);
         (void)b->header.mark_clear(local);
+        aura::asan::poison(&b->v[local], sizeof(b->v[0]));
     }
     void clear_slot_freelist(std::size_t i) noexcept {
         Block* b = block_at_mut(i);
@@ -334,6 +345,7 @@ public:
             return;
         revive_if_reclaimed(b);
         const std::size_t local = i & kBlockMask;
+        aura::asan::unpoison(&b->v[local], sizeof(b->v[0]));
         if (b->header.free_clear(local))
             mark_block_card(b, local);
     }
@@ -372,8 +384,11 @@ public:
             if (base >= keep)
                 continue;
             const std::size_t end = std::min(keep - base, kBlockSize);
-            for (std::size_t slot = base + end; slot < base + kBlockSize; ++slot)
-                (void)blk->header.bit_clear(blk->header.free_bits, slot - base);
+            for (std::size_t slot = base + end; slot < base + kBlockSize; ++slot) {
+                const std::size_t local = slot - base;
+                (void)blk->header.bit_clear(blk->header.free_bits, local);
+                aura::asan::unpoison(&blk->v[local], sizeof(blk->v[0]));
+            }
         }
         refresh_live_counts();
     }
@@ -384,6 +399,7 @@ public:
                 continue;
             for (std::size_t w = 0; w < GcSlabHeader::kWords; ++w)
                 blk->header.free_bits[w].store(0, std::memory_order_relaxed);
+            aura::asan::unpoison(blk->v.data(), sizeof(blk->v));
         }
         refresh_live_counts();
     }
@@ -497,6 +513,7 @@ private:
     static void destroy_block(Block* blk) noexcept {
         if (blk == nullptr)
             return;
+        aura::asan::unpoison(blk->v.data(), sizeof(blk->v));
         std::destroy_at(blk);
         aura::region_heap::global_heap().free_sized_aligned(blk, sizeof(Block), alignof(Block));
     }
@@ -535,6 +552,7 @@ private:
             }
             return;
         }
+        aura::asan::unpoison(blk->v.data(), sizeof(blk->v));
         const auto void_val = types::make_void().val;
         for (auto& cell : blk->v)
             cell.store(void_val, std::memory_order_relaxed);
