@@ -7,6 +7,7 @@
 //          for related ACs; do not add test_linear_cross_closure_<issue>.cpp.
 
 #include "core/runtime_config.hh"
+#include "core/transparent_string_hash.hh"
 #include "compiler/typed_mutation_audit.h"
 #include "test_harness.hpp"
 
@@ -24,6 +25,9 @@ import aura.core.ast;
 import aura.compiler.service;
 import aura.compiler.value;
 import aura.compiler.type_checker;
+
+using DirtyLinearSet =
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>>;
 
 namespace issue_2563 {
 
@@ -91,7 +95,7 @@ static void ac1_discover_hard_soft() {
 
     StringPool pool;
     auto flat = make_lambda_capture(pool, "lin");
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     const bool clean =
         discover_cross_closure_linear_escapes(flat, pool, dirty, /*cone_cap=*/256, out);
@@ -139,7 +143,7 @@ static void ac2_zero_and_existing() {
     StringPool pool;
     FlatAST empty;
     empty.add_literal(1);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     CHECK(discover_cross_closure_linear_escapes(empty, pool, dirty, 256, out),
           "AC2: no Lambda → clean");
@@ -215,7 +219,7 @@ static void ac5_cone_cap() {
     // Pad AST so size > tiny cone cap.
     for (int i = 0; i < 20; ++i)
         (void)flat.add_literal(i);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     // cone_cap=1 may miss Lambda if it's not node 0 — still records trunc when size>cap.
     (void)discover_cross_closure_linear_escapes(flat, pool, dirty, /*cone_cap=*/1, out);
@@ -333,7 +337,7 @@ static void ac1_default_depth1() {
     StringPool pool;
     // Simple free-capture still discovered (depth-1 site loop).
     auto simple = make_simple_capture(pool);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     CHECK(!discover_cross_closure_linear_escapes(simple, pool, dirty, 256, out),
           "AC1: simple free-capture still escape under depth 1");
@@ -368,7 +372,7 @@ static void ac2_depth2_discover_hard() {
     StringPool pool;
     std::uint32_t outer_id = 0, nested_id = 0;
     auto flat = make_nested_free_capture(pool, &outer_id, &nested_id);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     const std::size_t cone = static_cast<std::size_t>(outer_id) + 1;
     CrossClosureEscapeResult out{};
     const bool clean = discover_cross_closure_linear_escapes(flat, pool, dirty, cone, out);
@@ -417,7 +421,7 @@ static void ac3_cone_trunc() {
     auto flat = make_nested_free_capture(pool);
     for (int i = 0; i < 30; ++i)
         (void)flat.add_literal(i);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     (void)discover_cross_closure_linear_escapes(flat, pool, dirty, /*cone_cap=*/1, out);
     CHECK(out.cap_truncations == 1, "AC3: cap_truncations when size > cone_cap");
@@ -445,7 +449,7 @@ static void ac4_soft_observe() {
     StringPool pool;
     std::uint32_t outer_id = 0;
     auto flat = make_nested_free_capture(pool, &outer_id, nullptr);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     const std::size_t cone = static_cast<std::size_t>(outer_id) + 1;
     CrossClosureEscapeResult out{};
     CHECK(!discover_cross_closure_linear_escapes(flat, pool, dirty, cone, out),
@@ -610,7 +614,7 @@ static void ac1_one_level_soft_prod() {
 
     StringPool pool;
     auto flat = make_simple_capture(pool);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     CHECK(!discover_cross_closure_linear_escapes(flat, pool, dirty, 256, out),
           "AC1: simple free-capture is escape");
@@ -670,7 +674,7 @@ static void ac2_nested_depth2_prod() {
     StringPool pool;
     std::uint32_t outer_id = 0, nested_id = 0;
     auto flat = make_nested_free_capture(pool, &outer_id, &nested_id);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     const std::size_t cone = static_cast<std::size_t>(outer_id) + 1; // exclude nested from top loop
     CrossClosureEscapeResult out{};
     CHECK(!discover_cross_closure_linear_escapes(flat, pool, dirty, cone, out),
@@ -719,7 +723,7 @@ static void ac3_trunc_prod_force() {
     auto flat = make_simple_capture(pool);
     for (int i = 0; i < 40; ++i)
         (void)flat.add_literal(i);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     (void)discover_cross_closure_linear_escapes(flat, pool, dirty, /*cone_cap=*/1, out);
     CHECK(out.cap_truncations == 1, "AC3: cap_truncations when size > cone_cap");
@@ -782,7 +786,7 @@ static void ac4_soft_trunc_observe() {
     auto flat = make_simple_capture(pool);
     for (int i = 0; i < 40; ++i)
         (void)flat.add_literal(i);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     (void)discover_cross_closure_linear_escapes(flat, pool, dirty, /*cone_cap=*/1, out);
     CHECK(out.cap_truncations == 1, "AC4: trunc recorded under Soft");
@@ -835,7 +839,7 @@ static void ac5_depth0_disable() {
 
     StringPool pool;
     auto flat = make_simple_capture(pool);
-    std::unordered_set<std::string> dirty{"lin"};
+    DirtyLinearSet dirty{"lin"};
     CrossClosureEscapeResult out{};
     CHECK(discover_cross_closure_linear_escapes(flat, pool, dirty, 256, out),
           "AC5: discovery returns clean when disabled");

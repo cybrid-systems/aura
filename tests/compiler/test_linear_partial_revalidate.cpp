@@ -14,6 +14,7 @@
 #include "compiler/observability_metrics.h"
 #include "compiler/ownership_escape_lowering_gate.h"
 #include "compiler/typed_mutation_audit.h"
+#include "core/transparent_string_hash.hh"
 
 #include <cstdint>
 #include <fstream>
@@ -144,7 +145,7 @@ static void ac5_zero_cost_and_schema() {
     // Empty dirty linear set: discover returns empty, validate not required.
     FlatAST flat;
     StringPool pool;
-    std::unordered_set<std::string> out;
+    std::unordered_set<std::string, aura::core::TransparentStringHash, std::equal_to<>> out;
     if (flat.root != NULL_NODE)
         discover_linear_bindings_in_subtree(flat, pool, flat.root, out);
     CHECK(out.empty(), "AC5: empty flat → no linear bindings");
