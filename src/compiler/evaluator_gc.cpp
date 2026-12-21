@@ -5487,18 +5487,21 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
     const bool sticky = sticky_eval_enabled();
     const std::uint8_t mark_byte =
         (st->minor_cycle && st->phase != IncGcState::Phase::Sweeping) ? 2 : 1;
+    std::size_t promoted_during_sweep = 0;
     for (const auto index : ids) {
         if (sticky && index < st->sticky_reused_pairs.size())
             st->sticky_reused_pairs[index] = 1;
         if (index < st->seen_pair.size() && st->seen_pair[index] == 0) {
             st->seen_pair[index] = mark_byte;
             pairs_.set_slot_mark(index, mark_byte);
-            if (sticky && mark_byte == 1)
-                (void)sticky_pair_cards_.mark_dirty(index);
-            if (st->minor_cycle && st->phase == IncGcState::Phase::Sweeping) {
-                ++st->sticky_new_live_pairs;
-                ++st->sticky_old_pairs;
+            if (sticky) {
+                if (mark_byte == 1)
+                    (void)sticky_pair_cards_.mark_dirty(index);
+                else if (mark_byte == 2)
+                    (void)sticky_pair_young_blocks_.mark_dirty(index);
             }
+            if (st->minor_cycle && st->phase == IncGcState::Phase::Sweeping)
+                ++promoted_during_sweep;
         }
     }
     // inc_gc_satb_push's filter, then one lock for the whole batch
@@ -5510,6 +5513,10 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
     };
     try {
         std::scoped_lock lock(st->satb_mtx);
+        if (promoted_during_sweep != 0) {
+            st->sticky_new_live_pairs += promoted_during_sweep;
+            st->sticky_old_pairs += promoted_during_sweep;
+        }
         const std::size_t satb_cap = gc_satb_max_entries_5740();
         const bool marking = st->phase == IncGcState::Phase::Marking;
         std::uint64_t n = 0;
@@ -6993,6 +7000,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         const std::size_t slot_end =
                             std::min(slot_beg + PairHeap::kBlockSize, pair_n);
                         std::size_t i = slot_beg + st.minor_pair_slot_cursor;
+                        bool block_has_arena_young = false;
                         while (i < slot_end) {
                             const std::size_t sub_end = std::min(slot_end, i + kSweepSubChunk);
                             for (; i < sub_end; ++i) {
@@ -7009,8 +7017,13 @@ bool Evaluator::reclaim_tw_incremental_step(
                                     ++st.sticky_old_pairs;
                                     continue;
                                 }
-                                if (pairs_.owner_at(i) != 0)
+                                if (pairs_.owner_at(i) != 0) {
+                                    // Issue #6166: an unmarked arena-owned pair stays young
+                                    // (seen_pair[i] == 0); keep its block dirty so the next
+                                    // minor cycle visits it if it is marked or promoted.
+                                    block_has_arena_young = true;
                                     continue;
+                                }
                                 if (pairs_.slot_on_freelist(i))
                                     continue;
                                 (void)pairs_.store_slot(PairSlotId::from_size(i),
@@ -7026,6 +7039,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                             if (i < slot_end && !sweep_started_overdue && sweep_deadline_passed())
                                 break;
                         }
+                        if (block_has_arena_young)
+                            (void)sticky_pair_young_blocks_.mark_dirty(slot_beg);
                         if (i < slot_end) {
                             st.minor_pair_slot_cursor = i - slot_beg;
                             break;
@@ -7421,7 +7436,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 seen[i] = 1;
                         }
                     };
-                    promote_tail(st.seen_pair, st.n_pairs);
+                    promote_tail(st.seen_pair, st.pair_sweep_deferred ? 0 : st.n_pairs);
                     promote_tail(st.seen_vec, st.minor_sweep_vecs ? st.n_vecs : 0);
                     promote_tail(st.seen_ev_cell, st.minor_sweep_cells ? st.n_cells : 0);
                     promote_tail(st.seen_string, st.minor_sweep_strings ? st.n_strings : 0);
@@ -9152,6 +9167,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                 std::scoped_lock lock(alloc_storage_lock_);
                 if (pairs_.owner_at(idx) != 0) {
                     pairs_.set_owner(idx, 0);
+                    if (sticky_eval_enabled()) [[unlikely]]
+                        (void)sticky_pair_young_blocks_.mark_dirty(idx);
                     ++promoted_objs;
                     promoted_bytes += sizeof(Pair);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);

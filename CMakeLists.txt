@@ -3801,6 +3801,10 @@ add_dependencies(all_test_issue_targets test_pair_roots_overflow)
 aura_add_issue_test(test_region_heap_poison)
 aura_issue_test_link_light(test_region_heap_poison)
 add_dependencies(all_test_issue_targets test_region_heap_poison)
+# Issue #6166: High-concurrency multi-fiber STW Dekker handshake & sticky minor pair sweep.
+aura_add_issue_test(test_fiber_stw_sticky_concurrency)
+aura_issue_test_link_light(test_fiber_stw_sticky_concurrency)
+add_dependencies(all_test_issue_targets test_fiber_stw_sticky_concurrency)
 
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.

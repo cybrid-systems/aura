@@ -2262,6 +2262,9 @@ namespace {
     // Issue #4713: one collector at a time. A concurrent collector would wait
     // on this one for an epoch the first can never release, so the second
     // skips instead (reclaim is opportunistic).
+    struct TwStwHandle;
+    void tw_stw_end(TwStwHandle& h);
+
     struct TwStwHandle {
         std::vector<std::shared_ptr<TwRootSet>> snapshot;
         std::uint64_t epoch = 0;
@@ -2271,9 +2274,14 @@ namespace {
         bool timed_out = false;
         // Issue #5761: tw_stw_release ran; the collect mutex is still held.
         bool released = false;
+        TwStwHandle() = default;
+        TwStwHandle(const TwStwHandle&) = delete;
+        TwStwHandle& operator=(const TwStwHandle&) = delete;
+        ~TwStwHandle() {
+            if (epoch != 0)
+                tw_stw_end(*this);
+        }
     };
-
-    void tw_stw_end(TwStwHandle& h);
 
     // Snapshot modes for tw_stw_begin (#5739):
     //   0 = active-only (Marking/Sweeping slices: skip cloning quiescent segments)
@@ -2319,11 +2327,14 @@ namespace {
                     !set->fiber_owned && set->plain_walking.load(std::memory_order_seq_cst);
                 if (!tw_segment_markable(set) && !plain_walk)
                     continue;
-                const std::uint64_t parked = set->parked_epoch.load(std::memory_order_acquire);
+                // Issue #6166: seq_cst pairs with aura_tw_roots_attach and
+                // aura_tw_plain_park_end (Dekker handshake with g_tw_stw_epoch)
+                // so a resuming fiber cannot bypass STW via store-buffer reordering.
+                const std::uint64_t parked = set->parked_epoch.load(std::memory_order_seq_cst);
                 const bool active_now = plain_walk || (parked < h.epoch);
                 const bool quiescent_seg =
                     (set->fiber_owned && (parked == kTwQuiescent)) ||
-                    (!set->fiber_owned && set->plain_parked.load(std::memory_order_acquire));
+                    (!set->fiber_owned && set->plain_parked.load(std::memory_order_seq_cst));
                 if (snap_mode == 0) {
                     if (active_now)
                         h.snapshot.push_back(sp);
@@ -2509,9 +2520,13 @@ extern "C" void aura_tw_roots_attach(void* state) noexcept {
         return;
     }
     for (;;) {
-        const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
-        set->parked_epoch.store(e, std::memory_order_release);
-        if (g_tw_stw_epoch.load(std::memory_order_acquire) != e)
+        // Issue #6166: full seq_cst Dekker handshake (matching
+        // tw_plain_walk_handshake) so parked_epoch=e is globally visible before
+        // re-reading g_tw_stw_epoch; prevents x86-TSO StoreLoad reordering from
+        // letting a resumed fiber run concurrently with an active STW GC slice.
+        const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_seq_cst);
+        set->parked_epoch.store(e, std::memory_order_seq_cst);
+        if (g_tw_stw_epoch.load(std::memory_order_seq_cst) != e)
             continue;
         // Same race as tw_stw_safepoint: a collector that started after
         // our epoch read waits at a newer epoch while we wait here for a
@@ -2671,9 +2686,10 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
             // Issue #4713 handshake: wait out a collector that observed the
             // quiescent segment before touching the frames again.
             for (;;) {
-                const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_acquire);
-                set->parked_epoch.store(e, std::memory_order_release);
-                if (g_tw_stw_epoch.load(std::memory_order_acquire) != e)
+                // Issue #6166: seq_cst Dekker handshake + condvar wait.
+                const std::uint64_t e = g_tw_stw_epoch.load(std::memory_order_seq_cst);
+                set->parked_epoch.store(e, std::memory_order_seq_cst);
+                if (g_tw_stw_epoch.load(std::memory_order_seq_cst) != e)
                     continue;
                 bool newer = false;
                 while (g_tw_stw_release.load(std::memory_order_acquire) < e) {
@@ -2681,7 +2697,7 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
                         newer = true;
                         break;
                     }
-                    std::this_thread::yield();
+                    tw_stw_wait_release(e);
                 }
                 if (!newer)
                     break;
@@ -2709,7 +2725,7 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
     if (t_tw_default.seg != nullptr) {
         t_tw_default.seg->resume_epoch.fetch_add(1, std::memory_order_release);
         t_tw_default.seg->dirty_since_mark.store(true, std::memory_order_release);
-        t_tw_default.seg->plain_parked.store(false, std::memory_order_release);
+        t_tw_default.seg->plain_parked.store(false, std::memory_order_seq_cst);
     }
     t_tw_plain_parked = false;
     g_tw_plain_parked_now.fetch_sub(1, std::memory_order_relaxed);
