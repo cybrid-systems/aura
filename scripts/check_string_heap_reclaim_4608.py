@@ -166,7 +166,9 @@ def main() -> int:
         # The tree-walker reuses its mark buffer across reclaims (assign),
         # the file-mode path constructs it per sweep.
         must(
-            "seen_string(n_strings, 0)" in body or "seen_string.assign(n_strings, 0)" in body,
+            "seen_string(n_strings, 0)" in body
+            or "seen_string.assign(n_strings, 0)" in body
+            or ("marks.reset_all_exact(" in body and ".n_strings = n_strings" in body),
             f"AC2: the {name} reclaim sizes the string mark",
         )
         must("free_slot_snapshot()" in body, f"AC2: the {name} reclaim snapshots the free slots")

@@ -9,9 +9,8 @@
 //   * evaluator_gc.cpp seen_* vectors — an ad-hoc "idx < size()" check at
 //     every call site, so one forgotten check is an out-of-bounds write.
 //
-// One concept, one policy: the checked operation asserts in range and
-// returns whether this call performed the 0 -> marked transition, which is
-// the "first marker wins" result the tri-color collector relies on.
+// Issue #6134: ByteMarkTable now operates over strongly-typed Mark storage
+// (GcMarkArray / std::vector<Mark>) with no raw integer mark writes.
 //
 // This is a plain header (not a module) because gc_card_table.hh,
 // gc_work_packet.hh and evaluator_gc.cpp are included/purview code and must
@@ -24,6 +23,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
+#include "compiler/gc_heap_registry.hh"
 
 namespace aura::compiler {
 
@@ -46,46 +47,53 @@ concept MarkTable = requires(T& t, const T& ct, std::size_t i) {
     { t.clear_all() };
 };
 
-// ByteMarkTable — non-owning concurrent view over a byte mark vector.
+// ByteMarkTable — non-owning concurrent view over a Mark array.
 //
-// The incremental collector keeps marks in std::vector<std::uint8_t> because
-// minor cycles need three states (0 = unmarked, 1 = old, 2 = young this
-// cycle). test_and_set publishes the caller's "marked" value, so the concept
-// only fixes atomicity and the 0 -> marked transition report.
+// The incremental collector keeps marks in GcMarkArray (std::vector<Mark>)
+// because minor cycles need three states (Mark::Dead, Mark::Old, Mark::Young).
+// test_and_set publishes the caller's Mark value atomically via
+// std::atomic_ref<Mark> (lock-free 1-byte enum).
 //
 // The view caches data()/size(): the collector sizes its bitmaps before the
 // mark phase and never resizes them while a view is live (grow_seen_to_heap()
 // runs between slices, before any view is constructed).
 class ByteMarkTable {
 public:
-    explicit ByteMarkTable(std::vector<std::uint8_t>& slots, std::uint8_t mark_value = 1) noexcept
+    explicit ByteMarkTable(GcMarkArray& slots, Mark mark_value = Mark::Old) noexcept
+        AURA_GC_PRE(mark_value != Mark::Dead)
+        : data_(slots.data())
+        , size_(slots.size())
+        , mark_value_(mark_value) {}
+
+    explicit ByteMarkTable(std::vector<Mark>& slots, Mark mark_value = Mark::Old) noexcept
+        AURA_GC_PRE(mark_value != Mark::Dead)
         : data_(slots.data())
         , size_(slots.size())
         , mark_value_(mark_value) {}
 
     [[nodiscard]] bool test_and_set(std::size_t i) const noexcept {
-        contract_assert(i < size_);
+        AURA_GC_CONTRACT_ASSERT(i < size_);
         if (i >= size_) [[unlikely]]
             return false;
-        return std::atomic_ref<std::uint8_t>(data_[i]).exchange(mark_value_,
-                                                                std::memory_order_relaxed) == 0;
+        return std::atomic_ref<Mark>(data_[i]).exchange(mark_value_, std::memory_order_relaxed) ==
+               Mark::Dead;
     }
 
     [[nodiscard]] bool is_marked(std::size_t i) const noexcept {
-        contract_assert(i < size_);
+        AURA_GC_CONTRACT_ASSERT(i < size_);
         if (i >= size_) [[unlikely]]
             return false;
-        return std::atomic_ref<std::uint8_t>(data_[i]).load(std::memory_order_relaxed) != 0;
+        return std::atomic_ref<Mark>(data_[i]).load(std::memory_order_relaxed) != Mark::Dead;
     }
 
     // Store the mark without reporting the transition. Leaf marks (strings,
     // floats) never expand from the marker, so the extra RMW of
     // test_and_set() would be pure cost.
     void mark(std::size_t i) const noexcept {
-        contract_assert(i < size_);
+        AURA_GC_CONTRACT_ASSERT(i < size_);
         if (i >= size_) [[unlikely]]
             return;
-        std::atomic_ref<std::uint8_t>(data_[i]).store(mark_value_, std::memory_order_relaxed);
+        std::atomic_ref<Mark>(data_[i]).store(mark_value_, std::memory_order_relaxed);
     }
 
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
@@ -94,13 +102,13 @@ public:
     // data()); mark phases use it to zero the bitmap for a new cycle.
     void clear_all() const noexcept {
         for (std::size_t i = 0; i < size_; ++i)
-            std::atomic_ref<std::uint8_t>(data_[i]).store(0, std::memory_order_relaxed);
+            std::atomic_ref<Mark>(data_[i]).store(Mark::Dead, std::memory_order_relaxed);
     }
 
 private:
-    std::uint8_t* data_;
+    Mark* data_;
     std::size_t size_;
-    std::uint8_t mark_value_;
+    Mark mark_value_;
 };
 
 static_assert(MarkTable<ByteMarkTable>);

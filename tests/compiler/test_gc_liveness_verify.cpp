@@ -6,6 +6,7 @@
 // request-arena 0/1 x fibers 1/4); a curated env invocation runs one child
 // workload directly for the local verification loop.
 
+#include "compiler/gc_heap_registry.hh"
 #include "test_harness.hpp"
 
 #include <cstdlib>
@@ -99,14 +100,19 @@ void run_manifest_checks() {
     CHECK(struct_pos != std::string::npos, "6129: IncGcState located");
     const auto struct_end = gc.find("\n};", struct_pos);
     CHECK(struct_end != std::string::npos, "6129: IncGcState ends");
-    std::size_t seen_fields = 0;
+    std::size_t raw_seen_fields = 0;
     const std::string marker = "std::vector<std::uint8_t> seen_";
     for (std::size_t pos = gc.find(marker, struct_pos);
          pos != std::string::npos && pos < struct_end; pos = gc.find(marker, pos + 1)) {
-        ++seen_fields;
+        ++raw_seen_fields;
     }
-    CHECK(seen_fields == seen_names.size(),
-          "6129: manifest bitmap names match IncGcState seen_* array count");
+    CHECK(raw_seen_fields == 0,
+          "6134: IncGcState must not declare scattered std::vector<uint8_t> seen_* fields");
+    const auto registry_pos = gc.find("GcMarkRegistry marks;", struct_pos);
+    CHECK(registry_pos != std::string::npos && registry_pos < struct_end,
+          "6134: IncGcState stores mark arrays in unified GcMarkRegistry");
+    CHECK(seen_names.size() == aura::compiler::kHeapKindCount,
+          "6129/6134: manifest bitmap names match kHeapKindCount");
     CHECK(manifest.size() >= 13, "6129: manifest names every managed heap class");
     for (const char* required :
          {"pair", "jit_pair", "cell", "vector", "boxed_float", "string", "jit_string", "error",

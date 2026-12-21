@@ -378,16 +378,16 @@ public:
     // newborn too: a value minted into it during an incremental mark (an
     // extension call's bytes, a std/bytes view) is not in the marked graph.
     // Mark those seen so the sweep keeps them; the next mark judges them.
-    void keep_newborn_opaques(std::vector<std::uint8_t>& seen,
+    void keep_newborn_opaques(std::span<aura::compiler::Mark> seen,
                               std::span<const std::uint32_t> gen_at_mark,
                               std::span<const std::uint8_t> free_at_mark) const noexcept {
         for (std::size_t slot = 0; slot < seen.size(); ++slot) {
-            if (seen[slot] != 0)
+            if (aura::compiler::is_live(seen[slot]))
                 continue;
             const bool was_free = slot < free_at_mark.size() && free_at_mark[slot] != 0;
             const std::uint32_t gen0 = slot < gen_at_mark.size() ? gen_at_mark[slot] : 0;
             if (was_free || opaque_generation_at(slot) != gen0)
-                seen[slot] = 1;
+                seen[slot] = aura::compiler::Mark::Old;
         }
     }
     // Set from the Evaluator ctor after register_primitives. Empty in
@@ -485,17 +485,17 @@ public:
     [[nodiscard]] std::vector<std::pair<void*, void*>>
     drain_native_finalizers(const std::vector<void*>& oh);
     // A reachable view keeps its owner alive. seen is indexed by raw slot.
-    void mark_live_view_owners(std::vector<std::uint8_t>& seen) const;
+    void mark_live_view_owners(std::span<aura::compiler::Mark> seen) const;
     // Handles whose slot is unmarked and not past seen (newborn slots are
     // kept). Same close as take_native_handle. Finalizers are not called.
     [[nodiscard]] std::vector<std::pair<void*, void*>>
-    take_unreachable_handles(std::vector<void*>& oh, const std::vector<std::uint8_t>& seen);
+    take_unreachable_handles(std::vector<void*>& oh, std::span<const aura::compiler::Mark> seen);
     // Issue #5711: a view is a value (std/bytes hands them out per slice),
     // so an unmarked view slot is recycled like any dead object. Run after
     // mark_live_view_owners and take_unreachable_handles; newborn slots
     // (past seen) are kept. Returns the number of slots recycled.
     std::size_t recycle_unreachable_views(std::vector<void*>& handles,
-                                          const std::vector<std::uint8_t>& seen);
+                                          std::span<const aura::compiler::Mark> seen);
     // Live handle whose tag equals `tag` and whose pointer is non-null.
     [[nodiscard]] bool live_tagged_handle(const std::vector<void*>& oh, std::uint64_t packed,
                                           std::string_view tag, void*& ptr) const {

@@ -24,6 +24,7 @@ module;
 #include "core/request_arena.hh"           // Issue #5714: request-level bump arena
 #include "core/startup_arena.hh"           // Issue #6107: startup persistent bump arena
 #include "compiler/gc_work_packet.hh"      // Issue #5740: work-packet parallel mark
+#include "compiler/gc_heap_registry.hh"    // Issue #6134: HeapKind / GcHeapTraits / Mark
 #include "compiler/gc_mark_table.hh"       // Review R1: MarkTable concept / ByteMarkTable
 #include "compiler/value_tags.h"           // Issue #4532: is_ffi_closure_id
 #include "compiler/worker_tlab_context.hh" // Issue #6112: unified worker TLAB context
@@ -254,7 +255,7 @@ using types::opaque_slot_index;
 // tail is dropped. They die in a later cycle, after which the same tail trim
 // removes the prefix they kept alive, so the high-water falls without moving
 // an id.
-void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
+void Evaluator::trim_pair_tail_after_reclaim(std::span<const Mark> seen_pair,
                                              std::size_t marked_pairs, std::size_t known_keep) {
     const std::size_t marked = std::min(marked_pairs, pairs_.size());
     std::size_t keep = pairs_.size();
@@ -267,7 +268,7 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_
             // a slot is dead only when the mark did not see it and no request
             // arena owns it; the caller skips this trim when a freed slot was
             // reused in the cycle, so an unseen slot here cannot be a live reuse.
-            const bool dead = i < marked && (i >= seen_pair.size() || seen_pair[i] == 0) &&
+            const bool dead = i < marked && (i >= seen_pair.size() || is_dead(seen_pair[i])) &&
                               pairs_.owner_at(i) == 0;
             if (!dead)
                 break;
@@ -293,12 +294,12 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_
         pair_reuse_freelist_.shrink_to_fit();
 }
 
-void Evaluator::trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
+void Evaluator::trim_vector_tail_after_reclaim(std::span<const Mark> seen_vec,
                                                std::size_t marked_vecs) {
     if (vector_heap_.size() != marked_vecs)
         return;
     std::size_t keep = marked_vecs;
-    while (keep > 0 && (keep > seen_vec.size() || seen_vec[keep - 1] == 0) &&
+    while (keep > 0 && (keep > seen_vec.size() || is_dead(seen_vec[keep - 1])) &&
            (keep - 1 >= vector_arena_owner_.size() || vector_arena_owner_[keep - 1] == 0)) {
         --keep;
     }
@@ -1773,12 +1774,10 @@ namespace {
     // unprocessed packets go back on the work list for the serial loop.
     std::uint64_t parallel_mark_pair_packets_5740(
         std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
-        const std::vector<EvalVector>& vecs, std::vector<std::uint8_t>& seen_pair,
-        std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
-        std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
-        std::vector<std::uint8_t>* seen_jit_string, std::uint64_t jit_base,
-        std::size_t& out_marked_count, std::uint64_t deadline_us = 0,
-        std::atomic<bool>* out_budget_hit = nullptr);
+        const std::vector<EvalVector>& vecs, GcMarkArray& seen_pair, GcMarkArray& seen_ev_cell,
+        GcMarkArray& seen_vec, GcMarkArray& seen_string, GcMarkArray& seen_float,
+        GcMarkArray* seen_jit_string, std::uint64_t jit_base, std::size_t& out_marked_count,
+        std::uint64_t deadline_us = 0, std::atomic<bool>* out_budget_hit = nullptr);
 } // namespace
 
 // Issue #5433: the mark is called once per live value. Its state used to
@@ -1787,15 +1786,15 @@ namespace {
 // context reference keeps the hot loop to a single argument.
 struct FileModeMarkContext {
     std::vector<EvalValue>& work;
-    std::vector<std::uint8_t>& seen_pair;
+    GcMarkArray& seen_pair;
     // Issue #5518 phase 2: pair ids >= pairs_.size() live in the shared
     // g_pair_slots table (JIT cons). Marked in their own bitmap so the sweep
     // can tell a reachable JIT pair from a dropped one.
-    std::vector<std::uint8_t>& seen_jit_pair;
-    std::vector<std::uint8_t>& seen_vec;
-    std::vector<std::uint8_t>& seen_hash;
-    std::vector<std::uint8_t>& seen_ev_cell;
-    std::vector<std::uint8_t>& seen_err;
+    GcMarkArray& seen_jit_pair;
+    GcMarkArray& seen_vec;
+    GcMarkArray& seen_hash;
+    GcMarkArray& seen_ev_cell;
+    GcMarkArray& seen_err;
     std::unordered_set<std::uint64_t>& seen_ir;
     std::unordered_set<std::uint64_t>& live_tw;
     const Evaluator::FileModeReclaimView& view;
@@ -1803,28 +1802,23 @@ struct FileModeMarkContext {
     const std::vector<EvalVector>& vector_heap;
     const CellHeap& cells;
     const std::vector<EvalValue>& error_values;
-    std::vector<std::uint8_t>& seen_opaque;
+    GcMarkArray& seen_opaque;
     std::span<const std::uint32_t> opaque_gen;
-    std::vector<std::uint8_t>& seen_string;
-    std::vector<std::uint8_t>& seen_float;
+    GcMarkArray& seen_string;
+    GcMarkArray& seen_float;
     std::unordered_set<std::int64_t>& live_channel_ids;
     // Issue #5535: ids that became live during this mark.
     std::vector<std::uint64_t>* pending_closures = nullptr;
     // Issue #5737 / #5740: cached raw pointers & out-of-band layout arrays for
     // single-step bit-tag dispatch, inline cdr tail-chasing, and O(1) NoPointers skip.
-    std::uint8_t* seen_pair_ptr = nullptr;
-    std::size_t seen_pair_n = 0;
-    std::uint8_t* seen_string_ptr = nullptr;
-    std::size_t seen_string_n = 0;
-    std::uint8_t* seen_float_ptr = nullptr;
-    std::size_t seen_float_n = 0;
+    FastMarkView seen_pair_v{};
+    FastMarkView seen_string_v{};
+    FastMarkView seen_float_v{};
     // Issue #6013: JIT string pool mark bitmap (JIT roots and JIT pair slots
     // use the separate g_string_pool index space).
-    std::vector<std::uint8_t>* seen_jit_string = nullptr;
-    std::uint8_t* seen_jit_string_ptr = nullptr;
-    std::size_t seen_jit_string_n = 0;
-    std::uint8_t* seen_vec_ptr = nullptr;
-    std::size_t seen_vec_n = 0;
+    GcMarkArray* seen_jit_string = nullptr;
+    FastMarkView seen_jit_string_v{};
+    FastMarkView seen_vec_v{};
     const std::uint8_t* vector_layout_ptr = nullptr;
     std::size_t vector_layout_n = 0;
     std::uint64_t jit_base = 0;
@@ -1835,7 +1829,7 @@ struct FileModeMarkContext {
     // Issue #5744: 1 on full cycles, 2 on sticky minor cycles (so minor sweep
     // distinguishes newly surviving young objects from pre-existing old=1 ones
     // without touching old cache lines).
-    std::uint8_t mark_val = 1;
+    Mark mark_val = Mark::Old;
     // Issue #5736: AURA_GC_VERIFY shared -> private edge detection. Null
     // unless the verify bit is armed, so the default mark loop is unchanged.
     std::atomic<std::uint64_t>* verify_counter = nullptr;
@@ -1845,18 +1839,12 @@ struct FileModeMarkContext {
     const std::vector<std::uint64_t>* string_owner = nullptr;
 
     void init_fast_ptrs(const std::vector<std::uint8_t>& vec_layout) noexcept {
-        seen_pair_ptr = seen_pair.data();
-        seen_pair_n = std::min(seen_pair.size(), pairs.size());
-        seen_string_ptr = seen_string.data();
-        seen_string_n = seen_string.size();
-        seen_float_ptr = seen_float.data();
-        seen_float_n = seen_float.size();
-        if (seen_jit_string != nullptr) {
-            seen_jit_string_ptr = seen_jit_string->data();
-            seen_jit_string_n = seen_jit_string->size();
-        }
-        seen_vec_ptr = seen_vec.data();
-        seen_vec_n = std::min(seen_vec.size(), vector_heap.size());
+        seen_pair_v = seen_pair.fast_view(pairs.size());
+        seen_string_v = seen_string.fast_view();
+        seen_float_v = seen_float.fast_view();
+        if (seen_jit_string != nullptr)
+            seen_jit_string_v = seen_jit_string->fast_view();
+        seen_vec_v = seen_vec.fast_view(vector_heap.size());
         vector_layout_ptr = vec_layout.data();
         vector_layout_n = vec_layout.size();
         jit_base = aura_pair_jit_base();
@@ -1924,19 +1912,18 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
         const auto low8 = raw & 0xFF;
         if (low8 == aura::compiler::types::kStringLow8) {
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
-            if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
-                ctx.seen_string_ptr[idx] = ctx.mark_val;
+            if (ctx.seen_string_v.in_bounds(idx) && !ctx.seen_string_v.is_live(idx))
+                ctx.seen_string_v.shade(idx, ctx.mark_val);
             // Issue #6013: JIT-mode evaluator containers can hold JIT-pool
             // string indexes; conservatively retain the same index in both pools.
-            if (ctx.seen_jit_string_ptr != nullptr && idx < ctx.seen_jit_string_n &&
-                !ctx.seen_jit_string_ptr[idx])
-                ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
+            if (ctx.seen_jit_string_v.in_bounds(idx) && !ctx.seen_jit_string_v.is_live(idx))
+                ctx.seen_jit_string_v.shade(idx, ctx.mark_val);
             return;
         }
         if (low8 == aura::compiler::types::kFloatLow8) {
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
-            if (idx < ctx.seen_float_n && !ctx.seen_float_ptr[idx])
-                ctx.seen_float_ptr[idx] = ctx.mark_val;
+            if (ctx.seen_float_v.in_bounds(idx) && !ctx.seen_float_v.is_live(idx))
+                ctx.seen_float_v.shade(idx, ctx.mark_val);
             return;
         }
         return;
@@ -1945,12 +1932,12 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
     const auto rtype = (u >> 2) & 0xFULL;
     if (rtype == aura::compiler::types::RefVector) {
         const auto id = static_cast<std::size_t>(u >> 6);
-        if (id < ctx.seen_vec_n) {
-            if (ctx.seen_vec_ptr[id])
+        if (ctx.seen_vec_v.in_bounds(id)) {
+            if (ctx.seen_vec_v.is_live(id))
                 return;
             if (id < ctx.vector_layout_n &&
                 ctx.vector_layout_ptr[id] == static_cast<std::uint8_t>(GcObjLayout::NoPointers)) {
-                ctx.seen_vec_ptr[id] = ctx.mark_val;
+                ctx.seen_vec_v.shade(id, ctx.mark_val);
                 ++ctx.nopointers_vecs_skipped;
                 return;
             }
@@ -1971,12 +1958,12 @@ static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& 
     const std::int64_t raw = v.val;
     if ((raw & 3) == 3) {
         if ((raw & 0xFF) == aura::compiler::types::kStringLow8) {
-            if (ctx.seen_jit_string_ptr != nullptr) {
+            if (ctx.seen_jit_string_v.data() != nullptr) {
                 const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
-                if (idx < ctx.seen_jit_string_n && !ctx.seen_jit_string_ptr[idx])
-                    ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
-                if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
-                    ctx.seen_string_ptr[idx] = ctx.mark_val;
+                if (ctx.seen_jit_string_v.in_bounds(idx) && !ctx.seen_jit_string_v.is_live(idx))
+                    ctx.seen_jit_string_v.shade(idx, ctx.mark_val);
+                if (ctx.seen_string_v.in_bounds(idx) && !ctx.seen_string_v.is_live(idx))
+                    ctx.seen_string_v.shade(idx, ctx.mark_val);
             }
             return;
         }
@@ -1995,13 +1982,14 @@ static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& 
                 const auto cur_raw = cur.val;
                 if ((cur_raw & 3) == 3) {
                     if ((cur_raw & 0xFF) == aura::compiler::types::kStringLow8) {
-                        if (ctx.seen_jit_string_ptr != nullptr) {
+                        if (ctx.seen_jit_string_v.data() != nullptr) {
                             const auto idx =
                                 static_cast<std::size_t>(static_cast<std::uint64_t>(cur_raw) >> 8);
-                            if (idx < ctx.seen_jit_string_n && !ctx.seen_jit_string_ptr[idx])
-                                ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
-                            if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
-                                ctx.seen_string_ptr[idx] = ctx.mark_val;
+                            if (ctx.seen_jit_string_v.in_bounds(idx) &&
+                                !ctx.seen_jit_string_v.is_live(idx))
+                                ctx.seen_jit_string_v.shade(idx, ctx.mark_val);
+                            if (ctx.seen_string_v.in_bounds(idx) && !ctx.seen_string_v.is_live(idx))
+                                ctx.seen_string_v.shade(idx, ctx.mark_val);
                         }
                     } else {
                         file_reclaim_mark_child(cur, ctx);
@@ -2014,8 +2002,8 @@ static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& 
                         static_cast<std::size_t>(cur_u >> 6) >= ctx.jit_base) {
                         const std::size_t jid = static_cast<std::size_t>(cur_u >> 6);
                         const std::size_t jx = jid - static_cast<std::size_t>(ctx.jit_base);
-                        if (jx < ctx.seen_jit_pair.size() && !ctx.seen_jit_pair[jx]) {
-                            ctx.seen_jit_pair[jx] = 1;
+                        if (jx < ctx.seen_jit_pair.size() && ctx.seen_jit_pair.is_dead(jx)) {
+                            ctx.seen_jit_pair.mark_old(jx, GcMarkStage::Marking);
                             PairSlot* slot = g_pair_slots[jid];
                             if (slot != nullptr) {
                                 jit_work.push_back(EvalValue{slot->cdr});
@@ -2051,19 +2039,18 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         const auto low8 = raw & 0xFF;
         if (low8 == aura::compiler::types::kStringLow8) {
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
-            if (idx < ctx.seen_string_n && !ctx.seen_string_ptr[idx])
-                ctx.seen_string_ptr[idx] = ctx.mark_val;
+            if (ctx.seen_string_v.in_bounds(idx) && !ctx.seen_string_v.is_live(idx))
+                ctx.seen_string_v.shade(idx, ctx.mark_val);
             // Issue #6013: JIT-mode evaluator containers can hold JIT-pool
             // string indexes; conservatively retain the same index in both pools.
-            if (ctx.seen_jit_string_ptr != nullptr && idx < ctx.seen_jit_string_n &&
-                !ctx.seen_jit_string_ptr[idx])
-                ctx.seen_jit_string_ptr[idx] = ctx.mark_val;
+            if (ctx.seen_jit_string_v.in_bounds(idx) && !ctx.seen_jit_string_v.is_live(idx))
+                ctx.seen_jit_string_v.shade(idx, ctx.mark_val);
             return;
         }
         if (low8 == aura::compiler::types::kFloatLow8) {
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
-            if (idx < ctx.seen_float_n && !ctx.seen_float_ptr[idx])
-                ctx.seen_float_ptr[idx] = ctx.mark_val;
+            if (ctx.seen_float_v.in_bounds(idx) && !ctx.seen_float_v.is_live(idx))
+                ctx.seen_float_v.shade(idx, ctx.mark_val);
             return;
         }
         return;
@@ -2078,11 +2065,11 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         if (id < jit_base) {
             std::size_t chain = 0;
             for (;;) {
-                if (id >= ctx.seen_pair_n || ctx.seen_pair_ptr[id]) {
+                if (!ctx.seen_pair_v.in_bounds(id) || ctx.seen_pair_v.is_live(id)) {
                     ctx.pair_chain_fast_marked += chain;
                     return;
                 }
-                ctx.seen_pair_ptr[id] = ctx.mark_val;
+                ctx.seen_pair_v.shade(id, ctx.mark_val);
                 if constexpr (WriteHeapMarks)
                     ctx.pairs.set_slot_mark(id, ctx.mark_val);
                 const Pair p = ctx.pairs.load_slot(PairSlotId::from_size(id));
@@ -2101,8 +2088,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                     static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
                     const std::size_t next_id =
                         static_cast<std::size_t>(static_cast<std::uint64_t>(cdr_raw) >> 6);
-                    if (next_id < jit_base && next_id < ctx.seen_pair_n &&
-                        !ctx.seen_pair_ptr[next_id]) {
+                    if (next_id < jit_base && ctx.seen_pair_v.in_bounds(next_id) &&
+                        !ctx.seen_pair_v.is_live(next_id)) {
                         if (++chain >= 256) {
                             ctx.work.push_back(p.cdr);
                             ctx.pair_chain_fast_marked += chain;
@@ -2118,10 +2105,10 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
             }
         }
         const std::size_t jx = static_cast<std::size_t>(id - jit_base);
-        if (jx < ctx.seen_jit_pair.size() && !ctx.seen_jit_pair[jx]) {
+        if (jx < ctx.seen_jit_pair.size() && ctx.seen_jit_pair.is_dead(jx)) {
             PairSlot* slot = g_pair_slots[id];
             if (slot) {
-                ctx.seen_jit_pair[jx] = 1;
+                ctx.seen_jit_pair.mark_old(jx, GcMarkStage::Marking);
                 file_reclaim_mark_jit_child(types::EvalValue{slot->car}, ctx);
                 file_reclaim_mark_jit_child(types::EvalValue{slot->cdr}, ctx);
             }
@@ -2131,8 +2118,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
 
     if (rtype == aura::compiler::types::RefVector) {
         const auto id = static_cast<std::size_t>(u >> 6);
-        if (id < ctx.seen_vec_n && !ctx.seen_vec_ptr[id]) {
-            ctx.seen_vec_ptr[id] = ctx.mark_val;
+        if (ctx.seen_vec_v.in_bounds(id) && !ctx.seen_vec_v.is_live(id)) {
+            ctx.seen_vec_v.shade(id, ctx.mark_val);
             if (id < ctx.vector_layout_n &&
                 ctx.vector_layout_ptr[id] == static_cast<std::uint8_t>(GcObjLayout::NoPointers)) {
                 ++ctx.nopointers_vecs_skipped;
@@ -2157,9 +2144,9 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         // table pointer and its atomic layout flags; no vector resize can
         // invalidate the lookup.
         const std::scoped_lock registry_lock(aura_hash_registry_mutex());
-        if (id >= ctx.seen_hash.size() || ctx.seen_hash[id])
+        if (id >= ctx.seen_hash.size() || ctx.seen_hash.is_live(id))
             return;
-        ctx.seen_hash[id] = ctx.mark_val;
+        ctx.seen_hash.shade(id, ctx.mark_val, GcMarkStage::Marking);
         const std::uint8_t hflags = g_hash_tables.get_layout_flags(id);
         if (hflags == kHashLayoutAllNoPtr) {
             ++ctx.nopointers_hashes_skipped;
@@ -2208,8 +2195,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
             if (id < ctx.view.ir_cells.size())
                 file_reclaim_mark_child(ctx.view.ir_cells[id], ctx);
         }
-        if (id < ctx.seen_ev_cell.size() && !ctx.seen_ev_cell[id]) {
-            ctx.seen_ev_cell[id] = ctx.mark_val;
+        if (id < ctx.seen_ev_cell.size() && ctx.seen_ev_cell.is_dead(id)) {
+            ctx.seen_ev_cell.shade(id, ctx.mark_val, GcMarkStage::Marking);
             if constexpr (WriteHeapMarks)
                 ctx.cells.set_slot_mark(id, ctx.mark_val);
             if (ctx.verify_counter != nullptr) {
@@ -2245,8 +2232,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
 
     if (rtype == aura::compiler::types::RefError) {
         const auto id = static_cast<std::size_t>(u >> 6);
-        if (id < ctx.seen_err.size() && !ctx.seen_err[id]) {
-            ctx.seen_err[id] = 1;
+        if (id < ctx.seen_err.size() && ctx.seen_err.is_dead(id)) {
+            ctx.seen_err.mark_old(id, GcMarkStage::Marking);
             file_reclaim_mark_child(ctx.error_values[id], ctx);
         }
         return;
@@ -2258,11 +2245,48 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         const auto gen = opaque_generation_of(packed);
         if (slot < ctx.seen_opaque.size() &&
             (slot >= ctx.opaque_gen.size() ? gen == 0 : ctx.opaque_gen[slot] == gen))
-            ctx.seen_opaque[slot] = 1;
+            ctx.seen_opaque.mark_old(slot, GcMarkStage::Marking);
     }
 }
 
 namespace {
+    // Issue #6134: compile-time HeapKind high-water provider for GcMarkRegistry.
+    struct GcHeapBoundsProvider {
+        std::size_t n_pairs = 0;
+        std::size_t n_jit_pairs = 0;
+        std::size_t n_vecs = 0;
+        std::size_t n_cells = 0;
+        std::size_t n_errs = 0;
+        std::size_t n_strings = 0;
+        std::size_t n_floats = 0;
+        std::size_t n_jit_strings = 0;
+        std::size_t n_hashes = 0;
+        std::size_t n_opaque = 0;
+
+        template <HeapKind K> [[nodiscard]] std::size_t heap_high_water() const noexcept {
+            if constexpr (K == HeapKind::Pair)
+                return n_pairs;
+            else if constexpr (K == HeapKind::JitPair)
+                return n_jit_pairs;
+            else if constexpr (K == HeapKind::Vector)
+                return n_vecs;
+            else if constexpr (K == HeapKind::Cell)
+                return n_cells;
+            else if constexpr (K == HeapKind::Error)
+                return n_errs;
+            else if constexpr (K == HeapKind::String)
+                return n_strings;
+            else if constexpr (K == HeapKind::Float)
+                return n_floats;
+            else if constexpr (K == HeapKind::JitString)
+                return n_jit_strings;
+            else if constexpr (K == HeapKind::Hash)
+                return n_hashes;
+            else if constexpr (K == HeapKind::Opaque)
+                return n_opaque;
+        }
+    };
+
     // Issue #5099: pending body closures are exact ids. The pin watermark also
     // covers every closure allocated before the newest pending body, which kept
     // finished fibers' capture frames allocated until the last join.
@@ -2679,22 +2703,10 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             n_vecs = vector_heap_.size();
         }
     }
-    std::vector<std::uint8_t> seen_pair(n_pairs, 0);
-    // Issue #5518: JIT pair ids in the shared table (sized to the table, not
-    // to pairs_ — a JIT id is above the evaluator's index space).
-    std::vector<std::uint8_t> seen_jit_pair(
-        static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base()), 0);
-    std::vector<std::uint8_t> seen_vec(n_vecs, 0);
-    std::vector<std::uint8_t> seen_hash;
-    std::vector<std::uint8_t> seen_ev_cell(cells_.size(), 0);
     // Issue #5924: sample the free flags with the slot bound; a cause minted
     // after the snapshot is newborn and never freed below.
     std::size_t n_errs_file_mode = 0;
     const auto err_free_at_mark_file_mode = primitive_error_free_snapshot(n_errs_file_mode);
-    std::vector<std::uint8_t> seen_err(n_errs_file_mode, 0);
-    std::vector<std::uint8_t> seen_string(n_strings, 0);
-    std::vector<std::uint8_t> seen_float(n_floats, 0);
-    std::vector<std::uint8_t> seen_jit_string(n_jit_strings, 0);
     std::unordered_set<std::uint64_t> seen_ir;
     std::unordered_set<std::uint64_t> live_tw;
 
@@ -2706,16 +2718,16 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         work.push_back(r);
     // Issue #4597: snapshot the opaque heap before the walk. Slots minted
     // after this are newborn and must not be finalized. The walk does not mint.
-    std::vector<std::uint8_t> seen_opaque;
     std::vector<std::uint32_t> opaque_gen;
     std::vector<std::uint8_t> opaque_free_at_mark;
+    std::size_t n_opaque_file_mode = 0;
     {
         std::scoped_lock lock(alloc_storage_lock_);
         const auto gens = ffi_runtime_.opaque_generations();
         opaque_gen.assign(gens.begin(), gens.end());
         const auto frees = ffi_runtime_.opaque_free_flags();
         opaque_free_at_mark.assign(frees.begin(), frees.end());
-        seen_opaque.assign(opaque_heap_.size(), 0);
+        n_opaque_file_mode = opaque_heap_.size();
     }
     // Issue #4613: the hash-table slot snapshot (the table pointer per
     // slot) taken under the mark's own hash lock. The release compares
@@ -2727,11 +2739,36 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // env_id, whose frame and parent chain become live.
     std::vector<FlatHashTable*> hash_at_mark;
     std::unordered_set<std::uint64_t> expanded;
+    std::size_t n_hashes_file_mode = 0;
     {
         std::scoped_lock hash_lock(hash_tables_mtx_);
-        seen_hash.assign(g_hash_tables.size(), 0);
+        n_hashes_file_mode = g_hash_tables.size();
         hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
     }
+    // Issue #6134: unified GcMarkRegistry sized via AllHeapKinds.
+    GcMarkRegistry marks;
+    marks.reset_all_exact(GcHeapBoundsProvider{
+        .n_pairs = n_pairs,
+        .n_jit_pairs = static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base()),
+        .n_vecs = n_vecs,
+        .n_cells = cells_.size(),
+        .n_errs = n_errs_file_mode,
+        .n_strings = n_strings,
+        .n_floats = n_floats,
+        .n_jit_strings = n_jit_strings,
+        .n_hashes = n_hashes_file_mode,
+        .n_opaque = n_opaque_file_mode,
+    });
+    auto& seen_pair = marks.marks<HeapKind::Pair>();
+    auto& seen_jit_pair = marks.marks<HeapKind::JitPair>();
+    auto& seen_vec = marks.marks<HeapKind::Vector>();
+    auto& seen_hash = marks.marks<HeapKind::Hash>();
+    auto& seen_ev_cell = marks.marks<HeapKind::Cell>();
+    auto& seen_err = marks.marks<HeapKind::Error>();
+    auto& seen_string = marks.marks<HeapKind::String>();
+    auto& seen_float = marks.marks<HeapKind::Float>();
+    auto& seen_jit_string = marks.marks<HeapKind::JitString>();
+    auto& seen_opaque = marks.marks<HeapKind::Opaque>();
     auto absorb = [&](std::vector<EnvId>& ids) {
         if (ids.empty())
             return;
@@ -2945,7 +2982,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // reuses a slot instead of growing the pool — a general-path float loop
     // keeps a flat pool (and a flat RSS) instead of one slot per op.
     const auto live_floats = aura_float_pool_release_unmarked(
-        seen_float, float_free_at_mark, float_mint_limit, capability_tenant_id_);
+        seen_float, float_free_at_mark,
+        AuraPoolSweepWindow{.mint_limit = float_mint_limit, .owner_tenant = capability_tenant_id_});
 
 
     {
@@ -2956,8 +2994,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         // Issue #4474: reachable counts drive the dynamic reclaim triggers.
         std::size_t live_pairs = 0;
         for (std::size_t i = 0; i < pair_n; ++i) {
-            if (seen_pair[i] || pairs_.owner_at(i) != 0) {
-                seen_pair[i] = 1;
+            if (seen_pair.is_live(i) || pairs_.owner_at(i) != 0) {
+                seen_pair.force_old_in_sweep(i, GcMarkStage::Sweeping);
                 pairs_.clear_slot_freelist(i);
                 ++live_pairs;
                 continue;
@@ -2976,7 +3014,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             pairs_.set_slot_freelist(i);
             pair_reuse_freelist_.push_back(i);
         }
-        trim_pair_tail_after_reclaim(seen_pair, n_pairs);
+        trim_pair_tail_after_reclaim(seen_pair.span(), n_pairs);
         // Issue #5518 phase 2: reclaim JIT heap pairs. Armed only in root
         // mode, and only when every active native frame is rooted in THIS
         // thread (global count == this thread's root depth); another
@@ -2991,7 +3029,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
                 seen_jit_pair.size());
             for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                if (seen_jit_pair[jx])
+                if (seen_jit_pair.is_live(jx))
                     continue;
                 const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
                 PairSlot* jit_slot = g_pair_slots[id];
@@ -3010,7 +3048,9 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 }
             }
             (void)aura_jit_string_pool_release_unmarked_range(
-                seen_jit_string, jit_string_free_at_mark, jit_string_mint_limit, 0, n_jit_strings,
+                seen_jit_string, jit_string_free_at_mark,
+                AuraPoolSweepWindow{
+                    .mint_limit = jit_string_mint_limit, .begin_idx = 0, .end_idx = n_jit_strings},
                 nullptr);
         }
         if (vector_on_freelist_.size() < n_vecs)
@@ -3019,7 +3059,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         const auto vec_n = std::min(n_vecs, vector_heap_.size());
         std::size_t live_vecs = 0;
         for (std::size_t i = 0; i < vec_n; ++i) {
-            if (seen_vec[i] || (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
+            if (seen_vec.is_live(i) ||
+                (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                 vector_on_freelist_[i] = 0;
                 ++live_vecs;
                 continue;
@@ -3033,7 +3074,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             vector_on_freelist_[i] = 1;
             vector_reuse_freelist_.push_back(i);
         }
-        trim_vector_tail_after_reclaim(seen_vec, n_vecs);
+        trim_vector_tail_after_reclaim(seen_vec.span(), n_vecs);
         // Issue #4525: capture the burst rate the mark fired on before
         // the reset — note_live_set uses it to detect allocation bursts.
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
@@ -3049,8 +3090,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         // Issue #5924: free unmarked error causes (slot 0 never).
         (void)sweep_primitive_error_store(seen_err, n_errs_file_mode, err_free_at_mark_file_mode);
         std::size_t live_cells_mark = 0;
-        for (const auto bit : seen_ev_cell)
-            live_cells_mark += bit ? 1 : 0;
+        for (const Mark m : seen_ev_cell.span())
+            live_cells_mark += is_live(m) ? 1 : 0;
         const std::size_t dead_pairs = reclaim_dead_slots(n_pairs, live_pairs);
         const std::size_t dead_high_water =
             dead_pairs + reclaim_dead_slots(n_vecs, live_vecs) +
@@ -3071,11 +3112,11 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     std::vector<std::pair<void*, void*>> native_fins;
     {
         std::scoped_lock lock(alloc_storage_lock_);
-        ffi_runtime_.keep_newborn_opaques(seen_opaque, opaque_gen, opaque_free_at_mark);
-        ffi_runtime_.mark_live_view_owners(seen_opaque);
-        native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque);
+        ffi_runtime_.keep_newborn_opaques(seen_opaque.mut_span(), opaque_gen, opaque_free_at_mark);
+        ffi_runtime_.mark_live_view_owners(seen_opaque.mut_span());
+        native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque.span());
         // Issue #5711: dead views (std/bytes slices) give their slot back.
-        (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, seen_opaque);
+        (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, seen_opaque.span());
     }
     for (const auto& fp : native_fins)
         FFIRuntime::run_native_finalizer(fp.first, fp.second);
@@ -3574,29 +3615,21 @@ struct Evaluator::IncGcState {
     std::size_t idle_short_str_cache_n = 0;
     std::size_t idle_switch_snaps_n = 0;
 
-    // Persistent mark & free-at-mark buffers (capacity reused across cycles).
-    std::vector<std::uint8_t> seen_pair;
+    // Persistent mark registry (Issue #6134: HeapKind + GcHeapTraits + Mark)
+    // & free-at-mark buffers (capacity reused across cycles).
+    GcMarkRegistry marks;
     std::vector<std::uint8_t> pair_free_at_mark;
-    std::vector<std::uint8_t> seen_jit_pair;
-    std::vector<std::uint8_t> seen_vec;
     std::vector<std::uint8_t> vec_free_at_mark;
-    std::vector<std::uint8_t> seen_ev_cell;
     std::vector<std::uint8_t> cell_free_at_mark;
-    std::vector<std::uint8_t> seen_err;
     // Issue #5924: free flags sampled with n_errs for the full-cycle sweep.
     std::vector<std::uint8_t> err_free_at_mark;
-    std::vector<std::uint8_t> seen_string;
     std::vector<std::uint8_t> free_at_mark;
-    std::vector<std::uint8_t> seen_float;
     std::vector<std::uint8_t> float_free_at_mark;
-    // Issue #6013: JIT string pool snapshot/mark bitmap for the full cycle.
+    // Issue #6013: JIT string pool snapshot for the full cycle.
     std::size_t n_jit_strings = 0;
     std::uint64_t jit_string_mint_limit = 0;
-    std::vector<std::uint8_t> seen_jit_string;
     std::vector<std::uint8_t> jit_string_free_at_mark;
-    std::vector<std::uint8_t> seen_hash;
     std::vector<FlatHashTable*> hash_at_mark;
-    std::vector<std::uint8_t> seen_opaque;
     std::vector<std::uint32_t> opaque_gen;
     std::vector<std::uint8_t> opaque_free_at_mark;
     std::vector<std::uint8_t> live_frame;
@@ -3734,10 +3767,6 @@ namespace {
         "string",     "jit_string", "error",          "env_frame", "closure",
         "hash_table", "opaque",     "arena_promoted",
     };
-    inline constexpr std::array<const char*, 10> kGcLivenessSeenBitmaps = {
-        "seen_pair",   "seen_jit_pair", "seen_vec",        "seen_ev_cell", "seen_err",
-        "seen_string", "seen_float",    "seen_jit_string", "seen_hash",    "seen_opaque",
-    };
 } // namespace
 
 std::span<const char* const> Evaluator::gc_liveness_manifest() noexcept {
@@ -3745,7 +3774,7 @@ std::span<const char* const> Evaluator::gc_liveness_manifest() noexcept {
 }
 
 std::span<const char* const> Evaluator::gc_liveness_seen_bitmap_names() noexcept {
-    return kGcLivenessSeenBitmaps;
+    return AllHeapKinds::seen_names;
 }
 
 // Issue #6129: full-liveness verifier at a completed GC cycle. Runs a
@@ -3804,16 +3833,29 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         opaque_free_actual.assign(frees.begin(), frees.end());
     }
 
-    std::vector<std::uint8_t> ref_pair(n_pairs, 0);
-    std::vector<std::uint8_t> ref_jit_pair(n_jit_pairs, 0);
-    std::vector<std::uint8_t> ref_vec(n_vecs, 0);
-    std::vector<std::uint8_t> ref_hash(n_hashes, 0);
-    std::vector<std::uint8_t> ref_cell(n_cells, 0);
-    std::vector<std::uint8_t> ref_err(n_errs, 0);
-    std::vector<std::uint8_t> ref_string(n_strings, 0);
-    std::vector<std::uint8_t> ref_float(n_floats, 0);
-    std::vector<std::uint8_t> ref_jit_string(n_jit_strings, 0);
-    std::vector<std::uint8_t> ref_opaque(n_opaque, 0);
+    GcMarkRegistry ref_marks;
+    ref_marks.reset_all_exact(GcHeapBoundsProvider{
+        .n_pairs = n_pairs,
+        .n_jit_pairs = n_jit_pairs,
+        .n_vecs = n_vecs,
+        .n_cells = n_cells,
+        .n_errs = n_errs,
+        .n_strings = n_strings,
+        .n_floats = n_floats,
+        .n_jit_strings = n_jit_strings,
+        .n_hashes = n_hashes,
+        .n_opaque = n_opaque,
+    });
+    auto& ref_pair = ref_marks.marks<HeapKind::Pair>();
+    auto& ref_jit_pair = ref_marks.marks<HeapKind::JitPair>();
+    auto& ref_vec = ref_marks.marks<HeapKind::Vector>();
+    auto& ref_hash = ref_marks.marks<HeapKind::Hash>();
+    auto& ref_cell = ref_marks.marks<HeapKind::Cell>();
+    auto& ref_err = ref_marks.marks<HeapKind::Error>();
+    auto& ref_string = ref_marks.marks<HeapKind::String>();
+    auto& ref_float = ref_marks.marks<HeapKind::Float>();
+    auto& ref_jit_string = ref_marks.marks<HeapKind::JitString>();
+    auto& ref_opaque = ref_marks.marks<HeapKind::Opaque>();
     std::vector<std::uint8_t> ref_live_frame(n_frames, 0);
     std::vector<std::uint8_t> ref_frame_scanned(n_frames, 0);
     std::unordered_set<std::uint64_t> ref_ir;
@@ -4017,7 +4059,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         ref_opaque, ref_opaque_gen, ref_string,   ref_float, ref_channels};
     ref_ctx.seen_jit_string = &ref_jit_string;
     ref_ctx.init_fast_ptrs(vector_layout_);
-    ref_ctx.mark_val = 1;
+    ref_ctx.mark_val = Mark::Old;
     ref_ctx.pending_closures = &pending_closures;
     aura_pair_roots_scan_all(
         [](std::int64_t raw, void* ud) {
@@ -4043,8 +4085,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     for (int guard = 0; guard < 1000000; ++guard) {
         {
             std::scoped_lock hash_lock(hash_tables_mtx_);
-            if (ref_hash.size() < g_hash_tables.size())
-                ref_hash.resize(g_hash_tables.size(), 0);
+            GcHeapTraits<HeapKind::Hash>::grow(ref_hash, g_hash_tables.size());
             while (traced < work.size()) {
                 const types::EvalValue cur = work[traced++];
                 file_reclaim_mark_value<false>(cur, ref_ctx);
@@ -4061,6 +4102,9 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
             break;
     }
 
+    auto mark_at_reg = [](const GcMarkArray& bits, std::size_t i) -> Mark {
+        return bits.get_or_dead(i);
+    };
     auto mark_at = [](const std::vector<std::uint8_t>& bits, std::size_t i) -> std::uint8_t {
         return i < bits.size() ? bits[i] : 0;
     };
@@ -4080,20 +4124,20 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
 
     // Pairs.
     for (std::size_t i = 0; i < n_pairs; ++i) {
-        const bool ref_live = i < ref_pair.size() && ref_pair[i] != 0;
-        const std::uint8_t mark = mark_at(st.seen_pair, i);
+        const bool ref_live = is_live(ref_pair.get_or_dead(i));
+        const Mark mark = mark_at_reg(st.marks.marks<HeapKind::Pair>(), i);
         const bool retained = i < pairs_.size() && !pairs_.slot_on_freelist(i);
         if (ref_live && !retained && !bit_at(st.pair_free_at_mark, i))
-            report("missed-mark", "pair", i, mark, true, sticky_pair_cards_.is_dirty(i),
+            report("missed-mark", "pair", i, mark_to_u8(mark), true, sticky_pair_cards_.is_dirty(i),
                    sticky_pair_cards_.overflowed());
-        if (mark == 2 && retained)
-            report("residual-mark", "pair", i, mark, ref_live, sticky_pair_cards_.is_dirty(i),
-                   sticky_pair_cards_.overflowed());
+        if (is_young(mark) && retained)
+            report("residual-mark", "pair", i, mark_to_u8(mark), ref_live,
+                   sticky_pair_cards_.is_dirty(i), sticky_pair_cards_.overflowed());
     }
     // JIT pairs (above the evaluator pair-id base).
     if (sweep_full_only) {
         for (std::size_t jx = 0; jx < n_jit_pairs; ++jx) {
-            const bool ref_live = jx < ref_jit_pair.size() && ref_jit_pair[jx] != 0;
+            const bool ref_live = is_live(ref_jit_pair.get_or_dead(jx));
             const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
             const bool retained = g_pair_slots[id] != nullptr;
             if (ref_live && !retained)
@@ -4102,61 +4146,61 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }
     // Cells.
     for (std::size_t i = 0; i < n_cells; ++i) {
-        const bool ref_live = i < ref_cell.size() && ref_cell[i] != 0;
-        const std::uint8_t mark = mark_at(st.seen_ev_cell, i);
+        const bool ref_live = is_live(ref_cell.get_or_dead(i));
+        const Mark mark = mark_at_reg(st.marks.marks<HeapKind::Cell>(), i);
         const bool retained = i < cells_.size() && !cells_.slot_on_freelist(i);
         if (sweep_cells && ref_live && !retained && !bit_at(st.cell_free_at_mark, i))
-            report("missed-mark", "cell", i, mark, true, sticky_cell_cards_.is_dirty(i),
+            report("missed-mark", "cell", i, mark_to_u8(mark), true, sticky_cell_cards_.is_dirty(i),
                    sticky_cell_cards_.overflowed());
-        if (mark == 2 && retained)
-            report("residual-mark", "cell", i, mark, ref_live, sticky_cell_cards_.is_dirty(i),
-                   sticky_cell_cards_.overflowed());
+        if (is_young(mark) && retained)
+            report("residual-mark", "cell", i, mark_to_u8(mark), ref_live,
+                   sticky_cell_cards_.is_dirty(i), sticky_cell_cards_.overflowed());
     }
     // Vectors.
     {
         std::scoped_lock lock(alloc_storage_lock_);
         for (std::size_t i = 0; i < n_vecs; ++i) {
-            const bool ref_live = i < ref_vec.size() && ref_vec[i] != 0;
-            const std::uint8_t mark = mark_at(st.seen_vec, i);
+            const bool ref_live = is_live(ref_vec.get_or_dead(i));
+            const Mark mark = mark_at_reg(st.marks.marks<HeapKind::Vector>(), i);
             const bool on_free = i < vector_on_freelist_.size() && vector_on_freelist_[i] != 0;
             const bool retained = i < vector_heap_.size() && !on_free;
             if (sweep_vecs && ref_live && !retained && !bit_at(st.vec_free_at_mark, i))
-                report("missed-mark", "vector", i, mark, true, sticky_vec_cards_.is_dirty(i),
-                       sticky_vec_cards_.overflowed());
-            if (mark == 2 && retained)
-                report("residual-mark", "vector", i, mark, ref_live, sticky_vec_cards_.is_dirty(i),
-                       sticky_vec_cards_.overflowed());
+                report("missed-mark", "vector", i, mark_to_u8(mark), true,
+                       sticky_vec_cards_.is_dirty(i), sticky_vec_cards_.overflowed());
+            if (is_young(mark) && retained)
+                report("residual-mark", "vector", i, mark_to_u8(mark), ref_live,
+                       sticky_vec_cards_.is_dirty(i), sticky_vec_cards_.overflowed());
         }
     }
     // Strings.
     for (std::size_t i = 0; i < n_strings; ++i) {
-        const bool ref_live = i < ref_string.size() && ref_string[i] != 0;
-        const std::uint8_t mark = mark_at(st.seen_string, i);
+        const bool ref_live = is_live(ref_string.get_or_dead(i));
+        const Mark mark = mark_at_reg(st.marks.marks<HeapKind::String>(), i);
         const bool retained = i < string_heap_.size() && !string_heap_.slot_is_free(i);
         if (sweep_strings && ref_live && !retained && !bit_at(st.free_at_mark, i))
-            report("missed-mark", "string", i, mark, true, false, false);
-        if (mark == 2 && retained)
-            report("residual-mark", "string", i, mark, ref_live, false, false);
+            report("missed-mark", "string", i, mark_to_u8(mark), true, false, false);
+        if (is_young(mark) && retained)
+            report("residual-mark", "string", i, mark_to_u8(mark), ref_live, false, false);
     }
     // Boxed floats.
     std::vector<std::uint8_t> actual_float_free;
     aura_float_pool_free_snapshot(actual_float_free);
     for (std::size_t i = 0; i < n_floats; ++i) {
-        const bool ref_live = i < ref_float.size() && ref_float[i] != 0;
-        const std::uint8_t mark = mark_at(st.seen_float, i);
+        const bool ref_live = is_live(ref_float.get_or_dead(i));
+        const Mark mark = mark_at_reg(st.marks.marks<HeapKind::Float>(), i);
         const bool on_free = i < actual_float_free.size() && actual_float_free[i] != 0;
         const bool retained = !on_free;
         if (sweep_floats && ref_live && !retained && !bit_at(st.float_free_at_mark, i))
-            report("missed-mark", "boxed_float", i, mark, true, false, false);
-        if (mark == 2 && retained)
-            report("residual-mark", "boxed_float", i, mark, ref_live, false, false);
+            report("missed-mark", "boxed_float", i, mark_to_u8(mark), true, false, false);
+        if (is_young(mark) && retained)
+            report("residual-mark", "boxed_float", i, mark_to_u8(mark), ref_live, false, false);
     }
     // JIT string pool.
     std::vector<std::uint8_t> actual_jit_string_free;
     aura_jit_string_pool_free_snapshot(actual_jit_string_free);
     for (std::size_t i = 0; i < n_jit_strings; ++i) {
-        const bool ref_live = i < ref_jit_string.size() && ref_jit_string[i] != 0;
-        const std::uint8_t mark = mark_at(st.seen_jit_string, i);
+        const bool ref_live = is_live(ref_jit_string.get_or_dead(i));
+        const Mark mark = mark_at_reg(st.marks.marks<HeapKind::JitString>(), i);
         const bool on_free = i < actual_jit_string_free.size() && actual_jit_string_free[i] != 0;
         const bool retained = !on_free;
         // Slots beyond the free-slot snapshot were reserved/minted during this
@@ -4164,21 +4208,21 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         // on_freelist==1); they were not judged by this cycle's sweep.
         if (sweep_full_only && ref_live && !retained && i < st.jit_string_free_at_mark.size() &&
             !bit_at(st.jit_string_free_at_mark, i))
-            report("missed-mark", "jit_string", i, mark, true, false, false);
-        if (mark == 2 && retained)
-            report("residual-mark", "jit_string", i, mark, ref_live, false, false);
+            report("missed-mark", "jit_string", i, mark_to_u8(mark), true, false, false);
+        if (is_young(mark) && retained)
+            report("residual-mark", "jit_string", i, mark_to_u8(mark), ref_live, false, false);
     }
     // Error cause slots.
     {
         std::size_t actual_n_errs = 0;
         const auto err_free_actual = primitive_error_free_snapshot(actual_n_errs);
         for (std::size_t i = 0; i < n_errs; ++i) {
-            const bool ref_live = i < ref_err.size() && ref_err[i] != 0;
-            const std::uint8_t mark = mark_at(st.seen_err, i);
+            const bool ref_live = is_live(ref_err.get_or_dead(i));
+            const Mark mark = mark_at_reg(st.marks.marks<HeapKind::Error>(), i);
             const bool on_free = i < err_free_actual.size() && err_free_actual[i] != 0;
             const bool retained = i < error_values_.size() && !on_free;
             if (sweep_full_only && ref_live && !retained && !bit_at(st.err_free_at_mark, i))
-                report("missed-mark", "error", i, mark, true, false, false);
+                report("missed-mark", "error", i, mark_to_u8(mark), true, false, false);
             (void)actual_n_errs;
         }
     }
@@ -4186,14 +4230,14 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     {
         std::scoped_lock hlock(hash_tables_mtx_);
         for (std::size_t i = 0; i < n_hashes; ++i) {
-            const bool ref_live = i < ref_hash.size() && ref_hash[i] != 0;
-            const std::uint8_t mark = mark_at(st.seen_hash, i);
+            const bool ref_live = is_live(ref_hash.get_or_dead(i));
+            const Mark mark = mark_at_reg(st.marks.marks<HeapKind::Hash>(), i);
             const bool retained = i < g_hash_tables.size() && g_hash_tables[i] != nullptr;
             if (sweep_hashes && ref_live && !retained)
-                report("missed-mark", "hash_table", i, mark, true, sticky_hash_cards_.is_dirty(i),
-                       sticky_hash_cards_.overflowed());
-            if (mark == 2 && retained)
-                report("residual-mark", "hash_table", i, mark, ref_live,
+                report("missed-mark", "hash_table", i, mark_to_u8(mark), true,
+                       sticky_hash_cards_.is_dirty(i), sticky_hash_cards_.overflowed());
+            if (is_young(mark) && retained)
+                report("residual-mark", "hash_table", i, mark_to_u8(mark), ref_live,
                        sticky_hash_cards_.is_dirty(i), sticky_hash_cards_.overflowed());
         }
     }
@@ -4241,7 +4285,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }
     // Opaque handles.
     for (std::size_t i = 0; i < n_opaque; ++i) {
-        const bool ref_live = i < ref_opaque.size() && ref_opaque[i] != 0;
+        const bool ref_live = i < ref_opaque.size() && ref_opaque.is_live(i);
         const bool on_free = i < opaque_free_actual.size() && opaque_free_actual[i] != 0;
         const bool retained = i < opaque_heap_.size() && !on_free;
         if (sweep_full_only && ref_live && !retained && !bit_at(st.opaque_free_at_mark, i))
@@ -4364,17 +4408,18 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         n_frames = env_frames_.size();
     }
 
-    // Sized after the codec sample below. Constructing them from the zeros
-    // above would let the wipe treat every slot as unseen.
-    std::vector<std::uint8_t> seen_pair;
-    std::vector<std::uint8_t> seen_jit_pair;
-    std::vector<std::uint8_t> seen_vec;
-    std::vector<std::uint8_t> seen_hash;
-    std::vector<std::uint8_t> seen_ev_cell(n_cells, 0);
-    std::vector<std::uint8_t> seen_err(n_errs, 0);
-    std::vector<std::uint8_t> seen_string;
-    std::vector<std::uint8_t> seen_float;
-    std::vector<std::uint8_t> seen_jit_string;
+    // Issue #6134: unified GcMarkRegistry sized via AllHeapKinds.
+    GcMarkRegistry marks;
+    auto& seen_pair = marks.marks<HeapKind::Pair>();
+    auto& seen_jit_pair = marks.marks<HeapKind::JitPair>();
+    auto& seen_vec = marks.marks<HeapKind::Vector>();
+    auto& seen_hash = marks.marks<HeapKind::Hash>();
+    auto& seen_ev_cell = marks.marks<HeapKind::Cell>();
+    auto& seen_err = marks.marks<HeapKind::Error>();
+    auto& seen_string = marks.marks<HeapKind::String>();
+    auto& seen_float = marks.marks<HeapKind::Float>();
+    auto& seen_jit_string = marks.marks<HeapKind::JitString>();
+    auto& seen_opaque = marks.marks<HeapKind::Opaque>();
     std::vector<std::uint8_t> live_frame(n_frames, 0);
     std::vector<std::uint8_t> frame_scanned(n_frames, 0);
     std::unordered_set<std::uint64_t> seen_ir;
@@ -4511,13 +4556,21 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             n_vecs = vector_heap_.size();
         }
     }
-    seen_pair.assign(n_pairs, 0);
-    seen_jit_pair.assign(
-        static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base()), 0);
-    seen_vec.assign(n_vecs, 0);
-    seen_string.assign(n_strings, 0);
-    seen_float.assign(n_floats, 0);
-    seen_jit_string.assign(n_jit_strings, 0);
+    marks.reset_all_exact(
+        GcHeapBoundsProvider{
+            .n_pairs = n_pairs,
+            .n_jit_pairs =
+                static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base()),
+            .n_vecs = n_vecs,
+            .n_cells = n_cells,
+            .n_errs = n_errs,
+            .n_strings = n_strings,
+            .n_floats = n_floats,
+            .n_jit_strings = n_jit_strings,
+            .n_hashes = 0,
+            .n_opaque = 0,
+        },
+        /*include_hash=*/false);
     // Issue #4608: the intern caches hold string indices (symbol
     // names, quote literals, keywords). They are roots: a cached
     // index must never be released under the cache.
@@ -4618,7 +4671,6 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
 
     // Issue #4597: snapshot before the walk. Newborn slots stay unmarked
     // and are not finalized.
-    std::vector<std::uint8_t> seen_opaque;
     std::vector<std::uint32_t> opaque_gen;
     std::vector<std::uint8_t> opaque_free_at_mark;
     {
@@ -4627,7 +4679,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         opaque_gen.assign(gens.begin(), gens.end());
         const auto frees = ffi_runtime_.opaque_free_flags();
         opaque_free_at_mark.assign(frees.begin(), frees.end());
-        seen_opaque.assign(opaque_heap_.size(), 0);
+        GcHeapTraits<HeapKind::Opaque>::reset(seen_opaque, opaque_heap_.size());
     }
 
     FileModeReclaimView view;
@@ -4692,8 +4744,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     for (int guard = 0; guard < 1000000; ++guard) {
         {
             std::scoped_lock hash_lock(hash_tables_mtx_);
-            if (seen_hash.size() < g_hash_tables.size())
-                seen_hash.resize(g_hash_tables.size(), 0);
+            GcHeapTraits<HeapKind::Hash>::grow(seen_hash, g_hash_tables.size());
             if (!hash_snapshot_taken) {
                 hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
                 hash_snapshot_taken = true;
@@ -4873,7 +4924,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // reuse, so a general-path float loop keeps a flat pool instead of one
     // slot per op — the float-pool face of the string slot reclaim above.
     const auto live_floats = aura_float_pool_release_unmarked(
-        seen_float, float_free_at_mark, float_mint_limit, capability_tenant_id_);
+        seen_float, float_free_at_mark,
+        AuraPoolSweepWindow{.mint_limit = float_mint_limit, .owner_tenant = capability_tenant_id_});
 
     {
         std::scoped_lock lock(alloc_storage_lock_);
@@ -4906,8 +4958,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 inc_gc_->pair_sweep_deferred = true;
             live_pairs = pair_n;
             for (std::size_t i = 0; i < pair_n; ++i) {
-                if (seen_pair[i] || pairs_.owner_at(i) != 0) {
-                    seen_pair[i] = 1;
+                if (seen_pair.is_live(i) || pairs_.owner_at(i) != 0) {
+                    seen_pair.force_old_in_sweep(i, GcMarkStage::Sweeping);
                     pairs_.clear_slot_freelist(i);
                 }
             }
@@ -4928,7 +4980,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     }
                 },
                 &trim_keep);
-            trim_pair_tail_after_reclaim(seen_pair, n_pairs, trim_keep);
+            trim_pair_tail_after_reclaim(seen_pair.span(), n_pairs, trim_keep);
         }
         pairs_.refresh_live_counts();
         pairs_.reclaim_empty_blocks();
@@ -4946,7 +4998,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
                 seen_jit_pair.size());
             for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                if (seen_jit_pair[jx])
+                if (seen_jit_pair.is_live(jx))
                     continue;
                 const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
                 PairSlot* jit_slot = g_pair_slots[id];
@@ -4965,7 +5017,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 }
             }
             (void)aura_jit_string_pool_release_unmarked_range(
-                seen_jit_string, jit_string_free_at_mark, jit_string_mint_limit, 0, n_jit_strings,
+                seen_jit_string, jit_string_free_at_mark,
+                AuraPoolSweepWindow{
+                    .mint_limit = jit_string_mint_limit, .begin_idx = 0, .end_idx = n_jit_strings},
                 nullptr);
         }
         if (vector_on_freelist_.size() < n_vecs)
@@ -4974,7 +5028,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         const auto vec_n = std::min(n_vecs, vector_heap_.size());
         std::uint64_t live_vec_bytes = 0;
         for (std::size_t i = 0; i < vec_n; ++i) {
-            if (seen_vec[i] || (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
+            if (seen_vec.is_live(i) ||
+                (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
                 vector_on_freelist_[i] = 0;
                 ++live_vecs;
                 live_vec_bytes +=
@@ -4991,7 +5046,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             vector_on_freelist_[i] = 1;
             vector_reuse_freelist_.push_back(i);
         }
-        trim_vector_tail_after_reclaim(seen_vec, n_vecs);
+        trim_vector_tail_after_reclaim(seen_vec.span(), n_vecs);
         // Issue #4525: capture the burst rate the mark fired on before
         // the reset — note_live_set uses it to detect allocation bursts.
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
@@ -5027,11 +5082,11 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     std::vector<std::pair<void*, void*>> native_fins;
     {
         std::scoped_lock lock(alloc_storage_lock_);
-        ffi_runtime_.keep_newborn_opaques(seen_opaque, opaque_gen, opaque_free_at_mark);
-        ffi_runtime_.mark_live_view_owners(seen_opaque);
-        native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque);
+        ffi_runtime_.keep_newborn_opaques(seen_opaque.mut_span(), opaque_gen, opaque_free_at_mark);
+        ffi_runtime_.mark_live_view_owners(seen_opaque.mut_span());
+        native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, seen_opaque.span());
         // Issue #5711: dead views (std/bytes slices) give their slot back.
-        (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, seen_opaque);
+        (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, seen_opaque.span());
     }
     for (const auto& fp : native_fins)
         FFIRuntime::run_native_finalizer(fp.first, fp.second);
@@ -5045,18 +5100,18 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     (void)string_heap_.trim_dead_tail_blocks(n_strings, &string_slot_tenants_);
     if (IncGcState* st = inc_gc_.get(); st != nullptr && st->phase == IncGcState::Phase::Idle) {
         const std::size_t live_pairs_cur = pairs_.size();
-        if (st->seen_pair.capacity() >= 512uz * 1024 &&
-            st->seen_pair.capacity() > std::max<std::size_t>(live_pairs_cur * 4, 65536)) {
-            st->seen_pair.clear();
-            st->seen_pair.shrink_to_fit();
+        if (st->marks.marks<HeapKind::Pair>().capacity() >= 512uz * 1024 &&
+            st->marks.marks<HeapKind::Pair>().capacity() >
+                std::max<std::size_t>(live_pairs_cur * 4, 65536)) {
+            st->marks.marks<HeapKind::Pair>().release_memory();
             st->pair_free_at_mark.clear();
             st->pair_free_at_mark.shrink_to_fit();
         }
         const std::size_t live_str_cur = string_heap_.size();
-        if (st->seen_string.capacity() >= 512uz * 1024 &&
-            st->seen_string.capacity() > std::max<std::size_t>(live_str_cur * 4, 65536)) {
-            st->seen_string.clear();
-            st->seen_string.shrink_to_fit();
+        if (st->marks.marks<HeapKind::String>().capacity() >= 512uz * 1024 &&
+            st->marks.marks<HeapKind::String>().capacity() >
+                std::max<std::size_t>(live_str_cur * 4, 65536)) {
+            st->marks.marks<HeapKind::String>().release_memory();
             st->free_at_mark.clear();
             st->free_at_mark.shrink_to_fit();
         }
@@ -5173,12 +5228,10 @@ namespace {
     // the exact main mark path.
     std::uint64_t parallel_mark_pair_packets_5740(
         std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
-        const std::vector<EvalVector>& vecs, std::vector<std::uint8_t>& seen_pair,
-        std::vector<std::uint8_t>& seen_ev_cell, std::vector<std::uint8_t>& seen_vec,
-        std::vector<std::uint8_t>& seen_string, std::vector<std::uint8_t>& seen_float,
-        std::vector<std::uint8_t>* seen_jit_string, std::uint64_t jit_base,
-        std::size_t& out_marked_count, std::uint64_t deadline_us,
-        std::atomic<bool>* out_budget_hit) {
+        const std::vector<EvalVector>& vecs, GcMarkArray& seen_pair, GcMarkArray& seen_ev_cell,
+        GcMarkArray& seen_vec, GcMarkArray& seen_string, GcMarkArray& seen_float,
+        GcMarkArray* seen_jit_string, std::uint64_t jit_base, std::size_t& out_marked_count,
+        std::uint64_t deadline_us, std::atomic<bool>* out_budget_hit) {
         const std::size_t pair_n = std::min(seen_pair.size(), pairs.size());
         const std::size_t cell_n = std::min(seen_ev_cell.size(), cells.size());
         const std::size_t vec_n = std::min(seen_vec.size(), vecs.size());
@@ -5186,8 +5239,8 @@ namespace {
         const std::size_t flt_n = seen_float.size();
         auto mark_jit_str_6013 = [&](std::size_t idx) {
             if (seen_jit_string != nullptr && idx < seen_jit_string->size()) {
-                std::atomic_ref<std::uint8_t> bit((*seen_jit_string)[idx]);
-                bit.store(1, std::memory_order_relaxed);
+                std::atomic_ref<Mark> bit(seen_jit_string->data()[idx]);
+                bit.store(Mark::Old, std::memory_order_relaxed);
             }
         };
         // Issue #6019/#6021: an incremental slice (deadline_us != 0) must
@@ -5228,8 +5281,8 @@ namespace {
                 const auto rtype = (u >> 2) & 0xFULL;
                 const auto idx = static_cast<std::size_t>(u >> 6);
                 if (rtype == aura::compiler::types::RefCell && idx < cell_n) {
-                    if (!seen_ev_cell[idx]) {
-                        seen_ev_cell[idx] = 1;
+                    if (seen_ev_cell.is_dead(idx)) {
+                        seen_ev_cell.mark_old(idx, GcMarkStage::Marking);
                         expanded_cells.push_back(cells[idx]);
                     }
                     continue;
@@ -5245,8 +5298,8 @@ namespace {
                 const auto idx = static_cast<std::size_t>(u >> 6);
                 if (rtype == aura::compiler::types::RefVector && idx < vec_n &&
                     vecs[idx].size() >= 64) {
-                    if (!seen_vec[idx]) {
-                        seen_vec[idx] = 1;
+                    if (seen_vec.is_dead(idx)) {
+                        seen_vec.mark_old(idx, GcMarkStage::Marking);
                         for (const EvalValue elem : vecs[idx])
                             classify_val(elem);
                     }
@@ -5285,9 +5338,9 @@ namespace {
         // Review R1: one bounds-checked view per bitmap instead of raw
         // pointers with a hand-written limit check at every store. A wrong
         // vector/limit pairing is now a contract violation, not corruption.
-        const ByteMarkTable seen_pair_t{seen_pair, 1};
-        const ByteMarkTable seen_str_t{seen_string, 1};
-        const ByteMarkTable seen_flt_t{seen_float, 1};
+        const ByteMarkTable seen_pair_t{seen_pair, Mark::Old};
+        const ByteMarkTable seen_str_t{seen_string, Mark::Old};
+        const ByteMarkTable seen_flt_t{seen_float, Mark::Old};
 
         const std::uint64_t packets_done = gc_packets::run_parallel_packets(
             queue, num_workers, [&](gc_packets::WorkPacket& pkt, gc_packets::WorkPacketQueue& q) {
@@ -5378,7 +5431,7 @@ namespace {
                             break;
                         if (!seen_pair_t.test_and_set(pid))
                             break;
-                        pairs.set_slot_mark(pid, 1);
+                        pairs.set_slot_mark(pid, Mark::Old);
                         ++local_marked;
                         const Pair pair_ref = pairs.load_slot(PairSlotId::from_size(pid));
                         handle_child(pair_ref.car.val);
@@ -5485,19 +5538,20 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
     if (ids.empty() || st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
     const bool sticky = sticky_eval_enabled();
-    const std::uint8_t mark_byte =
-        (st->minor_cycle && st->phase != IncGcState::Phase::Sweeping) ? 2 : 1;
+    const Mark mark_val =
+        (st->minor_cycle && st->phase != IncGcState::Phase::Sweeping) ? Mark::Young : Mark::Old;
+    auto& pair_marks = st->marks.marks<HeapKind::Pair>();
     std::size_t promoted_during_sweep = 0;
     for (const auto index : ids) {
         if (sticky && index < st->sticky_reused_pairs.size())
             st->sticky_reused_pairs[index] = 1;
-        if (index < st->seen_pair.size() && st->seen_pair[index] == 0) {
-            st->seen_pair[index] = mark_byte;
-            pairs_.set_slot_mark(index, mark_byte);
+        if (index < pair_marks.size() && pair_marks.is_dead(index)) {
+            pair_marks.mark_barrier_live(index, mark_val);
+            pairs_.set_slot_mark(index, mark_val);
             if (sticky) {
-                if (mark_byte == 1)
+                if (is_old(mark_val))
                     (void)sticky_pair_cards_.mark_dirty(index);
-                else if (mark_byte == 2)
+                else if (is_young(mark_val))
                     (void)sticky_pair_young_blocks_.mark_dirty(index);
             }
             if (st->minor_cycle && st->phase == IncGcState::Phase::Sweeping)
@@ -5549,16 +5603,16 @@ void Evaluator::inc_gc_note_string_mint(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (index < st->seen_string.size())
-        st->seen_string[index] = 1;
+    if (index < st->marks.marks<HeapKind::String>().size())
+        st->marks.marks<HeapKind::String>().mark_barrier_live(index, Mark::Old);
 }
 
 void Evaluator::inc_gc_note_vec_reuse(std::size_t index) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    if (index < st->seen_vec.size())
-        st->seen_vec[index] = 1;
+    if (index < st->marks.marks<HeapKind::Vector>().size())
+        st->marks.marks<HeapKind::Vector>().mark_barrier_live(index, Mark::Old);
     if (index < vector_heap_.size()) {
         for (const auto& element : vector_slot(VectorSlotId::from_size(index)))
             inc_gc_satb_push(element);
@@ -5577,9 +5631,9 @@ void Evaluator::inc_gc_note_cell_reuse(std::size_t index) noexcept {
         st->phase == IncGcState::Phase::Sweeping &&
         (st->sweep_stage != SweepStage::Cells || index < st->sweep_cursor);
     if (!cell_sweep_passed) {
-        if (index < st->seen_ev_cell.size())
-            st->seen_ev_cell[index] = 1;
-        cells_.set_slot_mark(index, 1);
+        if (index < st->marks.marks<HeapKind::Cell>().size())
+            st->marks.marks<HeapKind::Cell>().mark_barrier_live(index, Mark::Old);
+        cells_.set_slot_mark(index, Mark::Old);
     }
     if (index < cells_.size() && !cells_.slot_on_freelist(index))
         inc_gc_satb_push(cells_.load_slot(CellSlotId::from_size(index)));
@@ -5675,7 +5729,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     // slices; keep enough mark-bitmap headroom that a fresh pair always gets
     // its seen bit at mint time instead of accumulating an unmarked prefix
     // that the sweep shade would have to walk in one STW window.
-    constexpr std::size_t kIncrementalPairSeenHeadroom = 256uz * 1024;
+    // kIncrementalPairSeenHeadroom is defined in gc_heap_registry.hh (Issue #6134).
     out_cycle_done = false;
     out_cycle_gc_us = 0;
     if (in_startup_phase()) {
@@ -5930,9 +5984,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                         st.opaque_gen.assign(gens.begin(), gens.end());
                         const auto frees = ffi_runtime_.opaque_free_flags();
                         st.opaque_free_at_mark.assign(frees.begin(), frees.end());
-                        st.seen_opaque.assign(opaque_heap_.size(), 0);
-                    } else if (st.seen_opaque.size() < opaque_heap_.size()) {
-                        st.seen_opaque.resize(opaque_heap_.size(), 0);
+                        GcHeapTraits<HeapKind::Opaque>::reset(st.marks.marks<HeapKind::Opaque>(),
+                                                              opaque_heap_.size());
+                    } else {
+                        GcHeapTraits<HeapKind::Opaque>::grow(st.marks.marks<HeapKind::Opaque>(),
+                                                             opaque_heap_.size());
                     }
                 }
             }
@@ -5997,20 +6053,24 @@ bool Evaluator::reclaim_tw_incremental_step(
     auto grow_seen_to_heap = [&]() {
         const std::size_t cur_floats = static_cast<std::size_t>(aura_float_pool_high_water());
         const std::size_t cur_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
+        const std::size_t cur_jit_pairs =
+            static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base());
         std::scoped_lock lock(alloc_storage_lock_);
-        const std::size_t pair_target = pairs_.size() + kIncrementalPairSeenHeadroom;
-        if (st.seen_pair.size() < pair_target)
-            st.seen_pair.resize(pair_target, 0);
-        if (st.seen_vec.size() < vector_heap_.size())
-            st.seen_vec.resize(vector_heap_.size(), 0);
-        if (st.seen_ev_cell.size() < cells_.size())
-            st.seen_ev_cell.resize(cells_.size(), 0);
-        if (st.seen_string.size() < string_heap_.size())
-            st.seen_string.resize(string_heap_.size(), 0);
-        if (st.seen_float.size() < cur_floats)
-            st.seen_float.resize(cur_floats, 0);
-        if (st.seen_jit_string.size() < cur_jit_strings)
-            st.seen_jit_string.resize(cur_jit_strings, 0);
+        // Issue #6134: grow every registered non-hash heap via AllHeapKinds.
+        st.marks.grow_all(
+            GcHeapBoundsProvider{
+                .n_pairs = pairs_.size(),
+                .n_jit_pairs = cur_jit_pairs,
+                .n_vecs = vector_heap_.size(),
+                .n_cells = cells_.size(),
+                .n_errs = error_values_.size(),
+                .n_strings = string_heap_.size(),
+                .n_floats = cur_floats,
+                .n_jit_strings = cur_jit_strings,
+                .n_hashes = 0,
+                .n_opaque = opaque_heap_.size(),
+            },
+            /*include_hash=*/false);
     };
 
     // Issue #5744: scan dirty cards in the lock-free remembered set and push
@@ -6021,13 +6081,14 @@ bool Evaluator::reclaim_tw_incremental_step(
         std::uint64_t cards_scanned = 0;
         {
             std::scoped_lock lock(alloc_storage_lock_);
-            const std::size_t pair_limit = std::min(st.seen_pair.size(), pairs_.size());
+            const auto& seen_pair_m = st.marks.marks<HeapKind::Pair>();
+            const std::size_t pair_limit = std::min(seen_pair_m.size(), pairs_.size());
             // Review R2: ranges come from the card table's own span so the
             // scan cannot drift from the dirty granularity.
             cards_scanned += sticky_pair_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t idx = beg; idx < end; ++idx) {
-                        if (st.seen_pair[idx] == 0)
+                        if (seen_pair_m.is_dead(idx))
                             continue;
                         const Pair pr = pairs_.load_slot(PairSlotId::from_size(idx));
                         if (!gc_raw_is_no_pointer_imm(pr.car.val))
@@ -6037,11 +6098,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                     }
                 },
                 pair_limit);
-            const std::size_t vec_limit = std::min(st.seen_vec.size(), vector_heap_.size());
+            const auto& seen_vec_m = st.marks.marks<HeapKind::Vector>();
+            const std::size_t vec_limit = std::min(seen_vec_m.size(), vector_heap_.size());
             cards_scanned += sticky_vec_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t idx = beg; idx < end; ++idx) {
-                        if (st.seen_vec[idx] == 0)
+                        if (seen_vec_m.is_dead(idx))
                             continue;
                         if (idx < vector_layout_.size() &&
                             vector_layout_[idx] ==
@@ -6054,11 +6116,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                     }
                 },
                 vec_limit);
-            const std::size_t cell_limit = std::min(st.seen_ev_cell.size(), cells_.size());
+            const auto& seen_cell_m = st.marks.marks<HeapKind::Cell>();
+            const std::size_t cell_limit = std::min(seen_cell_m.size(), cells_.size());
             cards_scanned += sticky_cell_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t idx = beg; idx < end; ++idx) {
-                        if (st.seen_ev_cell[idx] == 0)
+                        if (seen_cell_m.is_dead(idx))
                             continue;
                         const EvalValue cv = cells_.load_slot(CellSlotId::from_size(idx));
                         if (!gc_raw_is_no_pointer_imm(cv.val))
@@ -6071,9 +6134,10 @@ bool Evaluator::reclaim_tw_incremental_step(
         aura_gc_card_drain_hashes(jit_dirty_hashes);
         if (sticky_hash_cards_.has_dirty() || !jit_dirty_hashes.empty()) {
             std::scoped_lock hlock(hash_tables_mtx_);
-            const std::size_t hash_limit = std::min(st.seen_hash.size(), g_hash_tables.size());
+            const auto& seen_hash_m = st.marks.marks<HeapKind::Hash>();
+            const std::size_t hash_limit = std::min(seen_hash_m.size(), g_hash_tables.size());
             auto scan_one_hash = [&](std::size_t hidx) {
-                if (hidx >= hash_limit || st.seen_hash[hidx] == 0)
+                if (hidx >= hash_limit || seen_hash_m.is_dead(hidx))
                     return;
                 auto* ht = g_hash_tables[hidx];
                 if (ht == nullptr)
@@ -6266,21 +6330,26 @@ bool Evaluator::reclaim_tw_incremental_step(
 
         const std::size_t jit_pair_n =
             static_cast<std::size_t>(aura_pair_jit_high_water() - aura_pair_jit_base());
+        const GcHeapBoundsProvider snap_bounds{
+            .n_pairs = st.n_pairs,
+            .n_jit_pairs = jit_pair_n,
+            .n_vecs = st.n_vecs,
+            .n_cells = st.n_cells,
+            .n_errs = st.n_errs,
+            .n_strings = st.n_strings,
+            .n_floats = st.n_floats,
+            .n_jit_strings = st.n_jit_strings,
+            .n_hashes = 0,
+            .n_opaque = st.marks.marks<HeapKind::Opaque>().size(),
+        };
         if (!st.minor_cycle) {
-            // Full cycle: zero mark bitmaps reusing existing vector capacities.
-            st.seen_pair.assign(st.n_pairs + kIncrementalPairSeenHeadroom, 0);
-            st.seen_jit_pair.assign(jit_pair_n, 0);
-            st.seen_vec.assign(st.n_vecs, 0);
-            st.seen_ev_cell.assign(st.n_cells, 0);
-            st.seen_err.assign(st.n_errs, 0);
-            st.seen_string.assign(st.n_strings, 0);
-            st.seen_float.assign(st.n_floats, 0);
-            st.seen_jit_string.assign(st.n_jit_strings, 0);
+            // Full cycle: zero all registered mark arrays reusing capacities.
+            st.marks.reset_all(snap_bounds, /*include_hash=*/false);
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 st.hash_at_mark.assign(g_hash_tables.begin(), g_hash_tables.end());
                 st.n_hashes = st.hash_at_mark.size();
-                st.seen_hash.assign(st.n_hashes, 0);
+                GcHeapTraits<HeapKind::Hash>::reset(st.marks.marks<HeapKind::Hash>(), st.n_hashes);
             }
             // Full cycle traces the entire heap; clear any stale sticky cards,
             // then arm kAuraGcBarrierCard if sticky mode is enabled so any
@@ -6299,24 +6368,9 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (sticky_eval_enabled())
                 st.set_card_active(true);
         } else {
-            // Sticky Minor cycle: KEEP all existing old (=1) marks intact;
-            // only extend bitmaps for newly grown slots (filled with 0).
-            if (st.seen_pair.size() < st.n_pairs + kIncrementalPairSeenHeadroom)
-                st.seen_pair.resize(st.n_pairs + kIncrementalPairSeenHeadroom, 0);
-            if (st.seen_jit_pair.size() < jit_pair_n)
-                st.seen_jit_pair.resize(jit_pair_n, 0);
-            if (st.seen_vec.size() < st.n_vecs)
-                st.seen_vec.resize(st.n_vecs, 0);
-            if (st.seen_ev_cell.size() < st.n_cells)
-                st.seen_ev_cell.resize(st.n_cells, 0);
-            if (st.seen_err.size() < st.n_errs)
-                st.seen_err.resize(st.n_errs, 0);
-            if (st.seen_string.size() < st.n_strings)
-                st.seen_string.resize(st.n_strings, 0);
-            if (st.seen_float.size() < st.n_floats)
-                st.seen_float.resize(st.n_floats, 0);
-            if (st.seen_jit_string.size() < st.n_jit_strings)
-                st.seen_jit_string.resize(st.n_jit_strings, 0);
+            // Sticky Minor cycle: KEEP all existing Mark::Old marks intact;
+            // only extend mark arrays for newly grown slots (filled with Mark::Dead).
+            st.marks.grow_all(snap_bounds, /*include_hash=*/false);
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 if (st.minor_sweep_hashes) {
@@ -6325,22 +6379,35 @@ bool Evaluator::reclaim_tw_incremental_step(
                 } else {
                     st.n_hashes = g_hash_tables.size();
                 }
-                if (st.seen_hash.size() < st.n_hashes)
-                    st.seen_hash.resize(st.n_hashes, 0);
+                GcHeapTraits<HeapKind::Hash>::grow(st.marks.marks<HeapKind::Hash>(), st.n_hashes);
             }
             // Enqueue all old->new edges recorded in the remembered set.
             scan_sticky_cards_into();
         }
 
         FileModeReclaimView view;
-        FileModeMarkContext init_ctx{
-            st.work,         st.seen_pair,   st.seen_jit_pair, st.seen_vec,        st.seen_hash,
-            st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
-            pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
-            st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
-        init_ctx.seen_jit_string = &st.seen_jit_string;
+        FileModeMarkContext init_ctx{st.work,
+                                     st.marks.marks<HeapKind::Pair>(),
+                                     st.marks.marks<HeapKind::JitPair>(),
+                                     st.marks.marks<HeapKind::Vector>(),
+                                     st.marks.marks<HeapKind::Hash>(),
+                                     st.marks.marks<HeapKind::Cell>(),
+                                     st.marks.marks<HeapKind::Error>(),
+                                     st.seen_ir,
+                                     st.live_tw,
+                                     view,
+                                     pairs_,
+                                     vector_heap_,
+                                     cells_,
+                                     error_values_,
+                                     st.marks.marks<HeapKind::Opaque>(),
+                                     st.opaque_gen,
+                                     st.marks.marks<HeapKind::String>(),
+                                     st.marks.marks<HeapKind::Float>(),
+                                     st.live_channel_ids};
+        init_ctx.seen_jit_string = &st.marks.marks<HeapKind::JitString>();
         init_ctx.init_fast_ptrs(vector_layout_);
-        init_ctx.mark_val = st.minor_cycle ? 2 : 1;
+        init_ctx.mark_val = st.minor_cycle ? Mark::Young : Mark::Old;
         init_ctx.pending_closures = &st.pending_closures;
         aura_pair_roots_scan_all(
             [](std::int64_t raw, void* ud) {
@@ -6455,14 +6522,28 @@ bool Evaluator::reclaim_tw_incremental_step(
         grow_seen_to_heap();
 
         FileModeReclaimView view;
-        FileModeMarkContext mark_ctx{
-            st.work,         st.seen_pair,   st.seen_jit_pair, st.seen_vec,        st.seen_hash,
-            st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
-            pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
-            st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
-        mark_ctx.seen_jit_string = &st.seen_jit_string;
+        FileModeMarkContext mark_ctx{st.work,
+                                     st.marks.marks<HeapKind::Pair>(),
+                                     st.marks.marks<HeapKind::JitPair>(),
+                                     st.marks.marks<HeapKind::Vector>(),
+                                     st.marks.marks<HeapKind::Hash>(),
+                                     st.marks.marks<HeapKind::Cell>(),
+                                     st.marks.marks<HeapKind::Error>(),
+                                     st.seen_ir,
+                                     st.live_tw,
+                                     view,
+                                     pairs_,
+                                     vector_heap_,
+                                     cells_,
+                                     error_values_,
+                                     st.marks.marks<HeapKind::Opaque>(),
+                                     st.opaque_gen,
+                                     st.marks.marks<HeapKind::String>(),
+                                     st.marks.marks<HeapKind::Float>(),
+                                     st.live_channel_ids};
+        mark_ctx.seen_jit_string = &st.marks.marks<HeapKind::JitString>();
         mark_ctx.init_fast_ptrs(vector_layout_);
-        mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
+        mark_ctx.mark_val = st.minor_cycle ? Mark::Young : Mark::Old;
         if (gc_verify_enabled()) {
             mark_ctx.verify_counter = &gc_verify_shared_to_private_;
             mark_ctx.pair_owner = &pairs_;
@@ -6490,9 +6571,11 @@ bool Evaluator::reclaim_tw_incremental_step(
             pairs_.size() >= 65536) {
             std::size_t parallel_marked = 0;
             const auto pkts = parallel_mark_pair_packets_5740(
-                st.work, pairs_, cells_, vector_heap_, st.seen_pair, st.seen_ev_cell, st.seen_vec,
-                st.seen_string, st.seen_float, &st.seen_jit_string, mark_ctx.jit_base,
-                parallel_marked, deadline_us, &pre_mark_budget_hit);
+                st.work, pairs_, cells_, vector_heap_, st.marks.marks<HeapKind::Pair>(),
+                st.marks.marks<HeapKind::Cell>(), st.marks.marks<HeapKind::Vector>(),
+                st.marks.marks<HeapKind::String>(), st.marks.marks<HeapKind::Float>(),
+                &st.marks.marks<HeapKind::JitString>(), mark_ctx.jit_base, parallel_marked,
+                deadline_us, &pre_mark_budget_hit);
             if (pkts > 0) {
                 gc_parallel_mark_packets_total_.fetch_add(pkts, std::memory_order_relaxed);
                 slice_marked += parallel_marked;
@@ -6505,8 +6588,8 @@ bool Evaluator::reclaim_tw_incremental_step(
         for (int guard = 0; st.phase == IncGcState::Phase::Marking && guard < 1000000; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
-                if (st.seen_hash.size() < g_hash_tables.size())
-                    st.seen_hash.resize(g_hash_tables.size(), 0);
+                GcHeapTraits<HeapKind::Hash>::grow(st.marks.marks<HeapKind::Hash>(),
+                                                   g_hash_tables.size());
                 std::size_t batch = 0;
                 while (!st.work.empty()) {
                     const EvalValue cur_v = st.work.back();
@@ -6597,14 +6680,28 @@ bool Evaluator::reclaim_tw_incremental_step(
         grow_seen_to_heap();
 
         FileModeReclaimView view;
-        FileModeMarkContext mark_ctx{
-            st.work,         st.seen_pair,   st.seen_jit_pair, st.seen_vec,        st.seen_hash,
-            st.seen_ev_cell, st.seen_err,    st.seen_ir,       st.live_tw,         view,
-            pairs_,          vector_heap_,   cells_,           error_values_,      st.seen_opaque,
-            st.opaque_gen,   st.seen_string, st.seen_float,    st.live_channel_ids};
-        mark_ctx.seen_jit_string = &st.seen_jit_string;
+        FileModeMarkContext mark_ctx{st.work,
+                                     st.marks.marks<HeapKind::Pair>(),
+                                     st.marks.marks<HeapKind::JitPair>(),
+                                     st.marks.marks<HeapKind::Vector>(),
+                                     st.marks.marks<HeapKind::Hash>(),
+                                     st.marks.marks<HeapKind::Cell>(),
+                                     st.marks.marks<HeapKind::Error>(),
+                                     st.seen_ir,
+                                     st.live_tw,
+                                     view,
+                                     pairs_,
+                                     vector_heap_,
+                                     cells_,
+                                     error_values_,
+                                     st.marks.marks<HeapKind::Opaque>(),
+                                     st.opaque_gen,
+                                     st.marks.marks<HeapKind::String>(),
+                                     st.marks.marks<HeapKind::Float>(),
+                                     st.live_channel_ids};
+        mark_ctx.seen_jit_string = &st.marks.marks<HeapKind::JitString>();
         mark_ctx.init_fast_ptrs(vector_layout_);
-        mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
+        mark_ctx.mark_val = st.minor_cycle ? Mark::Young : Mark::Old;
         if (gc_verify_enabled()) {
             mark_ctx.verify_counter = &gc_verify_shared_to_private_;
             mark_ctx.pair_owner = &pairs_;
@@ -6652,8 +6749,8 @@ bool Evaluator::reclaim_tw_incremental_step(
         for (int guard = 0; guard < 1000000; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
-                if (st.seen_hash.size() < g_hash_tables.size())
-                    st.seen_hash.resize(g_hash_tables.size(), 0);
+                GcHeapTraits<HeapKind::Hash>::grow(st.marks.marks<HeapKind::Hash>(),
+                                                   g_hash_tables.size());
                 std::size_t batch = 0;
                 while (!st.work.empty()) {
                     const EvalValue cur_v = st.work.back();
@@ -6827,12 +6924,12 @@ bool Evaluator::reclaim_tw_incremental_step(
 
             FileModeReclaimView view;
             FileModeMarkContext mark_ctx{st.work,
-                                         st.seen_pair,
-                                         st.seen_jit_pair,
-                                         st.seen_vec,
-                                         st.seen_hash,
-                                         st.seen_ev_cell,
-                                         st.seen_err,
+                                         st.marks.marks<HeapKind::Pair>(),
+                                         st.marks.marks<HeapKind::JitPair>(),
+                                         st.marks.marks<HeapKind::Vector>(),
+                                         st.marks.marks<HeapKind::Hash>(),
+                                         st.marks.marks<HeapKind::Cell>(),
+                                         st.marks.marks<HeapKind::Error>(),
                                          st.seen_ir,
                                          st.live_tw,
                                          view,
@@ -6840,18 +6937,18 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          vector_heap_,
                                          cells_,
                                          error_values_,
-                                         st.seen_opaque,
+                                         st.marks.marks<HeapKind::Opaque>(),
                                          st.opaque_gen,
-                                         st.seen_string,
-                                         st.seen_float,
+                                         st.marks.marks<HeapKind::String>(),
+                                         st.marks.marks<HeapKind::Float>(),
                                          st.live_channel_ids};
-            mark_ctx.seen_jit_string = &st.seen_jit_string;
+            mark_ctx.seen_jit_string = &st.marks.marks<HeapKind::JitString>();
             mark_ctx.init_fast_ptrs(vector_layout_);
-            // Issue #6123: Remark already marked every surviving young slot with 2;
+            // Issue #6123: Remark already marked every surviving young slot with Young;
             // objects shaded during Sweeping may sit below a completed sweep stage
-            // cursor, so stamp 1 directly to prevent stale 2-bits from leaking into
-            // the next minor cycle.
-            mark_ctx.mark_val = 1;
+            // cursor, so stamp Mark::Old directly to prevent stale Young marks from
+            // leaking into the next minor cycle.
+            mark_ctx.mark_val = Mark::Old;
             if (gc_verify_enabled()) {
                 mark_ctx.verify_counter = &gc_verify_shared_to_private_;
                 mark_ctx.pair_owner = &pairs_;
@@ -6883,8 +6980,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             for (int guard = 0; guard < 1000000; ++guard) {
                 {
                     std::scoped_lock hash_lock(hash_tables_mtx_);
-                    if (st.seen_hash.size() < g_hash_tables.size())
-                        st.seen_hash.resize(g_hash_tables.size(), 0);
+                    GcHeapTraits<HeapKind::Hash>::grow(st.marks.marks<HeapKind::Hash>(),
+                                                       g_hash_tables.size());
                     while (!st.work.empty()) {
                         const EvalValue cur_v = st.work.back();
                         st.work.pop_back();
@@ -6919,7 +7016,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         // the string stage walked the same arena pairs again.
         if (shade_done) {
             std::scoped_lock shade_lock(alloc_storage_lock_);
-            shade_arena_pair_strings(st.seen_string);
+            shade_arena_pair_strings(st.marks.marks<HeapKind::String>());
         }
 
         // Escalation bursts (#5930) run several slices from one safepoint
@@ -7003,16 +7100,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                         bool block_has_arena_young = false;
                         while (i < slot_end) {
                             const std::size_t sub_end = std::min(slot_end, i + kSweepSubChunk);
+                            auto& pair_marks = st.marks.marks<HeapKind::Pair>();
                             for (; i < sub_end; ++i) {
-                                const std::uint8_t mk = st.seen_pair[i];
-                                if (mk == 1)
+                                const Mark mk = pair_marks.get(i);
+                                if (is_old(mk))
                                     continue; // already old
-                                if (mk == 2) {
+                                if (is_young(mk)) {
                                     if (pairs_.slot_on_freelist(i)) {
-                                        st.seen_pair[i] = 0;
+                                        pair_marks.clear_in_sweep(i, GcMarkStage::Sweeping);
                                         continue;
                                     }
-                                    st.seen_pair[i] = 1; // promote surviving young -> old
+                                    pair_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
                                     ++st.sticky_new_live_pairs;
                                     ++st.sticky_old_pairs;
                                     continue;
@@ -7061,11 +7159,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                                 ? (st.sticky_old_pairs - st.sticky_new_live_pairs)
                                 : 0;
                         drain_all_pair_tlabs_locked();
-                        trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
+                        trim_pair_tail_after_reclaim(st.marks.marks<HeapKind::Pair>().span(),
+                                                     st.n_pairs);
                         pairs_.refresh_live_counts();
                         pairs_.reclaim_empty_blocks();
-                        if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
-                            st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
+                        GcHeapTraits<HeapKind::Pair>::trim(st.marks.marks<HeapKind::Pair>(),
+                                                           pairs_.size());
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.minor_pair_slot_cursor = 0;
                         st.sweep_cursor = 0;
@@ -7078,14 +7177,14 @@ bool Evaluator::reclaim_tw_incremental_step(
                     // Keep the full pair chunk as the unit of progress for
                     // small-budget escalation (#5930); the expensive string /
                     // finalize stages below still stop at the slice deadline.
+                    auto& pair_marks = st.marks.marks<HeapKind::Pair>();
                     for (std::size_t i = start; i < end; ++i) {
                         if (pairs_.slot_on_freelist(i)) {
-                            st.seen_pair[i] = 0;
+                            pair_marks.clear_in_sweep(i, GcMarkStage::Sweeping);
                             continue;
                         }
-                        if (st.seen_pair[i]) {
-                            if (st.seen_pair[i] != 1)
-                                st.seen_pair[i] = 1;
+                        if (pair_marks.is_live(i)) {
+                            pair_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
                             ++st.live_pairs;
                             ++st.sticky_marked_pairs_full;
                             if (sticky_eval_enabled()) {
@@ -7120,11 +7219,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                         if (pairs_.size() > st.n_pairs)
                             st.live_pairs += (pairs_.size() - st.n_pairs);
                         drain_all_pair_tlabs_locked();
-                        trim_pair_tail_after_reclaim(st.seen_pair, st.n_pairs);
+                        trim_pair_tail_after_reclaim(st.marks.marks<HeapKind::Pair>().span(),
+                                                     st.n_pairs);
                         pairs_.refresh_live_counts();
                         pairs_.reclaim_empty_blocks();
-                        if (st.seen_pair.size() > pairs_.size() + kIncrementalPairSeenHeadroom)
-                            st.seen_pair.resize(pairs_.size() + kIncrementalPairSeenHeadroom);
+                        GcHeapTraits<HeapKind::Pair>::trim(st.marks.marks<HeapKind::Pair>(),
+                                                           pairs_.size());
                         inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Strings);
                         st.sweep_cursor = 0;
                     }
@@ -7150,16 +7250,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::size_t i = start;
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    auto& str_marks = st.marks.marks<HeapKind::String>();
                     const auto [sub_live, sub_freed] = string_heap_.release_unmarked_range(
-                        st.seen_string, st.free_at_mark, i, sub_end, &string_slot_tenants_,
+                        str_marks.span(), st.free_at_mark, i, sub_end, &string_slot_tenants_,
                         &string_arena_owner_, st.string_mint_limit);
-                    if (st.minor_cycle) {
-                        const std::size_t norm_end = std::min(sub_end, st.seen_string.size());
-                        for (std::size_t j = i; j < norm_end; ++j) {
-                            if (st.seen_string[j] == 2)
-                                st.seen_string[j] = 1;
-                        }
-                    }
+                    if (st.minor_cycle)
+                        (void)str_marks.promote_range_in_sweep(i, sub_end, GcMarkStage::Sweeping);
                     chunk_live += sub_live;
                     chunk_freed += sub_freed;
                     i = sub_end;
@@ -7195,15 +7291,15 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::size_t i = start;
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    auto& vec_marks = st.marks.marks<HeapKind::Vector>();
                     for (; i < sub_end; ++i) {
                         if (vector_on_freelist_[i]) {
-                            st.seen_vec[i] = 0;
+                            vec_marks.clear_in_sweep(i, GcMarkStage::Sweeping);
                             continue;
                         }
-                        if (st.seen_vec[i] ||
+                        if (vec_marks.is_live(i) ||
                             (i < vector_arena_owner_.size() && vector_arena_owner_[i] != 0)) {
-                            if (st.seen_vec[i] == 2)
-                                st.seen_vec[i] = 1;
+                            vec_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
                             ++st.live_vecs;
                             st.live_vec_bytes +=
                                 sizeof(std::vector<EvalValue>) +
@@ -7229,9 +7325,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                 if (st.sweep_cursor >= vec_n) {
                     if (vector_heap_.size() > st.n_vecs)
                         st.live_vecs += (vector_heap_.size() - st.n_vecs);
-                    trim_vector_tail_after_reclaim(st.seen_vec, st.n_vecs);
-                    if (st.seen_vec.size() > vector_heap_.size())
-                        st.seen_vec.resize(vector_heap_.size());
+                    trim_vector_tail_after_reclaim(st.marks.marks<HeapKind::Vector>().span(),
+                                                   st.n_vecs);
+                    GcHeapTraits<HeapKind::Vector>::trim(st.marks.marks<HeapKind::Vector>(),
+                                                         vector_heap_.size());
                     st.sticky_old_vecs = st.live_vecs;
                     st.sticky_old_vec_bytes = st.live_vec_bytes;
                     inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Hashes);
@@ -7252,16 +7349,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::size_t i = start;
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
+                    auto& cell_marks = st.marks.marks<HeapKind::Cell>();
                     for (; i < sub_end; ++i) {
                         if (cells_.slot_on_freelist(i)) {
-                            if (i < st.seen_ev_cell.size())
-                                st.seen_ev_cell[i] = 0;
+                            if (i < cell_marks.size())
+                                cell_marks.clear_in_sweep(i, GcMarkStage::Sweeping);
                             continue;
                         }
-                        if ((i < st.seen_ev_cell.size() && st.seen_ev_cell[i]) ||
+                        if ((i < cell_marks.size() && cell_marks.is_live(i)) ||
                             cells_.owner_at(i) != 0) {
-                            if (i < st.seen_ev_cell.size() && st.seen_ev_cell[i] == 2)
-                                st.seen_ev_cell[i] = 1;
+                            if (i < cell_marks.size())
+                                cell_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
                             ++st.live_cells;
                             continue;
                         }
@@ -7311,17 +7409,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                 }
                 std::scoped_lock hlock(hash_tables_mtx_);
                 std::scoped_lock lock(alloc_storage_lock_);
+                auto& hash_marks = st.marks.marks<HeapKind::Hash>();
                 const std::size_t hash_n =
-                    std::min({st.seen_hash.size(), st.hash_at_mark.size(), g_hash_tables.size()});
+                    std::min({hash_marks.size(), st.hash_at_mark.size(), g_hash_tables.size()});
                 const std::size_t start = st.sweep_cursor;
                 const std::size_t end = std::min(hash_n, start + kHashSweepChunk);
                 std::size_t i = start;
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
                     for (; i < sub_end; ++i) {
-                        if (st.seen_hash[i]) {
-                            if (st.seen_hash[i] == 2)
-                                st.seen_hash[i] = 1;
+                        if (hash_marks.is_live(i)) {
+                            hash_marks.promote_in_sweep(i, GcMarkStage::Sweeping);
                             if (g_hash_tables[i] != nullptr) {
                                 ++st.live_hash_units;
                                 st.live_hash_bytes +=
@@ -7385,17 +7483,17 @@ bool Evaluator::reclaim_tw_incremental_step(
                 while (i < end) {
                     const std::size_t sub_end = std::min(end, i + kSweepSubChunk);
                     std::uint64_t chunk_freed = 0;
+                    auto& float_marks = st.marks.marks<HeapKind::Float>();
                     st.live_floats =
                         static_cast<std::size_t>(aura_float_pool_release_unmarked_range(
-                            st.seen_float, st.float_free_at_mark, st.float_mint_limit,
-                            capability_tenant_id_, i, sub_end, &chunk_freed));
-                    if (st.minor_cycle) {
-                        const std::size_t norm_end = std::min(sub_end, st.seen_float.size());
-                        for (std::size_t j = i; j < norm_end; ++j) {
-                            if (st.seen_float[j] == 2)
-                                st.seen_float[j] = 1;
-                        }
-                    }
+                            float_marks, st.float_free_at_mark,
+                            AuraPoolSweepWindow{.mint_limit = st.float_mint_limit,
+                                                .owner_tenant = capability_tenant_id_,
+                                                .begin_idx = i,
+                                                .end_idx = sub_end},
+                            &chunk_freed));
+                    if (st.minor_cycle)
+                        (void)float_marks.promote_range_in_sweep(i, sub_end, GcMarkStage::Sweeping);
                     st.freed_floats += static_cast<std::size_t>(chunk_freed);
                     i = sub_end;
                     if (i < end && !sweep_started_overdue && sweep_deadline_passed())
@@ -7430,19 +7528,10 @@ bool Evaluator::reclaim_tw_incremental_step(
                     // marks they carry to old (1) now: leaving a 2 into the
                     // next minor cycle makes mark_value treat the object as
                     // already traced, skipping its children and card scan.
-                    auto promote_tail = [](std::vector<std::uint8_t>& seen, std::size_t snapshot) {
-                        for (std::size_t i = snapshot; i < seen.size(); ++i) {
-                            if (seen[i] == 2)
-                                seen[i] = 1;
-                        }
-                    };
-                    promote_tail(st.seen_pair, st.pair_sweep_deferred ? 0 : st.n_pairs);
-                    promote_tail(st.seen_vec, st.minor_sweep_vecs ? st.n_vecs : 0);
-                    promote_tail(st.seen_ev_cell, st.minor_sweep_cells ? st.n_cells : 0);
-                    promote_tail(st.seen_string, st.minor_sweep_strings ? st.n_strings : 0);
-                    promote_tail(st.seen_float, st.minor_sweep_floats ? st.n_floats : 0);
-                    promote_tail(st.seen_jit_string, 0);
-                    promote_tail(st.seen_hash, st.minor_sweep_hashes ? st.n_hashes : 0);
+                    // Issue #6134: promote any remaining Mark::Young -> Mark::Old
+                    // across every registered heap and enforce post(all_no_residual_young()).
+                    (void)st.marks.promote_all_young(GcMarkStage::Sweeping);
+                    st.marks.verify_sweep_complete();
                     const auto cur_allocs =
                         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                     const auto cur_bytes =
@@ -7509,7 +7598,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                 // Stage 6: closures, env_frames, JIT pairs, opaques, channels & cycle finalize.
                 // Issue #5924: only a full cycle may free error causes; a
                 // sticky minor cycle does not visit inside old pairs.
-                (void)sweep_primitive_error_store(st.seen_err, st.n_errs, st.err_free_at_mark);
+                (void)sweep_primitive_error_store(st.marks.marks<HeapKind::Error>(), st.n_errs,
+                                                  st.err_free_at_mark);
                 // Issue #5761: with a deferred sink the registry unlink and the
                 // frame clear run after tw_stw_release, matching the full collect.
                 // The freelist is settled here, while the epoch still holds.
@@ -7634,11 +7724,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                     if (aura_pair_gc_armed() &&
                         aura_jit_frames_active() == aura_pair_roots_total_depth()) {
                         const std::uint64_t jit_base = aura_pair_jit_base();
+                        const auto& jit_pair_marks = st.marks.marks<HeapKind::JitPair>();
                         const std::size_t jit_n = std::min<std::size_t>(
                             static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
-                            st.seen_jit_pair.size());
+                            jit_pair_marks.size());
                         for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                            if (st.seen_jit_pair[jx])
+                            if (jit_pair_marks.is_live(jx))
                                 continue;
                             const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
                             PairSlot* jit_slot = g_pair_slots[id];
@@ -7653,8 +7744,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                         }
                         if (!st.minor_cycle) {
                             (void)aura_jit_string_pool_release_unmarked_range(
-                                st.seen_jit_string, st.jit_string_free_at_mark,
-                                st.jit_string_mint_limit, 0, st.n_jit_strings, nullptr);
+                                st.marks.marks<HeapKind::JitString>(), st.jit_string_free_at_mark,
+                                AuraPoolSweepWindow{.mint_limit = st.jit_string_mint_limit,
+                                                    .begin_idx = 0,
+                                                    .end_idx = st.n_jit_strings},
+                                nullptr);
                         }
                     }
 
@@ -7704,11 +7798,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                 std::vector<std::pair<void*, void*>> native_fins;
                 {
                     std::scoped_lock lock(alloc_storage_lock_);
-                    ffi_runtime_.keep_newborn_opaques(st.seen_opaque, st.opaque_gen,
+                    auto& opaque_marks = st.marks.marks<HeapKind::Opaque>();
+                    ffi_runtime_.keep_newborn_opaques(opaque_marks.mut_span(), st.opaque_gen,
                                                       st.opaque_free_at_mark);
-                    ffi_runtime_.mark_live_view_owners(st.seen_opaque);
+                    ffi_runtime_.mark_live_view_owners(opaque_marks.mut_span());
                     native_fins =
-                        ffi_runtime_.take_unreachable_handles(opaque_heap_, st.seen_opaque);
+                        ffi_runtime_.take_unreachable_handles(opaque_heap_, opaque_marks.span());
                 }
                 for (const auto& fp : native_fins)
                     FFIRuntime::run_native_finalizer(fp.first, fp.second);
@@ -7729,26 +7824,24 @@ bool Evaluator::reclaim_tw_incremental_step(
                 {
                     const std::size_t live_pairs_cur = pairs_.size();
                     const std::size_t live_str_cur = string_heap_.size();
+                    st.marks.verify_sweep_complete();
+                    auto& pair_marks = st.marks.marks<HeapKind::Pair>();
+                    auto& str_marks = st.marks.marks<HeapKind::String>();
                     if (sticky_eval_enabled()) {
-                        if (st.seen_pair.size() > live_pairs_cur)
-                            st.seen_pair.resize(live_pairs_cur);
-                        if (st.seen_string.size() > live_str_cur)
-                            st.seen_string.resize(live_str_cur);
+                        pair_marks.trim_to(live_pairs_cur);
+                        str_marks.trim_to(live_str_cur);
                     } else {
-                        if (st.seen_pair.capacity() >= 1024uz * 1024 &&
-                            st.seen_pair.capacity() >
+                        if (pair_marks.capacity() >= 1024uz * 1024 &&
+                            pair_marks.capacity() >
                                 std::max<std::size_t>(live_pairs_cur * 4,
                                                       4 * kIncrementalPairSeenHeadroom)) {
-                            st.seen_pair.clear();
-                            st.seen_pair.shrink_to_fit();
+                            pair_marks.release_memory();
                             st.pair_free_at_mark.clear();
                             st.pair_free_at_mark.shrink_to_fit();
                         }
-                        if (st.seen_string.capacity() >= 1024uz * 1024 &&
-                            st.seen_string.capacity() >
-                                std::max<std::size_t>(live_str_cur * 4, 65536)) {
-                            st.seen_string.clear();
-                            st.seen_string.shrink_to_fit();
+                        if (str_marks.capacity() >= 1024uz * 1024 &&
+                            str_marks.capacity() > std::max<std::size_t>(live_str_cur * 4, 65536)) {
+                            str_marks.release_memory();
                             st.free_at_mark.clear();
                             st.free_at_mark.shrink_to_fit();
                         }
@@ -7982,8 +8075,7 @@ std::vector<std::uint8_t> Evaluator::primitive_error_free_snapshot(std::size_t& 
     return flags;
 }
 
-std::size_t Evaluator::sweep_primitive_error_store(const std::vector<std::uint8_t>& seen,
-                                                   std::size_t n,
+std::size_t Evaluator::sweep_primitive_error_store(const GcMarkArray& seen, std::size_t n,
                                                    const std::vector<std::uint8_t>& free_at_mark) {
     std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
     if (!primitive_error_state_)
@@ -7995,7 +8087,7 @@ std::size_t Evaluator::sweep_primitive_error_store(const std::vector<std::uint8_
     const std::size_t limit = std::min({n, error_values_.size(), seen.size()});
     std::size_t freed = 0;
     for (std::size_t i = 1; i < limit; ++i) {
-        if (seen[i])
+        if (seen.is_live(i))
             continue;
         if (i < free_at_mark.size() && free_at_mark[i])
             continue;
@@ -9148,8 +9240,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                 file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
                 if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                     [[unlikely]] {
-                    if (sidx < inc_gc_->seen_string.size())
-                        inc_gc_->seen_string[sidx] = 1;
+                    if (sidx < inc_gc_->marks.marks<HeapKind::String>().size())
+                        inc_gc_->marks.marks<HeapKind::String>().mark_barrier_live(sidx, Mark::Old);
                     if (sidx < inc_gc_->free_at_mark.size())
                         inc_gc_->free_at_mark[sidx] = 1;
                 }
@@ -9240,8 +9332,9 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                         [[unlikely]] {
                         std::scoped_lock slock(alloc_storage_lock_);
-                        if (hidx < inc_gc_->seen_hash.size())
-                            inc_gc_->seen_hash[hidx] = 1;
+                        if (hidx < inc_gc_->marks.marks<HeapKind::Hash>().size())
+                            inc_gc_->marks.marks<HeapKind::Hash>().mark_barrier_live(hidx,
+                                                                                     Mark::Old);
                     }
                 }
                 if (hidx < g_hash_tables.size() && g_hash_tables[hidx]) {
@@ -9383,9 +9476,10 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 const auto id = static_cast<std::size_t>(c->ids[i]);
                 if (pairs_.owner_at(id) == fid) {
                     pairs_.set_owner(id, 0);
-                    if (clear_sticky_idle && id < sticky_st->seen_pair.size() &&
-                        sticky_st->seen_pair[id] != 0) {
-                        sticky_st->seen_pair[id] = 0;
+                    if (clear_sticky_idle && id < sticky_st->marks.marks<HeapKind::Pair>().size() &&
+                        sticky_st->marks.marks<HeapKind::Pair>().is_live(id)) {
+                        sticky_st->marks.marks<HeapKind::Pair>().clear_in_sweep(id,
+                                                                                GcMarkStage::Idle);
                         if (sticky_st->sticky_old_pairs > 0)
                             --sticky_st->sticky_old_pairs;
                     }
@@ -9397,8 +9491,9 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                         }
                         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                             [[unlikely]] {
-                            if (id < inc_gc_->seen_pair.size())
-                                inc_gc_->seen_pair[id] = 0;
+                            if (id < inc_gc_->marks.marks<HeapKind::Pair>().size())
+                                inc_gc_->marks.marks<HeapKind::Pair>().clear_in_sweep(
+                                    id, GcMarkStage::Sweeping);
                             if (id < inc_gc_->pair_free_at_mark.size())
                                 inc_gc_->pair_free_at_mark[id] = 1;
                         }
@@ -9418,16 +9513,18 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 const auto id = static_cast<std::size_t>(c->ids[i]);
                 if (id < vector_arena_owner_.size() && vector_arena_owner_[id] == fid) {
                     vector_arena_owner_[id] = 0;
-                    if (clear_sticky_idle && id < sticky_st->seen_vec.size())
-                        sticky_st->seen_vec[id] = 0;
+                    if (clear_sticky_idle && id < sticky_st->marks.marks<HeapKind::Vector>().size())
+                        sticky_st->marks.marks<HeapKind::Vector>().clear_in_sweep(
+                            id, GcMarkStage::Idle);
                     if (id < vector_heap_.size()) {
                         vector_slot(VectorSlotId::from_size(id)).clear();
                         if (vector_on_freelist_.size() <= id)
                             vector_on_freelist_.resize(id + 1, 0);
                         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                             [[unlikely]] {
-                            if (id < inc_gc_->seen_vec.size())
-                                inc_gc_->seen_vec[id] = 0;
+                            if (id < inc_gc_->marks.marks<HeapKind::Vector>().size())
+                                inc_gc_->marks.marks<HeapKind::Vector>().clear_in_sweep(
+                                    id, GcMarkStage::Sweeping);
                             if (id < inc_gc_->vec_free_at_mark.size())
                                 inc_gc_->vec_free_at_mark[id] = 1;
                         }
@@ -9447,14 +9544,16 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 const auto id = static_cast<std::size_t>(c->ids[i]);
                 if (cells_.owner_at(id) == fid) {
                     cells_.set_owner(id, 0);
-                    if (clear_sticky_idle && id < sticky_st->seen_ev_cell.size())
-                        sticky_st->seen_ev_cell[id] = 0;
+                    if (clear_sticky_idle && id < sticky_st->marks.marks<HeapKind::Cell>().size())
+                        sticky_st->marks.marks<HeapKind::Cell>().clear_in_sweep(id,
+                                                                                GcMarkStage::Idle);
                     if (id < cells_.size()) {
                         (void)cells_.store_slot(CellSlotId::from_size(id), voidv);
                         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                             [[unlikely]] {
-                            if (id < inc_gc_->seen_ev_cell.size())
-                                inc_gc_->seen_ev_cell[id] = 0;
+                            if (id < inc_gc_->marks.marks<HeapKind::Cell>().size())
+                                inc_gc_->marks.marks<HeapKind::Cell>().clear_in_sweep(
+                                    id, GcMarkStage::Sweeping);
                             if (id < inc_gc_->cell_free_at_mark.size())
                                 inc_gc_->cell_free_at_mark[id] = 1;
                         }
@@ -9474,8 +9573,9 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                 const auto id = static_cast<std::size_t>(c->ids[i]);
                 if (id != 0 && id < string_arena_owner_.size() && string_arena_owner_[id] == fid) {
                     string_arena_owner_[id] = 0;
-                    if (clear_sticky_idle && id < sticky_st->seen_string.size())
-                        sticky_st->seen_string[id] = 0;
+                    if (clear_sticky_idle && id < sticky_st->marks.marks<HeapKind::String>().size())
+                        sticky_st->marks.marks<HeapKind::String>().clear_in_sweep(
+                            id, GcMarkStage::Idle);
                     dead_strings.push_back(id);
                     if (id < string_slot_tenants_.size())
                         string_slot_tenants_[id] = 0;
@@ -9485,8 +9585,9 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr) [[unlikely]] {
             // Protect slots released by arena pop mid-cycle if re-minted before sweep.
             for (const std::size_t sid : dead_strings) {
-                if (sid < inc_gc_->seen_string.size())
-                    inc_gc_->seen_string[sid] = 0;
+                if (sid < inc_gc_->marks.marks<HeapKind::String>().size())
+                    inc_gc_->marks.marks<HeapKind::String>().clear_in_sweep(sid,
+                                                                            GcMarkStage::Sweeping);
                 if (sid < inc_gc_->free_at_mark.size())
                     inc_gc_->free_at_mark[sid] = 1;
             }
@@ -9507,8 +9608,9 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                     hash_arena_owner_[hidx] = 0;
                     if (sticky_eval_enabled() && inc_gc_ != nullptr && inc_gc_->sticky_valid &&
                         !inc_gc_active_.load(std::memory_order_acquire) &&
-                        hidx < inc_gc_->seen_hash.size()) {
-                        inc_gc_->seen_hash[hidx] = 0;
+                        hidx < inc_gc_->marks.marks<HeapKind::Hash>().size()) {
+                        inc_gc_->marks.marks<HeapKind::Hash>().clear_in_sweep(hidx,
+                                                                              GcMarkStage::Idle);
                     }
                     if (hidx < g_hash_tables.size() && g_hash_tables[hidx] != nullptr) {
                         {
@@ -9527,8 +9629,9 @@ types::EvalValue Evaluator::exit_request_arena(aura::req_arena::RequestArenaFram
                             hash_on_freelist_.resize(hidx + 1, 0);
                         if (inc_gc_active_.load(std::memory_order_relaxed) && inc_gc_ != nullptr)
                             [[unlikely]] {
-                            if (hidx < inc_gc_->seen_hash.size())
-                                inc_gc_->seen_hash[hidx] = 0;
+                            if (hidx < inc_gc_->marks.marks<HeapKind::Hash>().size())
+                                inc_gc_->marks.marks<HeapKind::Hash>().clear_in_sweep(
+                                    hidx, GcMarkStage::Sweeping);
                             if (hidx < inc_gc_->hash_at_mark.size())
                                 inc_gc_->hash_at_mark[hidx] = nullptr;
                         }

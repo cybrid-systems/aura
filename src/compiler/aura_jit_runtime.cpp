@@ -9357,27 +9357,27 @@ extern "C" std::uint64_t aura_float_pool_mint_limit() {
 // serve session's boxes are left alone). Slots already free, re-minted since
 // the mark, or newborn are skipped. Returns the live slot count (high-water
 // minus the free list) for the reclaim trigger basis.
-extern "C" std::uint64_t aura_float_pool_release_unmarked(
-    const std::vector<std::uint8_t>& seen, // NOLINT(bugprone-easily-swappable-parameters)
-    const std::vector<std::uint8_t>& free_at_mark, std::uint64_t mint_limit,
-    std::uint64_t owner_tenant) {
+extern "C" std::uint64_t
+aura_float_pool_release_unmarked(const aura::compiler::GcMarkArray& seen,
+                                 const std::vector<std::uint8_t>& free_at_mark,
+                                 AuraPoolSweepWindow window) {
     std::scoped_lock lock(g_float_pool_mtx);
     const std::size_t limit =
         std::min(seen.size(), g_float_pool_size.load(std::memory_order_relaxed));
     for (std::size_t i = 0; i < limit; ++i) {
-        if (seen[i])
+        if (seen.is_live(i))
             continue; // still referenced
-        if (i < g_float_tenants.size() && g_float_tenants[i] != owner_tenant)
+        if (i < g_float_tenants.size() && g_float_tenants[i] != window.owner_tenant)
             continue; // not this evaluator's box
         if (i < free_at_mark.size() && free_at_mark[i])
             continue; // already free (or re-minted since the mark)
         if (i < g_float_on_freelist.size() && g_float_on_freelist[i])
             continue; // already on the free list
-        if (i < g_float_mint_serial.size() && g_float_mint_serial[i] > mint_limit)
+        if (i < g_float_mint_serial.size() && g_float_mint_serial[i] > window.mint_limit)
             continue; // newborn: minted after the mark collected its roots
         if (i < g_float_on_freelist.size())
             g_float_on_freelist[i] = 1;
-        g_float_free_by_owner[owner_tenant].push_back(i);
+        g_float_free_by_owner[window.owner_tenant].push_back(i);
         ++g_float_free_count;
     }
     const std::size_t total = g_float_pool_size.load(std::memory_order_relaxed);
@@ -9386,29 +9386,28 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked(
 }
 
 // Issue #5715: bounded-range float pool sweep for incremental GC slices.
-extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
-    const std::vector<std::uint8_t>& seen, // NOLINT(bugprone-easily-swappable-parameters)
-    const std::vector<std::uint8_t>& free_at_mark, std::uint64_t mint_limit,
-    std::uint64_t owner_tenant, std::size_t begin_idx, std::size_t end_idx,
-    std::uint64_t* out_freed) {
+extern "C" std::uint64_t
+aura_float_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
+                                       const std::vector<std::uint8_t>& free_at_mark,
+                                       AuraPoolSweepWindow window, std::uint64_t* out_freed) {
     std::scoped_lock lock(g_float_pool_mtx);
     const std::size_t n =
-        std::min({end_idx, seen.size(), g_float_pool_size.load(std::memory_order_relaxed)});
+        std::min({window.end_idx, seen.size(), g_float_pool_size.load(std::memory_order_relaxed)});
     std::uint64_t freed = 0;
-    for (std::size_t i = begin_idx; i < n; ++i) {
-        if (seen[i])
+    for (std::size_t i = window.begin_idx; i < n; ++i) {
+        if (seen.is_live(i))
             continue;
-        if (i < g_float_tenants.size() && g_float_tenants[i] != owner_tenant)
+        if (i < g_float_tenants.size() && g_float_tenants[i] != window.owner_tenant)
             continue;
         if (i < free_at_mark.size() && free_at_mark[i])
             continue;
         if (i < g_float_on_freelist.size() && g_float_on_freelist[i])
             continue;
-        if (i < g_float_mint_serial.size() && g_float_mint_serial[i] > mint_limit)
+        if (i < g_float_mint_serial.size() && g_float_mint_serial[i] > window.mint_limit)
             continue;
         if (i < g_float_on_freelist.size())
             g_float_on_freelist[i] = 1;
-        g_float_free_by_owner[owner_tenant].push_back(i);
+        g_float_free_by_owner[window.owner_tenant].push_back(i);
         ++g_float_free_count;
         ++freed;
     }
@@ -9818,28 +9817,27 @@ extern "C" void aura_jit_string_pool_touch(std::int64_t val) noexcept {
 }
 
 extern "C" std::uint64_t
-aura_jit_string_pool_release_unmarked_range(const std::vector<std::uint8_t>& seen,
+aura_jit_string_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
                                             const std::vector<std::uint8_t>& free_at_mark,
-                                            std::uint64_t mint_limit, std::size_t begin_idx,
-                                            std::size_t end_idx, std::uint64_t* out_freed) {
+                                            AuraPoolSweepWindow window, std::uint64_t* out_freed) {
     // Issue #6109: 1-cycle grace bound. Only sweep slots whose mint_serial <=
     // the previous cycle's mint_limit while advancing the watermark to
     // mint_limit. Closes the register-handoff window between JIT emit_ret
     // (aura_pair_roots_pop) and tier_run_4682_ storing rv into its rooted
     // return slot, while keeping #6013 memory bounded.
     const std::uint64_t prev_limit =
-        g_string_sweep_prev_mint_limit.exchange(mint_limit, std::memory_order_acq_rel);
-    const std::uint64_t sweep_limit = std::min(mint_limit, prev_limit);
+        g_string_sweep_prev_mint_limit.exchange(window.mint_limit, std::memory_order_acq_rel);
+    const std::uint64_t sweep_limit = std::min(window.mint_limit, prev_limit);
     if (sweep_limit == 0) {
         if (out_freed != nullptr)
             *out_freed = 0;
         return 0;
     }
     const std::size_t cur_size = g_string_pool_size.load(std::memory_order_acquire);
-    const std::size_t n = std::min({end_idx, seen.size(), cur_size});
+    const std::size_t n = std::min({window.end_idx, seen.size(), cur_size});
     std::vector<std::size_t> newly_freed;
-    for (std::size_t i = begin_idx; i < n; ++i) {
-        if (seen[i])
+    for (std::size_t i = window.begin_idx; i < n; ++i) {
+        if (seen.is_live(i))
             continue;
         if (i < free_at_mark.size() && free_at_mark[i])
             continue;

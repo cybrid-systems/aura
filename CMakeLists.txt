@@ -3773,6 +3773,11 @@ aura_add_issue_test(test_gc_liveness_verify)
 aura_issue_test_link_light(test_gc_liveness_verify)
 add_dependencies(all_test_issue_targets test_gc_liveness_verify)
 
+# Issue #6134: HeapKind + GcHeapTraits registry & Mark tri-state contracts.
+aura_add_issue_test(test_gc_heap_registry)
+aura_issue_test_link_light(test_gc_heap_registry)
+add_dependencies(all_test_issue_targets test_gc_heap_registry)
+
 # Issue #6133: capacity exhaustion explicit errors + narrow packing boundaries.
 aura_add_issue_test(test_capacity_exhaustion_explicit_errors)
 aura_issue_test_link_light(test_capacity_exhaustion_explicit_errors)

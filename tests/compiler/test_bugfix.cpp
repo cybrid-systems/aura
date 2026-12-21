@@ -3,6 +3,7 @@
 
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
+#include "compiler/gc_heap_registry.hh"
 
 #include "compiler/value_tags.h" // Issue #4532: ffi closure id namespace helpers
 
@@ -430,11 +431,11 @@ int run_test_bugfix() {
         rt.recycle_opaque_slot(oh, aura::compiler::types::pack_opaque_index(1, 0));
         CHECK(rt.mint_opaque_slot(oh, &e) != ~std::uint64_t{0},
               "5868: slot 1 is freed and reused during the mark");
-        std::vector<std::uint8_t> seen(3, 0);
+        std::vector<aura::compiler::Mark> seen(3, aura::compiler::Mark::Dead);
         rt.keep_newborn_opaques(seen, gen_at_mark, free_at_mark);
-        CHECK(seen[0] != 0, "5868: free-at-mark opaque is kept");
-        CHECK(seen[1] != 0, "5868: generation-changed opaque is kept");
-        CHECK(seen[2] == 0, "5868: unchanged live opaque is not force-kept");
+        CHECK(aura::compiler::is_live(seen[0]), "5868: free-at-mark opaque is kept");
+        CHECK(aura::compiler::is_live(seen[1]), "5868: generation-changed opaque is kept");
+        CHECK(aura::compiler::is_dead(seen[2]), "5868: unchanged live opaque is not force-kept");
     }
 
     if (::aura::test::g_failed)

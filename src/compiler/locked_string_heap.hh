@@ -58,6 +58,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include "compiler/gc_heap_registry.hh"
 #include <memory>
 #include <memory_resource>
 #include <mutex>
@@ -1369,7 +1370,7 @@ public:
     // Sweeps slots in [max(1, begin_idx), min(end_idx, seen.size(), v_.size())).
     // Returns {live_in_range, freed_in_range}.
     std::pair<std::size_t, std::size_t>
-    release_unmarked_range(const std::vector<std::uint8_t>& seen,
+    release_unmarked_range(std::span<const aura::compiler::Mark> seen,
                            const std::vector<std::uint8_t>& free_at_mark, std::size_t begin_idx,
                            std::size_t end_idx, std::vector<std::uint64_t>* tenants = nullptr,
                            const std::vector<std::uint64_t>* arena_owners = nullptr,
@@ -1380,7 +1381,7 @@ public:
         std::size_t live = 0;
         std::size_t freed = 0;
         for (std::size_t i = start; i < limit; ++i) {
-            if (seen[i] ||
+            if (aura::compiler::is_live(seen[i]) ||
                 (arena_owners != nullptr && i < arena_owners->size() && (*arena_owners)[i] != 0) ||
                 (mint_limit != UINT64_MAX && i < mint_serial_.size() &&
                  mint_serial_[i] > mint_limit)) {
@@ -1417,7 +1418,7 @@ public:
     // at snapshot time are left alone (they are on the free list
     // already, or a concurrent mint re-used them). Returns the
     // number of slots that are still live after the release.
-    std::size_t release_unmarked(const std::vector<std::uint8_t>& seen,
+    std::size_t release_unmarked(std::span<const aura::compiler::Mark> seen,
                                  const std::vector<std::uint8_t>& free_at_mark,
                                  std::uint64_t mint_limit = UINT64_MAX) {
         Guard g(mu_, lock_observer_);
@@ -1426,7 +1427,7 @@ public:
         for (std::size_t i = 1; i < n; ++i) {
             // Slot 0 is the immortal empty string (the default error
             // cause sentinel) — it is never released.
-            if (seen[i]) {
+            if (aura::compiler::is_live(seen[i])) {
                 ++live;
                 continue;
             }

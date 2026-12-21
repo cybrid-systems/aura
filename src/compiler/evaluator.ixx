@@ -9187,13 +9187,11 @@ public:
     // remapping live ids. The caller holds alloc_storage_lock_ and passes the
     // mark snapshot size; a slot minted after that snapshot is newborn and is
     // never truncated. No-op when a compact remap is live (serve path).
-    void trim_pair_tail_after_reclaim(std::span<const std::uint8_t> seen_pair,
-                                      std::size_t marked_pairs,
+    void trim_pair_tail_after_reclaim(std::span<const Mark> seen_pair, std::size_t marked_pairs,
                                       std::size_t known_keep = static_cast<std::size_t>(-1));
     // Issue #5738: drop dead trailing vector slots and shrink oversized vector_heap_
     // capacity after a mark/sweep without moving any live vector id.
-    void trim_vector_tail_after_reclaim(std::span<const std::uint8_t> seen_vec,
-                                        std::size_t marked_vecs);
+    void trim_vector_tail_after_reclaim(std::span<const Mark> seen_vec, std::size_t marked_vecs);
     // Walk the parent chain starting from `start`, calling
     // `f(EnvId, const EnvFrame&)` for each frame including
     // `start`. Stops when `f` returns false (early exit) or the
@@ -14263,7 +14261,7 @@ public:
     // so the slot is not arena-owned. A sweep that keeps an arena pair must
     // keep the strings that pair names even when the mark did not reach it.
     // Caller holds alloc_storage_lock_.
-    void shade_arena_pair_strings(std::vector<std::uint8_t>& seen_string) noexcept {
+    void shade_arena_pair_strings(GcMarkArray& seen_string) noexcept {
         // Issue #5739 follow-up: only an arena-owned pair can name a shared
         // string the arena keeps alive (#5790). Walking every pair slot made
         // each sweep slice pay size() owner-atomics on heaps with no arena
@@ -14276,39 +14274,39 @@ public:
                 const auto car_index = static_cast<std::size_t>(
                     types::as_string_idx(pairs_.load_car(PairSlotId::from_size(pair_index))));
                 if (car_index > 0 && car_index < seen_string.size())
-                    seen_string[car_index] = 1;
+                    seen_string.mark_barrier_live(car_index, Mark::Old);
             }
             if (types::is_string(pairs_.load_cdr(PairSlotId::from_size(pair_index)))) {
                 const auto cdr_index = static_cast<std::size_t>(
                     types::as_string_idx(pairs_.load_cdr(PairSlotId::from_size(pair_index))));
                 if (cdr_index > 0 && cdr_index < seen_string.size())
-                    seen_string[cdr_index] = 1;
+                    seen_string.mark_barrier_live(cdr_index, Mark::Old);
             }
         });
     }
     // Issue #4608: release the string slots the reclaim proved
-    // unreachable. seen_string[i] != 0 means slot i is still
+    // unreachable. seen_string.is_live(i) means slot i is still
     // referenced; free_at_mark is the free-slot snapshot taken when
     // the mark started (a slot that was already free — or re-minted
     // since the mark — is left alone). The #4428 owner record is
     // reset with the slot, so a reused slot never carries the old
     // owner's tenant. Returns the number of live string slots.
-    std::size_t release_unreachable_string_slots(const std::vector<std::uint8_t>& seen_string,
+    std::size_t release_unreachable_string_slots(const GcMarkArray& seen_string,
                                                  const std::vector<std::uint8_t>& free_at_mark) {
         std::scoped_lock lock(alloc_storage_lock_);
         // Issue #5714: protect slots currently owned by a live request arena
         // from global STW sweep — the arena bulk-releases them on pop.
         // Issue #5790: also pins strings named by an arena pair (interned
         // shared slots are not themselves arena-owned).
-        std::vector<std::uint8_t> effective_seen = seen_string;
+        GcMarkArray effective_seen = seen_string;
         shade_arena_pair_strings(effective_seen);
         const std::size_t lim = std::min(effective_seen.size(), string_arena_owner_.size());
         for (std::size_t i = 0; i < lim; ++i) {
             if (string_arena_owner_[i] != 0)
-                effective_seen[i] = 1;
+                effective_seen.mark_barrier_live(i, Mark::Old);
         }
-        const auto live =
-            string_heap_.release_unmarked(effective_seen, free_at_mark, string_mint_limit_at_mark_);
+        const auto live = string_heap_.release_unmarked(effective_seen.span(), free_at_mark,
+                                                        string_mint_limit_at_mark_);
         const auto n = std::min(string_slot_tenants_.size(), string_heap_.size());
         for (std::size_t i = 0; i < n; ++i) {
             if (string_heap_.slot_is_free(i))
@@ -14436,7 +14434,7 @@ public:
     // Issue #4613 / #5737: release the hash tables the mark proved unreachable.
     // Returns the live hash table object count, and optionally writes their exact
     // byte footprint into out_live_bytes for the separate byte-budget trigger.
-    std::size_t release_unreachable_hash_tables(const std::vector<std::uint8_t>& seen_hash,
+    std::size_t release_unreachable_hash_tables(const GcMarkArray& seen_hash,
                                                 const std::vector<FlatHashTable*>& at_mark,
                                                 std::uint64_t mint_serial_limit,
                                                 std::uint64_t* out_live_bytes = nullptr) {
@@ -14446,7 +14444,7 @@ public:
         std::uint64_t live_bytes = 0;
         const auto n = std::min(std::min(seen_hash.size(), at_mark.size()), g_hash_tables.size());
         for (std::size_t i = 0; i < n; ++i) {
-            if (seen_hash[i]) {
+            if (seen_hash.is_live(i)) {
                 if (g_hash_tables[i] != nullptr) {
                     ++live_tables;
                     live_bytes += FlatHashTable::total_bytes(g_hash_tables[i]->capacity);
@@ -22269,7 +22267,7 @@ public:
     // Issue #5924: free every unmarked slot below n that was not already free
     // when the mark started. Returns the number of slots reclaimed; the
     // parallel location / kind tables are cleared with each slot.
-    std::size_t sweep_primitive_error_store(const std::vector<std::uint8_t>& seen, std::size_t n,
+    std::size_t sweep_primitive_error_store(const GcMarkArray& seen, std::size_t n,
                                             const std::vector<std::uint8_t>& free_at_mark);
     // Issue #4855: remember WHERE an error value was produced. The location
     // is written by the first (innermost) producer and never overwritten,

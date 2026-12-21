@@ -2495,10 +2495,10 @@ FFIRuntime::drain_native_finalizers(const std::vector<void*>& oh) {
     return out;
 }
 
-void FFIRuntime::mark_live_view_owners(std::vector<std::uint8_t>& seen) const {
+void FFIRuntime::mark_live_view_owners(std::span<aura::compiler::Mark> seen) const {
     const auto n = std::min(native_views_.extent(), seen.size());
     for (std::size_t slot = 0; slot < n; ++slot) {
-        if (seen[slot] == 0)
+        if (aura::compiler::is_dead(seen[slot]))
             continue;
         const auto* found = native_views_.find(slot);
         if (found == nullptr)
@@ -2508,18 +2508,18 @@ void FFIRuntime::mark_live_view_owners(std::vector<std::uint8_t>& seen) const {
             continue;
         if (opaque_generation_at(v.owner) != v.owner_gen)
             continue;
-        seen[v.owner] = 1;
+        seen[v.owner] = aura::compiler::Mark::Old;
     }
 }
 
 std::vector<std::pair<void*, void*>>
 FFIRuntime::take_unreachable_handles(std::vector<void*>& oh,
-                                     const std::vector<std::uint8_t>& seen) {
+                                     std::span<const aura::compiler::Mark> seen) {
     std::vector<std::size_t> doomed;
     doomed.reserve(native_handles_.size());
     for (const auto& [slot, h] : native_handles_) {
         (void)h;
-        if (slot >= seen.size() || seen[slot] != 0)
+        if (slot >= seen.size() || aura::compiler::is_live(seen[slot]))
             continue;
         doomed.push_back(slot);
     }
@@ -2545,11 +2545,11 @@ FFIRuntime::take_unreachable_handles(std::vector<void*>& oh,
 }
 
 std::size_t FFIRuntime::recycle_unreachable_views(std::vector<void*>& handles,
-                                                  const std::vector<std::uint8_t>& seen) {
+                                                  std::span<const aura::compiler::Mark> seen) {
     std::vector<std::size_t> doomed;
     const auto n_views = std::min(native_views_.extent(), seen.size());
     for (std::size_t slot = 0; slot < n_views; ++slot) {
-        if (seen[slot] == 0 && native_views_.find(slot) != nullptr)
+        if (aura::compiler::is_dead(seen[slot]) && native_views_.find(slot) != nullptr)
             doomed.push_back(slot);
     }
     std::size_t n = 0;

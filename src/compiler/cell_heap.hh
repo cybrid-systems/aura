@@ -21,6 +21,9 @@
 #include <stdexcept>
 #include <vector>
 
+#ifndef AURA_COMPILER_GC_HEAP_REGISTRY_HH
+#include "compiler/gc_heap_registry.hh"
+#endif
 #include "compiler/gc_slab_header.hh"
 #include "compiler/slot_index.hh"
 #include "core/region_heap.hh"
@@ -229,7 +232,7 @@ public:
     // candidates (mirror/registry pin check). Dead slots are blanked to void
     // and appended to `reuse` (the caller's cell_reuse_eval_).
     template <class IsPinnedFn>
-    std::size_t reclaim_unmarked_cells(std::uint8_t* seen, std::size_t n,
+    std::size_t reclaim_unmarked_cells(aura::compiler::Mark* seen, std::size_t n,
                                        std::vector<std::size_t>& reuse,
                                        IsPinnedFn&& is_pinned) noexcept {
         std::size_t live = 0;
@@ -257,14 +260,14 @@ public:
                 for (std::size_t k = 0; k < count; ++k) {
                     const std::size_t local = word_start + k;
                     const std::size_t idx = base + local;
-                    bool is_live =
-                        seen[idx] != 0 || blk->owners[local].load(std::memory_order_relaxed) != 0;
+                    bool is_live = seen[idx] != aura::compiler::Mark::Dead ||
+                                   blk->owners[local].load(std::memory_order_relaxed) != 0;
                     if (!is_live && is_pinned(idx))
                         is_live = true;
                     if (is_live) {
-                        if (seen[idx] == 0 &&
+                        if (seen[idx] == aura::compiler::Mark::Dead &&
                             blk->owners[local].load(std::memory_order_relaxed) == 0)
-                            seen[idx] = 1;
+                            seen[idx] = aura::compiler::Mark::Old;
                         live_mask |= (std::uint64_t{1} << k);
                     } else {
                         dead_mask |= (std::uint64_t{1} << k);
@@ -457,7 +460,10 @@ public:
         const Block* b = block_at(i);
         return b != nullptr && b->header.pin_get(i & kBlockMask);
     }
-    void set_slot_mark(std::size_t i, std::uint8_t mark) const noexcept {
+    void set_slot_mark(std::size_t i, aura::compiler::Mark mark) const noexcept {
+        set_slot_mark_raw(i, aura::compiler::mark_to_u8(mark));
+    }
+    void set_slot_mark_raw(std::size_t i, std::uint8_t mark) const noexcept {
         Block* b = block_at_mut(i);
         if (b == nullptr)
             return;

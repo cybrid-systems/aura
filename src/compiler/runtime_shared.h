@@ -8,6 +8,8 @@
 #include <mutex>
 #include <vector>
 
+#include "compiler/gc_heap_registry.hh"
+
 // Issue #6008: the hash registry (g_hash_tables / g_hash_tenants) is
 // process-global, so every Evaluator must serialize on the SAME mutex.
 // This is a recursive mutex because GC/mint helpers re-enter the registry
@@ -287,15 +289,21 @@ extern "C" std::uint64_t aura_jit_float_pool_size();
 extern "C" void aura_float_pool_free_snapshot(std::vector<std::uint8_t>& out);
 extern "C" std::uint64_t aura_float_pool_high_water();
 extern "C" std::uint64_t aura_float_pool_mint_limit();
+struct AuraPoolSweepWindow {
+    std::uint64_t mint_limit = 0;
+    std::uint64_t owner_tenant = 0;
+    std::size_t begin_idx = 0;
+    std::size_t end_idx = 0;
+};
 extern "C" std::uint64_t
-aura_float_pool_release_unmarked(const std::vector<std::uint8_t>& seen,
+aura_float_pool_release_unmarked(const aura::compiler::GcMarkArray& seen,
                                  const std::vector<std::uint8_t>& free_at_mark,
-                                 std::uint64_t mint_limit, std::uint64_t owner_tenant);
+                                 AuraPoolSweepWindow window);
 // Issue #5715: bounded-range float pool sweep for incremental GC slices.
-extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
-    const std::vector<std::uint8_t>& seen, const std::vector<std::uint8_t>& free_at_mark,
-    std::uint64_t mint_limit, std::uint64_t owner_tenant, std::size_t begin_idx,
-    std::size_t end_idx, std::uint64_t* out_freed);
+extern "C" std::uint64_t
+aura_float_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
+                                       const std::vector<std::uint8_t>& free_at_mark,
+                                       AuraPoolSweepWindow window, std::uint64_t* out_freed);
 
 // Issue #6013: JIT string pool bounded reclaim. Slot 0+ indexes are encoded
 // in v2 string values; the evaluator GC marks JIT roots/JIT pair slots into
@@ -303,9 +311,10 @@ extern "C" std::uint64_t aura_float_pool_release_unmarked_range(
 extern "C" std::uint64_t aura_jit_pool_size();
 extern "C" void aura_jit_string_pool_free_snapshot(std::vector<std::uint8_t>& out);
 extern "C" std::uint64_t aura_jit_string_pool_mint_limit();
-extern "C" std::uint64_t aura_jit_string_pool_release_unmarked_range(
-    const std::vector<std::uint8_t>& seen, const std::vector<std::uint8_t>& free_at_mark,
-    std::uint64_t mint_limit, std::size_t begin_idx, std::size_t end_idx, std::uint64_t* out_freed);
+extern "C" std::uint64_t
+aura_jit_string_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
+                                            const std::vector<std::uint8_t>& free_at_mark,
+                                            AuraPoolSweepWindow window, std::uint64_t* out_freed);
 // Issue #6109: refresh mint_serial on a live JIT string pool slot after
 // storing it into a registered root slot so concurrent GC sweep cannot
 // reclaim it across the JIT/evaluator boundary.

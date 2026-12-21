@@ -13,6 +13,9 @@
 #include <stdexcept>
 #include <vector>
 
+#ifndef AURA_COMPILER_GC_HEAP_REGISTRY_HH
+#include "compiler/gc_heap_registry.hh"
+#endif
 #ifndef AURA_COMPILER_GC_SLAB_HEADER_HH
 #include "compiler/gc_slab_header.hh"
 #endif
@@ -429,7 +432,7 @@ public:
     // runs only for slots that were live before this sweep and are now freed
     // (the JIT g_pair_slots mirror must be zeroed for those).
     template <class MirrorVoidFn>
-    std::size_t reclaim_unmarked_pairs(std::uint8_t* seen, std::size_t n,
+    std::size_t reclaim_unmarked_pairs(aura::compiler::Mark* seen, std::size_t n,
                                        std::vector<std::size_t>& reuse, MirrorVoidFn&& mirror_void,
                                        std::size_t* out_keep = nullptr) noexcept {
         const std::size_t published = published_.load(std::memory_order_acquire);
@@ -456,9 +459,10 @@ public:
                 for (std::size_t k = 0; k < count; ++k) {
                     const std::size_t local = word_start + k;
                     const std::size_t idx = base + local;
-                    if (seen[idx] != 0 || blk->owners[local].load(std::memory_order_relaxed) != 0) {
-                        if (seen[idx] == 0)
-                            seen[idx] = 1;
+                    if (seen[idx] != aura::compiler::Mark::Dead ||
+                        blk->owners[local].load(std::memory_order_relaxed) != 0) {
+                        if (seen[idx] == aura::compiler::Mark::Dead)
+                            seen[idx] = aura::compiler::Mark::Old;
                         ++live;
                         highest_live_end = idx + 1;
                     }
@@ -506,7 +510,7 @@ public:
                     const std::size_t local = word_start + k;
                     const std::size_t idx = base + local;
                     const bool is_swept = (swept_valid & (std::uint64_t{1} << k)) != 0;
-                    const bool is_live = !is_swept || seen[idx] != 0;
+                    const bool is_live = !is_swept || seen[idx] != aura::compiler::Mark::Dead;
                     if (is_live) {
                         ++live_in_word;
                         continue;
@@ -765,7 +769,10 @@ public:
         const Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
         return blk != nullptr ? blk->header.card_dirty_mask.load(std::memory_order_acquire) : 0;
     }
-    void set_slot_mark(std::size_t idx, std::uint8_t mark) const noexcept {
+    void set_slot_mark(std::size_t idx, aura::compiler::Mark mark) const noexcept {
+        set_slot_mark_raw(idx, aura::compiler::mark_to_u8(mark));
+    }
+    void set_slot_mark_raw(std::size_t idx, std::uint8_t mark) const noexcept {
         if (!slot_in_range(idx)) [[unlikely]]
             return;
         Block* blk = blocks_[idx >> kBlockShift].load(std::memory_order_acquire);
