@@ -1361,6 +1361,147 @@ static void ac6117_bench_80_modules() {
     std::filesystem::remove_all(dir);
 }
 
+// Issue #6124: ExportViewIndex 卸载重建、增量追加发布、has_mounted_export_view O(1) 与传递视图去重
+static void ac6124_export_view_index_optimizations() {
+    std::println(
+        "\n--- #6124: ExportViewIndex detach rebuild / incremental append / require dedup ---");
+    using aura::compiler::Env;
+    using aura::compiler::ExportEntry;
+    using aura::compiler::ExportTable;
+    using aura::compiler::ExportTableView;
+    using aura::compiler::ExportViewIndex;
+    using aura::compiler::types::make_int;
+
+    auto make_tbl = [](const std::string& path,
+                       std::initializer_list<std::pair<std::string, std::int64_t>> items) {
+        auto tbl = std::make_shared<ExportTable>();
+        tbl->module_path = path;
+        for (const auto& [name, val] : items) {
+            const std::size_t idx = tbl->entries.size();
+            tbl->entries.push_back(ExportEntry{name, make_int(val), path, false});
+            tbl->index.emplace(tbl->entries.back().name, idx);
+        }
+        return tbl;
+    };
+
+    // 1. 卸载后首次 DetachedFallback 触发重建并释放 kept_tables_ 对旧表的强引用
+    {
+        Env env;
+        auto tbl_low = make_tbl("m6124_low", {{"shared", 1}, {"only_low", 10}});
+        auto tbl_hi = make_tbl("m6124_hi", {{"shared", 2}, {"only_hi", 20}});
+        env.mount_export_view(ExportTableView{tbl_low, ""});
+        env.mount_export_view(ExportTableView{tbl_hi, "hi:"});
+
+        auto v0 = env.lookup_export_views("shared");
+        CHECK(v0 && is_int(*v0) && as_int(*v0) == 2, "6124: initial lookup hits upper view");
+        {
+            auto snap_before = env.snapshot_export_view_index_if_built();
+            CHECK(snap_before != nullptr && snap_before->kept_table_count() == 2,
+                  "6124: snapshot before detach keeps both tables");
+        }
+        CHECK(tbl_hi.use_count() == 3,
+              "6124: tbl_hi refcount is 3 (local + export_views_ + kept_tables_)");
+
+        tbl_hi->detached.store(true, std::memory_order_release);
+        auto v1 = env.lookup_export_views("shared");
+        CHECK(v1 && is_int(*v1) && as_int(*v1) == 1,
+              "6124: first lookup after detach triggers rebuild and hits lower view");
+        CHECK(tbl_hi.use_count() == 2,
+              "6124: detached tbl_hi dropped from ExportViewIndex::kept_tables_");
+        {
+            auto snap_after = env.snapshot_export_view_index_if_built();
+            CHECK(snap_after != nullptr && snap_after->kept_table_count() == 1,
+                  "6124: rebuilt snapshot keeps only live table");
+            CHECK(snap_after->lookup("only_hi").status() == ExportViewIndex::LookupStatus::Miss,
+                  "6124: subsequent lookup of detached symbol is O(1) Miss (not DetachedFallback)");
+            CHECK(snap_after->lookup("shared").status() == ExportViewIndex::LookupStatus::Hit,
+                  "6124: subsequent lookup of shadowed symbol is O(1) Hit on lower table");
+        }
+    }
+
+    // 2. 交替 mount_export_view + lookup 增量发布、超负载退化重建与重复挂载覆盖
+    {
+        Env env;
+        auto tbl0 = make_tbl("m6124_0", {{"k0", 10}, {"dup", 100}});
+        auto tbl1 = make_tbl("m6124_1", {{"dup", 101}});
+        env.mount_export_view(ExportTableView{tbl0, "p0:"});
+        CHECK(env.has_mounted_export_view(tbl0.get(), "p0:"),
+              "6124: has_mounted_export_view O(1) hit");
+        CHECK(!env.has_mounted_export_view(tbl0.get(), "other:"),
+              "6124: has_mounted_export_view O(1) miss on different prefix");
+
+        auto init = env.lookup_export_views("dup");
+        CHECK(init && is_int(*init) && as_int(*init) == 100, "6124: tbl0 initial lookup");
+        auto snap0 = env.snapshot_export_view_index_if_built();
+        CHECK(snap0 != nullptr && snap0->slot_capacity() == 16,
+              "6124: initial index built with capacity 16");
+
+        // 首次挂载 tbl1 且负载未超 0.5：走不可变副本增量追加发布
+        env.mount_export_view(ExportTableView{tbl1, "p1:"});
+        auto snap1 = env.snapshot_export_view_index_if_built();
+        CHECK(snap1 != nullptr && snap1 != snap0 && snap1->slot_capacity() == 16,
+              "6124: incremental append publishes new immutable index without invalidation");
+        CHECK(snap0->lookup("dup").status() == ExportViewIndex::LookupStatus::Hit &&
+                  as_int(snap0->lookup("dup").entry()->value) == 100,
+              "6124: old snapshot remains immutable after incremental append");
+        auto v_dup = env.lookup_export_views("dup");
+        auto v_p0 = env.lookup_export_views("p0:k0");
+        auto v_p1 = env.lookup_export_views("p1:dup");
+        CHECK(v_dup && as_int(*v_dup) == 101 && v_p0 && as_int(*v_p0) == 10 && v_p1 &&
+                  as_int(*v_p1) == 101,
+              "6124: incremental append preserves shadowing and prefixed keys");
+
+        // 超过 0.5 负载触发失效并在下次查找时扩容重建
+        auto tbl2 = make_tbl("m6124_2", {{"a", 1}, {"b", 2}, {"c", 3}, {"d", 4}, {"e", 5}});
+        env.mount_export_view(ExportTableView{tbl2, ""});
+        CHECK(env.snapshot_export_view_index_if_built() == nullptr,
+              "6124: exceeding 0.5 load factor falls back to invalidation for capacity growth");
+        auto v_e = env.lookup_export_views("e");
+        auto snap2 = env.snapshot_export_view_index_if_built();
+        CHECK(v_e && as_int(*v_e) == 5 && snap2 != nullptr && snap2->slot_capacity() >= 32,
+              "6124: rebuilt index grows capacity and serves all keys");
+
+        // 重复挂载同一 (table, prefix)：走重建并提升优先级至末尾
+        env.mount_export_view(ExportTableView{tbl0, "p0:"});
+        CHECK(env.snapshot_export_view_index_if_built() == nullptr,
+              "6124: remounting existing (table, prefix) invalidates for priority rebuild");
+        auto v_remount = env.lookup_export_views("dup");
+        CHECK(v_remount && as_int(*v_remount) == 100, "6124: remounted tbl0 shadows tbl1");
+
+        env.clear_export_views();
+        CHECK(!env.has_mounted_export_view(tbl0.get(), "p0:"),
+              "6124: clear_export_views clears mounted_export_view_keys_");
+    }
+
+    // 3. 端到端前缀告警与菱形传递视图 O(N) 去重优先级验证
+    {
+        const std::string dir = "/tmp/aura_test_mod6124";
+        std::filesystem::remove_all(dir);
+        CHECK(write_mod(dir, "base_a.aura", "(define (shared6124) 1)\n(define (only_a) 11)\n"),
+              "6124: write base_a");
+        CHECK(write_mod(dir, "base_b.aura", "(define (shared6124) 2)\n(define (only_b) 22)\n"),
+              "6124: write base_b");
+        CHECK(write_mod(dir, "mid1.aura", "(require \"base_a\" all:)\n(require \"base_b\" all:)\n"),
+              "6124: write mid1");
+        CHECK(write_mod(dir, "mid2.aura", "(require \"mid1\" all:)\n(require \"base_a\" all:)\n"),
+              "6124: write mid2");
+
+        ::aura::config::test_setenv("AURA_PATH", dir.c_str(), 1);
+        CompilerService cs;
+        auto r1 = cs.eval("(begin (require \"mid2\" all:) (list (shared6124) (only_a) (only_b)))");
+        CHECK(r1.has_value() && !is_error(*r1), "6124: diamond transitive require succeeds");
+        auto r_shared = cs.eval("(shared6124)");
+        CHECK(r_shared && is_int(*r_shared) && as_int(*r_shared) == 1,
+              "6124: O(N) transitive dedup keeps last occurrence priority (base_a after mid1)");
+        auto r_pref =
+            cs.eval("(begin (import \"base_b\" \"bb:\") (+ (bb:shared6124) (bb:only_b)))");
+        CHECK(r_pref && is_int(*r_pref) && as_int(*r_pref) == 24,
+              "6124: prefixed require with overwrite check succeeds");
+        ::aura::config::test_unsetenv("AURA_PATH");
+        std::filesystem::remove_all(dir);
+    }
+}
+
 } // namespace
 
 int run_test_module_load_tail_export() {
@@ -1378,6 +1519,7 @@ int run_test_module_load_tail_export() {
     ac6101_export_table_views_and_shadow();
     ac6117_export_view_index_semantics();
     ac6117_bench_80_modules();
+    ac6124_export_view_index_optimizations();
     std::println("\n=== #2570: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

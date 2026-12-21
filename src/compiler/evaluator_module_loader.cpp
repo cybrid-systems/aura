@@ -1489,21 +1489,41 @@ std::shared_ptr<ExportTable> Evaluator::build_export_table(const std::string& re
     }
 
     if (!tbl->has_export_list && mod_env->has_export_views()) {
-        auto append_dedup = [&](const ExportTableView& v) {
-            if (!v.table || v.table->detached.load(std::memory_order_acquire))
-                return;
-            std::erase_if(tbl->transitive_views, [&](const ExportTableView& cur) {
-                return cur.table.get() == v.table.get() && cur.prefix == v.prefix;
-            });
-            tbl->transitive_views.push_back(v);
-        };
+        // Issue #6124: O(N) 逆序哈希去重（保留最后一次出现），替代 O(N^2) erase_if。
+        std::vector<const ExportTableView*> expanded;
+        expanded.reserve(mod_env->export_views().size() * 2);
         for (const auto& view : mod_env->export_views()) {
             if (!view.table || view.table->detached.load(std::memory_order_acquire))
                 continue;
-            for (const auto& tv : view.table->transitive_views)
-                append_dedup(tv);
-            append_dedup(view);
+            for (const auto& tv : view.table->transitive_views) {
+                if (tv.table && !tv.table->detached.load(std::memory_order_acquire))
+                    expanded.push_back(&tv);
+            }
+            expanded.push_back(&view);
         }
+        struct TransitiveViewKey {
+            const ExportTable* table;
+            std::string_view prefix;
+            bool operator==(const TransitiveViewKey&) const noexcept = default;
+        };
+        struct TransitiveViewKeyHash {
+            std::size_t operator()(const TransitiveViewKey& key) const noexcept {
+                const auto ptr_hash = std::hash<const void*>{}(key.table);
+                const auto prefix_hash =
+                    static_cast<std::size_t>(ExportViewIndex::hash_name(key.prefix));
+                return ptr_hash ^
+                       (prefix_hash + 0x9e3779b97f4a7c15ULL + (ptr_hash << 6U) + (ptr_hash >> 2U));
+            }
+        };
+        std::unordered_set<TransitiveViewKey, TransitiveViewKeyHash> seen_views;
+        seen_views.reserve(expanded.size() * 2 + 1);
+        tbl->transitive_views.reserve(expanded.size());
+        for (std::size_t i = expanded.size(); i > 0; --i) {
+            const ExportTableView* vp = expanded[i - 1];
+            if (seen_views.insert(TransitiveViewKey{vp->table.get(), vp->prefix}).second)
+                tbl->transitive_views.push_back(*vp);
+        }
+        std::reverse(tbl->transitive_views.begin(), tbl->transitive_views.end());
     }
     return tbl;
 }

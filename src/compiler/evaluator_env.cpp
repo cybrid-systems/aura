@@ -1245,6 +1245,7 @@ void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prim
     capture_index_.reset();
     if (!export_views_.empty()) {
         export_views_.clear();
+        mounted_export_view_keys_.clear();
         invalidate_export_view_index();
     }
     bindings_.clear();
@@ -1301,6 +1302,7 @@ void Env::release_call_frame_refs() noexcept {
     capture_index_.reset();
     if (!export_views_.empty()) {
         export_views_.clear();
+        mounted_export_view_keys_.clear();
         invalidate_export_view_index();
     }
     name_mirror_deferred_ = false;
@@ -1616,11 +1618,7 @@ bool Env::has_mounted_export_view(const ExportTable* tbl, std::string_view prefi
     if (tbl == nullptr)
         return false;
     auto bind_guard = lock_bindings_shared();
-    for (const auto& v : export_views_) {
-        if (v.table.get() == tbl && v.prefix == prefix)
-            return true;
-    }
-    return false;
+    return mounted_export_view_keys_.contains(ExportViewKeyRef{tbl, prefix});
 }
 
 
@@ -1728,7 +1726,11 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
         cap <<= 1;
     out->slots_.resize(cap);
     out->mask_ = cap - 1;
-    out->prefixed_key_arena_.reserve(prefixed_bytes);
+    std::shared_ptr<std::string> arena;
+    if (prefixed_bytes > 0) {
+        arena = std::make_shared<std::string>();
+        arena->reserve(prefixed_bytes);
+    }
 
     auto put = [&](std::string_view key, const ExportEntry* entry, const ExportTable* tbl,
                    const ExportTable* owner) {
@@ -1743,6 +1745,7 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
                 slot.entry = entry;
                 slot.table = tbl;
                 slot.owner = owner;
+                ++out->used_slots_;
                 return;
             }
             if (slot.hash == name_hash && slot.key_len == key.size() &&
@@ -1765,21 +1768,187 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
         for (const auto& entry : tbl->entries) {
             put(entry.name, &entry, tbl, owner);
         }
-        if (!vp->prefix.empty()) {
+        if (!vp->prefix.empty() && arena) {
             const std::string_view pref = vp->prefix;
             for (const auto& entry : tbl->entries) {
                 if (entry.name.empty())
                     continue;
-                const std::size_t offset = out->prefixed_key_arena_.size();
-                out->prefixed_key_arena_.append(pref);
-                out->prefixed_key_arena_.append(entry.name);
-                const std::string_view key_view(out->prefixed_key_arena_.data() + offset,
+                const std::size_t offset = arena->size();
+                arena->append(pref);
+                arena->append(entry.name);
+                const std::string_view key_view(arena->data() + offset,
                                                 pref.size() + entry.name.size());
                 put(key_view, &entry, tbl, owner);
             }
         }
     }
+    if (arena)
+        out->prefixed_key_arenas_.push_back(std::move(arena));
     return out;
+}
+
+std::shared_ptr<const ExportViewIndex> ExportViewIndex::try_append(const ExportViewIndex& base,
+                                                                   const ExportTableView& view) {
+    if (base.slots_.empty() || !view.table || view.table->detached.load(std::memory_order_acquire))
+        return nullptr;
+
+    struct FlatView {
+        const ExportTableView* view = nullptr;
+        const std::shared_ptr<const ExportTable>* owner = nullptr;
+    };
+    std::vector<FlatView> expanded;
+    expanded.reserve(view.table->transitive_views.size() + 1);
+    for (const auto& tv : view.table->transitive_views) {
+        if (!tv.table || tv.table->detached.load(std::memory_order_acquire))
+            continue;
+        expanded.push_back(FlatView{&tv, &view.table});
+    }
+    expanded.push_back(FlatView{&view, &view.table});
+
+    std::size_t added_upper_keys = 0;
+    std::size_t added_prefixed_bytes = 0;
+    for (const FlatView& fv : expanded) {
+        const ExportTable& tbl = *fv.view->table;
+        added_upper_keys += tbl.entries.size();
+        if (!fv.view->prefix.empty()) {
+            for (const auto& entry : tbl.entries) {
+                if (!entry.name.empty()) {
+                    ++added_upper_keys;
+                    added_prefixed_bytes += fv.view->prefix.size() + entry.name.size();
+                }
+            }
+        }
+    }
+    // 负载因子超过 0.5 时返回空，由调用方退化至全量扩容重建
+    if (base.used_slots_ + added_upper_keys > base.slots_.size() / 2)
+        return nullptr;
+
+    auto out = std::make_shared<ExportViewIndex>(base);
+    out->kept_tables_.push_back(view.table);
+    for (const auto& tv : view.table->transitive_views) {
+        if (tv.table && !tv.table->detached.load(std::memory_order_acquire))
+            out->kept_tables_.push_back(tv.table);
+    }
+
+    std::shared_ptr<std::string> arena;
+    if (added_prefixed_bytes > 0) {
+        arena = std::make_shared<std::string>();
+        arena->reserve(added_prefixed_bytes);
+    }
+
+    auto put = [&](std::string_view key, const ExportEntry* entry, const ExportTable* tbl,
+                   const ExportTable* owner) {
+        const std::uint64_t name_hash = ExportViewIndex::hash_name(key);
+        std::size_t idx = static_cast<std::size_t>(name_hash) & out->mask_;
+        for (;;) {
+            Slot& slot = out->slots_[idx];
+            if (slot.key_ptr == nullptr) {
+                slot.hash = name_hash;
+                slot.key_ptr = key.data();
+                slot.key_len = static_cast<std::uint32_t>(key.size());
+                slot.entry = entry;
+                slot.table = tbl;
+                slot.owner = owner;
+                ++out->used_slots_;
+                return;
+            }
+            if (slot.hash == name_hash && slot.key_len == key.size() &&
+                std::string_view(slot.key_ptr, slot.key_len) == key) {
+                slot.entry = entry;
+                slot.table = tbl;
+                slot.owner = owner;
+                return;
+            }
+            idx = (idx + 1) & out->mask_;
+        }
+    };
+
+    for (const FlatView& fv : expanded) {
+        const ExportTableView* vp = fv.view;
+        const ExportTable* tbl = vp->table.get();
+        const ExportTable* owner = fv.owner ? fv.owner->get() : tbl;
+        for (const auto& entry : tbl->entries) {
+            put(entry.name, &entry, tbl, owner);
+        }
+        if (!vp->prefix.empty() && arena) {
+            const std::string_view pref = vp->prefix;
+            for (const auto& entry : tbl->entries) {
+                if (entry.name.empty())
+                    continue;
+                const std::size_t offset = arena->size();
+                arena->append(pref);
+                arena->append(entry.name);
+                const std::string_view key_view(arena->data() + offset,
+                                                pref.size() + entry.name.size());
+                put(key_view, &entry, tbl, owner);
+            }
+        }
+    }
+    if (arena)
+        out->prefixed_key_arenas_.push_back(std::move(arena));
+    return out;
+}
+
+namespace {
+
+    struct ExportIndexReaderGuard {
+        std::array<std::atomic<std::uint32_t>, 2>& readers;
+        std::atomic<std::uint8_t>& gen;
+        std::uint8_t slot = 0;
+        bool active = false;
+
+        ExportIndexReaderGuard(std::array<std::atomic<std::uint32_t>, 2>& r,
+                               std::atomic<std::uint8_t>& g) noexcept
+            : readers(r)
+            , gen(g) {
+            acquire();
+        }
+        ~ExportIndexReaderGuard() noexcept { release(); }
+        ExportIndexReaderGuard(const ExportIndexReaderGuard&) = delete;
+        ExportIndexReaderGuard& operator=(const ExportIndexReaderGuard&) = delete;
+
+        void acquire() noexcept {
+            if (active)
+                return;
+            for (;;) {
+                const std::uint8_t cur_gen = gen.load(std::memory_order_acquire) & 1U;
+                readers[cur_gen].fetch_add(1, std::memory_order_seq_cst);
+                if ((gen.load(std::memory_order_acquire) & 1U) == cur_gen) {
+                    slot = cur_gen;
+                    active = true;
+                    return;
+                }
+                readers[cur_gen].fetch_sub(1, std::memory_order_release);
+            }
+        }
+
+        void release() noexcept {
+            if (!active)
+                return;
+            active = false;
+            readers[slot].fetch_sub(1, std::memory_order_release);
+        }
+    };
+
+} // namespace
+
+void Env::publish_export_view_index(
+    std::shared_ptr<const ExportViewIndex> next_index) const noexcept {
+    std::shared_ptr<const ExportViewIndex> old_owner;
+    {
+        ExportIndexSpinGuard lk(export_view_index_build_lock_);
+        const ExportViewIndex* raw = next_index.get();
+        old_owner = std::move(export_view_index_owner_);
+        export_view_index_owner_ = std::move(next_index);
+        export_view_index_ptr_.store(raw, std::memory_order_seq_cst);
+        if (old_owner) {
+            const std::uint8_t old_gen =
+                export_view_index_gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
+            while (export_view_index_readers_[old_gen].load(std::memory_order_acquire) != 0)
+                std::this_thread::yield();
+        }
+    }
+    old_owner.reset();
 }
 
 const ExportViewIndex* Env::ensure_export_view_index() const noexcept {
@@ -1802,6 +1971,37 @@ const ExportViewIndex* Env::ensure_export_view_index() const noexcept {
     }
 }
 
+const ExportViewIndex*
+Env::rebuild_export_view_index(const ExportViewIndex* stale_index) const noexcept {
+    if (export_views_.empty())
+        return nullptr;
+    std::shared_ptr<const ExportViewIndex> old_owner;
+    const ExportViewIndex* raw = nullptr;
+    {
+        ExportIndexSpinGuard lk(export_view_index_build_lock_);
+        const ExportViewIndex* cur = export_view_index_ptr_.load(std::memory_order_relaxed);
+        if (cur != nullptr && cur != stale_index)
+            return cur;
+        try {
+            auto built = ExportViewIndex::build(export_views_);
+            raw = built.get();
+            old_owner = std::move(export_view_index_owner_);
+            export_view_index_owner_ = std::move(built);
+            export_view_index_ptr_.store(raw, std::memory_order_seq_cst);
+            if (old_owner) {
+                const std::uint8_t old_gen =
+                    export_view_index_gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
+                while (export_view_index_readers_[old_gen].load(std::memory_order_acquire) != 0)
+                    std::this_thread::yield();
+            }
+        } catch (const std::bad_alloc&) {
+            return nullptr;
+        }
+    }
+    old_owner.reset();
+    return raw;
+}
+
 std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index() const {
     if (export_views_.empty())
         return nullptr;
@@ -1820,14 +2020,27 @@ std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index_if_built(
 const ExportEntry* Env::lookup_export_views_entry(std::string_view n) const noexcept {
     if (export_views_.empty())
         return nullptr;
+    ExportIndexReaderGuard reader_guard(export_view_index_readers_, export_view_index_gen_);
     if (const auto* idx = ensure_export_view_index()) {
         const auto result = idx->lookup(n);
         if (result.status() == ExportViewIndex::LookupStatus::Hit)
             return result.entry();
         if (result.status() == ExportViewIndex::LookupStatus::Miss)
             return nullptr;
-        // DetachedFallback: 某视图已被 gc_module 卸载，回退至精确倒序扫描以命中下层未卸载导出
+        // Issue #6124: DetachedFallback 触发重建，跳过已卸载视图并释放 kept_tables_ 旧表强引用。
+        reader_guard.release();
+        if (rebuild_export_view_index(idx) != nullptr) {
+            reader_guard.acquire();
+            if (const auto* fresh_idx = export_view_index_ptr_.load(std::memory_order_acquire)) {
+                const auto retry = fresh_idx->lookup(n);
+                if (retry.status() == ExportViewIndex::LookupStatus::Hit)
+                    return retry.entry();
+                if (retry.status() == ExportViewIndex::LookupStatus::Miss)
+                    return nullptr;
+            }
+        }
     }
+    reader_guard.release();
     for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
         if (const auto* e = export_view_lookup_entry(*it, n))
             return e;
@@ -1846,10 +2059,16 @@ std::size_t Env::mount_export_view(ExportTableView view) {
     if (!view.table)
         return 0;
     auto bind_guard = lock_bindings_exclusive();
-    // 若已挂载相同 (table, prefix)，移至末尾以保持「后 require 优先」并防止列表膨胀
-    std::erase_if(export_views_, [&](const ExportTableView& cur) {
-        return cur.table.get() == view.table.get() && cur.prefix == view.prefix;
-    });
+    const bool already_mounted =
+        mounted_export_view_keys_.contains(ExportViewKeyRef{view.table.get(), view.prefix});
+    if (already_mounted) {
+        // 若已挂载相同 (table, prefix)，移至末尾以保持「后 require 优先」并防止列表膨胀
+        std::erase_if(export_views_, [&](const ExportTableView& cur) {
+            return cur.table.get() == view.table.get() && cur.prefix == view.prefix;
+        });
+    } else {
+        mounted_export_view_keys_.insert(ExportViewKey{view.table.get(), view.prefix});
+    }
     // Copy-on-Shadow 反向覆盖：若本地已 define 过与新视图冲突的名字，用新视图值覆盖本地槽位
     std::size_t shadow_overrides = 0;
     if (!bindings_.empty()) {
@@ -1876,7 +2095,25 @@ std::size_t Env::mount_export_view(ExportTableView view) {
         }
     }
     export_views_.push_back(std::move(view));
-    invalidate_export_view_index();
+    const ExportTableView& mounted = export_views_.back();
+    if (!already_mounted && export_view_index_ptr_.load(std::memory_order_acquire) != nullptr) {
+        std::shared_ptr<const ExportViewIndex> base;
+        {
+            ExportIndexSpinGuard lk(export_view_index_build_lock_);
+            base = export_view_index_owner_;
+        }
+        std::shared_ptr<const ExportViewIndex> next_index;
+        if (base) {
+            try {
+                next_index = ExportViewIndex::try_append(*base, mounted);
+            } catch (const std::bad_alloc&) {
+                next_index.reset();
+            }
+        }
+        publish_export_view_index(std::move(next_index));
+    } else {
+        invalidate_export_view_index();
+    }
     if (is_shared_top_env() && owner_ != nullptr)
         owner_->note_top_binding_changed();
     return shadow_overrides;

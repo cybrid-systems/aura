@@ -1100,6 +1100,12 @@ public:
 
     [[nodiscard]] static std::shared_ptr<const ExportViewIndex>
     build(std::span<const ExportTableView> views);
+    [[nodiscard]] static std::shared_ptr<const ExportViewIndex>
+    try_append(const ExportViewIndex& base, const ExportTableView& view);
+
+    [[nodiscard]] std::size_t kept_table_count() const noexcept { return kept_tables_.size(); }
+    [[nodiscard]] std::size_t slot_capacity() const noexcept { return slots_.size(); }
+    [[nodiscard]] std::size_t used_slots() const noexcept { return used_slots_; }
 
 private:
     class Slot {
@@ -1116,7 +1122,8 @@ private:
 
     std::vector<Slot> slots_;
     std::size_t mask_ = 0;
-    std::string prefixed_key_arena_;
+    std::size_t used_slots_ = 0;
+    std::vector<std::shared_ptr<const std::string>> prefixed_key_arenas_;
     std::vector<std::shared_ptr<const ExportTable>> kept_tables_;
 };
 
@@ -1163,6 +1170,7 @@ public:
         , cap_snap_(other.cap_snap_)
         , capture_index_(other.capture_index_)
         , export_views_(other.export_views_)
+        , mounted_export_view_keys_(other.mounted_export_view_keys_)
         , export_view_index_owner_(other.snapshot_export_view_index_if_built())
         , export_view_index_ptr_(export_view_index_owner_.get())
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
@@ -1189,6 +1197,7 @@ public:
         cap_snap_ = other.cap_snap_;
         capture_index_ = other.capture_index_;
         export_views_ = other.export_views_;
+        mounted_export_view_keys_ = other.mounted_export_view_keys_;
         export_view_index_owner_ = other.snapshot_export_view_index_if_built();
         export_view_index_ptr_.store(export_view_index_owner_.get(), std::memory_order_release);
         pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
@@ -1222,6 +1231,7 @@ public:
         , cap_snap_(std::move(other.cap_snap_))
         , capture_index_(std::move(other.capture_index_))
         , export_views_(std::move(other.export_views_))
+        , mounted_export_view_keys_(std::move(other.mounted_export_view_keys_))
         , export_view_index_owner_(std::move(other.export_view_index_owner_))
         , export_view_index_ptr_(export_view_index_owner_.get())
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
@@ -1251,6 +1261,7 @@ public:
         cap_snap_ = std::move(other.cap_snap_);
         capture_index_ = std::move(other.capture_index_);
         export_views_ = std::move(other.export_views_);
+        mounted_export_view_keys_ = std::move(other.mounted_export_view_keys_);
         export_view_index_owner_ = std::move(other.export_view_index_owner_);
         export_view_index_ptr_.store(export_view_index_owner_.get(), std::memory_order_release);
         other.export_view_index_ptr_.store(nullptr, std::memory_order_release);
@@ -1407,6 +1418,7 @@ public:
     void clear_export_views() {
         auto guard = lock_bindings_exclusive();
         export_views_.clear();
+        mounted_export_view_keys_.clear();
         invalidate_export_view_index();
     }
     [[nodiscard]] std::shared_ptr<const ExportViewIndex> snapshot_export_view_index() const;
@@ -1670,16 +1682,60 @@ private:
     // capture vectors (see copy_capture_vectors). Distinct from
     // cap_snap_ so nested alloc copies the vectors.
     std::shared_ptr<const CapSnapshot> capture_index_;
-    void invalidate_export_view_index() noexcept {
-        export_view_index_ptr_.store(nullptr, std::memory_order_release);
-        export_view_index_owner_.reset();
-    }
+    struct ExportViewKey {
+        const ExportTable* table = nullptr;
+        std::string prefix;
+    };
+    struct ExportViewKeyRef {
+        const ExportTable* table = nullptr;
+        std::string_view prefix;
+    };
+    struct ExportViewKeyHash {
+        using is_transparent = void;
+        [[nodiscard]] std::size_t operator()(const ExportViewKey& key) const noexcept {
+            return hash_parts(key.table, key.prefix);
+        }
+        [[nodiscard]] std::size_t operator()(const ExportViewKeyRef& key) const noexcept {
+            return hash_parts(key.table, key.prefix);
+        }
+        [[nodiscard]] static std::size_t hash_parts(const ExportTable* table_ptr,
+                                                    std::string_view prefix) noexcept {
+            const auto ptr_hash = std::hash<const void*>{}(table_ptr);
+            const auto prefix_hash = static_cast<std::size_t>(ExportViewIndex::hash_name(prefix));
+            return ptr_hash ^
+                   (prefix_hash + 0x9e3779b97f4a7c15ULL + (ptr_hash << 6U) + (ptr_hash >> 2U));
+        }
+    };
+    struct ExportViewKeyEq {
+        using is_transparent = void;
+        [[nodiscard]] bool operator()(const ExportViewKey& lhs,
+                                      const ExportViewKey& rhs) const noexcept {
+            return lhs.table == rhs.table && lhs.prefix == rhs.prefix;
+        }
+        [[nodiscard]] bool operator()(const ExportViewKey& lhs,
+                                      const ExportViewKeyRef& rhs) const noexcept {
+            return lhs.table == rhs.table && lhs.prefix == rhs.prefix;
+        }
+        [[nodiscard]] bool operator()(const ExportViewKeyRef& lhs,
+                                      const ExportViewKey& rhs) const noexcept {
+            return lhs.table == rhs.table && lhs.prefix == rhs.prefix;
+        }
+    };
+
+    void
+    publish_export_view_index(std::shared_ptr<const ExportViewIndex> next_index) const noexcept;
+    void invalidate_export_view_index() noexcept { publish_export_view_index(nullptr); }
     [[nodiscard]] const ExportViewIndex* ensure_export_view_index() const noexcept;
+    [[nodiscard]] const ExportViewIndex*
+    rebuild_export_view_index(const ExportViewIndex* stale_index) const noexcept;
 
     std::vector<ExportTableView> export_views_;
+    std::unordered_set<ExportViewKey, ExportViewKeyHash, ExportViewKeyEq> mounted_export_view_keys_;
     mutable std::shared_ptr<const ExportViewIndex> export_view_index_owner_;
     mutable std::atomic<const ExportViewIndex*> export_view_index_ptr_{nullptr};
     mutable std::atomic<std::uint8_t> export_view_index_build_lock_{0};
+    mutable std::array<std::atomic<std::uint32_t>, 2> export_view_index_readers_{};
+    mutable std::atomic<std::uint8_t> export_view_index_gen_{0};
     std::atomic<std::uint64_t> pool_epoch_{0};
     // P0 step 2: cells_ pointer removed (was used for cell deref in
     // lookups). Bindings now always return the raw value (cell

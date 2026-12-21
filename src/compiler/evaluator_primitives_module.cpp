@@ -332,9 +332,17 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
                     if (auto old = inject->lookup_local_binding(name); !(old && *old == val))
                         ev.warn_import_overwrite(inject, name, val, origin_mod);
                 };
+                std::string prefixed_buf;
+                if (!prefix.empty()) {
+                    prefixed_buf.reserve(prefix.size() + 64);
+                    prefixed_buf.assign(prefix);
+                }
                 for (const auto& entry : export_tbl->entries) {
-                    if (!prefix.empty())
-                        check_warn(prefix + entry.name, entry.value, entry.origin_module);
+                    if (!prefix.empty()) {
+                        prefixed_buf.resize(prefix.size());
+                        prefixed_buf.append(entry.name);
+                        check_warn(prefixed_buf, entry.value, entry.origin_module);
+                    }
                     check_warn(entry.name, entry.value, entry.origin_module);
                 }
             }
