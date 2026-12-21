@@ -2569,6 +2569,8 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // index must never be released under the cache.
     {
         std::scoped_lock lock(alloc_storage_lock_);
+        if (!error_values_.empty())
+            roots.push_back(error_values_[0]);
         for (const auto& entry : short_str_cache_)
             roots.push_back(entry.second);
         for_each_string_intern_live([&roots](const EvalValue& v) { roots.push_back(v); });
@@ -3934,6 +3936,8 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     }
     {
         std::scoped_lock lock(alloc_storage_lock_);
+        if (!error_values_.empty())
+            work.push_back(error_values_[0]);
         for (const auto& entry : short_str_cache_)
             work.push_back(entry.second);
         for_each_string_intern_live([&](const types::EvalValue& val) { work.push_back(val); });
@@ -4499,6 +4503,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // index must never be released under the cache.
     {
         std::scoped_lock lock(alloc_storage_lock_);
+        if (!error_values_.empty())
+            work.push_back(error_values_[0]);
         for (const auto& entry : short_str_cache_)
             work.push_back(entry.second);
         for_each_string_intern_live([&work](const EvalValue& v) { work.push_back(v); });
@@ -5887,6 +5893,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::scoped_lock lock(alloc_storage_lock_);
             if (initial_snapshot) {
                 st.idle_short_str_cache_n = short_str_cache_.size();
+                if (!error_values_.empty())
+                    st.work.push_back(error_values_[0]);
                 for (const auto& entry : short_str_cache_)
                     st.work.push_back(entry.second);
                 for_each_string_intern_live([&](const EvalValue& val) { st.work.push_back(val); });

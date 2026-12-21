@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1011 | Preferred destination suites |
-| **Total scanned** | **1011** | |
+| `tests/core/test_*.cpp` | 1012 | Preferred destination suites |
+| **Total scanned** | **1012** | |
 
 ### Related artifacts
 
@@ -36,7 +36,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 113 | 113 | P0 — well-contained, batch drivers already exist |
-| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 296 | 296 | P0 — high volume; strong domain suite foothold |
+| `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 297 | 297 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 63 | 63 | P1 — domain hygiene suite exists |
@@ -340,6 +340,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_capability_single_use_consume.cpp`
 - `tests/compiler/test_capability_string_matrix_unify.cpp`
 - `tests/compiler/test_capability_unified.cpp`
+- `tests/compiler/test_capacity_exhaustion_explicit_errors.cpp`
 - `tests/compiler/test_capture_audit_event_forced_enforcement_link.cpp`
 - `tests/compiler/test_cascade_bfs_invalidate_after_guard.cpp`
 - `tests/compiler/test_cascade_decision_residual_atomic.cpp`
@@ -1355,13 +1356,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_type_registry_checkpoint.cpp` (—) [domain_suite, theme_compiler] — Issue #5663 AC: reusable-prefix reclaim restores bytes AND chunk count
 - `tests/compiler/test_workspace_switch.cpp` (—) [domain_suite, theme_compiler] — AC1: switch binds flat/pool + set_workspace_cow_epoch in one block
 
-### `mutation_dirty` — Mutation / dirty propagation / provenance (296)
+### `mutation_dirty` — Mutation / dirty propagation / provenance (297)
 
 **Target:** tests/core/test_mutation_boundary_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P0 — high volume; strong domain suite foothold
 
-#### domain/ (296)
+#### domain/ (297)
 
 - `tests/compiler/test_abort_ir_cache_fence_first.cpp` (—) [large, domain_suite, theme_compiler] — AC1: All 3 abort entry points in evaluator_mutation_boundary.cpp
 - `tests/compiler/test_adaptive_runtime.cpp` (—) [domain_suite, theme_compiler] — Issue #6032: selective invalidation keeps unrelated units and halves heat.
@@ -1401,6 +1402,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_capability_sandbox_batch.cpp` (—) [large, batch_driver, domain_suite, theme_core] — tests/core/test_capability_sandbox_batch.cpp
 - `tests/compiler/test_capability_string_matrix_unify.cpp` (—) [domain_suite, theme_compiler] — AC1: Registry-only grant mutate → has_capability("mutate") true
 - `tests/compiler/test_capability_unified.cpp` (—) [domain_suite, theme_compiler] — AC1: has_capability("mutate") under Strict consults the effect matrix,
+- `tests/compiler/test_capacity_exhaustion_explicit_errors.cpp` (—) [domain_suite, theme_compiler] — - dirty/tag/site-key packing boundary round-trips and contracts
 - `tests/compiler/test_cascade_bfs_invalidate_after_guard.cpp` (—) [domain_suite, theme_compiler] — AC1: cascade enqueues precise defines; Guard dtor drains after unlock
 - `tests/compiler/test_cascade_decision_residual_atomic.cpp` (—) [large, domain_suite, theme_compiler] — AC1: source cites #3135 in service.ixx — cascade_decision_mtx_
 - `tests/compiler/test_cascade_skip_metrics.cpp` (—) [domain_suite, theme_compiler] — AC1: summary-dirty cascade skip → cascade_skip_subtree_total via metrics

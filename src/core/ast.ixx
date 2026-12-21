@@ -2674,8 +2674,8 @@ public:
     // exploding key space or delta-pack complexity.
     struct TagArityKey {
         std::uint32_t tag;
-        std::uint16_t arity_min;
-        std::uint16_t arity_max;
+        std::uint32_t arity_min;
+        std::uint32_t arity_max;
         bool operator==(const TagArityKey& o) const noexcept {
             return tag == o.tag && arity_min == o.arity_min && arity_max == o.arity_max;
         }
@@ -2686,9 +2686,9 @@ public:
     // wasted entropy). tag in high 32, arity_min/max as full uint16 each.
     struct TagArityKeyHash {
         std::size_t operator()(const TagArityKey& k) const noexcept {
-            std::uint64_t packed = (static_cast<std::uint64_t>(k.tag) << 32) |
-                                   (static_cast<std::uint64_t>(k.arity_min) << 16) |
-                                   static_cast<std::uint64_t>(k.arity_max);
+            std::uint64_t packed =
+                (static_cast<std::uint64_t>(k.tag) << 32) ^ static_cast<std::uint64_t>(k.arity_min);
+            packed ^= static_cast<std::uint64_t>(k.arity_max) * 0x9e3779b97f4a7c15ull;
             // splitmix64 finalizer (Stafford / Steele et al.)
             packed ^= packed >> 30;
             packed *= 0xbf58476d1ce4e5b9ull;
@@ -3529,12 +3529,12 @@ public:
     // over all live nodes. Idempotent. Stats counters bumped.
     [[nodiscard]] static std::uint64_t pack_tag_arity_node_key(std::uint32_t tag,
                                                                std::size_t arity) noexcept {
+        contract_assert(arity <= std::numeric_limits<std::uint32_t>::max());
         return (static_cast<std::uint64_t>(tag) << 32) | static_cast<std::uint64_t>(arity);
     }
     [[nodiscard]] TagArityKey unpack_tag_arity_node_key(std::uint64_t packed) const noexcept {
-        return TagArityKey{static_cast<std::uint32_t>(packed >> 32),
-                           static_cast<std::uint16_t>(packed & 0xFFFFu),
-                           static_cast<std::uint16_t>(packed & 0xFFFFu)};
+        const auto arity = static_cast<std::uint32_t>(packed & 0xFFFFFFFFu);
+        return TagArityKey{static_cast<std::uint32_t>(packed >> 32), arity, arity};
     }
     // Issue #6121: O(dirty) collection of dirty NodeIds in [0, scan_n).
     void collect_dirty_ids_below(std::size_t scan_n, std::vector<NodeId>& out) const {
@@ -3631,7 +3631,8 @@ public:
             return;
         if (tag_arity_node_key_[id] != kTagArityNodeKeyNone)
             tag_arity_index_remove_id(id);
-        const TagArityKey key{tag, static_cast<std::uint16_t>(ar), static_cast<std::uint16_t>(ar)};
+        contract_assert(ar <= std::numeric_limits<std::uint32_t>::max());
+        const TagArityKey key{tag, static_cast<std::uint32_t>(ar), static_cast<std::uint32_t>(ar)};
         auto& bucket = tag_arity_index_[key];
         tag_arity_node_pos_[id] = static_cast<std::uint32_t>(bucket.size());
         bucket.push_back(id);
@@ -3679,8 +3680,9 @@ public:
             }
             const auto tag = static_cast<std::uint32_t>(static_cast<NodeTag>(tag_[id]));
             const std::size_t ar = node_children_span_(id).size();
-            const TagArityKey key{tag, static_cast<std::uint16_t>(ar),
-                                  static_cast<std::uint16_t>(ar)};
+            contract_assert(ar <= std::numeric_limits<std::uint32_t>::max());
+            const TagArityKey key{tag, static_cast<std::uint32_t>(ar),
+                                  static_cast<std::uint32_t>(ar)};
             // Issue #1371 / #6121: O(1) bucket insert + position tracking.
             auto& bucket = tag_arity_index_[key];
             tag_arity_node_pos_[id] = static_cast<std::uint32_t>(bucket.size());
@@ -3885,7 +3887,7 @@ public:
     // Ensures freshness then looks up under shared tag_arity lock
     // so concurrent rebuild cannot race the hash map.
     [[nodiscard]] std::pmr::vector<NodeId>
-    find_by_tag_arity(std::uint32_t tag, std::uint16_t arity_min, std::uint16_t arity_max) const {
+    find_by_tag_arity(std::uint32_t tag, std::uint32_t arity_min, std::uint32_t arity_max) const {
         const TagArityKey key{tag, arity_min, arity_max};
         for (;;) {
             // Ensure may exclusive-rebuild then release.

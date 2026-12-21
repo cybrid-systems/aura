@@ -458,6 +458,8 @@ struct FlatHashTable {
 // Issue #5519: defer frees of a superseded hash block to a safepoint.
 // Issue #5518: incremented whenever a pair allocation hits the id cap.
 extern "C" std::uint64_t aura_pair_capacity_exhausted_total();
+extern "C" std::uint64_t aura_float_pool_capacity_exhausted_total() noexcept;
+extern "C" std::uint64_t aura_jit_string_pool_capacity_exhausted_total() noexcept;
 extern "C" void aura_retire_hash_table(FlatHashTable* table);
 extern "C" std::size_t aura_drain_retired_hash_tables();
 extern "C" std::size_t aura_retired_hash_table_count();

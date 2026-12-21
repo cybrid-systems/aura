@@ -7672,6 +7672,10 @@ extern "C" PairSlot* aura_pair_slot_take() {
     return t_pair_slot_free[--t_pair_slot_free_n];
 }
 
+static inline int64_t pair_capacity_error_value() noexcept {
+    return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
+}
+
 int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     // Issue #6085 (G1): g_pair_slots lives on the shared heap; promote any
     // RequestArena-owned car/cdr before publishing the shared PairSlot.
@@ -7696,12 +7700,12 @@ int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     if (!slot)
         slot = aura_pair_tls_bump();
     if (slot == nullptr)
-        return aura::compiler::types::kSpecialVoid; // #5518: never fixnum 0
+        return pair_capacity_error_value();
     slot->car = car;
     slot->cdr = cdr;
     const int64_t id = g_pair_slots.push_back(slot);
     if (id < 0)
-        return aura::compiler::types::kSpecialVoid; // #5518: cap exhausted
+        return pair_capacity_error_value();
     // Issue #4057: stamp the owning principal parallel to the slot — the same
     // owner hook the closure table stamps (#4036). set-car!/set-cdr! compare
     // this stamp against the caller principal under the production face
@@ -7738,12 +7742,12 @@ int64_t aura_alloc_pair_arena(int64_t car, int64_t cdr) {
     // Publish is the same lock-free segment store as aura_alloc_pair.
     auto* slot = (PairSlot*)tl_arena_alloc(&g_tl_arena, sizeof(PairSlot), alignof(PairSlot));
     if (!slot)
-        return aura::compiler::types::kSpecialVoid; // #5518: never fixnum 0
+        return pair_capacity_error_value();
     slot->car = car;
     slot->cdr = cdr;
     const int64_t id = g_pair_slots.push_back(slot);
     if (id < 0)
-        return aura::compiler::types::kSpecialVoid; // #5518: cap exhausted
+        return pair_capacity_error_value();
     // Issue #5518: inside an arena scope the id can be handed back at pop.
     aura_note_arena_pair(id, slot);
     // Issue #4057: same owner-principal stamp as aura_alloc_pair — the arena
@@ -7770,12 +7774,12 @@ extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owne
     // owner replaces the hook stamp; this is not a second capability model.
     auto* slot = aura_pair_tls_bump();
     if (!slot)
-        return aura::compiler::types::kSpecialVoid; // #5518: never fixnum 0
+        return pair_capacity_error_value();
     slot->car = car;
     slot->cdr = cdr;
     const int64_t id = g_pair_slots.push_back(slot);
     if (id < 0)
-        return aura::compiler::types::kSpecialVoid; // #5518: cap exhausted
+        return pair_capacity_error_value();
     if (g_pair_slot_tenants.size() < g_pair_slots.size())
         g_pair_slot_tenants.resize(g_pair_slots.size(), 0);
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = static_cast<std::uint64_t>(owner_tenant);
@@ -9128,6 +9132,17 @@ struct FloatPoolChunk {
 inline std::atomic<FloatPoolChunk*> g_float_chunks[kFloatMaxChunks]{};
 inline std::atomic<std::size_t> g_float_pool_size{0};
 inline std::atomic<std::uint64_t> g_float_box_total{0};
+inline std::atomic<std::uint64_t> g_float_pool_capacity_exhausted{0};
+inline constexpr std::size_t kFloatPoolMaxSlots = kFloatMaxChunks << kFloatChunkBits;
+inline std::size_t float_pool_capacity_limit() noexcept {
+    const auto configured = ::aura::config::size(::aura::config::Key::AURA_FLOAT_POOL_MAX_SLOTS);
+    if (configured == 0 || configured > kFloatPoolMaxSlots)
+        return kFloatPoolMaxSlots;
+    return configured;
+}
+extern "C" std::uint64_t aura_float_pool_capacity_exhausted_total() noexcept {
+    return g_float_pool_capacity_exhausted.load(std::memory_order_relaxed);
+}
 extern "C" std::uint64_t aura_jit_float_box_count() {
     return g_float_box_total.load(std::memory_order_relaxed);
 }
@@ -9223,18 +9238,22 @@ std::int64_t aura_alloc_float(double value) {
         } else {
             idx = g_float_pool_size.load(std::memory_order_relaxed);
         }
-        float_resize_side_tables(idx + 1);
-        if (!float_store(idx, value)) {
-            // Out of slot address space (2^28 slots); fall back to slot 0 as
-            // the old out-of-range read did.
-            idx = 0;
+        if (idx >= float_pool_capacity_limit() || !float_store(idx, value)) {
+            // Issue #6133: never alias slot 0 on pool exhaustion; report an
+            // explicit error value and count the event.
+            g_float_pool_capacity_exhausted.fetch_add(1, std::memory_order_relaxed);
+            idx = ~std::size_t{0};
+        } else {
+            float_resize_side_tables(idx + 1);
+            if (idx >= g_float_pool_size.load(std::memory_order_relaxed))
+                g_float_pool_size.store(idx + 1, std::memory_order_release);
+            g_float_tenants[idx] = owner;
+            g_float_on_freelist[idx] = 0;
+            g_float_mint_serial[idx] = ++g_float_mint_serial_next;
         }
-        if (idx >= g_float_pool_size.load(std::memory_order_relaxed))
-            g_float_pool_size.store(idx + 1, std::memory_order_release);
-        g_float_tenants[idx] = owner;
-        g_float_on_freelist[idx] = 0;
-        g_float_mint_serial[idx] = ++g_float_mint_serial_next;
     }
+    if (idx == ~std::size_t{0})
+        return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
     // Charge the reclaim window outside the pool lock: the hook takes the
     // owner Evaluator's own locks, and the pool lock is leaf-level.
     aura_jit_note_float_mint();
@@ -9273,11 +9292,15 @@ void aura_alloc_floats(const double* values, std::size_t n, std::int64_t* out) {
                 --g_float_free_count;
         } else {
             idx = g_float_pool_size.load(std::memory_order_relaxed);
-            g_float_pool_size.store(idx + 1, std::memory_order_release);
+        }
+        if (idx >= float_pool_capacity_limit() || !float_store(idx, values[pos])) {
+            g_float_pool_capacity_exhausted.fetch_add(1, std::memory_order_relaxed);
+            out[pos] = aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
+            continue;
         }
         float_resize_side_tables(idx + 1);
-        if (!float_store(idx, values[pos]))
-            idx = 0;
+        if (idx >= g_float_pool_size.load(std::memory_order_relaxed))
+            g_float_pool_size.store(idx + 1, std::memory_order_release);
         g_float_tenants[idx] = owner;
         g_float_on_freelist[idx] = 0;
         g_float_mint_serial[idx] = ++g_float_mint_serial_next;
@@ -9428,6 +9451,18 @@ namespace {
 // destructor for the same interposed symbol (double free at exit, the #5389
 // class); an inline variable folds to one instance across the process.
 inline ShardedStringIntern g_string_intern;
+inline std::atomic<std::uint64_t> g_string_pool_capacity_exhausted{0};
+inline constexpr std::size_t kStringPoolMaxSlots = kStrMaxChunks << kStrChunkBits;
+inline std::size_t jit_string_pool_capacity_limit() noexcept {
+    const auto configured =
+        ::aura::config::size(::aura::config::Key::AURA_JIT_STRING_POOL_MAX_SLOTS);
+    if (configured == 0 || configured > kStringPoolMaxSlots)
+        return kStringPoolMaxSlots;
+    return configured;
+}
+extern "C" std::uint64_t aura_jit_string_pool_capacity_exhausted_total() noexcept {
+    return g_string_pool_capacity_exhausted.load(std::memory_order_relaxed);
+}
 static std::mutex g_string_pool_mtx;
 
 // Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT
@@ -9520,8 +9555,11 @@ namespace {
                 }
                 const std::size_t need = kBatch - count_;
                 if (need > 0) {
+                    const std::size_t limit = jit_string_pool_capacity_limit();
+                    const std::size_t room = cur_size < limit ? limit - cur_size : 0;
+                    const std::size_t add = std::min(need, room);
                     const std::size_t base = cur_size;
-                    const std::size_t new_size = base + need;
+                    const std::size_t new_size = base + add;
                     for (std::size_t idx = base; idx < new_size; ++idx) {
                         jit_string_ensure_chunk_locked(idx);
                         if (auto* slot = jit_string_slot_ptr(idx)) {
@@ -9529,9 +9567,12 @@ namespace {
                         }
                         slots_.at(count_++) = idx;
                     }
-                    g_string_pool_size.store(new_size, std::memory_order_release);
+                    if (add > 0)
+                        g_string_pool_size.store(new_size, std::memory_order_release);
                 }
             }
+            if (count_ == 0)
+                return ~std::size_t{0};
             return slots_.at(--count_);
         }
 
@@ -9582,6 +9623,10 @@ namespace {
         }
 
         const std::size_t idx = pop_string_slot_tlab();
+        if (idx == ~std::size_t{0}) {
+            g_string_pool_capacity_exhausted.fetch_add(1, std::memory_order_relaxed);
+            return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
+        }
         if (auto* slot = jit_string_slot_ptr(idx)) {
             slot->text.assign(sv.data(), sv.size());
             slot->mint_serial.store(

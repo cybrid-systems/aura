@@ -14,15 +14,20 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#if __has_include(<contracts>)
+#include <contracts>
+#endif
 
 namespace aura::compiler::castop_meta {
 
 // ── Site key: block | instr | result_slot (matches dce_deopt #2611 shape) ──
 [[nodiscard]] inline std::uint64_t make_site_key(std::uint32_t block_id, std::uint32_t instr_idx,
                                                  std::uint32_t result_slot) noexcept {
+    contract_assert(block_id <= 0x00FFFFFFu);
+    contract_assert(instr_idx <= 0x00FFFFFFu);
+    contract_assert(result_slot <= 0xFFFFu);
     return (static_cast<std::uint64_t>(block_id) << 40) |
-           (static_cast<std::uint64_t>(instr_idx & 0x00FFFFFFu) << 16) |
-           static_cast<std::uint64_t>(result_slot & 0xFFFFu);
+           (static_cast<std::uint64_t>(instr_idx) << 16) | static_cast<std::uint64_t>(result_slot);
 }
 
 struct CastOpTypedMeta {

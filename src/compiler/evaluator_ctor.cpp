@@ -269,6 +269,15 @@ Evaluator::Evaluator() {
     // Use push_string_heap (not bare push_back) — #1668 dead-heap audit.
     if (string_heap_.empty())
         (void)push_string_heap("");
+    // Issue #6133: error slot 0 is the explicit capacity-exhaustion cause
+    // (rooted by all collectors), so JIT pair-capacity errors and error-store
+    // overflow never look like an empty legal value.
+    if (!error_values_.empty()) {
+        const auto exhausted_sidx =
+            push_string_heap("resource exhausted: allocation capacity exhausted");
+        std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
+        error_values_[0] = types::make_string(static_cast<std::uint64_t>(exhausted_sidx));
+    }
     arena_group_ = std::make_unique<aura::ast::ArenaGroup>();
     init_pair_primitives();
 

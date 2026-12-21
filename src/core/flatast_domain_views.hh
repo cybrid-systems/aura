@@ -99,8 +99,8 @@ public:
         return ast_->tag_arity_index_rebuilds();
     }
 
-    [[nodiscard]] auto find_by_tag_arity(std::uint32_t tag, std::uint16_t arity_min,
-                                         std::uint16_t arity_max) const {
+    [[nodiscard]] auto find_by_tag_arity(std::uint32_t tag, std::uint32_t arity_min,
+                                         std::uint32_t arity_max) const {
         return ast_->find_by_tag_arity(tag, arity_min, arity_max);
     }
 

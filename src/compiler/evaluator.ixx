@@ -3342,6 +3342,7 @@ namespace primitives_detail {
         std::vector<std::uint32_t> freelist;
         std::vector<std::uint8_t> free_flag;
         std::uint64_t reused_total = 0;
+        std::uint64_t exhausted_total = 0;
         bool exhaust_warned = false;
         bool reclaim_armed = false;
     };
@@ -3357,6 +3358,11 @@ namespace primitives_detail {
     // headroom between arming a reclaim and the slice that sweeps. 16 bytes
     // per slot is 512 KiB worst case, allocated on first error.
     inline constexpr std::size_t kPrimitiveErrorStoreReserve = 1u << 15;
+
+    inline std::size_t primitive_error_store_limit() noexcept {
+        const auto configured = ::aura::config::size(::aura::config::Key::AURA_ERROR_STORE_SLOTS);
+        return configured != 0 ? configured : kPrimitiveErrorStoreReserve;
+    }
 
     inline std::shared_ptr<PrimitiveErrorStoreState>
     register_primitive_error_store(const std::vector<types::EvalValue>* key) {
@@ -3385,6 +3391,7 @@ namespace primitives_detail {
             return;
         it->second->freelist.clear();
         it->second->free_flag.clear();
+        it->second->exhausted_total = 0;
         it->second->exhaust_warned = false;
         it->second->reclaim_armed = false;
     }
@@ -3392,8 +3399,9 @@ namespace primitives_detail {
     inline std::uint64_t push_error_cause(std::vector<types::EvalValue>& error_values,
                                           types::EvalValue cause) {
         std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
-        if (error_values.capacity() < kPrimitiveErrorStoreReserve)
-            error_values.reserve(kPrimitiveErrorStoreReserve);
+        const std::size_t limit = primitive_error_store_limit();
+        if (error_values.capacity() < limit)
+            error_values.reserve(limit);
         auto& stores = primitive_error_store_registry();
         const auto it = stores.find(&error_values);
         PrimitiveErrorStoreState* state = it == stores.end() ? nullptr : it->second.get();
@@ -3412,17 +3420,24 @@ namespace primitives_detail {
                 }
             }
         }
-        if (error_values.size() >= error_values.capacity()) {
-            // Issue #5924: never silently alias the immortal slot 0. Warn
-            // once and ask the collector to sweep before the next error.
-            if (state != nullptr && !state->exhaust_warned) {
-                state->exhaust_warned = true;
-                // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
-                std::fprintf(stderr,
-                             "aura: error-cause store exhausted (%zu live); "
-                             "further errors report the empty cause\n",
-                             error_values.capacity());
+        if (error_values.size() >= limit || error_values.size() >= error_values.capacity()) {
+            // Issue #6133: the old path returned slot 0 whose cause was (),
+            // looking like a valid empty error. Keep slot 0 as an explicit
+            // overflow cause and count the event; callers that have a string
+            // heap (make_primitive_error) replace it with a clear message.
+            if (state != nullptr) {
+                ++state->exhausted_total;
+                if (!state->exhaust_warned) {
+                    state->exhaust_warned = true;
+                    // NOLINTNEXTLINE(cert-err33-c, cppcoreguidelines-pro-type-vararg)
+                    std::fprintf(stderr,
+                                 "aura: resource exhausted: error-cause store full "
+                                 "(%zu slots); returning an explicit resource-exhausted error\n",
+                                 limit);
+                }
             }
+            if (!error_values.empty())
+                error_values[0] = cause;
             aura_gc_note_pending_reclaim();
             return 0;
         }
@@ -3447,6 +3462,16 @@ namespace primitives_detail {
                          std::atomic<std::uint64_t>* error_counter = nullptr) {
         auto sidx = string_heap.mint(msg);
         auto eidx = push_error_cause(error_values, types::make_string(sidx));
+        if (eidx == 0) {
+            // Issue #6133: overflow slot 0 carries a stable explicit cause
+            // string instead of the old empty cause.
+            const auto msg_sidx = string_heap.mint(
+                std::string("resource exhausted: error-cause store capacity exhausted"));
+            const auto msg_val = types::make_string(msg_sidx);
+            std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
+            if (!error_values.empty())
+                error_values[0] = msg_val;
+        }
         if (error_counter) {
             error_counter->fetch_add(1, std::memory_order_relaxed);
             bump_prim_error_unified_total();
@@ -22106,6 +22131,11 @@ public:
     }
     [[nodiscard]] std::uint64_t get_primitive_error_values_size() const noexcept {
         return error_values_.size();
+    }
+    // Issue #6133: explicit error-cause store exhaustion count.
+    [[nodiscard]] std::uint64_t primitive_error_exhausted_total() const {
+        std::scoped_lock lock(primitives_detail::primitive_error_store_mutex());
+        return primitive_error_state_ ? primitive_error_state_->exhausted_total : 0;
     }
     // Issue #5924: error-cause store reuse observability.
     [[nodiscard]] std::uint64_t primitive_error_reused_total() const;

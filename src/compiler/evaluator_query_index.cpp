@@ -57,6 +57,7 @@ namespace {
     constexpr std::uint64_t kTagArityKeyNone = ~std::uint64_t{0};
 
     [[nodiscard]] std::uint64_t tag_arity_key(aura::ast::NodeTag tag, std::size_t arity) noexcept {
+        contract_assert(arity <= std::numeric_limits<std::uint32_t>::max());
         return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(tag)) << 32) |
                static_cast<std::uint64_t>(arity);
     }

@@ -583,7 +583,10 @@ void register_query_tail_typed_budget_parts(PrimRegistrar add, PairHeap& pairs,
             // full rebuild if empty/dirty-with-mutate).
             ws->ensure_tag_arity_index();
             const auto tag = static_cast<std::uint32_t>(as_int(a[0]));
-            const auto ar = static_cast<std::uint16_t>(as_int(a[1]));
+            const auto ar_i = as_int(a[1]);
+            if (ar_i < 0 || ar_i > static_cast<std::int64_t>(UINT32_MAX))
+                return make_int(0);
+            const auto ar = static_cast<std::uint32_t>(ar_i);
             const auto nodes = ws->find_by_tag_arity(tag, ar, ar);
             return make_int(static_cast<std::int64_t>(nodes.size()));
         });

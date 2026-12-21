@@ -167,6 +167,7 @@ namespace {
                 wi.adt_variant_id = inst.adt_variant_id;
                 wi.narrow_evidence = inst.narrow_evidence;
                 wi.provenance = inst.provenance;
+                contract_assert(static_cast<std::uint64_t>(inst.opcode) <= 0xFFFFu);
                 wi.opcode = static_cast<std::uint16_t>(inst.opcode);
                 wi.linear_ownership_state = inst.linear_ownership_state;
                 wi.source_marker = inst.source_marker;

@@ -3347,6 +3347,15 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                           static_cast<std::int64_t>(ev.get_primitive_error_values_size()));
                 insert_kv("gc-error-reused",
                           static_cast<std::int64_t>(ev.primitive_error_reused_total()));
+                insert_kv("gc-error-exhausted",
+                          static_cast<std::int64_t>(ev.primitive_error_exhausted_total()));
+                insert_kv("gc-pair-ids-exhausted",
+                          static_cast<std::int64_t>(aura_pair_capacity_exhausted_total()));
+                insert_kv("gc-float-pool-exhausted",
+                          static_cast<std::int64_t>(aura_float_pool_capacity_exhausted_total()));
+                insert_kv(
+                    "gc-jit-string-pool-exhausted",
+                    static_cast<std::int64_t>(aura_jit_string_pool_capacity_exhausted_total()));
                 insert_kv("gc-satb-overflow-fallbacks",
                           static_cast<std::int64_t>(ev.gc_satb_overflow_fallbacks_total()));
                 insert_kv("gc-parallel-mark-packets",

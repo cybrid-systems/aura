@@ -812,9 +812,14 @@ static std::uint64_t pair_id_limit_5518() {
 
 static std::uint64_t pair_jit_base_5518() {
     static const std::uint64_t base = [] {
-        const std::uint64_t want = 1ull << 24;
+        // Issue #6133: PairHeap's evaluator id space is 2^25 slots; the JIT
+        // range must start above it so a large evaluator pair heap can never
+        // collide with JIT ids. Small capped test tables still split 3/4 - 1/4.
+        constexpr std::uint64_t kEvaluatorPairMax = 1ull << 25;
         const std::uint64_t limit = pair_id_limit_5518();
-        return (limit > 2 * want) ? want : (limit / 4);
+        if (limit >= 2 * kEvaluatorPairMax)
+            return kEvaluatorPairMax;
+        return limit / 4;
     }();
     return base;
 }
@@ -823,10 +828,11 @@ static void note_pair_capacity_exhausted_5518() noexcept {
     const std::uint64_t n =
         g_pair_capacity_exhausted_5518.fetch_add(1, std::memory_order_relaxed) + 1;
     if (n == 1) {
-        std::fprintf(stderr, "aura: pair heap capacity exhausted (pair ids are not yet recycled); "
-                             "cons now yields void instead of fixnum 0 (#5518)\n");
+        std::fprintf(stderr, "aura: resource exhausted: pair heap capacity exhausted; "
+                             "cons returns an explicit error value (#5518/#6133)\n");
     }
 }
+
 
 // ── Issue #5518 phase 2: JIT slot roots ───────────────────────────────
 // A root-mode JIT frame mirrors every tagged slot value into one contiguous

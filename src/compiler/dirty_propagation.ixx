@@ -6,6 +6,7 @@ module;
 #include "core/fiber_context.hh"           // Issue #4716: fiber-local execution context
 #include "core/transparent_string_hash.hh" // #2247 dual-graph string maps
 #include "compiler/typed_mutation_audit.h" // Issue #3065: Production/Full cone persist gate
+#include <contracts>
 
 export module aura.compiler.dirty_propagation;
 
@@ -493,6 +494,9 @@ inline void pull_from_global(DirtySet& dest) {
 // High bit clear → block node (Issue #2110 hybrid: distinct from fn nodes).
 [[nodiscard]] inline NodeId encode_block_node(std::uint16_t func_idx,
                                               std::uint16_t block_idx) noexcept {
+    // bit31 is reserved for function nodes; a 16-bit func_idx >= 0x8000 used
+    // to flip bit31 and alias is_fn_node (#6133).
+    contract_assert((func_idx & 0x8000u) == 0);
     return (static_cast<NodeId>(func_idx) << 16) | static_cast<NodeId>(block_idx);
 }
 
@@ -506,7 +510,8 @@ inline void pull_from_global(DirtySet& dest) {
 inline constexpr NodeId kFnNodeTag = 0x80000000u;
 
 [[nodiscard]] inline NodeId encode_fn_node(std::uint32_t fn_slot) noexcept {
-    return kFnNodeTag | (static_cast<NodeId>(fn_slot) & 0x7FFFFFFFu);
+    contract_assert(fn_slot <= 0x7FFFFFFFu);
+    return kFnNodeTag | static_cast<NodeId>(fn_slot);
 }
 
 [[nodiscard]] inline bool is_fn_node(NodeId id) noexcept {
@@ -531,8 +536,11 @@ inline constexpr NodeId kBlockDepTag = 0x40000000u;
 
 [[nodiscard]] inline NodeId encode_block_dep_node(std::uint32_t caller_slot, std::uint16_t func_idx,
                                                   std::uint16_t block_idx) noexcept {
-    return kBlockDepTag | ((static_cast<NodeId>(caller_slot & 0x7FFFu)) << 15) |
-           ((static_cast<NodeId>(func_idx & 0x7Fu)) << 8) | static_cast<NodeId>(block_idx & 0xFFu);
+    contract_assert(caller_slot <= 0x7FFFu);
+    contract_assert(func_idx <= 0x7Fu);
+    contract_assert(block_idx <= 0xFFu);
+    return kBlockDepTag | (static_cast<NodeId>(caller_slot) << 15) |
+           (static_cast<NodeId>(func_idx) << 8) | static_cast<NodeId>(block_idx);
 }
 
 [[nodiscard]] inline bool is_block_dep_node(NodeId id) noexcept {
@@ -585,7 +593,8 @@ struct BlockDepDecode {
 inline constexpr NodeId kAstDepTag = 0x20000000u;
 
 [[nodiscard]] inline NodeId encode_ast_dep_node(NodeId ast_nid) noexcept {
-    return kAstDepTag | (ast_nid & 0x1FFFFFFFu);
+    contract_assert((ast_nid & 0xE0000000u) == 0);
+    return kAstDepTag | ast_nid;
 }
 
 [[nodiscard]] inline bool is_ast_dep_node(NodeId id) noexcept {
@@ -1090,6 +1099,7 @@ inline void sync_from_block_dirty_matrix(DirtySet& dest,
     dirty_sync_from_ir_total.fetch_add(1, std::memory_order_relaxed);
     for (std::size_t fi = 0; fi < per_func.size(); ++fi) {
         const auto& fb = per_func[fi];
+        contract_assert(fi <= 0x7FFFu && fb.size() <= 0x10000u);
         for (std::size_t bi = 0; bi < fb.size(); ++bi) {
             if (fb[bi])
                 dest.mark(encode_block_node(static_cast<std::uint16_t>(fi),
@@ -1103,6 +1113,7 @@ inline void push_to_block_dirty_matrix(const DirtySet& src,
     dirty_push_to_ir_total.fetch_add(1, std::memory_order_relaxed);
     for (std::size_t fi = 0; fi < per_func.size(); ++fi) {
         auto& fb = per_func[fi];
+        contract_assert(fi <= 0x7FFFu && fb.size() <= 0x10000u);
         for (std::size_t bi = 0; bi < fb.size(); ++bi) {
             if (src.is_dirty(encode_block_node(static_cast<std::uint16_t>(fi),
                                                static_cast<std::uint16_t>(bi))))
