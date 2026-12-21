@@ -99,14 +99,27 @@ void Evaluator::tag_arity_index_insert_node(const aura::ast::FlatAST& flat,
     if (flat.root != aura::ast::NULL_NODE && id != flat.root &&
         flat.parent_of(id) == aura::ast::NULL_NODE && !flat.is_macro_introduced(id))
         return;
+    if (id < tag_arity_indexed_key_.size() && tag_arity_indexed_key_[id] != kTagArityKeyNone)
+        tag_arity_index_remove_node(id);
     const auto node = flat.get(id);
     const auto key = tag_arity_key(node.tag, node.children.size());
-    tag_arity_index_[key].push_back(id);
-    // Issue #1501: parallel user-only index for default hygiene path.
-    if (!flat.is_macro_introduced(id))
-        tag_arity_index_user_[key].push_back(id);
     if (id >= tag_arity_indexed_key_.size())
         tag_arity_indexed_key_.resize(static_cast<std::size_t>(id) + 1, kTagArityKeyNone);
+    if (id >= tag_arity_pos_.size())
+        tag_arity_pos_.resize(static_cast<std::size_t>(id) + 1, kTagArityPosNone);
+    if (id >= tag_arity_user_pos_.size())
+        tag_arity_user_pos_.resize(static_cast<std::size_t>(id) + 1, kTagArityPosNone);
+    auto& bucket = tag_arity_index_[key];
+    tag_arity_pos_[id] = static_cast<std::uint32_t>(bucket.size());
+    bucket.push_back(id);
+    // Issue #1501: parallel user-only index for default hygiene path.
+    if (!flat.is_macro_introduced(id)) {
+        auto& user_bucket = tag_arity_index_user_[key];
+        tag_arity_user_pos_[id] = static_cast<std::uint32_t>(user_bucket.size());
+        user_bucket.push_back(id);
+    } else {
+        tag_arity_user_pos_[id] = kTagArityPosNone;
+    }
     tag_arity_indexed_key_[id] = key;
 }
 
@@ -116,17 +129,38 @@ void Evaluator::tag_arity_index_remove_node(aura::ast::NodeId id) const {
     const auto key = tag_arity_indexed_key_[id];
     if (key == kTagArityKeyNone)
         return;
-    auto erase_from = [&](auto& map) {
+    auto erase_from = [&](auto& map, std::vector<std::uint32_t>& pos_vec) {
+        const std::uint32_t pos = (id < pos_vec.size()) ? pos_vec[id] : kTagArityPosNone;
+        if (pos == kTagArityPosNone)
+            return;
+        pos_vec[id] = kTagArityPosNone;
         auto it = map.find(key);
-        if (it != map.end()) {
-            auto& bucket = it->second;
-            bucket.erase(std::remove(bucket.begin(), bucket.end(), id), bucket.end());
-            if (bucket.empty())
-                map.erase(it);
+        if (it == map.end())
+            return;
+        auto& bucket = it->second;
+        if (pos < bucket.size() && bucket[pos] == id) {
+            const auto back_id = bucket.back();
+            bucket[pos] = back_id;
+            bucket.pop_back();
+            if (back_id != id && back_id < pos_vec.size())
+                pos_vec[back_id] = pos;
+        } else {
+            for (std::size_t i = 0; i < bucket.size(); ++i) {
+                if (bucket[i] == id) {
+                    const auto back_id = bucket.back();
+                    bucket[i] = back_id;
+                    bucket.pop_back();
+                    if (back_id != id && back_id < pos_vec.size())
+                        pos_vec[back_id] = static_cast<std::uint32_t>(i);
+                    break;
+                }
+            }
         }
+        if (bucket.empty())
+            map.erase(it);
     };
-    erase_from(tag_arity_index_);
-    erase_from(tag_arity_index_user_);
+    erase_from(tag_arity_index_, tag_arity_pos_);
+    erase_from(tag_arity_index_user_, tag_arity_user_pos_);
     tag_arity_indexed_key_[id] = kTagArityKeyNone;
 }
 
@@ -136,15 +170,21 @@ void Evaluator::tag_arity_index_rebuild_full(const aura::ast::FlatAST& flat) con
     tag_arity_index_.clear();
     tag_arity_index_user_.clear();
     tag_arity_indexed_key_.clear();
+    tag_arity_pos_.clear();
+    tag_arity_user_pos_.clear();
     tag_arity_index_workspace_ = workspace_flat_;
     const std::size_t n = flat.size();
     tag_arity_index_.reserve(n);
     tag_arity_index_user_.reserve(n);
     tag_arity_indexed_key_.resize(n, kTagArityKeyNone);
+    tag_arity_pos_.resize(n, kTagArityPosNone);
+    tag_arity_user_pos_.resize(n, kTagArityPosNone);
     for (aura::ast::NodeId id = 0; id < n; ++id)
         tag_arity_index_insert_node(flat, id);
     tag_arity_index_synced_size_ = n;
     tag_arity_index_synced_gen_ = flat.generation();
+    tag_arity_index_synced_stale_seq_ = flat.tag_arity_stale_seq();
+    tag_arity_index_synced_root_ = flat.root;
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->tag_arity_marker_dimension_rebuild_total.fetch_add(1, std::memory_order_relaxed);
 }
@@ -156,6 +196,10 @@ void Evaluator::tag_arity_index_append_nodes(const aura::ast::FlatAST& flat,
         return;
     if (tag_arity_indexed_key_.size() < n)
         tag_arity_indexed_key_.resize(n, kTagArityKeyNone);
+    if (tag_arity_pos_.size() < n)
+        tag_arity_pos_.resize(n, kTagArityPosNone);
+    if (tag_arity_user_pos_.size() < n)
+        tag_arity_user_pos_.resize(n, kTagArityPosNone);
     for (aura::ast::NodeId id = static_cast<aura::ast::NodeId>(from_id); id < n; ++id)
         tag_arity_index_insert_node(flat, id);
     tag_arity_index_synced_size_ = n;
@@ -163,50 +207,104 @@ void Evaluator::tag_arity_index_append_nodes(const aura::ast::FlatAST& flat,
 
 void Evaluator::tag_arity_index_prune_stale_entries(const aura::ast::FlatAST& flat) const {
     const auto root = flat.root;
-    auto is_stale = [&](aura::ast::NodeId id) {
-        if (id >= flat.size()) {
-            if (id < tag_arity_indexed_key_.size())
+    const std::size_t n = flat.size();
+    auto is_stale_node = [&](aura::ast::NodeId id, bool clear_key) {
+        if (id >= n) {
+            if (clear_key && id < tag_arity_indexed_key_.size())
                 tag_arity_indexed_key_[id] = kTagArityKeyNone;
             return true;
         }
         // Issue #4163: free-list tombstones (#261/#1299 — node_gen_==0)
-        // are stale regardless of parent_: free_orphan_nodes_from does
-        // not clear parent_, so the parent-based orphan arm below never
-        // sees them and recycled NodeIds would stay servable in
-        // (tag,arity) buckets across syncs.
+        // are stale regardless of parent_.
         if (flat.is_free_slot(id)) {
-            if (id < tag_arity_indexed_key_.size())
+            if (clear_key && id < tag_arity_indexed_key_.size())
                 tag_arity_indexed_key_[id] = kTagArityKeyNone;
             return true;
         }
         if (id != root && flat.parent_of(id) == aura::ast::NULL_NODE) {
-            if (id < tag_arity_indexed_key_.size())
+            if (clear_key && id < tag_arity_indexed_key_.size())
                 tag_arity_indexed_key_[id] = kTagArityKeyNone;
             return true;
         }
         return false;
     };
-    auto prune_map = [&](auto& map) {
+
+    // Issue #6121: fast O(stale) path using FlatAST's monotonic stale log
+    // plus shrunk-tail and root-change checks.
+    std::vector<aura::ast::NodeId> stale_ids;
+    std::uint64_t new_stale_seq = tag_arity_index_synced_stale_seq_;
+    if (flat.collect_tag_arity_stale_since(tag_arity_index_synced_stale_seq_, stale_ids,
+                                           new_stale_seq)) {
+        if (tag_arity_indexed_key_.size() > n) {
+            for (std::size_t id = n; id < tag_arity_indexed_key_.size(); ++id)
+                tag_arity_index_remove_node(static_cast<aura::ast::NodeId>(id));
+            tag_arity_indexed_key_.resize(n);
+            if (tag_arity_pos_.size() > n)
+                tag_arity_pos_.resize(n);
+            if (tag_arity_user_pos_.size() > n)
+                tag_arity_user_pos_.resize(n);
+        }
+        if (tag_arity_index_synced_root_ != root &&
+            tag_arity_index_synced_root_ != aura::ast::NULL_NODE &&
+            is_stale_node(tag_arity_index_synced_root_, /*clear_key=*/false)) {
+            tag_arity_index_remove_node(tag_arity_index_synced_root_);
+        }
+        for (const auto id : stale_ids) {
+            if (is_stale_node(id, /*clear_key=*/false))
+                tag_arity_index_remove_node(id);
+        }
+        tag_arity_index_synced_stale_seq_ = new_stale_seq;
+        tag_arity_index_synced_root_ = root;
+        return;
+    }
+
+    // Fallback when stale log overflowed or bulk topology restore happened:
+    // full bucket prune preserving O(1) swap-remove position invariants.
+    auto prune_map = [&](auto& map, std::vector<std::uint32_t>& pos_vec, bool clear_key) {
         for (auto it = map.begin(); it != map.end();) {
             auto& bucket = it->second;
-            bucket.erase(std::remove_if(bucket.begin(), bucket.end(), is_stale), bucket.end());
+            std::size_t i = 0;
+            while (i < bucket.size()) {
+                const auto id = bucket[i];
+                if (is_stale_node(id, clear_key)) {
+                    if (id < pos_vec.size())
+                        pos_vec[id] = kTagArityPosNone;
+                    const auto back_id = bucket.back();
+                    bucket[i] = back_id;
+                    bucket.pop_back();
+                    if (back_id != id && back_id < pos_vec.size())
+                        pos_vec[back_id] = static_cast<std::uint32_t>(i);
+                } else {
+                    ++i;
+                }
+            }
             if (bucket.empty())
                 it = map.erase(it);
             else
                 ++it;
         }
     };
-    prune_map(tag_arity_index_);
+    prune_map(tag_arity_index_, tag_arity_pos_, /*clear_key=*/true);
     // Issue #1501: keep user-only hygiene index in sync.
-    prune_map(tag_arity_index_user_);
+    prune_map(tag_arity_index_user_, tag_arity_user_pos_, /*clear_key=*/false);
+    tag_arity_index_synced_stale_seq_ = new_stale_seq;
+    tag_arity_index_synced_root_ = root;
 }
 
-void Evaluator::tag_arity_index_sync_after_mutation(const aura::ast::FlatAST& flat) const {
+void Evaluator::tag_arity_index_sync_after_mutation(
+    const aura::ast::FlatAST& flat,
+    const std::vector<aura::ast::NodeId>* precollected_dirty) const {
     if (flat.size() > tag_arity_index_synced_size_)
         tag_arity_index_append_nodes(flat, tag_arity_index_synced_size_);
     tag_arity_index_prune_stale_entries(flat);
-    for (aura::ast::NodeId id = 0; id < flat.size(); ++id) {
-        if (!flat.is_dirty(id))
+    std::vector<aura::ast::NodeId> local_dirty;
+    const std::vector<aura::ast::NodeId>* dirty_ids = precollected_dirty;
+    if (!dirty_ids) {
+        flat.collect_dirty_ids_below(flat.size(), local_dirty);
+        dirty_ids = &local_dirty;
+    }
+    for (const aura::ast::NodeId id : *dirty_ids) {
+        if (id >= flat.size() || !flat.is_dirty(id))
             continue;
         tag_arity_index_remove_node(id);
         if (id != flat.root && flat.parent_of(id) == aura::ast::NULL_NODE)
@@ -215,6 +313,7 @@ void Evaluator::tag_arity_index_sync_after_mutation(const aura::ast::FlatAST& fl
     }
     tag_arity_index_synced_size_ = flat.size();
     tag_arity_index_synced_gen_ = flat.generation();
+    tag_arity_index_synced_root_ = flat.root;
 }
 
 // Issue #1913: post-atomic-batch Evaluator tag_arity_index refresh.
@@ -270,13 +369,11 @@ void Evaluator::tag_arity_index_sync_after_atomic_batch(bool sync_query_index) c
         return;
     }
 
-    // Dirty-fraction scan (same policy as build_tag_arity_index_unlocked).
-    std::size_t dirty_n = 0;
+    // Issue #6121: O(dirty) dirty-fraction count via incremental dirty list.
     const std::size_t scan_n = std::min(cur_size, tag_arity_index_synced_size_);
-    for (aura::ast::NodeId id = 0; id < static_cast<aura::ast::NodeId>(scan_n); ++id) {
-        if (flat.is_dirty(id))
-            ++dirty_n;
-    }
+    std::vector<aura::ast::NodeId> dirty_ids;
+    flat.collect_dirty_ids_below(scan_n, dirty_ids);
+    std::size_t dirty_n = dirty_ids.size();
     // Also count nodes appended since last sync as dirty for fraction.
     if (cur_size > tag_arity_index_synced_size_)
         dirty_n += (cur_size - tag_arity_index_synced_size_);
@@ -295,9 +392,9 @@ void Evaluator::tag_arity_index_sync_after_atomic_batch(bool sync_query_index) c
         if (m)
             m->atomic_batch_index_full_rebuilds.fetch_add(1, std::memory_order_relaxed);
     } else {
-        // Incremental: dirty-node rekey + append + prune (#1503 / #1913 / #2763).
+        // Incremental: dirty-node rekey + append + prune (#1503 / #1913 / #2763 / #6121).
         // Production default under low dirty ratio → delta (no full walk).
-        tag_arity_index_sync_after_mutation(flat);
+        tag_arity_index_sync_after_mutation(flat, &dirty_ids);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
         flat.bump_tag_arity_index_delta_hits();
         bump_edsl_tag_arity_delta_patch();
@@ -353,9 +450,13 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
         tag_arity_index_.clear();
         tag_arity_index_user_.clear();
         tag_arity_indexed_key_.clear();
+        tag_arity_pos_.clear();
+        tag_arity_user_pos_.clear();
         tag_arity_index_workspace_ = nullptr;
         tag_arity_index_synced_size_ = 0;
         tag_arity_index_synced_gen_ = 0;
+        tag_arity_index_synced_stale_seq_ = 0;
+        tag_arity_index_synced_root_ = aura::ast::NULL_NODE;
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
         return;
     }
@@ -388,12 +489,10 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
     // Issue #1503 / #2763: when dirty fraction is high, prefer full rebuild
     // over walking every dirty node for patch (same threshold as FlatAST).
     // Production default: low dirty ratio → delta (no full walk).
-    std::size_t dirty_n = 0;
     const std::size_t scan_n = std::min(cur_size, tag_arity_index_synced_size_);
-    for (aura::ast::NodeId id = 0; id < static_cast<aura::ast::NodeId>(scan_n); ++id) {
-        if (flat.is_dirty(id))
-            ++dirty_n;
-    }
+    std::vector<aura::ast::NodeId> dirty_ids;
+    flat.collect_dirty_ids_below(scan_n, dirty_ids);
+    const std::size_t dirty_n = dirty_ids.size();
     const std::uint8_t pct = flat.tag_arity_index_full_rebuild_threshold_pct();
     const bool prefer_full = scan_n > 0 && dirty_n * 100 > scan_n * static_cast<std::size_t>(pct);
     if (prefer_full) {
@@ -409,8 +508,8 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
         return;
     }
 
-    // Issue #2763 AC1: low dirty ratio → delta rebuild (incremental sync).
-    tag_arity_index_sync_after_mutation(flat);
+    // Issue #2763 / #6121 AC1: low dirty ratio → O(dirty + stale) delta rebuild.
+    tag_arity_index_sync_after_mutation(flat, &dirty_ids);
     tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
     flat.bump_tag_arity_index_delta_hits();
     bump_edsl_tag_arity_delta_patch();

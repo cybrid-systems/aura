@@ -538,6 +538,132 @@ int run_test_query_index_composite() {
               "#4932 AC2: no race-window hits after append");
     }
 
+    // ── Issue #6121: O(1) swap-remove + dirty/stale list incremental sync ──
+    {
+        std::println("\n--- #6121: O(1) swap-remove + incremental dirty/stale sync ---");
+        CompilerService cs;
+        constexpr int kCalls = 2500;
+        std::string code = "(begin ";
+        code.reserve(static_cast<std::size_t>(kCalls) * 16 + 32);
+        for (int i = 0; i < kCalls; ++i)
+            code += "(+ " + std::to_string(i) + " " + std::to_string(i + 1) + ") ";
+        code += ")";
+        CHECK(cs.eval("(set-code \"" + code + "\")").has_value(),
+              "#6121: load 2500-call workspace");
+        (void)cs.eval("(eval-current)");
+
+        auto& ev = cs.evaluator();
+        auto* flat = ev.workspace_flat();
+        CHECK(flat != nullptr && flat->size() >= 10000, "#6121: workspace has >= 10000 nodes");
+
+        const auto call_key =
+            (static_cast<std::uint64_t>(static_cast<std::uint32_t>(aura::ast::NodeTag::Call))
+             << 32) |
+            std::uint64_t{3};
+
+        auto sorted_vec = [](std::vector<aura::ast::NodeId> v) {
+            std::sort(v.begin(), v.end());
+            return v;
+        };
+        auto flat_scan_call3 = [&]() {
+            std::vector<aura::ast::NodeId> ref;
+            for (aura::ast::NodeId id = 0; id < flat->size(); ++id) {
+                if (flat->is_free_slot(id))
+                    continue;
+                const auto nv = flat->get(id);
+                if (nv.tag == aura::ast::NodeTag::Call && nv.children.size() == 3)
+                    ref.push_back(id);
+            }
+            return ref;
+        };
+
+        // Initial warm build on both sides.
+        flat->ensure_tag_arity_index();
+        ev.force_build_tag_arity_index();
+        CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key).vec()) ==
+                  sorted_vec(serial_bucket_4932(flat, call_key)),
+              "#6121: initial Evaluator bucket matches serial scan");
+        {
+            const auto fb =
+                flat->find_by_tag_arity(static_cast<std::uint32_t>(aura::ast::NodeTag::Call), 3, 3);
+            std::vector<aura::ast::NodeId> fv(fb.begin(), fb.end());
+            CHECK(sorted_vec(std::move(fv)) == sorted_vec(flat_scan_call3()),
+                  "#6121: initial FlatAST bucket matches full scan");
+        }
+
+        // Collect a few Call(arity=3) nodes from the root (begin ...).
+        const auto root_children = flat->children(flat->root);
+        CHECK(root_children.size() >= 2500, "#6121: root has 2500 call children");
+
+        // 1) Orphan prune + re-insert + repeated re-dirty + free-slot prune.
+        const auto victim0 = root_children[10];
+        const auto victim1 = root_children[100];
+        const auto victim2 = root_children[500];
+        const auto replacement = flat->add_literal(42);
+        flat->set_child(flat->root, 10, replacement); // orphans victim0
+        flat->mark_dirty(flat->root);
+        flat->mark_dirty(victim1);
+        flat->clear_dirty(victim1);
+        flat->mark_dirty(victim1); // repeated re-dirty after clear
+        flat->mark_dirty(victim2);
+        // Append a node and tombstone it via free_orphan_nodes_from.
+        const auto fn_id = flat->add_variable(aura::ast::INVALID_SYM);
+        const auto a1_id = flat->add_literal(1);
+        const auto a2_id = flat->add_literal(2);
+        const aura::ast::NodeId temp_args[2] = {a1_id, a2_id};
+        const auto temp_call = flat->add_call(fn_id, temp_args);
+        (void)temp_call;
+        flat->free_orphan_nodes_from(fn_id);
+        flat->bump_generation();
+        flat->mark_tag_arity_index_dirty();
+
+        flat->ensure_tag_arity_index();
+        ev.force_build_tag_arity_index();
+
+        CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key, 0, false).vec()) ==
+                  sorted_vec(serial_bucket_4932(flat, call_key)),
+              "#6121: post-orphan/free/re-dirty Evaluator bucket matches serial scan");
+        CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key, 0, true).vec()) ==
+                  sorted_vec(serial_bucket_4932(flat, call_key)),
+              "#6121: post-orphan/free/re-dirty Evaluator user bucket matches serial scan");
+        {
+            const auto fb =
+                flat->find_by_tag_arity(static_cast<std::uint32_t>(aura::ast::NodeTag::Call), 3, 3);
+            std::vector<aura::ast::NodeId> fv(fb.begin(), fb.end());
+            CHECK(sorted_vec(std::move(fv)) == sorted_vec(flat_scan_call3()),
+                  "#6121: post-orphan/free/re-dirty FlatAST bucket matches full scan");
+        }
+
+        // 2) Microbenchmark: 200 single-node small mutates + incremental sync on >=10k AST.
+        constexpr int kIters = 200;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < kIters; ++i) {
+            const std::size_t slot = static_cast<std::size_t>(200 + i);
+            const auto new_lit = flat->add_literal(i);
+            flat->set_child(flat->root, slot, new_lit);
+            flat->mark_dirty(flat->root);
+            flat->bump_generation();
+            flat->mark_tag_arity_index_dirty();
+            flat->ensure_tag_arity_index();
+            ev.force_build_tag_arity_index();
+            flat->clear_dirty(flat->root);
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        const double total_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        std::println("  [bench #6121] {}x small mutate+sync on {} nodes: {:.2f} ms ({:.1f} us/op)",
+                     kIters, flat->size(), total_ms, (total_ms * 1000.0) / kIters);
+        CHECK(sorted_vec(ev.snapshot_tag_arity_bucket(call_key).vec()) ==
+                  sorted_vec(serial_bucket_4932(flat, call_key)),
+              "#6121: post-200-mutate Evaluator bucket matches serial scan");
+        {
+            const auto fb =
+                flat->find_by_tag_arity(static_cast<std::uint32_t>(aura::ast::NodeTag::Call), 3, 3);
+            std::vector<aura::ast::NodeId> fv(fb.begin(), fb.end());
+            CHECK(sorted_vec(std::move(fv)) == sorted_vec(flat_scan_call3()),
+                  "#6121: post-200-mutate FlatAST bucket matches full scan");
+        }
+    }
+
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

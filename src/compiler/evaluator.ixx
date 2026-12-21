@@ -10002,16 +10002,23 @@ private:
     // initial O(N) build, append-only growth is O(ΔN)
     // and post-mutation sync keys off FlatAST generation
     // + dirty_ instead of clearing the whole map.
+    static constexpr std::uint32_t kTagArityPosNone = ~std::uint32_t{0};
     mutable std::unordered_map<std::uint64_t, std::vector<aura::ast::NodeId>> tag_arity_index_;
     // Reverse map: node-id → indexed (tag, arity) key.
     mutable std::vector<std::uint64_t> tag_arity_indexed_key_;
+    // Issue #6121: per-node position inside tag_arity_index_[key] /
+    // tag_arity_index_user_[key] for O(1) swap-remove deletion.
+    mutable std::vector<std::uint32_t> tag_arity_pos_;
+    mutable std::vector<std::uint32_t> tag_arity_user_pos_;
     // Issue #1501: user-only (non-MacroIntroduced) parallel index so
     // query:pattern hygiene default serves O(1) buckets without
     // scanning MacroIntroduced roots out of the full (tag,arity) map.
     mutable std::unordered_map<std::uint64_t, std::vector<ast::NodeId>> tag_arity_index_user_;
-    // flat.size() / generation captured at last sync.
+    // flat.size() / generation / stale seq / root captured at last sync.
     mutable std::size_t tag_arity_index_synced_size_ = 0;
     mutable std::uint16_t tag_arity_index_synced_gen_ = 0;
+    mutable std::uint64_t tag_arity_index_synced_stale_seq_ = 0;
+    mutable ast::NodeId tag_arity_index_synced_root_ = ast::NULL_NODE;
     // The workspace pointer the index was built for.
     // When this changes, the index must be rebuilt.
     mutable const ast::FlatAST* tag_arity_index_workspace_ = nullptr;
@@ -10107,7 +10114,9 @@ private:
     void tag_arity_index_rebuild_full(const ast::FlatAST& flat) const;
     void tag_arity_index_append_nodes(const ast::FlatAST& flat, std::size_t from_id) const;
     void tag_arity_index_prune_stale_entries(const ast::FlatAST& flat) const;
-    void tag_arity_index_sync_after_mutation(const ast::FlatAST& flat) const;
+    void tag_arity_index_sync_after_mutation(
+        const ast::FlatAST& flat,
+        const std::vector<ast::NodeId>* precollected_dirty = nullptr) const;
     // Issue #1913: post-atomic-batch index sync with dirty-fraction policy.
     // Prefer incremental patch when dirty_n/size < threshold; else full rebuild.
     // sync_query_index=false is a no-op (caller opted out via :sync-query-index? #f).
@@ -10125,9 +10134,13 @@ private:
         tag_arity_index_.clear();
         tag_arity_index_user_.clear();
         tag_arity_indexed_key_.clear();
+        tag_arity_pos_.clear();
+        tag_arity_user_pos_.clear();
         tag_arity_index_workspace_ = nullptr;
         tag_arity_index_synced_size_ = 0;
         tag_arity_index_synced_gen_ = 0;
+        tag_arity_index_synced_stale_seq_ = 0;
+        tag_arity_index_synced_root_ = ast::NULL_NODE;
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
     }
     // Issue #912: typed pointer preferred; void* kept for set_type_registry

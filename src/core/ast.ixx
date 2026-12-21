@@ -2707,7 +2707,96 @@ public:
     // into tag_arity_index_. ~0 = not indexed. Enables O(1) remove
     // for dirty-node incremental patch (vs full O(N) rebuild).
     static constexpr std::uint64_t kTagArityNodeKeyNone = ~std::uint64_t{0};
+    static constexpr std::uint32_t kTagArityNodePosNone = ~std::uint32_t{0};
     std::pmr::vector<std::uint64_t> tag_arity_node_key_;
+    // Issue #6121: per-node index inside tag_arity_index_[key] for O(1) swap-remove.
+    std::vector<std::uint32_t> tag_arity_node_pos_;
+    std::uint64_t tag_arity_index_synced_stale_seq_ = 0;
+
+    // Issue #6121: incremental dirty-node list (guarded by dirty_column_mtx_).
+    // When dirty_node_list_valid_ is true, every node with dirty_[id] != 0
+    // appears in dirty_node_list_ (duplicates/cleared entries filtered on read).
+    // Falls back to full scan when dirty_node_list_valid_ is false.
+    mutable std::vector<NodeId> dirty_node_list_;
+    mutable bool dirty_node_list_valid_ = true;
+
+    // Issue #6121: monotonic log of detached (parent_=NULL_NODE) or freed
+    // (node_gen_=0) NodeIds (guarded by dirty_column_mtx_) so incremental
+    // prune visits O(stale) nodes instead of scanning all buckets O(N).
+    mutable std::vector<NodeId> tag_arity_stale_log_;
+    mutable std::uint64_t tag_arity_stale_base_seq_ = 0;
+    mutable std::uint64_t tag_arity_stale_seq_ = 0;
+
+    void note_dirty_node_locked_(NodeId id) const noexcept {
+        if (!dirty_node_list_valid_)
+            return;
+        dirty_node_list_.push_back(id);
+        const std::size_t cap = std::max<std::size_t>(4096, dirty_.size() / 4);
+        if (dirty_node_list_.size() > cap) {
+            std::size_t w = 0;
+            for (const NodeId nid : dirty_node_list_) {
+                if (nid < dirty_.size() && dirty_[nid] != 0)
+                    dirty_node_list_[w++] = nid;
+            }
+            dirty_node_list_.resize(w);
+            if (dirty_node_list_.size() > 1) {
+                std::sort(dirty_node_list_.begin(), dirty_node_list_.end());
+                dirty_node_list_.erase(
+                    std::unique(dirty_node_list_.begin(), dirty_node_list_.end()),
+                    dirty_node_list_.end());
+            }
+            if (dirty_node_list_.size() > cap) {
+                dirty_node_list_valid_ = false;
+                dirty_node_list_.clear();
+            }
+        }
+    }
+    void note_dirty_node_(NodeId id) const noexcept {
+        const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        note_dirty_node_locked_(id);
+    }
+    void invalidate_dirty_node_list_() const noexcept {
+        const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        dirty_node_list_valid_ = false;
+        dirty_node_list_.clear();
+    }
+    void reset_dirty_node_list_empty_() const noexcept {
+        const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        dirty_node_list_.clear();
+        dirty_node_list_valid_ = true;
+    }
+    void note_tag_arity_stale_node_(NodeId id) const noexcept {
+        if (id == NULL_NODE)
+            return;
+        const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        tag_arity_stale_log_.push_back(id);
+        ++tag_arity_stale_seq_;
+        const std::size_t cap = std::max<std::size_t>(4096, tag_.size() / 4);
+        if (tag_arity_stale_log_.size() > cap) {
+            tag_arity_stale_base_seq_ = tag_arity_stale_seq_;
+            tag_arity_stale_log_.clear();
+        }
+    }
+    void note_tag_arity_stale_nodes_(const std::vector<NodeId>& ids) const noexcept {
+        if (ids.empty())
+            return;
+        const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        const std::size_t cap = std::max<std::size_t>(4096, tag_.size() / 4);
+        if (tag_arity_stale_log_.size() + ids.size() > cap) {
+            tag_arity_stale_seq_ += ids.size();
+            tag_arity_stale_base_seq_ = tag_arity_stale_seq_;
+            tag_arity_stale_log_.clear();
+            return;
+        }
+        tag_arity_stale_log_.insert(tag_arity_stale_log_.end(), ids.begin(), ids.end());
+        tag_arity_stale_seq_ += ids.size();
+    }
+    void invalidate_tag_arity_stale_log_() const noexcept {
+        const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
+        ++tag_arity_stale_seq_;
+        tag_arity_stale_base_seq_ = tag_arity_stale_seq_;
+        tag_arity_stale_log_.clear();
+    }
     // Issue #4682 step 2: persistent define index (SymId -> live Define
     // NodeIds), maintained by the same insert/remove/patch/rebuild hooks
     // as tag_arity_index_ (guarded by tag_arity_index_mtx_).
@@ -3446,6 +3535,45 @@ public:
                            static_cast<std::uint16_t>(packed & 0xFFFFu),
                            static_cast<std::uint16_t>(packed & 0xFFFFu)};
     }
+    // Issue #6121: O(dirty) collection of dirty NodeIds in [0, scan_n).
+    void collect_dirty_ids_below(std::size_t scan_n, std::vector<NodeId>& out) const {
+        out.clear();
+        const std::shared_lock<std::shared_mutex> rlock(dirty_column_mtx_.mutable_get());
+        const std::size_t bound = std::min(scan_n, dirty_.size());
+        if (dirty_node_list_valid_) {
+            for (const NodeId id : dirty_node_list_) {
+                if (static_cast<std::size_t>(id) < bound && dirty_[id] != 0)
+                    out.push_back(id);
+            }
+            if (out.size() > 1) {
+                std::sort(out.begin(), out.end());
+                out.erase(std::unique(out.begin(), out.end()), out.end());
+            }
+            return;
+        }
+        for (NodeId id = 0; id < static_cast<NodeId>(bound); ++id) {
+            if (dirty_[id] != 0)
+                out.push_back(id);
+        }
+    }
+    [[nodiscard]] std::uint64_t tag_arity_stale_seq() const noexcept {
+        const std::shared_lock<std::shared_mutex> rlock(dirty_column_mtx_.mutable_get());
+        return tag_arity_stale_seq_;
+    }
+    [[nodiscard]] bool collect_tag_arity_stale_since(std::uint64_t since_seq,
+                                                     std::vector<NodeId>& out,
+                                                     std::uint64_t& new_seq) const {
+        out.clear();
+        const std::shared_lock<std::shared_mutex> rlock(dirty_column_mtx_.mutable_get());
+        new_seq = tag_arity_stale_seq_;
+        if (since_seq < tag_arity_stale_base_seq_ || since_seq > tag_arity_stale_seq_)
+            return false;
+        const std::size_t start = static_cast<std::size_t>(since_seq - tag_arity_stale_base_seq_);
+        if (start < tag_arity_stale_log_.size())
+            out.insert(out.end(), tag_arity_stale_log_.begin() + static_cast<std::ptrdiff_t>(start),
+                       tag_arity_stale_log_.end());
+        return true;
+    }
     void tag_arity_index_remove_id(NodeId id) noexcept {
         if (id >= tag_arity_node_key_.size())
             return;
@@ -3456,10 +3584,31 @@ public:
         auto it = tag_arity_index_.find(key);
         if (it != tag_arity_index_.end()) {
             auto& bucket = it->second;
-            bucket.erase(std::remove(bucket.begin(), bucket.end(), id), bucket.end());
+            const std::uint32_t pos =
+                (id < tag_arity_node_pos_.size()) ? tag_arity_node_pos_[id] : kTagArityNodePosNone;
+            if (pos != kTagArityNodePosNone && pos < bucket.size() && bucket[pos] == id) {
+                const NodeId back_id = bucket.back();
+                bucket[pos] = back_id;
+                bucket.pop_back();
+                if (back_id != id && back_id < tag_arity_node_pos_.size())
+                    tag_arity_node_pos_[back_id] = pos;
+            } else {
+                for (std::size_t i = 0; i < bucket.size(); ++i) {
+                    if (bucket[i] == id) {
+                        const NodeId back_id = bucket.back();
+                        bucket[i] = back_id;
+                        bucket.pop_back();
+                        if (back_id != id && back_id < tag_arity_node_pos_.size())
+                            tag_arity_node_pos_[back_id] = static_cast<std::uint32_t>(i);
+                        break;
+                    }
+                }
+            }
             if (bucket.empty())
                 tag_arity_index_.erase(it);
         }
+        if (id < tag_arity_node_pos_.size())
+            tag_arity_node_pos_[id] = kTagArityNodePosNone;
         tag_arity_node_key_[id] = kTagArityNodeKeyNone;
         define_index_drop_4682_(id);
     }
@@ -3474,13 +3623,17 @@ public:
         const auto packed = pack_tag_arity_node_key(tag, ar);
         if (id >= tag_arity_node_key_.size())
             tag_arity_node_key_.resize(static_cast<std::size_t>(id) + 1, kTagArityNodeKeyNone);
+        if (id >= tag_arity_node_pos_.size())
+            tag_arity_node_pos_.resize(static_cast<std::size_t>(id) + 1, kTagArityNodePosNone);
         // Already indexed under same key — no-op.
         if (tag_arity_node_key_[id] == packed)
             return;
         if (tag_arity_node_key_[id] != kTagArityNodeKeyNone)
             tag_arity_index_remove_id(id);
         const TagArityKey key{tag, static_cast<std::uint16_t>(ar), static_cast<std::uint16_t>(ar)};
-        tag_arity_index_[key].push_back(id);
+        auto& bucket = tag_arity_index_[key];
+        tag_arity_node_pos_[id] = static_cast<std::uint32_t>(bucket.size());
+        bucket.push_back(id);
         tag_arity_node_key_[id] = packed;
     }
     // Issue #1503: re-key a single node (remove old bucket, insert new).
@@ -3513,6 +3666,7 @@ public:
         auto t0 = std::chrono::steady_clock::now();
         const std::size_t n = size();
         tag_arity_node_key_.assign(n, kTagArityNodeKeyNone);
+        tag_arity_node_pos_.assign(n, kTagArityNodePosNone);
         define_index_4682_.clear();
         define_index_sym_of_4682_.assign(n, INVALID_SYM);
         for (NodeId id = 0; id < n; ++id) {
@@ -3526,11 +3680,14 @@ public:
             const std::size_t ar = node_children_span_(id).size();
             const TagArityKey key{tag, static_cast<std::uint16_t>(ar),
                                   static_cast<std::uint16_t>(ar)};
-            // Issue #1371: O(1) bucket insert via hash map.
-            tag_arity_index_[key].push_back(id);
+            // Issue #1371 / #6121: O(1) bucket insert + position tracking.
+            auto& bucket = tag_arity_index_[key];
+            tag_arity_node_pos_[id] = static_cast<std::uint32_t>(bucket.size());
+            bucket.push_back(id);
             tag_arity_node_key_[id] = pack_tag_arity_node_key(tag, ar);
         }
         tag_arity_index_built_size_ = n;
+        tag_arity_index_synced_stale_seq_ = tag_arity_stale_seq();
         tag_arity_index_rebuilds_.fetch_add(1, std::memory_order_relaxed);
         // Issue #554: record elapsed microseconds for the
         // (query:pattern-index-stats) primitive's AI Agent
@@ -3556,6 +3713,8 @@ public:
             end_id = static_cast<NodeId>(n);
         if (tag_arity_node_key_.size() < n)
             tag_arity_node_key_.resize(n, kTagArityNodeKeyNone);
+        if (tag_arity_node_pos_.size() < n)
+            tag_arity_node_pos_.resize(n, kTagArityNodePosNone);
         for (NodeId id = start_id; id < end_id; ++id)
             tag_arity_index_insert_id(id);
         if (static_cast<std::size_t>(end_id) > tag_arity_index_built_size_)
@@ -3572,21 +3731,10 @@ public:
     // hash updates. Prefer over full rebuild when dirty fraction
     // is below tag_arity_index_full_rebuild_threshold_pct_.
     void patch_tag_arity_index_dirty_nodes() noexcept {
-        auto t0 = std::chrono::steady_clock::now();
-        const std::size_t n = size();
-        if (tag_arity_node_key_.size() < n)
-            tag_arity_node_key_.resize(n, kTagArityNodeKeyNone);
-        for (NodeId id = 0; id < n; ++id) {
-            if (static_cast<std::size_t>(id) >= tag_arity_index_built_size_ || is_dirty(id))
-                patch_tag_arity_index_node(id);
-        }
-        tag_arity_index_built_size_ = n;
-        tag_arity_index_delta_hits_.fetch_add(1, std::memory_order_relaxed);
-        auto t1 = std::chrono::steady_clock::now();
-        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
-        tag_arity_index_rebuild_time_us_.fetch_add(static_cast<std::uint64_t>(us),
-                                                   std::memory_order_relaxed);
-        tag_arity_index_dirty_.store(false, std::memory_order_release);
+        const std::size_t scan_n = std::min(size(), tag_arity_index_built_size_);
+        std::vector<NodeId> dirty_ids;
+        collect_dirty_ids_below(scan_n, dirty_ids);
+        patch_tag_arity_index_ids(dirty_ids);
     }
     // Issue #1371 / #1503 / #2419: refresh index if dirty.
     // Policy:
@@ -3635,20 +3783,33 @@ public:
             rebuild_tag_arity_index_unlocked();
             return;
         }
-        // Count dirty among already-built ids (cheap byte scan).
-        // Issue #4682: remember the dirty ids so the sparse patch below does
-        // not re-scan all N is_dirty bits (same ids, same ascending order).
-        std::size_t dirty_n = 0;
+        // Issue #6121: collect dirty + newly freed nodes in O(dirty + stale)
+        // via incremental lists instead of O(N) full scan.
         const std::size_t scan_n = std::min(n, tag_arity_index_built_size_);
         std::vector<NodeId> dirty_ids;
-        for (NodeId id = 0; id < static_cast<NodeId>(scan_n); ++id) {
-            if (is_dirty(id)) {
-                ++dirty_n;
-                dirty_ids.push_back(id);
+        collect_dirty_ids_below(scan_n, dirty_ids);
+        std::vector<NodeId> stale_ids;
+        std::uint64_t new_stale_seq = tag_arity_index_synced_stale_seq_;
+        const bool stale_ok = collect_tag_arity_stale_since(tag_arity_index_synced_stale_seq_,
+                                                            stale_ids, new_stale_seq);
+        if (!stale_ok) {
+            rebuild_tag_arity_index_unlocked();
+            return;
+        }
+        bool has_freed = false;
+        for (const NodeId sid : stale_ids) {
+            if (static_cast<std::size_t>(sid) < scan_n && is_free_slot(sid)) {
+                dirty_ids.push_back(sid);
+                has_freed = true;
             }
         }
-        // Index dirty with no dirty bits and no growth: unknown
-        // in-place change (mark_tag_arity_index_dirty alone) → full rebuild.
+        if (has_freed && dirty_ids.size() > 1) {
+            std::sort(dirty_ids.begin(), dirty_ids.end());
+            dirty_ids.erase(std::unique(dirty_ids.begin(), dirty_ids.end()), dirty_ids.end());
+        }
+        const std::size_t dirty_n = dirty_ids.size();
+        // Index dirty with no dirty bits, no freed slots, and no growth:
+        // unknown in-place change (mark_tag_arity_index_dirty alone) → full rebuild.
         if (dirty_n == 0 && n <= tag_arity_index_built_size_) {
             rebuild_tag_arity_index_unlocked();
             return;
@@ -3657,6 +3818,7 @@ public:
         if (dirty_n == 0 && n > tag_arity_index_built_size_) {
             rebuild_tag_arity_index_delta(static_cast<NodeId>(tag_arity_index_built_size_),
                                           static_cast<NodeId>(n));
+            tag_arity_index_synced_stale_seq_ = new_stale_seq;
             return;
         }
         const std::uint8_t pct = tag_arity_index_full_rebuild_threshold_pct_;
@@ -3667,16 +3829,25 @@ public:
             rebuild_tag_arity_index_unlocked();
             return;
         }
-        // Issue #1503: sparse dirty set → per-node re-key patch.
+        // Issue #1503 / #6121: sparse dirty set → O(dirty) per-node re-key patch.
         patch_tag_arity_index_ids(dirty_ids);
+        tag_arity_index_synced_stale_seq_ = new_stale_seq;
     }
-    // Issue #4682: patch_tag_arity_index_dirty_nodes with the dirty ids
-    // below built_size already known (from the ensure scan) + append tail.
+    // Issue #4682 / #6121: patch dirty ids below built_size + append tail + shrink tail.
     void patch_tag_arity_index_ids(const std::vector<NodeId>& dirty_ids) noexcept {
         auto t0 = std::chrono::steady_clock::now();
         const std::size_t n = size();
+        if (tag_arity_node_key_.size() > n) {
+            for (std::size_t id = n; id < tag_arity_node_key_.size(); ++id)
+                tag_arity_index_remove_id(static_cast<NodeId>(id));
+            tag_arity_node_key_.resize(n);
+            if (tag_arity_node_pos_.size() > n)
+                tag_arity_node_pos_.resize(n);
+        }
         if (tag_arity_node_key_.size() < n)
             tag_arity_node_key_.resize(n, kTagArityNodeKeyNone);
+        if (tag_arity_node_pos_.size() < n)
+            tag_arity_node_pos_.resize(n, kTagArityNodePosNone);
         for (auto id : dirty_ids)
             if (static_cast<std::size_t>(id) < n)
                 patch_tag_arity_index_node(id);
@@ -4285,6 +4456,8 @@ public:
         summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                              std::memory_order_release);
         other.node_gen_published_.store(0, std::memory_order_relaxed);
+        invalidate_dirty_node_list_();
+        invalidate_tag_arity_stale_log_();
     }
     FlatAST& operator=(FlatAST&& other) noexcept {
         if (this != &other) {
@@ -4321,6 +4494,8 @@ public:
             marker_ = std::move(other.marker_);
             provenance_ = std::move(other.provenance_);
             dirty_ = std::move(other.dirty_);
+            invalidate_dirty_node_list_();
+            invalidate_tag_arity_stale_log_();
             ppa_dirty_ = std::move(other.ppa_dirty_);
             verify_dirty_ = std::move(other.verify_dirty_);
             verification_dirty_ = std::move(other.verification_dirty_);
@@ -4544,6 +4719,8 @@ public:
                                  std::memory_order_relaxed);
         summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                              std::memory_order_release);
+        invalidate_dirty_node_list_();
+        invalidate_tag_arity_stale_log_();
     }
     // Issue #4772: the wholesale copy is split into its column half (the
     // structurally shared part of a snapshot image) and its scalar half
@@ -4651,6 +4828,8 @@ public:
         child_cap_.clear();
         dense_child_live_ = 0;
         dense_dirty_ = true;
+        invalidate_dirty_node_list_();
+        invalidate_tag_arity_stale_log_();
     }
     // ── Issue #4772: structural-sharing snapshot images ──────────────
     // An Image is an immutable capture of everything operator= mirrors:
@@ -7307,8 +7486,10 @@ public:
             // caller's edge). The link is cleared only when it
             // pointed at this slot's parent (the child is no longer
             // listed there).
-            if (!keep_caller_edge || parent_[old_cid] == id)
+            if (!keep_caller_edge || parent_[old_cid] == id) {
                 parent_[old_cid] = NULL_NODE;
+                note_tag_arity_stale_node_(old_cid);
+            }
         }
         const bool exclusive_before = list.is_unique();
         // Issue #3233: stale SafePCVSpan extra ref after Guard generation
@@ -7420,8 +7601,10 @@ public:
             if (idx + 1 < children_[id].size())
                 incoming_index_shift_parent_indices(id, idx + 1, /*delta=*/-1);
         }
-        if (cid != NULL_NODE && cid < parent_.size())
+        if (cid != NULL_NODE && cid < parent_.size()) {
             parent_[cid] = NULL_NODE;
+            note_tag_arity_stale_node_(cid);
+        }
         // Issue #2058 / #2906: move-out + cow_erase (size-change always
         // allocates; exclusive move still avoids shared-view mutation).
         auto list = std::move(children_[id]);
@@ -7715,6 +7898,7 @@ public:
         if (snap.dirty_.empty())
             return; // uncaptured (lightweight path) — keep live columns
         dirty_ = std::move(snap.dirty_);
+        invalidate_dirty_node_list_();
         ppa_dirty_ = std::move(snap.ppa_dirty_);
         verify_dirty_ = std::move(snap.verify_dirty_);
         verification_dirty_ = std::move(snap.verification_dirty_);
@@ -7896,6 +8080,7 @@ public:
             }
         }
         parent_topology_restore_count_.fetch_add(1, std::memory_order_relaxed);
+        invalidate_tag_arity_stale_log_();
         // Issue #1689: parent_ rebuild is bulk — refresh inverted index too.
         rebuild_incoming_parent_index();
     }
@@ -7909,23 +8094,28 @@ public:
         // safe side of a failed mutation.
         if (body_reader_count() != 0)
             return 0;
-        std::unique_lock<std::shared_mutex> publish_lock(node_slot_publish_mtx_); // #4717
+        std::vector<NodeId> freed_ids;
         std::size_t freed = 0;
-        for (NodeId id = begin; id < size(); ++id) {
-            if (id >= node_gen_.size())
-                break;
-            if (node_gen_[id] == 0)
-                continue; // already free
-            // Issue #4598: live slot dies — drop its scan counters.
-            if (is_linear_op_tag(tag_[id]))
-                linear_ops_live_.fetch_sub(1, std::memory_order_relaxed);
-            if (has_match_info(id))
-                match_sites_live_.fetch_sub(1, std::memory_order_relaxed);
-            node_gen_[id] = 0;
-            free_list_.push_back(id);
-            ++freed;
+        {
+            std::unique_lock<std::shared_mutex> publish_lock(node_slot_publish_mtx_); // #4717
+            for (NodeId id = begin; id < size(); ++id) {
+                if (id >= node_gen_.size())
+                    break;
+                if (node_gen_[id] == 0)
+                    continue; // already free
+                // Issue #4598: live slot dies — drop its scan counters.
+                if (is_linear_op_tag(tag_[id]))
+                    linear_ops_live_.fetch_sub(1, std::memory_order_relaxed);
+                if (has_match_info(id))
+                    match_sites_live_.fetch_sub(1, std::memory_order_relaxed);
+                node_gen_[id] = 0;
+                free_list_.push_back(id);
+                freed_ids.push_back(id);
+                ++freed;
+            }
         }
         if (freed > 0) {
+            note_tag_arity_stale_nodes_(freed_ids);
             node_recycle_total_.fetch_add(freed, std::memory_order_relaxed);
             ghost_orphan_nodes_freed_.fetch_add(freed, std::memory_order_relaxed);
         }
@@ -7977,6 +8167,7 @@ public:
         marker_ = std::move(snapshot.marker);
         provenance_ = std::move(snapshot.provenance);
         dirty_ = std::move(snapshot.dirty);
+        invalidate_dirty_node_list_();
         macro_dirty_ = std::move(snapshot.macro_dirty);
     }
 
@@ -8294,6 +8485,7 @@ public:
                 }
                 node_gen_[id] = 0;
                 free_list_.push_back(id);
+                note_tag_arity_stale_node_(id);
                 ++recycled;
             }
         }
@@ -8556,6 +8748,8 @@ public:
         name_col_ = std::move(new_name_col);
         marker_ = std::move(new_marker);
         dirty_ = std::move(new_dirty);
+        invalidate_dirty_node_list_();
+        invalidate_tag_arity_stale_log_();
         ppa_dirty_ = std::move(new_ppa_dirty);
         // Issue #437: COW the verify_dirty_ column
         verify_dirty_ = std::move(new_verify_dirty);
@@ -8778,7 +8972,12 @@ public:
         // reset. The next query:pattern call will rebuild
         // it lazily.
         tag_arity_index_.clear();
+        tag_arity_node_key_.clear();
+        tag_arity_node_pos_.clear();
         tag_arity_index_built_size_ = 0;
+        tag_arity_index_synced_stale_seq_ = 0;
+        reset_dirty_node_list_empty_();
+        invalidate_tag_arity_stale_log_();
         define_index_4682_.clear();
         define_index_sym_of_4682_.clear();
         type_id_.clear();
@@ -9473,6 +9672,8 @@ public:
         read_column(ast.col_);
         read_column(ast.marker_);
         read_column(ast.dirty_);
+        ast.invalidate_dirty_node_list_();
+        ast.invalidate_tag_arity_stale_log_();
         // Issue #437: verify_dirty_ column (u8 per node), written by
         // serialize_soa since #437. Hand-built v1 fixtures must
         // include it between dirty_ and type_id_.
@@ -10226,8 +10427,11 @@ public:
                         schema_cache_[e.id] = e.v3;
                     break;
                 case TypeFaceUndo::kDirty:
-                    if (e.id < dirty_.size())
+                    if (e.id < dirty_.size()) {
                         dirty_[e.id] = static_cast<std::uint8_t>(e.v0);
+                        if (e.v0 != 0)
+                            note_dirty_node_(e.id);
+                    }
                     break;
                 case TypeFaceUndo::kPpaDirty:
                     if (e.id < ppa_dirty_.size())
@@ -10667,6 +10871,7 @@ public:
                     dirty_.resize(rec.if_node + 1, 0);
                 dirty_[rec.if_node] =
                     static_cast<std::uint8_t>(dirty_[rec.if_node] | kOccurrenceBit);
+                note_dirty_node_(rec.if_node);
             }
         }
         narrow_invalidation_post_mutate_ += count;
@@ -12253,8 +12458,10 @@ private:
             case StructuralRollbackOp::SetChild:
                 if (idx >= list.size())
                     return std::unexpected(MutationError::OutOfRange);
-                if (new_child != NULL_NODE && new_child < parent_.size())
+                if (new_child != NULL_NODE && new_child < parent_.size()) {
                     parent_[new_child] = NULL_NODE;
+                    note_tag_arity_stale_node_(new_child);
+                }
                 children_[parent] = list.with_set(idx, old_child);
                 if (old_child != NULL_NODE && old_child < parent_.size())
                     parent_[old_child] = parent;
@@ -12262,8 +12469,10 @@ private:
             case StructuralRollbackOp::InsertChild:
                 if (idx > list.size())
                     return std::unexpected(MutationError::OutOfRange);
-                if (new_child != NULL_NODE && new_child < parent_.size())
+                if (new_child != NULL_NODE && new_child < parent_.size()) {
                     parent_[new_child] = NULL_NODE;
+                    note_tag_arity_stale_node_(new_child);
+                }
                 children_[parent] = list.with_erase(idx);
                 break;
             case StructuralRollbackOp::RemoveChild:
@@ -12321,8 +12530,10 @@ private:
             return std::unexpected(MutationError::OutOfRange);
 
         // Inverse of set_child: detach new body, reattach old body.
-        if (new_child != NULL_NODE && new_child < parent_.size())
+        if (new_child != NULL_NODE && new_child < parent_.size()) {
             parent_[new_child] = NULL_NODE;
+            note_tag_arity_stale_node_(new_child);
+        }
         children_[define_node] = list.with_set(idx, old_child);
         if (old_child != NULL_NODE && old_child < parent_.size())
             parent_[old_child] = define_node;

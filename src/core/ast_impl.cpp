@@ -669,8 +669,12 @@ void FlatAST::mark_dirty(NodeId id, std::uint8_t reasons) {
         // the post-write mirror in the comparison below. Snapshot the value.
         const auto before = dirty_.load(id, std::memory_order_relaxed);
         dirty_[id] |= reasons;
-        if (dirty_.load(id, std::memory_order_relaxed) != before)
+        const auto after = dirty_.load(id, std::memory_order_relaxed);
+        if (after != before) {
             dirty_column_writes_total_.fetch_add(1, std::memory_order_relaxed);
+            if (before == 0)
+                note_dirty_node_locked_(id);
+        }
         // Issue #1519: post — requested reason bits are set after stamp.
         contract_assert(reasons == 0 || (dirty_[id] & reasons) == reasons);
         // Issue #2122: seed wrap-window touched set for incremental restamp.
