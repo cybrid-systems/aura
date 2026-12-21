@@ -1136,7 +1136,7 @@ static void ac6117_export_view_index_semantics() {
         parent->detached.store(true, std::memory_order_release);
         CHECK(!env.lookup_export_views("base_only").has_value(),
               "6117: detached parent hides its transitive symbols");
-        CHECK(env.lookup_export_views_entry("base_only") == nullptr,
+        CHECK(!env.lookup_export_views_entry("base_only").has_value(),
               "6117: detached parent hides its transitive symbols (entry)");
         CHECK(!env.lookup_export_views("parent_own").has_value(),
               "6117: detached parent hides its own symbols");
@@ -1299,15 +1299,15 @@ static void ac6117_bench_80_modules() {
     };
     // 预热一次
     for (const auto& q : queries)
-        (void)env.lookup_export_views_entry(q);
+        (void)env.lookup_export_views(q);
 
     constexpr int kIters = 40000; // 40000 * 5 = 200,000 次查找
     std::int64_t sink = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < kIters; ++i) {
         for (const auto& q : queries) {
-            if (const auto* e = env.lookup_export_views_entry(q))
-                sink += as_int(e->value);
+            if (const auto v = env.lookup_export_views(q))
+                sink += as_int(*v);
         }
     }
     const auto t1 = std::chrono::steady_clock::now();

@@ -1426,7 +1426,7 @@ public:
     snapshot_export_view_index_if_built() const;
     [[nodiscard]] bool has_mounted_export_view(const ExportTable* tbl,
                                                std::string_view prefix) const noexcept;
-    [[nodiscard]] const ExportEntry*
+    [[nodiscard]] std::optional<ExportEntry>
     lookup_export_views_entry(std::string_view name) const noexcept;
     [[nodiscard]] std::optional<types::EvalValue>
     lookup_export_views(std::string_view name) const noexcept;
@@ -2168,10 +2168,58 @@ private:
 
 export class EnvFrameLookupCache {
 public:
+    // Issue #6132: 双代际读者计数守卫，保证快照在活跃读者退出前绝不析构（热路径零堆分配）。
+    class ReaderGuard {
+    public:
+        explicit ReaderGuard(const EnvFrameLookupCache& cache) noexcept
+            : cache_(cache) {
+            acquire();
+        }
+        ~ReaderGuard() noexcept { release(); }
+        ReaderGuard(const ReaderGuard&) = delete;
+        ReaderGuard& operator=(const ReaderGuard&) = delete;
+        ReaderGuard(ReaderGuard&&) = delete;
+        ReaderGuard& operator=(ReaderGuard&&) = delete;
+
+        [[nodiscard]] bool is_active() const noexcept { return active_; }
+
+        void acquire() noexcept {
+            if (active_)
+                return;
+            for (;;) {
+                const std::uint8_t cur_gen = cache_.gen_.load(std::memory_order_acquire) & 1U;
+                cache_.reader_counter(cur_gen).fetch_add(1, std::memory_order_seq_cst);
+                if ((cache_.gen_.load(std::memory_order_acquire) & 1U) == cur_gen) {
+                    slot_ = cur_gen;
+                    active_ = true;
+                    return;
+                }
+                cache_.reader_counter(cur_gen).fetch_sub(1, std::memory_order_release);
+            }
+        }
+
+        void release() noexcept post(!active_) {
+            if (!active_)
+                return;
+            active_ = false;
+            const std::uint32_t prev =
+                cache_.reader_counter(slot_).fetch_sub(1, std::memory_order_release);
+            contract_assert(prev > 0);
+            if (prev == 0U)
+                std::abort();
+        }
+
+    private:
+        const EnvFrameLookupCache& cache_;
+        std::uint8_t slot_ = 0;
+        bool active_ = false;
+    };
+
     EnvFrameLookupCache() noexcept = default;
     EnvFrameLookupCache(const EnvFrameLookupCache& other) noexcept {
         if (other.ptr_.load(std::memory_order_acquire) != nullptr) {
             while (other.build_lock_.exchange(1, std::memory_order_acquire) != 0) {
+                std::this_thread::yield();
             }
             owner_ = other.owner_;
             other.build_lock_.store(0, std::memory_order_release);
@@ -2184,41 +2232,88 @@ public:
         std::shared_ptr<const EnvFrameLookupIndex> snap;
         if (other.ptr_.load(std::memory_order_acquire) != nullptr) {
             while (other.build_lock_.exchange(1, std::memory_order_acquire) != 0) {
+                std::this_thread::yield();
             }
             snap = other.owner_;
             other.build_lock_.store(0, std::memory_order_release);
         }
-        owner_ = std::move(snap);
-        ptr_.store(owner_.get(), std::memory_order_release);
+        (void)publish(std::move(snap));
         return *this;
     }
     EnvFrameLookupCache(EnvFrameLookupCache&& other) noexcept {
-        owner_ = std::move(other.owner_);
+        std::shared_ptr<const EnvFrameLookupIndex> stolen = other.take_owner_drained();
+        owner_ = std::move(stolen);
         ptr_.store(owner_.get(), std::memory_order_release);
-        other.ptr_.store(nullptr, std::memory_order_release);
     }
     EnvFrameLookupCache& operator=(EnvFrameLookupCache&& other) noexcept {
         if (this == &other)
             return *this;
-        owner_ = std::move(other.owner_);
-        ptr_.store(owner_.get(), std::memory_order_release);
-        other.ptr_.store(nullptr, std::memory_order_release);
+        std::shared_ptr<const EnvFrameLookupIndex> stolen = other.take_owner_drained();
+        (void)publish(std::move(stolen));
         return *this;
     }
-    ~EnvFrameLookupCache() = default;
-
-    void reset() noexcept {
-        ptr_.store(nullptr, std::memory_order_release);
-        owner_.reset();
+    ~EnvFrameLookupCache() noexcept {
+        contract_assert(readers_[0].load(std::memory_order_acquire) == 0 &&
+                        readers_[1].load(std::memory_order_acquire) == 0);
     }
 
-    [[nodiscard]] const EnvFrameLookupIndex* load() const noexcept {
+    const EnvFrameLookupIndex*
+    publish(std::shared_ptr<const EnvFrameLookupIndex> next) const noexcept {
+        std::shared_ptr<const EnvFrameLookupIndex> old_owner;
+        const EnvFrameLookupIndex* raw = next.get();
+        {
+            while (build_lock_.exchange(1, std::memory_order_acquire) != 0) {
+                std::this_thread::yield();
+            }
+            old_owner = std::move(owner_);
+            owner_ = std::move(next);
+            ptr_.store(raw, std::memory_order_seq_cst);
+            if (old_owner) {
+                const std::uint8_t old_gen = gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
+                while (reader_counter(old_gen).load(std::memory_order_acquire) != 0) {
+                    std::this_thread::yield();
+                }
+            }
+            build_lock_.store(0, std::memory_order_release);
+        }
+        old_owner.reset();
+        return raw;
+    }
+
+    void reset() noexcept { (void)publish(nullptr); }
+
+    [[nodiscard]] const EnvFrameLookupIndex* load(const ReaderGuard& guard) const noexcept
+        pre(guard.is_active()) {
+        (void)guard;
         return ptr_.load(std::memory_order_acquire);
     }
 
 private:
+    [[nodiscard]] std::atomic<std::uint32_t>& reader_counter(std::uint8_t idx) const noexcept {
+        return idx == 0U ? readers_[0] : readers_[1];
+    }
+
+    std::shared_ptr<const EnvFrameLookupIndex> take_owner_drained() const noexcept {
+        std::shared_ptr<const EnvFrameLookupIndex> stolen;
+        while (build_lock_.exchange(1, std::memory_order_acquire) != 0) {
+            std::this_thread::yield();
+        }
+        stolen = std::move(owner_);
+        ptr_.store(nullptr, std::memory_order_seq_cst);
+        if (stolen) {
+            const std::uint8_t old_gen = gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
+            while (reader_counter(old_gen).load(std::memory_order_acquire) != 0) {
+                std::this_thread::yield();
+            }
+        }
+        build_lock_.store(0, std::memory_order_release);
+        return stolen;
+    }
+
     mutable std::shared_ptr<const EnvFrameLookupIndex> owner_;
     mutable std::atomic<const EnvFrameLookupIndex*> ptr_{nullptr};
+    mutable std::array<std::atomic<std::uint32_t>, 2> readers_{};
+    mutable std::atomic<std::uint8_t> gen_{0};
     mutable std::atomic<std::uint8_t> build_lock_{0};
 
     friend struct EnvFrame;
@@ -2403,7 +2498,12 @@ public:
     // walk-aware variants alongside `Evaluator::walk_env_frames`.
     // Issue #6119: 惰性扁平哈希索引缓存与查找辅助
     void invalidate_lookup_index() noexcept { lookup_index_cache_.reset(); }
-    [[nodiscard]] const EnvFrameLookupIndex* ensure_lookup_index() const noexcept;
+    [[nodiscard]] const EnvFrameLookupIndex*
+    ensure_lookup_index(EnvFrameLookupCache::ReaderGuard& guard) const noexcept
+        pre(guard.is_active());
+    [[nodiscard]] const EnvFrameLookupCache& lookup_index_cache() const noexcept {
+        return lookup_index_cache_;
+    }
     [[nodiscard]] std::optional<types::EvalValue>
     lookup_local_name_only(std::string_view name) const;
     [[nodiscard]] std::optional<types::EvalValue> lookup_local(const std::string& n) const

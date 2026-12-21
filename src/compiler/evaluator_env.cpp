@@ -1917,11 +1917,14 @@ namespace {
             }
         }
 
-        void release() noexcept {
+        [[nodiscard]] bool is_active() const noexcept { return active; }
+
+        void release() noexcept post(!active) {
             if (!active)
                 return;
             active = false;
-            readers[slot].fetch_sub(1, std::memory_order_release);
+            const std::uint32_t prev = readers[slot].fetch_sub(1, std::memory_order_release);
+            contract_assert(prev > 0);
         }
     };
 
@@ -2012,41 +2015,90 @@ std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index_if_built(
     return export_view_index_owner_;
 }
 
-const ExportEntry* Env::lookup_export_views_entry(std::string_view n) const noexcept {
+namespace {
+    template <typename Fn>
+    concept ExportEntryConsumer = std::invocable<Fn, const ExportEntry&>;
+} // namespace
+
+// Issue #6132: 所有导出条目消费均在读者保护或共享绑定锁作用域内完成，绝不向外部返回裸
+// ExportEntry*。
+std::optional<ExportEntry> Env::lookup_export_views_entry(std::string_view n) const noexcept {
     if (export_views_.empty())
-        return nullptr;
+        return std::nullopt;
+    auto copy_entry = [](const ExportEntry& e) noexcept -> std::optional<ExportEntry> {
+        try {
+            return e;
+        } catch (const std::bad_alloc&) {
+            return std::nullopt;
+        }
+    };
     ExportIndexReaderGuard reader_guard(export_view_index_readers_, export_view_index_gen_);
     if (const auto* idx = ensure_export_view_index()) {
         const auto result = idx->lookup(n);
-        if (result.status() == ExportViewIndex::LookupStatus::Hit)
-            return result.entry();
+        if (result.status() == ExportViewIndex::LookupStatus::Hit) {
+            contract_assert(reader_guard.is_active());
+            return copy_entry(*result.entry());
+        }
         if (result.status() == ExportViewIndex::LookupStatus::Miss)
-            return nullptr;
+            return std::nullopt;
         // Issue #6124: DetachedFallback 触发重建，跳过已卸载视图并释放 kept_tables_ 旧表强引用。
         reader_guard.release();
         if (rebuild_export_view_index(idx) != nullptr) {
             reader_guard.acquire();
             if (const auto* fresh_idx = export_view_index_ptr_.load(std::memory_order_acquire)) {
                 const auto retry = fresh_idx->lookup(n);
-                if (retry.status() == ExportViewIndex::LookupStatus::Hit)
-                    return retry.entry();
+                if (retry.status() == ExportViewIndex::LookupStatus::Hit) {
+                    contract_assert(reader_guard.is_active());
+                    return copy_entry(*retry.entry());
+                }
                 if (retry.status() == ExportViewIndex::LookupStatus::Miss)
-                    return nullptr;
+                    return std::nullopt;
             }
         }
     }
     reader_guard.release();
+    auto bind_guard = lock_bindings_shared();
     for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
         if (const auto* e = export_view_lookup_entry(*it, n))
-            return e;
+            return copy_entry(*e);
     }
-    return nullptr;
+    return std::nullopt;
 }
 
-
 std::optional<types::EvalValue> Env::lookup_export_views(std::string_view n) const noexcept {
-    if (const auto* e = lookup_export_views_entry(n))
-        return e->value;
+    if (export_views_.empty())
+        return std::nullopt;
+    auto visit_value = [](const ExportEntry& e) noexcept -> types::EvalValue { return e.value; };
+    static_assert(ExportEntryConsumer<decltype(visit_value)>);
+    ExportIndexReaderGuard reader_guard(export_view_index_readers_, export_view_index_gen_);
+    if (const auto* idx = ensure_export_view_index()) {
+        const auto result = idx->lookup(n);
+        if (result.status() == ExportViewIndex::LookupStatus::Hit) {
+            contract_assert(reader_guard.is_active());
+            return visit_value(*result.entry());
+        }
+        if (result.status() == ExportViewIndex::LookupStatus::Miss)
+            return std::nullopt;
+        reader_guard.release();
+        if (rebuild_export_view_index(idx) != nullptr) {
+            reader_guard.acquire();
+            if (const auto* fresh_idx = export_view_index_ptr_.load(std::memory_order_acquire)) {
+                const auto retry = fresh_idx->lookup(n);
+                if (retry.status() == ExportViewIndex::LookupStatus::Hit) {
+                    contract_assert(reader_guard.is_active());
+                    return visit_value(*retry.entry());
+                }
+                if (retry.status() == ExportViewIndex::LookupStatus::Miss)
+                    return std::nullopt;
+            }
+        }
+    }
+    reader_guard.release();
+    auto bind_guard = lock_bindings_shared();
+    for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
+        if (const auto* e = export_view_lookup_entry(*it, n))
+            return visit_value(*e);
+    }
     return std::nullopt;
 }
 
@@ -2585,33 +2637,59 @@ std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
     return out;
 }
 
-const EnvFrameLookupIndex* EnvFrame::ensure_lookup_index() const noexcept {
+const EnvFrameLookupIndex*
+EnvFrame::ensure_lookup_index(EnvFrameLookupCache::ReaderGuard& guard) const noexcept {
     const std::size_t nc = bindings_.size();
     const std::size_t sc = bindings_symid_.size();
     if (nc <= EnvFrameLookupIndex::kThreshold && sc <= EnvFrameLookupIndex::kThreshold)
         return nullptr;
-    if (const auto* idx = lookup_index_cache_.ptr_.load(std::memory_order_acquire)) {
+    if (const auto* idx = lookup_index_cache_.load(guard)) {
         if (idx->name_count() == nc && idx->sym_count() == sc)
             return idx;
     }
-    ExportIndexSpinGuard lk(lookup_index_cache_.build_lock_);
-    const EnvFrameLookupIndex* raw = lookup_index_cache_.ptr_.load(std::memory_order_relaxed);
-    if (raw != nullptr && raw->name_count() == nc && raw->sym_count() == sc)
-        return raw;
-    try {
-        auto built = EnvFrameLookupIndex::build(bindings_, bindings_symid_);
-        raw = built.get();
-        lookup_index_cache_.owner_ = std::move(built);
-        lookup_index_cache_.ptr_.store(raw, std::memory_order_release);
-        return raw;
-    } catch (const std::bad_alloc&) {
-        return nullptr;
+    // Issue #6132: 释放当前线程读者计数后再进入发布/排干路径，避免自死锁。
+    guard.release();
+    std::shared_ptr<const EnvFrameLookupIndex> old_owner;
+    bool build_failed = false;
+    {
+        ExportIndexSpinGuard lk(lookup_index_cache_.build_lock_);
+        const EnvFrameLookupIndex* raw = lookup_index_cache_.ptr_.load(std::memory_order_relaxed);
+        if (raw == nullptr || raw->name_count() != nc || raw->sym_count() != sc) {
+            try {
+                auto built = EnvFrameLookupIndex::build(bindings_, bindings_symid_);
+                const EnvFrameLookupIndex* next_raw = built.get();
+                old_owner = std::move(lookup_index_cache_.owner_);
+                lookup_index_cache_.owner_ = std::move(built);
+                lookup_index_cache_.ptr_.store(next_raw, std::memory_order_seq_cst);
+                if (old_owner) {
+                    const std::uint8_t old_gen =
+                        lookup_index_cache_.gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
+                    while (lookup_index_cache_.reader_counter(old_gen).load(
+                               std::memory_order_acquire) != 0) {
+                        std::this_thread::yield();
+                    }
+                }
+            } catch (const std::bad_alloc&) {
+                // 保持原状态，回退到线性扫描
+                build_failed = true;
+            }
+        }
     }
+    old_owner.reset();
+    if (build_failed)
+        return nullptr;
+    guard.acquire();
+    if (const auto* fresh = lookup_index_cache_.load(guard)) {
+        if (fresh->name_count() == nc && fresh->sym_count() == sc)
+            return fresh;
+    }
+    return nullptr;
 }
 
 std::optional<types::EvalValue> EnvFrame::lookup_local_name_only(std::string_view n) const {
     if (bindings_.size() > EnvFrameLookupIndex::kThreshold) {
-        if (const auto* idx = ensure_lookup_index()) {
+        EnvFrameLookupCache::ReaderGuard guard(lookup_index_cache_);
+        if (const auto* idx = ensure_lookup_index(guard)) {
             if (auto slot = idx->lookup_name(bindings_, n))
                 return bindings_[*slot].second;
             return std::nullopt;
@@ -2643,7 +2721,8 @@ std::optional<types::EvalValue> EnvFrame::lookup_local(const std::string& n) con
 // (cell or not). Central deref lives in Evaluator.
 std::optional<types::EvalValue> EnvFrame::lookup_local_by_symid(aura::ast::SymId s) const {
     if (bindings_symid_.size() > EnvFrameLookupIndex::kThreshold) {
-        if (const auto* idx = ensure_lookup_index()) {
+        EnvFrameLookupCache::ReaderGuard guard(lookup_index_cache_);
+        if (const auto* idx = ensure_lookup_index(guard)) {
             if (auto slot = idx->lookup_symid(s))
                 return bindings_symid_[*slot].second;
             return std::nullopt;
