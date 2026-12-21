@@ -9480,16 +9480,15 @@ extern "C" void aura_jit_string_gc_poll() noexcept {
     }
 }
 
-// Issue #5995 / #6064: length-aware lock-free paged pool read.
-// Chunks never move or reallocate, so live slot reads need no pool mutex.
+// Issue #5995 / #6064 / #6165: length-aware lock-free paged pool read.
+// Chunks never move or reallocate, so returning the live slot's NUL-terminated
+// buffer directly is zero-copy and safe for multiple simultaneous views.
 extern "C" const char* aura_jit_pool_string_len(std::size_t idx, std::size_t* out_len) {
-    static thread_local std::string tls;
     if (idx < g_string_pool_size.load(std::memory_order_acquire)) {
         if (const auto* slot = jit_string_slot_ptr(idx)) {
-            tls = slot->text;
             if (out_len != nullptr)
-                *out_len = tls.size();
-            return tls.data();
+                *out_len = slot->text.size();
+            return slot->text.c_str();
         }
     }
     if (out_len != nullptr)

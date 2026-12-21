@@ -59,6 +59,11 @@ CASES = (
         "FIBER_AWARE wait_fd cross-worker resume preserves ext host binding for containers and bytes",
         "ExtOffload.test_fiber_aware_cross_worker_host_binding",
     ),
+    (
+        6165,
+        "simultaneous string_data and bytes_view calls keep earlier views intact",
+        "ExtOffload.test_multiple_string_views_no_overwrite",
+    ),
 )
 
 _PRELUDE = """
@@ -448,6 +453,147 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
             migrated = int(vals.get("migrated", "0"))
             print(f"cross6164_migrated={migrated}")
             self.assertGreater(migrated, 0, f"expected cross-worker migrations, got {proc.stdout}")
+
+    def test_multiple_string_views_no_overwrite(self) -> None:
+        """Issue #6165: simultaneous string_data/bytes_view calls must not overwrite earlier views."""
+        ext_src = r"""
+#include "aura_ext.h"
+#include <stdint.h>
+#include <string.h>
+
+const uint32_t aura_ext_abi = AURA_EXT_ABI;
+const uint32_t aura_ext_value_abi = AURA_VALUE_ABI;
+static const aura_host_api* g_host = NULL;
+
+static aura_v fn_check_views(const aura_v* args, size_t nargs) {
+    if (nargs < 2)
+        return g_host->make_error("need 2 string args");
+
+    /* 1. Two bytes_view calls (exact pg_tcp_exec_sbuf pattern: name + SQL). */
+    aura_bytes_view v1 = {0}, v2 = {0};
+    if (g_host->bytes_view(args[0], &v1) != 0 || g_host->bytes_view(args[1], &v2) != 0)
+        return g_host->make_error("bytes_view failed");
+    if (v1.data == NULL || v2.data == NULL || v1.data == v2.data)
+        return g_host->make_error("bytes_view aliased pointer");
+
+    /* 2. Two string_data calls (verify NUL termination & distinct pointers). */
+    const char* s1 = NULL;
+    const char* s2 = NULL;
+    size_t l1 = 0, l2 = 0;
+    if (g_host->string_data(args[0], &s1, &l1) != 0 ||
+        g_host->string_data(args[1], &s2, &l2) != 0)
+        return g_host->make_error("string_data failed");
+    if (s1 == NULL || s2 == NULL || s1 == s2)
+        return g_host->make_error("string_data aliased pointer");
+    if (s1[l1] != '\0' || s2[l2] != '\0')
+        return g_host->make_error("string_data not NUL-terminated");
+    if (l1 != v1.len || l2 != v2.len ||
+        memcmp(v1.data, s1, l1) != 0 || memcmp(v2.data, s2, l2) != 0)
+        return g_host->make_error("bytes_view vs string_data mismatch");
+
+    /* 3. Two newly minted strings in the same call. */
+    aura_v m1 = g_host->make_string("mint_alpha", 10);
+    const char* ms1 = NULL;
+    size_t ml1 = 0;
+    if (g_host->string_data(m1, &ms1, &ml1) != 0)
+        return g_host->make_error("string_data m1 failed");
+    aura_v m2 = g_host->make_string("mint_beta_longer_than_30_bytes_for_long_slot", 44);
+    const char* ms2 = NULL;
+    size_t ml2 = 0;
+    if (g_host->string_data(m2, &ms2, &ml2) != 0)
+        return g_host->make_error("string_data m2 failed");
+    if (ms1 == ms2 || ml1 != 10 || memcmp(ms1, "mint_alpha", 10) != 0 ||
+        ml2 != 44 || memcmp(ms2, "mint_beta_longer_than_30_bytes_for_long_slot", 44) != 0)
+        return g_host->make_error("minted views overwritten");
+
+    /* Build result string from v1 (taken BEFORE v2) + "|" + v2 to prove v1 survived. */
+    char out[256];
+    if (v1.len + 1 + v2.len >= sizeof(out))
+        return g_host->make_error("too long");
+    memcpy(out, v1.data, v1.len);
+    out[v1.len] = '|';
+    memcpy(out + v1.len + 1, v2.data, v2.len);
+    return g_host->make_string(out, v1.len + 1 + v2.len);
+}
+
+int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*)) {
+    g_host = host;
+    static const aura_prim_desc prims[] = {
+        {"check_views", "(str, str) -> str", 0, 0, fn_check_views},
+        {"check_views_blocking", "(str, str) -> str", 0, AURA_EXT_BLOCKING, fn_check_views},
+    };
+    reg(&prims[0]);
+    reg(&prims[1]);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            c_path = work / "views6165.c"
+            so_path = work / "views6165.so"
+            c_path.write_text(ext_src)
+            built = subprocess.run(
+                [
+                    "gcc",
+                    "-shared",
+                    "-fPIC",
+                    "-O2",
+                    "-I",
+                    str(ROOT / "include"),
+                    str(c_path),
+                    "-o",
+                    str(so_path),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            self.assertEqual(built.returncode, 0, built.stderr)
+
+            stmt = "aura_pg_stmt_3"
+            sql = "INSERT INTO alerts (id, body) VALUES ($1, $2)"
+            expected = f"{stmt}|{sql}"
+            body = f"""
+(require "std/ffi" all:)
+(define img (ext:load "{so_path}" "views6165"))
+(define check-views (ext:func img "check_views"))
+(define check-views-blocking (ext:func img "check_views_blocking"))
+(define s1 "{stmt}")
+(define s2 "{sql}")
+(define r1 (check-views s1 s2))
+(define r2 (check-views-blocking s1 s2))
+(display (string-append "VAL r1=" r1 "\n"))
+(display (string-append "VAL r2=" r2 "\n"))
+(display "DONE\n")
+"""
+            script = work / "case6165.aura"
+            script.write_text(body)
+            env = dict(os.environ)
+            env.pop("AURA_PKG_INDEX", None)
+            env.pop("AURA_SANDBOX", None)
+            env["AURA_PIPELINE_STRICT"] = "0"
+            for extra_args in ([], ["--jit"]):
+                proc = subprocess.run(
+                    [
+                        str(AURA_BIN),
+                        "--quiet",
+                        "--preset",
+                        "prod",
+                        "--grant",
+                        "ffi",
+                        *extra_args,
+                        str(script),
+                    ],
+                    cwd=work,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self._ok(proc)
+                vals = _values(proc.stdout)
+                self.assertEqual(vals.get("r1"), expected, f"mode={extra_args} out={proc.stdout}")
+                self.assertEqual(vals.get("r2"), expected, f"mode={extra_args} out={proc.stdout}")
 
 
 if __name__ == "__main__":

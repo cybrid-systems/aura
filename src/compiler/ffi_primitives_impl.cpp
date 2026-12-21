@@ -331,7 +331,6 @@ namespace {
         AuraExtHostFrame frame_{};
         bool pushed_ = false;
     };
-    thread_local std::string g_ext_text;
 
     // ── Issue #5702: BLOCKING calls on an offload thread ─────────────
     // A pool thread must not touch evaluator heaps: a float, error, or
@@ -371,7 +370,8 @@ namespace {
         std::unordered_map<std::int64_t, std::string> bytes;
         std::unordered_map<std::int64_t, double> floats;
         std::unordered_map<std::int64_t, void*> handles;
-        std::vector<ExtPending> pending;
+        // Issue #6165: deque keeps pending string/bytes views stable across push_back.
+        std::deque<ExtPending> pending;
     };
 
     // Set on the thread that runs a BLOCKING primitive for its duration.
@@ -550,20 +550,27 @@ namespace {
             if (!AURA_IS_STRING(value) || AURA_STRING_SPACE(value) != 0)
                 return -1;
             const auto index = static_cast<std::size_t>(AURA_STRING_SLOT(value));
+            // Issue #6165: return stable, NUL-terminated backing storage directly
+            // (zero copy, no shared TLS buffer) so multiple views stay valid together.
             if (current_ext_string_mode() == 1) {
                 std::size_t text_len = 0;
                 const char* text = aura_jit_pool_string_len(index, &text_len);
                 if (text == nullptr)
                     return -1;
-                g_ext_text.assign(text, text_len);
-            } else {
-                if (ext_host_strings() == nullptr || index >= ext_host_strings()->size())
-                    return -1;
-                g_ext_text = (*ext_host_strings())[index];
+                contract_assert(text[text_len] == '\0');
+                *data = text;
+                if (len != nullptr)
+                    *len = text_len;
+                return 0;
             }
-            *data = g_ext_text.c_str();
+            if (ext_host_strings() == nullptr || index >= ext_host_strings()->size())
+                return -1;
+            const std::string_view sv = (*ext_host_strings())[index].view();
+            contract_assert(sv.data() != nullptr);
+            contract_assert(sv.data()[sv.size()] == '\0');
+            *data = sv.data();
             if (len != nullptr)
-                *len = g_ext_text.size();
+                *len = sv.size();
             return 0;
         } catch (const std::exception&) {
             return -1;
