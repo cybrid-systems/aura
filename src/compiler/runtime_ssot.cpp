@@ -1655,6 +1655,7 @@ FlatHashTable* FlatHashTable::create(uint64_t cap) {
         return nullptr;
     ht->capacity = cap;
     ht->size = 0;
+    ht->tombstones() = 0;
     auto* meta = ht->metadata();
     for (uint64_t i = 0; i < cap; ++i)
         meta[i] = kHashEmptySlot;

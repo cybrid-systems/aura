@@ -428,17 +428,22 @@ struct FlatHashTable {
     // Two uint64_t fields (capacity + size) = 16 bytes
     static constexpr uint64_t HEADER_SIZE = 16;
 
+    // Issue #6126: store tombstone count as a trailing uint64_t right after
+    // values[capacity] so HEADER_SIZE=16 and all JIT inline GEP offsets
+    // (capacity/size/metadata/keys/values) stay completely unchanged.
     static uint64_t total_bytes(uint64_t cap) {
-        return HEADER_SIZE + cap * (1 + 8 + 8); // metadata + keys + values
+        return HEADER_SIZE + cap * (1 + 8 + 8) + sizeof(uint64_t);
     }
 
     uint8_t* metadata() { return reinterpret_cast<uint8_t*>(this) + HEADER_SIZE; }
     int64_t* keys() { return reinterpret_cast<int64_t*>(metadata() + capacity); }
     int64_t* values() { return reinterpret_cast<int64_t*>(keys() + capacity); }
+    uint64_t& tombstones() { return *reinterpret_cast<uint64_t*>(values() + capacity); }
 
     const uint8_t* metadata() const { return const_cast<FlatHashTable*>(this)->metadata(); }
     const int64_t* keys() const { return const_cast<FlatHashTable*>(this)->keys(); }
     const int64_t* values() const { return const_cast<FlatHashTable*>(this)->values(); }
+    uint64_t tombstones() const { return *reinterpret_cast<const uint64_t*>(values() + capacity); }
 
     static FlatHashTable* create(uint64_t cap); // runtime_ssot.cpp (libaura_tl_arena.so)
     static void destroy(FlatHashTable* ht);

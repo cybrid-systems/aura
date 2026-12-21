@@ -8365,8 +8365,12 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
             // load factor and keeps lookups O(1) on average. The
             // rebuild also clears tombstones (which would otherwise
             // accumulate across remove+insert cycles).
-            if (ht->size * 10 > ht->capacity * 7) {
-                uint64_t new_cap = ht->capacity * 2;
+            // Issue #6126: include tombstones in the 0.7 load factor check;
+            // rehash at same capacity when live size is still below 0.7.
+            const uint64_t used = ht->size + ht->tombstones();
+            if (used * 10 > ht->capacity * 7) {
+                uint64_t new_cap =
+                    (ht->size * 10 > ht->capacity * 7) ? (ht->capacity * 2) : ht->capacity;
                 if (new_cap < 8)
                     new_cap = 8;
                 // Issue #4571: publish the rebuilt block (write lock held);
@@ -8409,11 +8413,14 @@ extern "C" int64_t aura_hash_set_checked(int64_t hash_val, int64_t pair_val,
                 } else {
                     // HASH_EMPTY: insert here (using first tombstone if seen,
                     // so tombstones get filled and probe sequences stay short).
-                    uint64_t use_slot = (first_tombstone < cap) ? first_tombstone : slot;
+                    const bool reused_tombstone = (first_tombstone < cap);
+                    uint64_t use_slot = reused_tombstone ? first_tombstone : slot;
                     meta[use_slot] = HASH_OCCUPIED;
                     keys[use_slot] = key;
                     vals[use_slot] = val;
                     ++ht->size;
+                    if (reused_tombstone && ht->tombstones() > 0)
+                        --ht->tombstones();
                     if ((barrier & kAuraGcBarrierCard) != 0 &&
                         (!gc_raw_is_no_pointer_imm(key) || !gc_raw_is_no_pointer_imm(val)))
                         aura_gc_card_record_hash(hidx);
@@ -8498,6 +8505,20 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
                 }
                 meta[slot] = HASH_TOMBSTONE;
                 --ht->size;
+                ++ht->tombstones();
+                // Issue #6126: reclaim tombstones on bulk deletion so subsequent
+                // missing-key lookups stay O(1) without growing capacity.
+                const uint64_t used = ht->size + ht->tombstones();
+                if (ht->tombstones() * 2 > ht->capacity || used * 10 > ht->capacity * 7) {
+                    uint64_t new_cap =
+                        (ht->size * 10 > ht->capacity * 7) ? (ht->capacity * 2) : ht->capacity;
+                    if (new_cap < 8)
+                        new_cap = 8;
+                    if (auto* rebuilt = ht->rebuild(new_cap)) {
+                        aura_retire_hash_table(ht);
+                        g_hash_tables[hidx] = rebuilt;
+                    }
+                }
                 result = 1;
                 break;
             }

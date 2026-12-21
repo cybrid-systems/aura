@@ -359,6 +359,90 @@ static void ac6_gate_wiring() {
 
 } // namespace
 
+// ── Issue #6126: tombstone reclamation prevents miss-lookup degradation ──
+static void ac7_tombstone_reclaim_6126() {
+    std::println("\n--- #6126: hash tombstone reclamation on bulk delete & churn ---");
+    CompilerService cs;
+    auto res = cs.eval(R"(
+        (define (bench-us reps thunk)
+          (let ((t0 (current-time-ms)))
+            (let loop ((r 0)) (if (< r reps) (begin (thunk) (loop (+ r 1))) 0))
+            (quotient (* 1000 (- (current-time-ms) t0)) reps)))
+        (define (fill-range h lo hi)
+          (let loop ((i lo))
+            (if (>= i hi) 0
+                (begin (hash-set! h (string-append "tk" (number->string i)) i)
+                       (loop (+ i 1))))))
+        (define (remove-range h lo hi)
+          (let loop ((i lo) (removed 0))
+            (if (>= i hi) removed
+                (loop (+ i 1)
+                      (if (hash-remove! h (string-append "tk" (number->string i)))
+                          (+ removed 1) removed)))))
+        ;; 1. Bulk insert 10,000 keys, delete 9,900 keys, then hammer missing-key lookups.
+        (define h (hash))
+        (fill-range h 0 10000)
+        (define del-count (remove-range h 0 9900))
+        (define clean (hash))
+        (fill-range clean 9900 10000)
+        (define clean-miss-us (bench-us 3000 (lambda () (hash-ref clean "missing-key" #f))))
+        (define post-del-miss-us (bench-us 3000 (lambda () (hash-ref h "missing-key" #f))))
+        ;; Verify surviving 100 keys and removed keys.
+        (define live-ok
+          (let loop ((i 9900) (ok 0))
+            (if (>= i 10000) ok
+                (loop (+ i 1)
+                      (if (= (hash-ref h (string-append "tk" (number->string i)) -1) i)
+                          (+ ok 1) ok)))))
+        (define gone-ok
+          (let loop ((i 0) (gone 0))
+            (if (>= i 500) gone
+                (loop (+ i 1)
+                      (if (not (hash-has-key? h (string-append "tk" (number->string i))))
+                          (+ gone 1) gone)))))
+        ;; 2. Repeated insert+remove churn (20 rounds x 300 keys) + hash-copy.
+        (define churn (hash))
+        (let round ((r 0))
+          (if (< r 20)
+              (let ((base (* r 300)))
+                (fill-range churn base (+ base 300))
+                (remove-range churn base (+ base 250))
+                (round (+ r 1)))
+              0))
+        (define churn-copy (hash-copy churn))
+        (list del-count (hash-length h) live-ok gone-ok
+              (hash-length churn) (hash-length churn-copy)
+              clean-miss-us post-del-miss-us))");
+    CHECK(res.has_value(), "#6126: tombstone reclamation program runs");
+    auto del_count = cs.eval("del-count");
+    CHECK(del_count.has_value() && is_int(*del_count) && as_int(*del_count) == 9900,
+          "#6126: 9900 keys removed");
+    auto h_len = cs.eval("(hash-length h)");
+    CHECK(h_len.has_value() && is_int(*h_len) && as_int(*h_len) == 100,
+          "#6126: 100 keys remain after bulk delete");
+    auto live_ok = cs.eval("live-ok");
+    CHECK(live_ok.has_value() && is_int(*live_ok) && as_int(*live_ok) == 100,
+          "#6126: all 100 surviving keys have intact values");
+    auto gone_ok = cs.eval("gone-ok");
+    CHECK(gone_ok.has_value() && is_int(*gone_ok) && as_int(*gone_ok) == 500,
+          "#6126: deleted keys stay absent after rehash");
+    auto churn_len = cs.eval("(hash-length churn)");
+    CHECK(churn_len.has_value() && is_int(*churn_len) && as_int(*churn_len) == 1000,
+          "#6126: 20 churn rounds leave 1000 live keys");
+    auto copy_len = cs.eval("(hash-length churn-copy)");
+    CHECK(copy_len.has_value() && is_int(*copy_len) && as_int(*copy_len) == 1000,
+          "#6126: hash-copy preserves live keys across tombstones");
+    auto clean_us = cs.eval("clean-miss-us");
+    auto post_us = cs.eval("post-del-miss-us");
+    if (clean_us.has_value() && post_us.has_value() && is_int(*clean_us) && is_int(*post_us)) {
+        const auto base = std::max<std::int64_t>(as_int(*clean_us), 1);
+        const auto post = as_int(*post_us);
+        std::println("    #6126 miss: clean={} us/op, post-bulk-delete={} us/op ({}x)", base, post,
+                     static_cast<double>(post) / static_cast<double>(base));
+        CHECK(post <= base * 8 + 5, "#6126: missing-key lookup after bulk delete does not degrade");
+    }
+}
+
 int run_test_hash_probe() {
     std::println("=== Issue #4612: hash lookup probes by hash ===");
     ac1_source_cite();
@@ -367,6 +451,7 @@ int run_test_hash_probe() {
     ac4_list_vector_keys();
     ac5_ir_path();
     ac6_gate_wiring();
+    ac7_tombstone_reclaim_6126();
     std::println("\n=== #4612: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -120,13 +120,13 @@ namespace {
     // yet reachable via g_hash_tables / JIT bridges (those use workspace
     // locks, not hash_tables_mutex_). Published tables: leave old block
     // orphaned so concurrent readers cannot UAF after pointer swap.
-    [[nodiscard]] bool flat_hash_grow_eval(FlatHashTable*& htp, ::aura::compiler::StringPoolView sh,
-                                           bool destroy_old) {
+    [[nodiscard]] bool flat_hash_rehash_eval(FlatHashTable*& htp, std::uint64_t new_cap,
+                                             ::aura::compiler::StringPoolView sh,
+                                             bool destroy_old) {
         auto* ht = htp;
         if (!ht)
             return false;
         auto old_cap = ht->capacity;
-        auto new_cap = old_cap * 2;
         if (new_cap < 8)
             new_cap = 8;
         auto* new_ht = FlatHashTable::create(new_cap);
@@ -196,12 +196,14 @@ namespace {
             for (std::uint64_t at = 0; at < cap; ++at) {
                 auto idx = ((kh >> 1) + at) & (cap - 1);
                 if (meta[idx] == ::aura::compiler::hash::kEmptySlot) {
-                    auto use =
-                        (first_tombstone < cap) ? first_tombstone : static_cast<std::size_t>(idx);
+                    const bool reused_tombstone = (first_tombstone < cap);
+                    auto use = reused_tombstone ? first_tombstone : static_cast<std::size_t>(idx);
                     meta[use] = fp;
                     keys[use] = key.val;
                     vals[use] = val.val;
                     htp->size++;
+                    if (reused_tombstone && htp->tombstones() > 0)
+                        htp->tombstones()--;
                     return true;
                 }
                 if (meta[idx] == ::aura::compiler::hash::kTombstoneSlot && first_tombstone >= cap)
@@ -210,15 +212,20 @@ namespace {
             return false;
         };
 
-        // Grow at 0.7 load factor (same threshold as aura_hash_set / #2481).
-        if (htp->size * 10 > htp->capacity * 7) {
-            if (!flat_hash_grow_eval(htp, sh, destroy_old_on_grow))
+        // Issue #6126: account for tombstones in the 0.7 load threshold.
+        // When live size alone is below 0.7, rehash at the same capacity to
+        // reclaim tombstones without doubling memory; otherwise grow 2x.
+        const auto used = htp->size + htp->tombstones();
+        if (used * 10 > htp->capacity * 7) {
+            const auto new_cap =
+                (htp->size * 10 > htp->capacity * 7) ? (htp->capacity * 2) : htp->capacity;
+            if (!flat_hash_rehash_eval(htp, new_cap, sh, destroy_old_on_grow))
                 return false;
         }
         if (try_insert())
             return true;
         // Full table (collisions): force grow + retry once.
-        if (!flat_hash_grow_eval(htp, sh, destroy_old_on_grow))
+        if (!flat_hash_rehash_eval(htp, htp->capacity * 2, sh, destroy_old_on_grow))
             return false;
         return try_insert();
     }
@@ -1529,6 +1536,7 @@ void RegSplitParts::register_vector_mutate_primitives(
                 std::memcpy(copy->keys(), ht->keys(), ht->capacity * sizeof(std::int64_t));
                 std::memcpy(copy->values(), ht->values(), ht->capacity * sizeof(std::int64_t));
                 copy->size = ht->size;
+                copy->tombstones() = ht->tombstones();
             }
             // Issue #5662 / #6067: publish through mint_hash_table after
             // releasing the shard lock. A raw g_hash_tables.push_back bypassed
@@ -2215,6 +2223,18 @@ void RegSplitParts::register_hash_mutate_primitives(
             }
             ht->metadata()[slot] = ::aura::compiler::hash::kTombstoneSlot;
             ht->size--;
+            ht->tombstones()++;
+            // Issue #6126: purge accumulated tombstones via same-capacity rehash
+            // so bulk-delete followed by pure lookups never scans long tombstone chains.
+            const auto used = ht->size + ht->tombstones();
+            if (ht->tombstones() * 2 > ht->capacity || used * 10 > ht->capacity * 7) {
+                const auto new_cap =
+                    (ht->size * 10 > ht->capacity * 7) ? (ht->capacity * 2) : ht->capacity;
+                if (flat_hash_rehash_eval(ht, new_cap, string_heap,
+                                          /*destroy_old=*/false)) {
+                    g_hash_tables[hidx] = ht;
+                }
+            }
             return make_bool(true);
         },
         mutate_general(2, "(hash any) -> bool", "Remove a key from a hash."));
