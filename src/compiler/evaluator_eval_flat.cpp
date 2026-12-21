@@ -875,7 +875,7 @@ static bool production_ffi_apply_densify_hard_refuse(ast::ASTArena* arena, const
             : aura::core::lifetime_consistency_proof::last_lifetime_consistency_would_allow();
     if (!lcp_ok)
         return true;
-    if (arena && fn_ptr && arena->resolve_object_remap(fn_ptr))
+    if (arena && fn_ptr && arena->resolve_object_remap_ro(fn_ptr))
         return true;
     const auto n =
         arg_types.size() < marshalled.i_vals.size() ? arg_types.size() : marshalled.i_vals.size();

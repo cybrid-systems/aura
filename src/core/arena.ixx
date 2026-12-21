@@ -4225,7 +4225,7 @@ public:
         auto it = last_object_remap_.find(old_ptr);
         return it == last_object_remap_.end() ? nullptr : it->second;
     }
-    [[nodiscard]] void* resolve_object_remap(const void* old_ptr) const noexcept {
+    [[nodiscard]] void* resolve_object_remap_ro(const void* old_ptr) const noexcept {
         return resolve_object_remap(const_cast<void*>(old_ptr));
     }
     [[nodiscard]] std::size_t object_remap_size() const noexcept {
