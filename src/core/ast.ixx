@@ -308,7 +308,7 @@ public:
     // concurrent resolve/find_by_name is parallel. StringPool remains
     // a not-safe-across-compact target (see compact_sweep restamp in
     // evaluator.ixx — SymId is rebuilt across compact).
-    SymId intern(std::string_view s) {
+    SymId intern(std::string_view s) const {
         g_stringpool_intern_total.fetch_add(1, std::memory_order_relaxed);
         if (s.empty())
             return 0;
@@ -532,7 +532,7 @@ public:
         return n;
     }
 
-    SymId push_entry(std::string_view s) {
+    SymId push_entry(std::string_view s) const {
         auto offset = static_cast<SymId>(buf_.size());
         const auto n = static_cast<std::uint32_t>(s.size());
         const char* raw = reinterpret_cast<const char*>(&n);
@@ -761,7 +761,7 @@ private:
         return h;
     }
 
-    void rehash(std::uint32_t new_cap) {
+    void rehash(std::uint32_t new_cap) const {
         auto old_tbl = std::move(hash_tbl_);
         auto old_cap = hash_capacity_;
 
@@ -880,7 +880,7 @@ private:
         }
     };
 
-    void retire_current_snap() {
+    void retire_current_snap() const {
         if (resolve_snap_.cur) {
             resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
             resolve_snap_.cap = 0;
@@ -888,7 +888,7 @@ private:
         resolve_snap_.data.store(nullptr, std::memory_order_release);
     }
 
-    void rebuild_resolve_snap_full() {
+    void rebuild_resolve_snap_full() const {
         const std::size_t need = buf_.size();
         if (need == 0)
             return;
@@ -906,7 +906,8 @@ private:
         resolve_snap_.size.store(need, std::memory_order_release);
     }
 
-    void publish_resolve_snap_append(SymId offset, const char* len_raw, std::string_view str) {
+    void publish_resolve_snap_append(SymId offset, const char* len_raw,
+                                     std::string_view str) const {
         const std::size_t need = buf_.size();
         if (!resolve_snap_.cur || need > resolve_snap_.cap) {
             rebuild_resolve_snap_full();
@@ -920,7 +921,7 @@ private:
         resolve_snap_.size.store(need, std::memory_order_release);
     }
 
-    ResolveSnap resolve_snap_;
+    mutable ResolveSnap resolve_snap_;
 
     // Issue #2062: thread-safe intern via OwnedSharedMutex (placement-new
     // helper for the std::shared_mutex). intern() takes mutable_get() (unique_lock);

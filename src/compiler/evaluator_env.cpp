@@ -566,8 +566,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
     std::optional<aura::ast::SymId> interned_sym;
     auto ensure_interned = [&]() -> aura::ast::SymId {
         if (!interned_sym && pool_)
-            interned_sym = const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))
-                               ->intern(n);
+            interned_sym = pool_.load(std::memory_order_acquire)->intern(n);
         return interned_sym.value_or(aura::ast::INVALID_SYM);
     };
     if (!skip_local && pool_ && !bindings_symid_.empty()) {
@@ -718,9 +717,7 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
             if (const auto* hit = local_binding(*p))
                 return *hit;
             if (p->pool_ && !p->bindings_symid_.empty()) {
-                auto s =
-                    const_cast<aura::ast::StringPool*>(p->pool_.load(std::memory_order_acquire))
-                        ->intern(n);
+                auto s = p->pool_.load(std::memory_order_acquire)->intern(n);
                 if (const auto* hit = local_symid_binding(*p, s))
                     return *hit;
             }
@@ -1025,7 +1022,7 @@ void Env::set_pool(const aura::ast::StringPool* p) {
             // String mirror is source of truth for named top_/module binds.
             std::vector<std::pair<aura::ast::SymId, types::EvalValue>> rekeyed;
             rekeyed.reserve(bindings_.size());
-            auto* mut = const_cast<aura::ast::StringPool*>(p);
+            const auto* mut = p;
             RekeyMemo4682* memo = nullptr;
             if (gen != 0) {
                 for (auto& m : rekey_memo_4682_)
@@ -1084,7 +1081,7 @@ void Env::set_pool(const aura::ast::StringPool* p) {
             std::vector<std::uint8_t> rekeyed_lin;
             rekeyed.reserve(bindings_symid_.size());
             rekeyed_lin.reserve(bindings_symid_.size());
-            auto* mut = const_cast<aura::ast::StringPool*>(p);
+            const auto* mut = p;
             for (std::size_t i = 0; i < bindings_symid_.size(); ++i) {
                 const auto name = prev_pool->resolve(bindings_symid_[i].first);
                 if (name.empty())
@@ -1150,7 +1147,7 @@ void Env::note_symid_index_after_append(aura::ast::SymId s) {
     }
 }
 
-void Env::note_name_index_after_append(std::string_view name) {
+void Env::note_name_index_after_append(std::string_view name) const {
     const auto n = bindings_.size();
     if (n == 0)
         return;
@@ -1217,7 +1214,7 @@ void Env::materialize_name_mirror_slow() const {
     const auto* resolved_pool = pool_.load(std::memory_order_acquire);
     if (resolved_pool == nullptr || bindings_symid_.empty())
         return;
-    auto* self = const_cast<Env*>(this);
+    auto* self = mutable_ptr_for_eval();
     if (bindings_.size() > bindings_symid_.size()) {
         bindings_.clear();
         binding_index_.clear();
@@ -1426,8 +1423,7 @@ void Env::bind_with_linear_state(std::string_view n, types::EvalValue v, std::ui
         // pool_ is const*; intern mutates the pool. StringPool::intern
         // is not thread-safe (#1861) — callers must serialize shared
         // pool mutation externally (single-fiber eval / workspace lock).
-        auto s =
-            const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))->intern(n);
+        auto s = pool_.load(std::memory_order_acquire)->intern(n);
         bindings_symid_.emplace_back(s, bindings_.back().second);
         // Issue #4343: O(1) SymId lookup index (small frames scan).
         note_symid_index_after_append(s);
@@ -1582,8 +1578,7 @@ aura::core::VoidResult Env::set_linear_ownership_state(aura::ast::SymId s, std::
 aura::core::VoidResult Env::set_linear_ownership_state_by_name(std::string_view n,
                                                                std::uint8_t state) {
     if (pool_) {
-        auto s =
-            const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))->intern(n);
+        auto s = pool_.load(std::memory_order_acquire)->intern(n);
         auto r = set_linear_ownership_state(s, state);
         if (!r)
             return r;
@@ -2267,8 +2262,7 @@ std::optional<types::EvalValue> Env::lookup_by_intern(std::string_view n,
     // logically const (no observable env state change beyond
     // the pool's intern side effect, which is idempotent for
     // already-interned names).
-    aura::ast::StringPool* use_pool =
-        const_cast<aura::ast::StringPool*>(pool ? pool : pool_.load(std::memory_order_acquire));
+    const aura::ast::StringPool* use_pool = pool ? pool : pool_.load(std::memory_order_acquire);
     if (!use_pool) {
         // No pool available — can't intern. Fall through to
         // the legacy string-based lookup as a last resort.
@@ -2341,8 +2335,7 @@ void EnvFrame::bind_with_linear_state(const std::string& n, types::EvalValue v,
     bindings_.emplace_back(n, v);
     // If pool_ can resolve name → SymId, keep primary SoA in sync.
     if (pool_) {
-        // const_cast: pool_ is const*; intern mutates (not thread-safe).
-        auto s = const_cast<aura::ast::StringPool*>(pool_)->intern(n);
+        auto s = pool_->intern(n);
         bindings_symid_.emplace_back(s, v);
         linear_rt::note_state_written(state); // #4683
         bindings_linear_ownership_state_.push_back(state);
@@ -2516,7 +2509,7 @@ bool EnvFrame::set_linear_ownership_state(aura::ast::SymId s, std::uint8_t state
 bool EnvFrame::set_linear_ownership_state_by_name(const std::string& n, std::uint8_t state) {
     if (!pool_)
         return false;
-    return set_linear_ownership_state(const_cast<aura::ast::StringPool*>(pool_)->intern(n), state);
+    return set_linear_ownership_state(pool_->intern(n), state);
 }
 
 // EnvFrame::lookup_local — Env::lookup minus parent walk +
@@ -6278,7 +6271,7 @@ void Evaluator::walk_env_frame_roots(std::vector<std::int64_t>& pair_roots_out,
         // silent walk half-consistent bindings (AC2). Soft: legacy walk.
         bool dual_ok = true;
         if (fr.owner())
-            dual_ok = const_cast<EnvFrame&>(fr).ensure_dual_path_consistent();
+            dual_ok = fr.ensure_dual_path_consistent();
         else if (fr.bindings_.size() != fr.bindings_symid_.size()) {
             dual_ok = false;
             bump_envframe_desync_detected();
@@ -6372,12 +6365,7 @@ std::optional<EvalValue> EnvView::lookup_by_intern(const std::string& n,
     EnvLookupDepthGuard dec(true);
     if (!pool)
         return std::nullopt; // EnvView: no fallback pool
-    // const_cast is safe — intern() is logically idempotent
-    // (already-interned names are no-ops) and EnvView callers
-    // pass a non-const pool pointer (canonical_pool() or
-    // closure-captured). The function is logically const
-    // (no observable EnvView state change).
-    auto sym = const_cast<aura::ast::StringPool*>(pool)->intern(n);
+    auto sym = pool->intern(n);
     for (auto it = symid_bindings.rbegin(); it != symid_bindings.rend(); ++it)
         if (it->first == sym)
             return it->second;
@@ -6784,8 +6772,7 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
     // 1b. Issue #1482: SymId PRIMARY when string bindings empty
     // (materialize may only have rehydrated bindings_symid_).
     if (pool_ && !bindings_symid_.empty()) {
-        auto s =
-            const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))->intern(n);
+        auto s = pool_.load(std::memory_order_acquire)->intern(n);
         // Issue #5654: same shared-index hit as the string path.
         if (auto slot = find_symid_slot(s)) {
             if (is_cell(bindings_symid_[*slot].second))
@@ -6854,9 +6841,7 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
         // Env::lookup pattern) instead of once per hop under the shard locks.
         std::uint64_t hop_sym = aura::ast::INVALID_SYM;
         if (pool_) {
-            hop_sym = static_cast<std::uint64_t>(
-                const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))
-                    ->intern(n));
+            hop_sym = static_cast<std::uint64_t>(pool_.load(std::memory_order_acquire)->intern(n));
         }
         // Issue #5523: per-hop shard lock, not all 16 shards per set!.
         // Structural writers take every shard unique, so the hop's shared
@@ -6960,8 +6945,7 @@ std::optional<std::uint64_t> Env::lookup_cell_index(std::string_view n) const {
             return std::nullopt;
         }
         if (pool_) {
-            auto s = const_cast<aura::ast::StringPool*>(pool_.load(std::memory_order_acquire))
-                         ->intern(n);
+            auto s = pool_.load(std::memory_order_acquire)->intern(n);
             if (auto slot = owner_->top_env().find_symid_slot(s)) {
                 const auto& b = owner_->top_env().bindings_symid_[*slot].second;
                 if (is_cell(b))

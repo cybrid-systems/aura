@@ -1,7 +1,7 @@
 # Legacy test inventory
 
 **Issue:** [#1957](https://github.com/cybrid-systems/aura/issues/1957)
-**Generated:** 2026-12-21 by `scripts/tools/inventory_legacy_tests.py`
+**Generated:** 2026-12-22 by `scripts/tools/inventory_legacy_tests.py`
 **Status:** generated inventory, not the how-to-add-a-test policy. Policy is tests/HOMES.md. Re-run this script after consolidations.
 
 ## Purpose
@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1012 | Preferred destination suites |
-| **Total scanned** | **1012** | |
+| `tests/core/test_*.cpp` | 1013 | Preferred destination suites |
+| **Total scanned** | **1013** | |
 
 ### Related artifacts
 
@@ -37,7 +37,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 113 | 113 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 297 | 297 | P0 — high volume; strong domain suite foothold |
-| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
+| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 123 | 123 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 63 | 63 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 93 | 93 | P2 — link-profile heavy; migrate AC smoke first |
@@ -1139,6 +1139,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_tier_ineligible_cache.cpp`
 - `tests/compiler/test_tier_policy.cpp`
 - `tests/compiler/test_timeout_repair_rich_roots.cpp`
+- `tests/compiler/test_tls_context_isolation.cpp`
 - `tests/core/test_transaction_guard.cpp`
 - `tests/compiler/test_tree_walker_fallback_strict.cpp`
 - `tests/compiler/test_truncate_commit_gate.cpp`
@@ -1662,13 +1663,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_rollback_latest.cpp` (—) [domain_suite, theme_compiler] — AC1: source has no second all_mutations() ID walk inside rollback-latest
 - `tests/core/test_workspace_state_lock.cpp` (—) [domain_suite, theme_core] — tests/core/test_workspace_state_lock.cpp — Issue #1994 (F-004), retargeted
 
-### `fiber_orch` — Fiber / orchestration / steal / Guard (122)
+### `fiber_orch` — Fiber / orchestration / steal / Guard (123)
 
 **Target:** tests/core/test_fiber_resume_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P1 — domain suite already collapses many obs gates
 
-#### domain/ (122)
+#### domain/ (123)
 
 - `tests/compiler/test_adaptive_compile_queue.cpp` (—) [small, domain_suite, theme_compiler] — enqueue, >=2 worker threads observed, all jobs completed, bounded queue.
 - `tests/orch/test_agent_apply_mutex.cpp` (—) [large, domain_suite, theme_orch] — AC1: No process-static mutex on orch spawn apply path (grep clean).
@@ -1787,6 +1788,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_tcp_listen_accept.cpp` (—) [domain_suite, theme_compiler] — membership per #81967 (no test_issue_2771.cpp).
 - `tests/compiler/test_tenant_scope_fiber_mandate.cpp` (—) [large, domain_suite, theme_compiler] — AC1: Fiber with assigned_tenant_id=42 → body capability_tenant_id()
 - `tests/orch/test_tenant_scope_soft.cpp` (—) [small, domain_suite, theme_orch] — before installing the fiber's TenantScope, so an orch agent body inherited
+- `tests/compiler/test_tls_context_isolation.cpp` (—) [small, domain_suite, theme_compiler] — bound to the owning Evaluator/context. A worker thread reused across
 - `tests/core/test_transaction_guard.cpp` (—) [domain_suite, theme_core] — AC1: Scaffold simulation removed; host try_acquire/release required
 - `tests/compiler/test_tw_plain_park_reclaim.cpp` (—) [domain_suite, theme_compiler] — AC1: while the body is blocked, the park bracket engaged
 - `tests/compiler/test_type_freshness_steal_densify.cpp` (—) [domain_suite, theme_compiler] — AC1: Steal success + old-epoch goals → stale_vs_epoch(new)==0 after fence

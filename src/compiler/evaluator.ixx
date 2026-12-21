@@ -1582,6 +1582,12 @@ public:
             materialize_name_mirror_slow();
     }
     void materialize_name_mirror_slow() const;
+    // Issue #6137: explicit mutable eval accessor replacing the scattered
+    // mutable-cast calls in the eval_flat partitions. Env remains single-writer
+    // during evaluation (#1861 quiescence contract); callers mutate only the
+    // frame they are currently executing in.
+    [[nodiscard]] Env& mutable_view_for_eval() const noexcept { return const_cast<Env&>(*this); }
+    [[nodiscard]] Env* mutable_ptr_for_eval() const noexcept { return &mutable_view_for_eval(); }
     // Issue #5838 phase 3: reset a private call frame in place (retaining
     // vector capacities) and bind parameters purely by SymId slots.
     void reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prims_table,
@@ -1658,7 +1664,7 @@ private:
     // Issue #5654: local index is the suffix past capture_index_. A miss
     // in that suffix still resolves against the shared capture indexes.
     void note_symid_index_after_append(aura::ast::SymId s);
-    void note_name_index_after_append(std::string_view name);
+    void note_name_index_after_append(std::string_view name) const;
     [[nodiscard]] std::optional<std::size_t> find_symid_slot(aura::ast::SymId s) const;
     [[nodiscard]] std::optional<std::size_t> find_name_slot(std::string_view n) const;
 
@@ -22243,6 +22249,11 @@ public:
         return env != nullptr && std::string_view(env) == "strict";
     }
 
+    // Issue #6137: explicit mutable self for const eval helpers whose
+    // typed-error sink is the synchronized error store.
+    [[nodiscard]] Evaluator& mutable_self_for_typed_error() const noexcept {
+        return const_cast<Evaluator&>(*this);
+    }
     [[nodiscard]] types::EvalValue make_typed_error(std::string_view msg,
                                                     aura::diag::ErrorKind kind) {
         auto err = primitives_detail::make_primitive_error(string_heap_, error_values_, msg,
