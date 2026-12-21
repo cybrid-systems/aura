@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 import std;
+import aura.compiler.evaluator;
 import aura.compiler.service;
 import aura.compiler.value;
 
@@ -1020,6 +1021,346 @@ static void ac6101_export_table_views_and_shadow() {
     std::filesystem::remove_all(dir);
 }
 
+
+// Issue #6117: ExportViewIndex O(1) 扁平导出视图索引 — 语义、卸载回退、并发与 80 模块微基准
+static void ac6117_export_view_index_semantics() {
+    std::println("\n--- #6117: ExportViewIndex shadowing / detached / rebind / concurrency ---");
+
+    // 1. 直接验证 Env 导出视图的 shadowing 顺序、前缀优先、传递视图与 gc_module detached 回退
+    {
+        using aura::compiler::Env;
+        using aura::compiler::ExportEntry;
+        using aura::compiler::ExportTable;
+        using aura::compiler::ExportTableView;
+        using aura::compiler::types::make_int;
+
+        auto make_tbl = [](const std::string& mod_path,
+                           std::initializer_list<std::pair<std::string, std::int64_t>> kvs) {
+            auto tbl = std::make_shared<ExportTable>();
+            tbl->module_path = mod_path;
+            for (const auto& [k, v] : kvs) {
+                const std::size_t idx = tbl->entries.size();
+                tbl->entries.push_back(ExportEntry{k, make_int(v), mod_path, false});
+                tbl->index.emplace(tbl->entries.back().name, idx);
+            }
+            return tbl;
+        };
+
+        auto tbl_a = make_tbl("mod_a", {{"shared", 10}, {"only_a", 100}});
+        auto tbl_b = make_tbl("mod_b", {{"shared", 20}, {"only_b", 200}, {"p:x", 99}, {"x", 42}});
+        auto tbl_t = make_tbl("mod_trans", {{"trans_v", 300}, {"shared", 5}});
+        auto tbl_c = make_tbl("mod_c", {{"only_c", 400}});
+        tbl_c->transitive_views.push_back(ExportTableView{tbl_t, ""});
+
+        Env env;
+        env.mount_export_view(ExportTableView{tbl_a, ""});
+        env.mount_export_view(ExportTableView{tbl_b, "p:"});
+        env.mount_export_view(ExportTableView{tbl_c, "c:"});
+
+        // c 的 transitive_views 含 shared=5，c 在 b 之后挂载，因此 shared 应解析为 5
+        auto v_shared = env.lookup_export_views("shared");
+        CHECK(v_shared && is_int(*v_shared) && as_int(*v_shared) == 5,
+              "6117: later mounted view's transitive_views shadows earlier view");
+        auto v_only_a = env.lookup_export_views("only_a");
+        CHECK(v_only_a && is_int(*v_only_a) && as_int(*v_only_a) == 100,
+              "6117: early view symbol resolves");
+        auto v_only_c = env.lookup_export_views("c:only_c");
+        CHECK(v_only_c && is_int(*v_only_c) && as_int(*v_only_c) == 400,
+              "6117: prefixed symbol resolves");
+        auto v_trans = env.lookup_export_views("trans_v");
+        CHECK(v_trans && is_int(*v_trans) && as_int(*v_trans) == 300,
+              "6117: transitive symbol resolves");
+        // 同视图前缀冲突：p:x 应命中带前缀的 x(42) 而非未加前缀的 p:x(99)
+        auto v_px = env.lookup_export_views("p:x");
+        CHECK(v_px && is_int(*v_px) && as_int(*v_px) == 42,
+              "6117: prefixed lookup takes precedence over literal prefixed entry name");
+        CHECK(!env.lookup_export_views("no_such_symbol_6117").has_value(),
+              "6117: missing symbol returns nullopt");
+
+        // 卸载 tbl_t（gc_module detached=true）后，shared 应回退到 tbl_b(20)，trans_v 应消失
+        tbl_t->detached.store(true, std::memory_order_release);
+        auto v_shared_after_t = env.lookup_export_views("shared");
+        CHECK(v_shared_after_t && is_int(*v_shared_after_t) && as_int(*v_shared_after_t) == 20,
+              "6117: detached transitive table falls back to shadowed tbl_b");
+        CHECK(!env.lookup_export_views("trans_v").has_value(),
+              "6117: detached-only symbol becomes nullopt");
+
+        // 再卸载 tbl_b 后，shared 应继续回退到 tbl_a(10)
+        tbl_b->detached.store(true, std::memory_order_release);
+        auto v_shared_after_b = env.lookup_export_views("shared");
+        CHECK(v_shared_after_b && is_int(*v_shared_after_b) && as_int(*v_shared_after_b) == 10,
+              "6117: detached tbl_b falls back to tbl_a");
+
+        // 重新挂载 tbl_a 移至末尾
+        env.mount_export_view(ExportTableView{tbl_a, ""});
+        auto v_remount = env.lookup_export_views("only_a");
+        CHECK(v_remount && is_int(*v_remount) && as_int(*v_remount) == 100,
+              "6117: remount preserves resolution after index invalidation");
+    }
+
+    // 1b. 卸载「持有传递视图的父模块」：父表 detached 后其传递视图也必须不可见
+    // （原 export_view_lookup_entry 在父表 detached 时直接返回 nullptr，不查 transitive_views）。
+    {
+        using aura::compiler::Env;
+        using aura::compiler::ExportEntry;
+        using aura::compiler::ExportTable;
+        using aura::compiler::ExportTableView;
+        using aura::compiler::types::make_int;
+
+        auto make_tbl = [](const std::string& mod_path,
+                           std::initializer_list<std::pair<std::string, std::int64_t>> kvs) {
+            auto tbl = std::make_shared<ExportTable>();
+            tbl->module_path = mod_path;
+            for (const auto& [k, v] : kvs) {
+                const std::size_t idx = tbl->entries.size();
+                tbl->entries.push_back(ExportEntry{k, make_int(v), mod_path, false});
+                tbl->index.emplace(tbl->entries.back().name, idx);
+            }
+            return tbl;
+        };
+        auto base = make_tbl("pd_base", {{"base_only", 7}, {"shared_pd", 1}});
+        auto low = make_tbl("pd_low", {{"shared_pd", 2}});
+        auto parent = make_tbl("pd_parent", {{"parent_own", 3}});
+        parent->transitive_views.push_back(ExportTableView{base, ""});
+
+        Env env;
+        env.mount_export_view(ExportTableView{low, ""});
+        env.mount_export_view(ExportTableView{parent, "q:"});
+        auto b0 = env.lookup_export_views("base_only");
+        CHECK(b0 && is_int(*b0) && as_int(*b0) == 7,
+              "6117: transitive symbol visible through live parent");
+        auto s0 = env.lookup_export_views("shared_pd");
+        CHECK(s0 && is_int(*s0) && as_int(*s0) == 1,
+              "6117: live parent transitive shadows lower view");
+
+        parent->detached.store(true, std::memory_order_release);
+        CHECK(!env.lookup_export_views("base_only").has_value(),
+              "6117: detached parent hides its transitive symbols");
+        CHECK(env.lookup_export_views_entry("base_only") == nullptr,
+              "6117: detached parent hides its transitive symbols (entry)");
+        CHECK(!env.lookup_export_views("parent_own").has_value(),
+              "6117: detached parent hides its own symbols");
+        auto s1 = env.lookup_export_views("shared_pd");
+        CHECK(s1 && is_int(*s1) && as_int(*s1) == 2,
+              "6117: detached parent falls back to lower view");
+    }
+
+    // 2. 多线程并发查找 80 个导出视图（覆盖首次惰性构建竞争与高频并发读）
+    {
+        using aura::compiler::Env;
+        using aura::compiler::ExportEntry;
+        using aura::compiler::ExportTable;
+        using aura::compiler::ExportTableView;
+        using aura::compiler::types::make_int;
+
+        Env shared_env;
+        std::vector<std::shared_ptr<ExportTable>> tables;
+        tables.reserve(80);
+        for (int m = 0; m < 80; ++m) {
+            auto tbl = std::make_shared<ExportTable>();
+            tbl->module_path = "mod_" + std::to_string(m);
+            for (int e = 0; e < 30; ++e) {
+                std::string name = "m" + std::to_string(m) + "_fn_" + std::to_string(e);
+                const std::size_t idx = tbl->entries.size();
+                tbl->entries.push_back(
+                    ExportEntry{name, make_int(m * 1000 + e), tbl->module_path, false});
+                tbl->index.emplace(tbl->entries.back().name, idx);
+            }
+            if (m >= 5 && (m % 4 == 0)) {
+                for (int t = 1; t <= 5; ++t) {
+                    tbl->transitive_views.push_back(
+                        ExportTableView{tables[static_cast<std::size_t>(m - t)], ""});
+                }
+            }
+            tables.push_back(tbl);
+            shared_env.mount_export_view(ExportTableView{tbl, "m" + std::to_string(m) + ":"});
+        }
+
+        std::atomic<int> failures{0};
+        constexpr int kThreads = 8;
+        std::vector<std::thread> workers;
+        workers.reserve(kThreads);
+        for (int tid = 0; tid < kThreads; ++tid) {
+            workers.emplace_back([&, tid]() {
+                for (int i = 0; i < 10000; ++i) {
+                    const int m = (tid * 13 + i) % 80;
+                    const int e = (i * 7) % 30;
+                    const std::string k1 = "m" + std::to_string(m) + "_fn_" + std::to_string(e);
+                    const auto r1 = shared_env.lookup_export_views(k1);
+                    if (!r1 || !is_int(*r1) || as_int(*r1) != m * 1000 + e) {
+                        failures.fetch_add(1, std::memory_order_relaxed);
+                        return;
+                    }
+                    const std::string k2 = "m" + std::to_string(m) + ":" + k1;
+                    const auto r2 = shared_env.lookup_export_views(k2);
+                    if (!r2 || !is_int(*r2) || as_int(*r2) != m * 1000 + e) {
+                        failures.fetch_add(1, std::memory_order_relaxed);
+                        return;
+                    }
+                    if (shared_env.lookup_export_views("absent_key_6117").has_value()) {
+                        failures.fetch_add(1, std::memory_order_relaxed);
+                        return;
+                    }
+                }
+            });
+        }
+        for (auto& w : workers)
+            w.join();
+        CHECK(failures.load() == 0,
+              "6117: 8-thread concurrent lookup across 80 views has 0 errors");
+    }
+
+    // 3. 端到端多模块 + mutate:rebind + 多 fiber 并发调用验证
+    {
+        const std::string dir = "/tmp/aura_test_mod6117";
+        std::filesystem::remove_all(dir);
+        CHECK(write_mod(dir, "m6117_a.aura", "(define (shared-val) 10)\n(define (only-a) 101)\n"),
+              "6117: write m6117_a.aura");
+        CHECK(write_mod(dir, "m6117_b.aura", "(define (shared-val) 20)\n(define (only-b) 202)\n"),
+              "6117: write m6117_b.aura");
+
+        ::aura::config::test_setenv("AURA_PATH", dir.c_str(), 1);
+        CompilerService cs;
+        auto r1 = cs.eval("(begin (require \"m6117_a\" all:) (shared-val))");
+        CHECK(r1 && is_int(*r1) && as_int(*r1) == 10, "6117: require m6117_a -> shared-val=10");
+        auto r2 = cs.eval("(begin (require \"m6117_b\" all:) (shared-val))");
+        CHECK(r2 && is_int(*r2) && as_int(*r2) == 20, "6117: require m6117_b -> shared-val=20");
+        auto r3 = cs.eval("(begin (require \"m6117_a\" all:) (shared-val))");
+        CHECK(r3 && is_int(*r3) && as_int(*r3) == 10,
+              "6117: re-require m6117_a moves view to end -> shared-val=10");
+
+        // mutate:rebind 修改引用导出视图的函数体后立即可见
+        auto r_def = cs.eval("(define (caller-6117) (+ (only-a) (only-b)))");
+        CHECK(r_def.has_value(), "6117: define caller-6117");
+        auto r_before = cs.eval("(caller-6117)");
+        CHECK(r_before && is_int(*r_before) && as_int(*r_before) == 303,
+              "6117: caller-6117 returns 303 before rebind");
+        auto r_rebind = cs.eval("(mutate:rebind \"caller-6117\" \"(define (caller-6117) (+ "
+                                "(only-a) (only-b) (shared-val)))\" \"test\")");
+        CHECK(r_rebind.has_value() && !is_error(*r_rebind), "6117: mutate:rebind succeeds");
+        auto r_after = cs.eval("(caller-6117)");
+        CHECK(r_after && is_int(*r_after) && as_int(*r_after) == 313,
+              "6117: caller-6117 returns 313 after rebind");
+
+        // 多 fiber 并发访问跨模块导出视图
+        auto r_fib = cs.eval(R"((begin
+            (define f1 (fiber:spawn (lambda () (+ (only-a) (only-b) (shared-val)))))
+            (define f2 (fiber:spawn (lambda () (+ (only-a) (only-b) (shared-val)))))
+            (define f3 (fiber:spawn (lambda () (+ (only-a) (only-b) (shared-val)))))
+            (define f4 (fiber:spawn (lambda () (+ (only-a) (only-b) (shared-val)))))
+            (+ (fiber:join f1) (fiber:join f2) (fiber:join f3) (fiber:join f4))))");
+        CHECK(r_fib && is_int(*r_fib) && as_int(*r_fib) == 313 * 4,
+              "6117: concurrent fibers resolve export views consistently");
+
+        ::aura::config::test_unsetenv("AURA_PATH");
+        std::filesystem::remove_all(dir);
+    }
+}
+
+static void ac6117_bench_80_modules() {
+    std::println("\n--- #6117: 80-module ExportView lookup microbenchmark ---");
+    using aura::compiler::Env;
+    using aura::compiler::ExportEntry;
+    using aura::compiler::ExportTable;
+    using aura::compiler::ExportTableView;
+    using aura::compiler::types::make_int;
+
+    // Bench A: 直接测量 80 模块（每模块 30 导出 + 传递视图）上的 200,000 次
+    // lookup_export_views_entry
+    Env env;
+    std::vector<std::shared_ptr<ExportTable>> tables;
+    tables.reserve(80);
+    for (int m = 0; m < 80; ++m) {
+        auto tbl = std::make_shared<ExportTable>();
+        tbl->module_path = "bench_mod_" + std::to_string(m);
+        for (int e = 0; e < 30; ++e) {
+            std::string name = "bm" + std::to_string(m) + "_sym_" + std::to_string(e);
+            const std::size_t idx = tbl->entries.size();
+            tbl->entries.push_back(
+                ExportEntry{name, make_int(m * 100 + e), tbl->module_path, false});
+            tbl->index.emplace(tbl->entries.back().name, idx);
+        }
+        if (m >= 8 && (m % 2 == 0)) {
+            for (int t = 1; t <= 8; ++t) {
+                tbl->transitive_views.push_back(
+                    ExportTableView{tables[static_cast<std::size_t>(m - t)], ""});
+            }
+        }
+        tables.push_back(tbl);
+        env.mount_export_view(ExportTableView{tbl, "bm" + std::to_string(m) + ":"});
+    }
+
+    const std::array<std::string, 5> queries = {
+        "bm0_sym_0",        // 最早加载模块命中（最差线性扫描）
+        "bm40_sym_15",      // 中间模块命中
+        "bm79_sym_29",      // 最新模块命中
+        "bm0:bm0_sym_0",    // 带前缀最早模块命中
+        "nonexistent_6117", // 未命中（全扫最差情况）
+    };
+    // 预热一次
+    for (const auto& q : queries)
+        (void)env.lookup_export_views_entry(q);
+
+    constexpr int kIters = 40000; // 40000 * 5 = 200,000 次查找
+    std::int64_t sink = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < kIters; ++i) {
+        for (const auto& q : queries) {
+            if (const auto* e = env.lookup_export_views_entry(q))
+                sink += as_int(e->value);
+        }
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    const double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    const double ns_per_op = (ms * 1e6) / static_cast<double>(kIters * 5);
+    std::println("[bench-6117] Env::lookup_export_views_entry (80 mods, 200k ops): {:.2f} ms "
+                 "({:.1f} ns/op, sink={})",
+                 ms, ns_per_op, sink);
+    CHECK(sink > 0, "6117: bench A sink non-zero");
+
+    // Bench B: 80 个真实 .aura 模块端到端解释器跨模块调用
+    const std::string dir = "/tmp/aura_bench_6117";
+    std::filesystem::remove_all(dir);
+    bool wrote_all = true;
+    for (int m = 0; m < 80; ++m) {
+        std::string body;
+        for (int f = 0; f < 10; ++f) {
+            body += "(define (m" + std::to_string(m) + "_fn" + std::to_string(f) + " x) (+ x " +
+                    std::to_string(m + f) + "))\n";
+        }
+        if (!write_mod(dir, "bm" + std::to_string(m) + ".aura", body))
+            wrote_all = false;
+    }
+    CHECK(wrote_all, "6117: write 80 bench modules");
+    ::aura::config::test_setenv("AURA_PATH", dir.c_str(), 1);
+    {
+        CompilerService cs;
+        std::string reqs = "(begin ";
+        for (int m = 0; m < 80; ++m)
+            reqs += "(require \"bm" + std::to_string(m) + "\") ";
+        reqs += "0)";
+        const auto rt0 = std::chrono::steady_clock::now();
+        auto r_req = cs.eval(reqs);
+        const auto rt1 = std::chrono::steady_clock::now();
+        CHECK(r_req && is_int(*r_req) && as_int(*r_req) == 0, "6117: require 80 modules succeeds");
+        const double load_ms = std::chrono::duration<double, std::milli>(rt1 - rt0).count();
+
+        const auto et0 = std::chrono::steady_clock::now();
+        auto r_run = cs.eval(R"((let loop ((i 0) (acc 0))
+            (if (>= i 2000)
+                acc
+                (loop (+ i 1) (+ acc (bm0:m0_fn0 1) (bm40:m40_fn5 1) (bm79:m79_fn9 1))))))");
+        const auto et1 = std::chrono::steady_clock::now();
+        CHECK(r_run && is_int(*r_run) && as_int(*r_run) > 0, "6117: 80-module eval loop succeeds");
+        const double eval_ms = std::chrono::duration<double, std::milli>(et1 - et0).count();
+        std::println("[bench-6117] 80-mod end-to-end: load={:.2f} ms, 6000 cross-mod calls={:.2f} "
+                     "ms ({:.2f} us/call)",
+                     load_ms, eval_ms, (eval_ms * 1000.0) / 6000.0);
+    }
+    ::aura::config::test_unsetenv("AURA_PATH");
+    std::filesystem::remove_all(dir);
+}
+
 } // namespace
 
 int run_test_module_load_tail_export() {
@@ -1035,6 +1376,8 @@ int run_test_module_load_tail_export() {
     ac4471_file_lines_and_resume();
     ac4478_top_level_cannot_call();
     ac6101_export_table_views_and_shadow();
+    ac6117_export_view_index_semantics();
+    ac6117_bench_80_modules();
     std::println("\n=== #2570: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

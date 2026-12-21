@@ -639,11 +639,8 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
         for (const CapSnapshot* snap = cap_snap_.get(); snap; snap = snap->parent.get()) {
             if (auto it = snap->name_index_.find(n); it != snap->name_index_.end())
                 return snap->bindings_[it->second].second;
-            for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend();
-                 ++vit) {
-                if (auto v = export_view_lookup(*vit, n))
-                    return v;
-            }
+            if (auto v = snap->lookup_export_views(n))
+                return v;
         }
     }
     // Issue #4595: a live-safe EMPTY capture (#4350/#4474 — lambda created
@@ -743,11 +740,8 @@ std::optional<EvalValue> Env::lookup(std::string_view n) const {
                      snap = snap->parent.get()) {
                     if (auto it = snap->name_index_.find(n); it != snap->name_index_.end())
                         return snap->bindings_[it->second].second;
-                    for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend();
-                         ++vit) {
-                        if (auto v = export_view_lookup(*vit, n))
-                            return v;
-                    }
+                    if (auto v = snap->lookup_export_views(n))
+                        return v;
                 }
             }
         }
@@ -1242,8 +1236,10 @@ void Env::reset_for_delegated_call(Evaluator* owner_eval, const Primitives* prim
     pool_epoch_.store(pool_ptr ? pool_ptr->intern_epoch() : 0, std::memory_order_release);
     cap_snap_ = std::move(snap_ptr);
     capture_index_.reset();
-    if (!export_views_.empty())
+    if (!export_views_.empty()) {
         export_views_.clear();
+        invalidate_export_view_index();
+    }
     bindings_.clear();
     if (!binding_index_.empty())
         binding_index_.clear();
@@ -1296,8 +1292,10 @@ void Env::release_call_frame_refs() noexcept {
         symid_index_.clear();
     cap_snap_.reset();
     capture_index_.reset();
-    if (!export_views_.empty())
+    if (!export_views_.empty()) {
         export_views_.clear();
+        invalidate_export_view_index();
+    }
     name_mirror_deferred_ = false;
 }
 
@@ -1618,13 +1616,218 @@ bool Env::has_mounted_export_view(const ExportTable* tbl, std::string_view prefi
     return false;
 }
 
+
+namespace {
+
+    struct ExportIndexSpinGuard {
+        std::atomic<std::uint8_t>& flag;
+        explicit ExportIndexSpinGuard(std::atomic<std::uint8_t>& f) noexcept
+            : flag(f) {
+            while (flag.exchange(1, std::memory_order_acquire) != 0) {
+                std::this_thread::yield();
+            }
+        }
+        ~ExportIndexSpinGuard() noexcept { flag.store(0, std::memory_order_release); }
+        ExportIndexSpinGuard(const ExportIndexSpinGuard&) = delete;
+        ExportIndexSpinGuard& operator=(const ExportIndexSpinGuard&) = delete;
+    };
+
+} // namespace
+
+std::shared_ptr<const ExportViewIndex>
+ExportViewIndex::build(std::span<const ExportTableView> views) {
+    auto out = std::make_shared<ExportViewIndex>();
+    if (views.empty())
+        return out;
+
+    // 1. 按原语义（低优先级 -> 高优先级）扁平展开所有未卸载视图，并仅保留每个 (table, prefix)
+    // 的最后一次出现。
+    //    后出现的相同 (table, prefix) 会 100% 覆盖先出现的同对键值，且 detached 共享同一
+    //    ExportTable*， 因此去重保留最后一次与原倒序扫描 100% 语义等价。
+    struct FlatView {
+        const ExportTableView* view = nullptr;
+        const std::shared_ptr<const ExportTable>* owner = nullptr;
+    };
+    std::vector<FlatView> expanded;
+    expanded.reserve(views.size() * 2);
+    for (const auto& v : views) {
+        if (!v.table || v.table->detached.load(std::memory_order_acquire))
+            continue;
+        for (const auto& tv : v.table->transitive_views) {
+            if (!tv.table || tv.table->detached.load(std::memory_order_acquire))
+                continue;
+            expanded.push_back(FlatView{&tv, &v.table});
+        }
+        expanded.push_back(FlatView{&v, &v.table});
+    }
+    if (expanded.empty())
+        return out;
+
+    // 逆序去重，再反转回正向（低优先级 -> 高优先级）
+    std::vector<FlatView> dedup;
+    dedup.reserve(expanded.size());
+    struct ViewKey {
+        const ExportTable* tbl;
+        std::string_view prefix;
+        bool operator==(const ViewKey&) const noexcept = default;
+    };
+    struct ViewKeyHash {
+        std::size_t operator()(const ViewKey& k) const noexcept {
+            const auto h1 = std::hash<const void*>{}(k.tbl);
+            const auto h2 = static_cast<std::size_t>(ExportViewIndex::hash_name(k.prefix));
+            return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
+        }
+    };
+    std::unordered_set<ViewKey, ViewKeyHash> seen_views;
+    seen_views.reserve(expanded.size() * 2 + 1);
+    for (std::size_t i = expanded.size(); i > 0; --i) {
+        const FlatView& fv = expanded[i - 1];
+        if (seen_views.insert(ViewKey{fv.view->table.get(), fv.view->prefix}).second)
+            dedup.push_back(fv);
+    }
+    std::reverse(dedup.begin(), dedup.end());
+
+    // 2. 统计上界容量与前缀键总字节数（一次性预分配
+    // prefixed_key_arena，确保插入期间零重分配、key_ptr 绝不失效）
+    std::size_t upper_keys = 0;
+    std::size_t prefixed_bytes = 0;
+    std::unordered_set<const ExportTable*> seen_tables;
+    seen_tables.reserve(dedup.size() * 2 + 1);
+    out->kept_tables.reserve(dedup.size());
+    for (const FlatView& fv : dedup) {
+        const ExportTableView* vp = fv.view;
+        const ExportTable& tbl = *vp->table;
+        if (fv.owner && *fv.owner && seen_tables.insert(fv.owner->get()).second)
+            out->kept_tables.push_back(*fv.owner);
+        if (seen_tables.insert(&tbl).second)
+            out->kept_tables.push_back(vp->table);
+        upper_keys += tbl.entries.size();
+        if (!vp->prefix.empty()) {
+            for (const auto& entry : tbl.entries) {
+                if (!entry.name.empty()) {
+                    ++upper_keys;
+                    prefixed_bytes += vp->prefix.size() + entry.name.size();
+                }
+            }
+        }
+    }
+    if (upper_keys == 0)
+        return out;
+
+    // 2 的幂容量，保证负载因子 <= 0.5（至少 16 槽位）
+    std::size_t cap = 16;
+    const std::size_t min_cap = upper_keys * 2;
+    while (cap < min_cap)
+        cap <<= 1;
+    out->slots.resize(cap);
+    out->mask = cap - 1;
+    out->prefixed_key_arena.reserve(prefixed_bytes);
+
+    auto put = [&](std::string_view key, const ExportEntry* entry, const ExportTable* tbl,
+                   const ExportTable* owner) {
+        const std::uint64_t h = ExportViewIndex::hash_name(key);
+        std::size_t idx = static_cast<std::size_t>(h) & out->mask;
+        for (;;) {
+            Slot& s = out->slots[idx];
+            if (s.key_ptr == nullptr) {
+                s.hash = h;
+                s.key_ptr = key.data();
+                s.key_len = static_cast<std::uint32_t>(key.size());
+                s.entry = entry;
+                s.table = tbl;
+                s.owner = owner;
+                return;
+            }
+            if (s.hash == h && s.key_len == key.size() &&
+                std::string_view(s.key_ptr, s.key_len) == key) {
+                // 后写入覆盖先写入（保持后 require 优先 / 同视图前缀优先语义）
+                s.entry = entry;
+                s.table = tbl;
+                s.owner = owner;
+                return;
+            }
+            idx = (idx + 1) & out->mask;
+        }
+    };
+
+    // 3. 正向写入：同视图内先无前缀、再带前缀（等价于 export_view_lookup_own 先查前缀再查无前缀）
+    for (const FlatView& fv : dedup) {
+        const ExportTableView* vp = fv.view;
+        const ExportTable* tbl = vp->table.get();
+        const ExportTable* owner = fv.owner ? fv.owner->get() : tbl;
+        for (const auto& entry : tbl->entries) {
+            put(entry.name, &entry, tbl, owner);
+        }
+        if (!vp->prefix.empty()) {
+            const std::string_view pref = vp->prefix;
+            for (const auto& entry : tbl->entries) {
+                if (entry.name.empty())
+                    continue;
+                const std::size_t off = out->prefixed_key_arena.size();
+                out->prefixed_key_arena.append(pref);
+                out->prefixed_key_arena.append(entry.name);
+                const std::string_view k(out->prefixed_key_arena.data() + off,
+                                         pref.size() + entry.name.size());
+                put(k, &entry, tbl, owner);
+            }
+        }
+    }
+    return out;
+}
+
+const ExportViewIndex* Env::ensure_export_view_index() const noexcept {
+    if (const auto* idx = export_view_index_ptr_.load(std::memory_order_acquire))
+        return idx;
+    if (export_views_.empty())
+        return nullptr;
+    ExportIndexSpinGuard lk(export_view_index_build_lock_);
+    const ExportViewIndex* raw = export_view_index_ptr_.load(std::memory_order_relaxed);
+    if (raw != nullptr)
+        return raw;
+    try {
+        auto built = ExportViewIndex::build(export_views_);
+        raw = built.get();
+        export_view_index_owner_ = std::move(built);
+        export_view_index_ptr_.store(raw, std::memory_order_release);
+        return raw;
+    } catch (const std::bad_alloc&) {
+        return nullptr;
+    }
+}
+
+std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index() const {
+    if (export_views_.empty())
+        return nullptr;
+    (void)ensure_export_view_index();
+    ExportIndexSpinGuard lk(export_view_index_build_lock_);
+    return export_view_index_owner_;
+}
+
+std::shared_ptr<const ExportViewIndex> Env::snapshot_export_view_index_if_built() const {
+    if (export_view_index_ptr_.load(std::memory_order_acquire) == nullptr)
+        return nullptr;
+    ExportIndexSpinGuard lk(export_view_index_build_lock_);
+    return export_view_index_owner_;
+}
+
 const ExportEntry* Env::lookup_export_views_entry(std::string_view n) const noexcept {
+    if (export_views_.empty())
+        return nullptr;
+    if (const auto* idx = ensure_export_view_index()) {
+        const auto res = idx->lookup(n);
+        if (res.status == ExportViewIndex::LookupStatus::Hit)
+            return res.entry;
+        if (res.status == ExportViewIndex::LookupStatus::Miss)
+            return nullptr;
+        // DetachedFallback: 某视图已被 gc_module 卸载，回退至精确倒序扫描以命中下层未卸载导出
+    }
     for (auto it = export_views_.rbegin(); it != export_views_.rend(); ++it) {
         if (const auto* e = export_view_lookup_entry(*it, n))
             return e;
     }
     return nullptr;
 }
+
 
 std::optional<types::EvalValue> Env::lookup_export_views(std::string_view n) const noexcept {
     if (const auto* e = lookup_export_views_entry(n))
@@ -1666,6 +1869,7 @@ std::size_t Env::mount_export_view(ExportTableView view) {
         }
     }
     export_views_.push_back(std::move(view));
+    invalidate_export_view_index();
     if (is_shared_top_env() && owner_ != nullptr)
         owner_->note_top_binding_changed();
     return shadow_overrides;
@@ -1720,11 +1924,8 @@ std::optional<types::EvalValue> Env::lookup_by_symid(aura::ast::SymId s) const {
         for (const CapSnapshot* snap = cap_snap_.get(); snap; snap = snap->parent.get()) {
             if (auto it = snap->name_index_.find(name); it != snap->name_index_.end())
                 return snap->bindings_[it->second].second;
-            for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend();
-                 ++vit) {
-                if (auto v = export_view_lookup(*vit, name))
-                    return v;
-            }
+            if (auto v = snap->lookup_export_views(name))
+                return v;
         }
     }
     // Issue #4717: local array reads done - release before the chain walk.
@@ -2160,6 +2361,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
         fr.bindings_linear_ownership_state_.clear();
         if (!fr.export_views_.empty())
             fr.export_views_.clear();
+        fr.export_view_index_.reset();
         fr.parent_id = parent_id;
         fr.primitives_ = primitives;
         fr.pool_ = nullptr;
@@ -2349,6 +2551,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
     auto bs = e.bindings();
     fr.bindings_.assign(bs.begin(), bs.end());
     fr.export_views_ = e.export_views();
+    fr.export_view_index_ = e.snapshot_export_view_index();
     // Issue #4351/#4352: record the pool the SymId keys were interned in.
     // SymIds are pool-local; a raw-id match against keys from a DIFFERENT
     // pool is a collision (e.g. `cons`@loaded-pool == `foldl`@prelude-pool
@@ -2630,6 +2833,11 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
         ns->bindings_symid_ = cfr.bindings_symid_;
         ns->bindings_ = cfr.bindings_;
         ns->export_views_ = cfr.export_views_;
+        ns->export_view_index_ =
+            cfr.export_view_index_
+                ? cfr.export_view_index_
+                : (!ns->export_views_.empty() ? ExportViewIndex::build(ns->export_views_)
+                                              : nullptr);
         ns->symid_index_.reserve(ns->bindings_symid_.size() * 2 + 1);
         for (std::size_t i = 0; i < ns->bindings_symid_.size(); ++i)
             ns->symid_index_[ns->bindings_symid_[i].first] = i;
@@ -5966,12 +6174,10 @@ static bool cap_snap_cell(const std::shared_ptr<const CapSnapshot>& root, std::s
                 cell_out = as_cell_id(bound);
             return true;
         }
-        for (auto vit = snap->export_views_.rbegin(); vit != snap->export_views_.rend(); ++vit) {
-            if (auto val = export_view_lookup(*vit, n)) {
-                if (is_cell(*val))
-                    cell_out = as_cell_id(*val);
-                return true;
-            }
+        if (auto val = snap->lookup_export_views(n)) {
+            if (is_cell(*val))
+                cell_out = as_cell_id(*val);
+            return true;
         }
     }
     return false;
