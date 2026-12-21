@@ -9422,8 +9422,12 @@ namespace {
             }
         }
     };
-    ShardedStringIntern g_string_intern;
 } // namespace
+// Issue #6129: aura_jit_runtime.cpp is compiled into both libaura_test_objects
+// and the light/full JIT DSOs. An anonymous-namespace table gave each DSO a
+// destructor for the same interposed symbol (double free at exit, the #5389
+// class); an inline variable folds to one instance across the process.
+inline ShardedStringIntern g_string_intern;
 static std::mutex g_string_pool_mtx;
 
 // Issue #6013: called at the JIT Jump back-edge safepoint (all tagged JIT

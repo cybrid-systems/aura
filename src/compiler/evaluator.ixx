@@ -7906,6 +7906,11 @@ public:
     [[nodiscard]] bool inc_gc_in_root_scan() const noexcept;
     [[nodiscard]] bool inc_gc_should_skip_clean_roots_for_minor() const noexcept;
     void inc_gc_abort() noexcept;
+    // Issue #6129: reference full STW mark at cycle end; compares against the
+    // incremental/sticky mark + heap occupancy and fails the process on any
+    // missed or residual young mark.
+    void gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
+                                  std::span<const types::EvalValue> held, bool was_minor);
     [[nodiscard]] bool gc_satb_marking_active() const noexcept {
         return inc_gc_marking_.load(std::memory_order_acquire);
     }
@@ -7988,6 +7993,20 @@ public:
     }
     [[nodiscard]] static bool gc_verify_enabled() noexcept {
         return (aura_gc_barrier_load() & kAuraGcBarrierVerify) != 0;
+    }
+    // Issue #6129: independent full-liveness verifier. It never alters the
+    // sticky-minor/full scheduling decision; every completed cycle runs one
+    // full STW reference mark from roots and compares it heap by heap.
+    [[nodiscard]] static bool gc_liveness_verify_enabled() noexcept {
+        return ::aura::config::flag(::aura::config::Key::AURA_GC_LIVENESS_VERIFY);
+    }
+    [[nodiscard]] static std::span<const char* const> gc_liveness_manifest() noexcept;
+    [[nodiscard]] static std::span<const char* const> gc_liveness_seen_bitmap_names() noexcept;
+    [[nodiscard]] std::uint64_t gc_liveness_verified_cycles() const noexcept {
+        return gc_liveness_verified_cycles_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t gc_liveness_mismatches() const noexcept {
+        return gc_liveness_mismatches_.load(std::memory_order_relaxed);
     }
     // Issue #5743: LBO baseline — allocate only, never collect. Benchmark-only;
     // it is a static read so the steady-state check is one branch.
@@ -13000,6 +13019,9 @@ private:
     // Issue #5736: AURA_GC_VERIFY missed-promotion reports and one-shot diag.
     std::atomic<std::uint64_t> gc_verify_shared_to_private_{0};
     std::atomic<bool> gc_verify_reported_{false};
+    // Issue #6129: AURA_GC_LIVENESS_VERIFY cycle count and mismatch count.
+    std::atomic<std::uint64_t> gc_liveness_verified_cycles_{0};
+    std::atomic<std::uint64_t> gc_liveness_mismatches_{0};
     // Issue #5742: heap-budget sampling state (one /proc read per 1024
     // per-thread polls; the counter itself is thread-local, #5740).
     std::atomic<std::uint64_t> gc_heap_limit_bytes_{0};

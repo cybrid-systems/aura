@@ -6,6 +6,7 @@ module;
 #include "runtime_shared.h"
 #include "hash_meta.h"        // Issue #4612: kTombstoneSlot (deleted hash slot)
 #include "channel_id.hh"      // Issue #4854: tagged channel ids
+#include <cstdlib>            // Issue #6129: liveness verify fail-closed exit
 #include <cstring>            // Issue #4854: queue datum id scan
 #include "prim_heap_quota.hh" // Issue #4459: mint_pair / mint_vector grow-path quota
 #include <array>
@@ -2034,6 +2035,9 @@ static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& 
 // Uses direct ABI-3 bit dispatch, inline cdr tail-chasing for Pairs (256-cell
 // register loop with zero worklist pushes), O(1) NoPointers skip for numeric
 // vectors and immediate hashes, and value-only / key-only hash array scanning.
+// Issue #6129: WriteHeapMarks=false is the liveness verifier's reference
+// mark; it must not mutate the slab mark bits the production mark owns.
+template <bool WriteHeapMarks = true>
 static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx) {
     const std::int64_t raw = v.val;
     if ((raw & 1) == 0) {
@@ -2077,7 +2081,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                     return;
                 }
                 ctx.seen_pair_ptr[id] = ctx.mark_val;
-                ctx.pairs.set_slot_mark(id, ctx.mark_val);
+                if constexpr (WriteHeapMarks)
+                    ctx.pairs.set_slot_mark(id, ctx.mark_val);
                 const Pair p = ctx.pairs.load_slot(PairSlotId::from_size(id));
                 if (ctx.verify_counter != nullptr) {
                     const bool parent_owned =
@@ -2203,7 +2208,8 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         }
         if (id < ctx.seen_ev_cell.size() && !ctx.seen_ev_cell[id]) {
             ctx.seen_ev_cell[id] = ctx.mark_val;
-            ctx.cells.set_slot_mark(id, ctx.mark_val);
+            if constexpr (WriteHeapMarks)
+                ctx.cells.set_slot_mark(id, ctx.mark_val);
             if (ctx.verify_counter != nullptr) {
                 const bool parent_owned =
                     ctx.cell_owner != nullptr && ctx.cell_owner->owner_at(id) != 0;
@@ -3702,6 +3708,522 @@ std::uint8_t Evaluator::inc_gc_phase_probe() const noexcept {
     if (!inc_gc_)
         return 0;
     return static_cast<std::uint8_t>(inc_gc_->phase);
+}
+
+// Issue #6129: explicit managed-heap manifest. This is the baseline for the
+// #6134 registry convergence: every heap/slot class the collector manages is
+// named here, and the test asserts the bitmap-name list matches the
+// IncGcState seen_* fields 1:1.
+namespace {
+    inline constexpr std::array<const char*, 13> kGcLivenessManifest = {
+        "pair",       "jit_pair",   "cell",           "vector",    "boxed_float",
+        "string",     "jit_string", "error",          "env_frame", "closure",
+        "hash_table", "opaque",     "arena_promoted",
+    };
+    inline constexpr std::array<const char*, 10> kGcLivenessSeenBitmaps = {
+        "seen_pair",   "seen_jit_pair", "seen_vec",        "seen_ev_cell", "seen_err",
+        "seen_string", "seen_float",    "seen_jit_string", "seen_hash",    "seen_opaque",
+    };
+} // namespace
+
+std::span<const char* const> Evaluator::gc_liveness_manifest() noexcept {
+    return kGcLivenessManifest;
+}
+
+std::span<const char* const> Evaluator::gc_liveness_seen_bitmap_names() noexcept {
+    return kGcLivenessSeenBitmaps;
+}
+
+// Issue #6129: full-liveness verifier at a completed GC cycle. Runs a
+// complete stop-the-world reference mark from the current roots into private
+// bitmaps (never touching production mark state or scheduling) and compares
+// it heap by heap with what the incremental/sticky cycle actually retained:
+//   - reference live but no longer retained -> missed mark
+//   - retained slot still carrying young mark 2 -> residual mark
+// Any difference prints heap/slot/mark/cycle/card state and exits non-zero.
+void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
+                                         std::span<const types::EvalValue> held, bool was_minor) {
+    IncGcState* stp = inc_gc_.get();
+    if (stp == nullptr)
+        return;
+    IncGcState& st = *stp;
+    gc_liveness_verified_cycles_.fetch_add(1, std::memory_order_relaxed);
+    const char* cycle_kind = was_minor ? "minor" : "full";
+    auto report = [&](const char* kind, const char* heap, std::size_t slot, int mark, bool ref_live,
+                      bool card_dirty, bool card_overflow) {
+        gc_liveness_mismatches_.fetch_add(1, std::memory_order_relaxed);
+        std::fprintf(stderr,
+                     "AURA_GC_LIVENESS_VERIFY: %s heap=%s slot=%zu mark=%d ref_live=%d "
+                     "cycle=%s card_dirty=%d card_overflow=%d\n",
+                     kind, heap, slot, mark, ref_live ? 1 : 0, cycle_kind, card_dirty ? 1 : 0,
+                     card_overflow ? 1 : 0);
+        std::fflush(stderr);
+        std::_Exit(1);
+    };
+
+    const std::size_t n_pairs = pairs_.size();
+    const std::size_t n_vecs = vector_heap_.size();
+    const std::size_t n_strings = string_heap_.size();
+    const std::size_t n_cells = cells_.size();
+    const std::size_t n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
+    const std::size_t n_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
+    const std::uint64_t jit_base = aura_pair_jit_base();
+    const std::uint64_t jit_high = aura_pair_jit_high_water();
+    const std::size_t n_jit_pairs =
+        jit_high > jit_base ? static_cast<std::size_t>(jit_high - jit_base) : 0;
+    const std::size_t n_errs = error_values_.size();
+    std::size_t n_hashes = 0;
+    {
+        std::scoped_lock hlock(hash_tables_mtx_);
+        n_hashes = g_hash_tables.size();
+    }
+    std::size_t n_frames = env_frames_.size();
+    std::size_t n_opaque = 0;
+    std::vector<std::uint32_t> ref_opaque_gen;
+    std::vector<std::uint8_t> opaque_free_actual;
+    {
+        std::scoped_lock lock(alloc_storage_lock_);
+        n_opaque = opaque_heap_.size();
+        const auto gens = ffi_runtime_.opaque_generations();
+        ref_opaque_gen.assign(gens.begin(), gens.end());
+        const auto frees = ffi_runtime_.opaque_free_flags();
+        opaque_free_actual.assign(frees.begin(), frees.end());
+    }
+
+    std::vector<std::uint8_t> ref_pair(n_pairs, 0);
+    std::vector<std::uint8_t> ref_jit_pair(n_jit_pairs, 0);
+    std::vector<std::uint8_t> ref_vec(n_vecs, 0);
+    std::vector<std::uint8_t> ref_hash(n_hashes, 0);
+    std::vector<std::uint8_t> ref_cell(n_cells, 0);
+    std::vector<std::uint8_t> ref_err(n_errs, 0);
+    std::vector<std::uint8_t> ref_string(n_strings, 0);
+    std::vector<std::uint8_t> ref_float(n_floats, 0);
+    std::vector<std::uint8_t> ref_jit_string(n_jit_strings, 0);
+    std::vector<std::uint8_t> ref_opaque(n_opaque, 0);
+    std::vector<std::uint8_t> ref_live_frame(n_frames, 0);
+    std::vector<std::uint8_t> ref_frame_scanned(n_frames, 0);
+    std::unordered_set<std::uint64_t> ref_ir;
+    std::unordered_set<std::uint64_t> ref_tw;
+    std::unordered_set<std::uint64_t> ref_expanded;
+    std::unordered_set<std::int64_t> ref_channels;
+    std::vector<types::EvalValue> work;
+
+    auto push_env_bindings = [&](const Env& e) {
+        auto bind_guard = e.lock_bindings_shared();
+        const auto named = e.bindings();
+        const auto sym = e.bindings_symid();
+        if (named.size() == sym.size()) {
+            for (const auto& b : sym)
+                work.push_back(b.second);
+        } else {
+            for (const auto& b : named)
+                work.push_back(b.second);
+            for (const auto& b : sym)
+                work.push_back(b.second);
+        }
+    };
+    std::vector<EnvId> pending_frames;
+    auto note_frame = [&](EnvId id) {
+        if (id != NULL_ENV_ID)
+            pending_frames.push_back(id);
+    };
+    auto absorb_ref_frames = [&](std::vector<EnvId>& ids) {
+        if (ids.empty())
+            return;
+        std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
+        for (std::size_t i = 0; i < kEnvFramesShardCount; ++i)
+            rlock[i] = std::shared_lock<std::shared_mutex>(env_frame_shards_[i].mu);
+        const std::size_t grown = env_frames_.size();
+        if (ref_live_frame.size() < grown) {
+            ref_live_frame.resize(grown, 0);
+            ref_frame_scanned.resize(grown, 0);
+        }
+        std::vector<EnvId> queue;
+        queue.swap(ids);
+        for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+            const EnvId id = queue[qi];
+            if (id == NULL_ENV_ID || static_cast<std::size_t>(id) >= ref_live_frame.size())
+                continue;
+            if (ref_frame_scanned[id])
+                continue;
+            ref_frame_scanned[id] = 1;
+            ref_live_frame[id] = 1;
+            const EnvFrame& fr = env_frames_[id];
+            if (fr.bindings_.size() == fr.bindings_symid_.size()) {
+                for (const auto& b : fr.bindings_symid_)
+                    work.push_back(b.second);
+            } else {
+                for (const auto& b : fr.bindings_)
+                    work.push_back(b.second);
+                for (const auto& b : fr.bindings_symid_)
+                    work.push_back(b.second);
+            }
+            const EnvId parent = fr.parent_id;
+            if (parent != NULL_ENV_ID && static_cast<std::size_t>(parent) < ref_live_frame.size() &&
+                !ref_frame_scanned[parent])
+                queue.push_back(parent);
+        }
+    };
+
+    std::unordered_set<const Env*> visited_envs;
+    auto visit_env_chain = [&](const Env* root) {
+        const Env* cur = root;
+        int hops = 0;
+        while (cur && hops < 64) {
+            if (!visited_envs.insert(cur).second)
+                break;
+            ++hops;
+            push_env_bindings(*cur);
+            note_frame(cur->parent_id());
+            if (const auto& snap = cur->cap_snapshot()) {
+                int sh = 0;
+                for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                    if (sp->bindings_.size() == sp->bindings_symid_.size()) {
+                        for (const auto& b : sp->bindings_symid_)
+                            work.push_back(b.second);
+                    } else {
+                        for (const auto& b : sp->bindings_)
+                            work.push_back(b.second);
+                        for (const auto& b : sp->bindings_symid_)
+                            work.push_back(b.second);
+                    }
+                    note_frame(sp->source_frame);
+                    note_frame(sp->parent_id);
+                }
+            }
+            cur = cur->parent();
+        }
+    };
+    if (st.n_frames > 0)
+        note_frame(static_cast<EnvId>(0));
+    note_frame(top_.parent_id());
+    for (const Env* root : stack_envs)
+        visit_env_chain(root);
+    if (visited_envs.insert(&top_env()).second)
+        push_env_bindings(top_env());
+    if (require_inject_env_ && visited_envs.insert(require_inject_env_).second)
+        push_env_bindings(*require_inject_env_);
+    for (Env* m : modules_) {
+        if (m && visited_envs.insert(m).second)
+            push_env_bindings(*m);
+    }
+    for (const auto& h : held) {
+        if (!gc_raw_is_no_pointer_imm(h.val))
+            work.push_back(h);
+    }
+    {
+        std::vector<std::int64_t> vals;
+        if (fiber_result_roots::collect(vals) > 0)
+            for (const auto raw : vals)
+                work.push_back(types::EvalValue(raw));
+        vals.clear();
+        if (fiber_overlay_roots::collect(vals) > 0)
+            for (const auto raw : vals)
+                work.push_back(types::EvalValue(raw));
+        vals.clear();
+        if (metrics_intern_roots::collect(vals) > 0)
+            for (const auto raw : vals)
+                work.push_back(types::EvalValue(raw));
+    }
+    {
+        codec_inflight_roots::RegistryLock codec_registry;
+        std::vector<std::int64_t> vals;
+        if (codec_inflight_roots::collect(vals) > 0)
+            for (const auto raw : vals)
+                work.push_back(types::EvalValue(raw));
+    }
+    {
+        std::scoped_lock lock(alloc_storage_lock_);
+        for (const auto& entry : short_str_cache_)
+            work.push_back(entry.second);
+        for_each_string_intern_live([&](const types::EvalValue& val) { work.push_back(val); });
+        for_each_keyword_intern_live([&](const types::EvalValue& val) { work.push_back(val); });
+        for_each_float_intern_live([&](const types::EvalValue& val) { work.push_back(val); });
+        if (last_eval_current_result_)
+            work.push_back(*last_eval_current_result_);
+    }
+    for (const auto& snap : switch_define_snaps_) {
+        for (const auto& entry : snap.entries)
+            work.push_back(entry.value);
+    }
+
+    // Request-arena-owned slots are protected by their owner tag, so they
+    // are roots for the reference mark exactly as the sweep treats them.
+    pairs_.for_each_owned([&](std::size_t idx, std::uint64_t owner) {
+        if (owner != 0 && idx < n_pairs)
+            work.push_back(types::make_pair(idx));
+    });
+    for (std::size_t i = 0; i < n_cells; ++i) {
+        if (cells_.owner_at(i) != 0)
+            work.push_back(types::make_cell(i));
+    }
+    {
+        std::scoped_lock lock(alloc_storage_lock_);
+        const std::size_t sn = std::min(n_strings, string_arena_owner_.size());
+        for (std::size_t i = 0; i < sn; ++i) {
+            if (string_arena_owner_[i] != 0)
+                work.push_back(types::make_string(i));
+        }
+        const std::size_t vn = std::min(n_vecs, vector_arena_owner_.size());
+        for (std::size_t i = 0; i < vn; ++i) {
+            if (vector_arena_owner_[i] != 0)
+                work.push_back(types::make_vector(i));
+        }
+    }
+    {
+        std::scoped_lock hlock(hash_tables_mtx_);
+        const std::size_t hn = std::min(n_hashes, hash_arena_owner_.size());
+        for (std::size_t i = 0; i < hn; ++i) {
+            if (hash_arena_owner_[i] != 0)
+                work.push_back(types::make_hash(i));
+        }
+    }
+
+    const PendingClosurePins verify_pins(*this);
+    std::vector<std::uint64_t> pending_closures;
+    seed_pinned_closures_5535(closures_shards_, verify_pins, pending_closures);
+    {
+        std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_locks;
+        for (std::size_t i = 0; i < kClosuresShardCount; ++i)
+            cl_locks[i] = std::shared_lock<std::shared_mutex>(closures_shards_[i].mu);
+        for (const auto& shard : closures_shards_) {
+            for (const auto& [id, cl] : shard.map) {
+                if (cl.arena_frame_id != 0 && ref_tw.insert(id).second)
+                    pending_closures.push_back(id);
+            }
+        }
+    }
+
+    FileModeReclaimView empty_view{};
+    FileModeMarkContext ref_ctx{
+        work,       ref_pair,       ref_jit_pair, ref_vec,   ref_hash,     ref_cell, ref_err,
+        ref_ir,     ref_tw,         empty_view,   pairs_,    vector_heap_, cells_,   error_values_,
+        ref_opaque, ref_opaque_gen, ref_string,   ref_float, ref_channels};
+    ref_ctx.seen_jit_string = &ref_jit_string;
+    ref_ctx.init_fast_ptrs(vector_layout_);
+    ref_ctx.mark_val = 1;
+    ref_ctx.pending_closures = &pending_closures;
+    aura_pair_roots_scan_all(
+        [](std::int64_t raw, void* ud) {
+            file_reclaim_mark_jit_child(types::EvalValue{raw},
+                                        *static_cast<FileModeMarkContext*>(ud));
+        },
+        &ref_ctx);
+    aura_host_gc_for_each_snapshot(
+        [](std::int64_t raw, void* ud) {
+            file_reclaim_mark_child(types::EvalValue{raw}, *static_cast<FileModeMarkContext*>(ud));
+        },
+        &ref_ctx);
+    absorb_ref_frames(pending_frames);
+    std::size_t traced = 0;
+    for (int guard = 0; guard < 1000000; ++guard) {
+        {
+            std::scoped_lock hash_lock(hash_tables_mtx_);
+            if (ref_hash.size() < g_hash_tables.size())
+                ref_hash.resize(g_hash_tables.size(), 0);
+            while (traced < work.size()) {
+                const types::EvalValue cur = work[traced++];
+                file_reclaim_mark_value<false>(cur, ref_ctx);
+            }
+        }
+        std::vector<EnvId> more;
+        expand_pending_closures_5535(closures_shards_, pending_closures, ref_expanded, verify_pins,
+                                     ref_tw, ref_ir, more,
+                                     [](std::uint64_t id) { return closures_shard_index(id); });
+        if (more.empty() && pending_closures.empty())
+            break;
+        absorb_ref_frames(more);
+        if (work.empty() && pending_closures.empty())
+            break;
+    }
+
+    auto mark_at = [](const std::vector<std::uint8_t>& bits, std::size_t i) -> std::uint8_t {
+        return i < bits.size() ? bits[i] : 0;
+    };
+    auto bit_at = [](const std::vector<std::uint8_t>& bits, std::size_t i) -> bool {
+        return i < bits.size() && bits[i] != 0;
+    };
+    // A heap the current cycle did not sweep cannot have freed a live object;
+    // a reference bit on a slot already free at mark is a conservative
+    // cross-pool mark (JIT string/evaluator string share an index space),
+    // not a missed collection.
+    const bool sweep_cells = !was_minor || st.minor_sweep_cells;
+    const bool sweep_vecs = !was_minor || st.minor_sweep_vecs;
+    const bool sweep_strings = !was_minor || st.minor_sweep_strings;
+    const bool sweep_floats = !was_minor || st.minor_sweep_floats;
+    const bool sweep_hashes = !was_minor || st.minor_sweep_hashes;
+    const bool sweep_full_only = !was_minor;
+
+    // Pairs.
+    for (std::size_t i = 0; i < n_pairs; ++i) {
+        const bool ref_live = i < ref_pair.size() && ref_pair[i] != 0;
+        const std::uint8_t mark = mark_at(st.seen_pair, i);
+        const bool retained = i < pairs_.size() && !pairs_.slot_on_freelist(i);
+        if (ref_live && !retained && !bit_at(st.pair_free_at_mark, i))
+            report("missed-mark", "pair", i, mark, true, sticky_pair_cards_.is_dirty(i),
+                   sticky_pair_cards_.overflowed());
+        if (mark == 2 && retained)
+            report("residual-mark", "pair", i, mark, ref_live, sticky_pair_cards_.is_dirty(i),
+                   sticky_pair_cards_.overflowed());
+    }
+    // JIT pairs (above the evaluator pair-id base).
+    if (sweep_full_only) {
+        for (std::size_t jx = 0; jx < n_jit_pairs; ++jx) {
+            const bool ref_live = jx < ref_jit_pair.size() && ref_jit_pair[jx] != 0;
+            const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
+            const bool retained = g_pair_slots[id] != nullptr;
+            if (ref_live && !retained)
+                report("missed-mark", "jit_pair", id, 0, true, false, false);
+        }
+    }
+    // Cells.
+    for (std::size_t i = 0; i < n_cells; ++i) {
+        const bool ref_live = i < ref_cell.size() && ref_cell[i] != 0;
+        const std::uint8_t mark = mark_at(st.seen_ev_cell, i);
+        const bool retained = i < cells_.size() && !cells_.slot_on_freelist(i);
+        if (sweep_cells && ref_live && !retained && !bit_at(st.cell_free_at_mark, i))
+            report("missed-mark", "cell", i, mark, true, sticky_cell_cards_.is_dirty(i),
+                   sticky_cell_cards_.overflowed());
+        if (mark == 2 && retained)
+            report("residual-mark", "cell", i, mark, ref_live, sticky_cell_cards_.is_dirty(i),
+                   sticky_cell_cards_.overflowed());
+    }
+    // Vectors.
+    {
+        std::scoped_lock lock(alloc_storage_lock_);
+        for (std::size_t i = 0; i < n_vecs; ++i) {
+            const bool ref_live = i < ref_vec.size() && ref_vec[i] != 0;
+            const std::uint8_t mark = mark_at(st.seen_vec, i);
+            const bool on_free = i < vector_on_freelist_.size() && vector_on_freelist_[i] != 0;
+            const bool retained = i < vector_heap_.size() && !on_free;
+            if (sweep_vecs && ref_live && !retained && !bit_at(st.vec_free_at_mark, i))
+                report("missed-mark", "vector", i, mark, true, sticky_vec_cards_.is_dirty(i),
+                       sticky_vec_cards_.overflowed());
+            if (mark == 2 && retained)
+                report("residual-mark", "vector", i, mark, ref_live, sticky_vec_cards_.is_dirty(i),
+                       sticky_vec_cards_.overflowed());
+        }
+    }
+    // Strings.
+    for (std::size_t i = 0; i < n_strings; ++i) {
+        const bool ref_live = i < ref_string.size() && ref_string[i] != 0;
+        const std::uint8_t mark = mark_at(st.seen_string, i);
+        const bool retained = i < string_heap_.size() && !string_heap_.slot_is_free(i);
+        if (sweep_strings && ref_live && !retained && !bit_at(st.free_at_mark, i))
+            report("missed-mark", "string", i, mark, true, false, false);
+        if (mark == 2 && retained)
+            report("residual-mark", "string", i, mark, ref_live, false, false);
+    }
+    // Boxed floats.
+    std::vector<std::uint8_t> actual_float_free;
+    aura_float_pool_free_snapshot(actual_float_free);
+    for (std::size_t i = 0; i < n_floats; ++i) {
+        const bool ref_live = i < ref_float.size() && ref_float[i] != 0;
+        const std::uint8_t mark = mark_at(st.seen_float, i);
+        const bool on_free = i < actual_float_free.size() && actual_float_free[i] != 0;
+        const bool retained = !on_free;
+        if (sweep_floats && ref_live && !retained && !bit_at(st.float_free_at_mark, i))
+            report("missed-mark", "boxed_float", i, mark, true, false, false);
+        if (mark == 2 && retained)
+            report("residual-mark", "boxed_float", i, mark, ref_live, false, false);
+    }
+    // JIT string pool.
+    std::vector<std::uint8_t> actual_jit_string_free;
+    aura_jit_string_pool_free_snapshot(actual_jit_string_free);
+    for (std::size_t i = 0; i < n_jit_strings; ++i) {
+        const bool ref_live = i < ref_jit_string.size() && ref_jit_string[i] != 0;
+        const std::uint8_t mark = mark_at(st.seen_jit_string, i);
+        const bool on_free = i < actual_jit_string_free.size() && actual_jit_string_free[i] != 0;
+        const bool retained = !on_free;
+        // Slots beyond the free-slot snapshot were reserved/minted during this
+        // cycle (including unclaimed 32-slot TLAB reservations that remain
+        // on_freelist==1); they were not judged by this cycle's sweep.
+        if (sweep_full_only && ref_live && !retained && i < st.jit_string_free_at_mark.size() &&
+            !bit_at(st.jit_string_free_at_mark, i))
+            report("missed-mark", "jit_string", i, mark, true, false, false);
+        if (mark == 2 && retained)
+            report("residual-mark", "jit_string", i, mark, ref_live, false, false);
+    }
+    // Error cause slots.
+    {
+        std::size_t actual_n_errs = 0;
+        const auto err_free_actual = primitive_error_free_snapshot(actual_n_errs);
+        for (std::size_t i = 0; i < n_errs; ++i) {
+            const bool ref_live = i < ref_err.size() && ref_err[i] != 0;
+            const std::uint8_t mark = mark_at(st.seen_err, i);
+            const bool on_free = i < err_free_actual.size() && err_free_actual[i] != 0;
+            const bool retained = i < error_values_.size() && !on_free;
+            if (sweep_full_only && ref_live && !retained && !bit_at(st.err_free_at_mark, i))
+                report("missed-mark", "error", i, mark, true, false, false);
+            (void)actual_n_errs;
+        }
+    }
+    // Hash-table slots.
+    {
+        std::scoped_lock hlock(hash_tables_mtx_);
+        for (std::size_t i = 0; i < n_hashes; ++i) {
+            const bool ref_live = i < ref_hash.size() && ref_hash[i] != 0;
+            const std::uint8_t mark = mark_at(st.seen_hash, i);
+            const bool retained = i < g_hash_tables.size() && g_hash_tables[i] != nullptr;
+            if (sweep_hashes && ref_live && !retained)
+                report("missed-mark", "hash_table", i, mark, true, sticky_hash_cards_.is_dirty(i),
+                       sticky_hash_cards_.overflowed());
+            if (mark == 2 && retained)
+                report("residual-mark", "hash_table", i, mark, ref_live,
+                       sticky_hash_cards_.is_dirty(i), sticky_hash_cards_.overflowed());
+        }
+    }
+    // EnvFrames (occupancy is settled inside the STW even when deferred clear
+    // runs after the epoch).
+    for (std::size_t i = 0; i < n_frames; ++i) {
+        const bool ref_live = i < ref_live_frame.size() && ref_live_frame[i] != 0;
+        const std::uint8_t mark = mark_at(st.live_frame, i);
+        const bool on_free = i < env_frame_on_freelist_.size() && env_frame_on_freelist_[i] != 0;
+        const bool retained = i < env_frames_.size() && !on_free;
+        if (sweep_full_only && ref_live && !retained && !bit_at(st.env_frame_free_at_mark, i))
+            report("missed-mark", "env_frame", i, mark, true, false, false);
+    }
+    // Closures: reference-live closures must be in the map and marked live.
+    {
+        std::unordered_set<std::uint64_t> actual_closures;
+        std::unordered_set<std::uint64_t> arena_closures;
+        {
+            std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_locks;
+            for (std::size_t i = 0; i < kClosuresShardCount; ++i)
+                cl_locks[i] = std::shared_lock<std::shared_mutex>(closures_shards_[i].mu);
+            for (const auto& shard : closures_shards_) {
+                for (const auto& [id, cl] : shard.map) {
+                    actual_closures.insert(static_cast<std::uint64_t>(id));
+                    if (cl.arena_frame_id != 0)
+                        arena_closures.insert(static_cast<std::uint64_t>(id));
+                }
+            }
+        }
+        auto check_closure = [&](std::uint64_t id) {
+            if (types::is_ffi_closure_id(id))
+                return;
+            const bool in_map = actual_closures.contains(id);
+            const bool actual_mark = st.live_tw.contains(id) || st.seen_ir.contains(id);
+            const bool pinned =
+                verify_pins(id) || id >= st.closure_hi_at_mark || arena_closures.contains(id);
+            if (sweep_full_only && (!in_map || (!actual_mark && !pinned)))
+                report("missed-mark", "closure", static_cast<std::size_t>(id), actual_mark ? 1 : 0,
+                       true, false, false);
+        };
+        for (const auto id : ref_tw)
+            check_closure(id);
+        for (const auto id : ref_ir)
+            check_closure(id);
+    }
+    // Opaque handles.
+    for (std::size_t i = 0; i < n_opaque; ++i) {
+        const bool ref_live = i < ref_opaque.size() && ref_opaque[i] != 0;
+        const bool on_free = i < opaque_free_actual.size() && opaque_free_actual[i] != 0;
+        const bool retained = i < opaque_heap_.size() && !on_free;
+        if (sweep_full_only && ref_live && !retained && !bit_at(st.opaque_free_at_mark, i))
+            report("missed-mark", "opaque", i, 0, true, false, false);
+    }
+    (void)mark_at;
 }
 
 bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
@@ -6907,7 +7429,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     job.hi = st.closure_hi_at_mark;
                     job.pin_freeze = pending_pins.freeze;
                     job.pinned = std::move(pending_pins.ids);
-                    if (sticky_eval_enabled()) {
+                    if (sticky_eval_enabled() || gc_liveness_verify_enabled()) {
                         job.live_tw = st.live_tw;
                         job.seen_ir = st.seen_ir;
                     } else {

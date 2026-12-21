@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1010 | Preferred destination suites |
-| **Total scanned** | **1010** | |
+| `tests/core/test_*.cpp` | 1011 | Preferred destination suites |
+| **Total scanned** | **1011** | |
 
 ### Related artifacts
 
@@ -35,7 +35,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 
 | Theme | Title | Issues | Root | Domain | Total | Migration priority |
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
-| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 112 | 112 | P0 — well-contained, batch drivers already exist |
+| `arena_compaction` | Arena / compaction / GC | 0 | 0 | 113 | 113 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 296 | 296 | P0 — high volume; strong domain suite foothold |
 | `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 122 | 122 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
@@ -547,6 +547,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/core/test_gc_defer_reconcile_cas.cpp`
 - `tests/core/test_gc_evaluator_integration.cpp`
 - `tests/compiler/test_gc_heap_cells_clear.cpp`
+- `tests/compiler/test_gc_liveness_verify.cpp`
 - `tests/serve/test_gc_mark_size_inject.cpp`
 - `tests/compiler/test_gc_misc_batch.cpp`
 - `tests/compiler/test_gc_pending_escalation.cpp`
@@ -1232,13 +1233,13 @@ Suggested order starts with well-contained groups (per #1957) and leverages exis
 
 Files listed as ``location/name`` with issue id and one-line summary.
 
-### `arena_compaction` — Arena / compaction / GC (112)
+### `arena_compaction` — Arena / compaction / GC (113)
 
 **Target:** tests/core/ (extend compact/gc family; see test_arena_batch / test_hotpath_matrix_batch)
 
 **Priority:** P0 — well-contained, batch drivers already exist
 
-#### domain/ (112)
+#### domain/ (113)
 
 - `tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp` (—) [domain_suite, theme_compiler] — test_adt_match_exhaust_post_mutate_reliability.cpp — Issue #612:
 - `tests/orch/test_agent_name_table_isolation.cpp` (—) [large, domain_suite, theme_orch] — AC1: source cites #2078; no process-static OrchAgentNameTable;
@@ -1296,6 +1297,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_gc_defer_reconcile_cas.cpp` (—) [domain_suite, theme_core] — AC1: Concurrent arm + reconcile does NOT clear another thread's Panic bit
 - `tests/core/test_gc_evaluator_integration.cpp` (—) [domain_suite, theme_core] — test_gc_evaluator_integration.cpp — Issue #113 verification
 - `tests/compiler/test_gc_heap_cells_clear.cpp` (—) [domain_suite, theme_compiler] — AC1: after seeding cells + gc-heap, cells().size() == 0
+- `tests/compiler/test_gc_liveness_verify.cpp` (—) [domain_suite, theme_compiler] — workload directly for the local verification loop.
 - `tests/serve/test_gc_mark_size_inject.cpp` (—) [domain_suite, theme_serve] — AC1: mark_from_roots with injected sizes → MarkBitVector size == heap size
 - `tests/compiler/test_gc_misc_batch.cpp` (—) [batch_driver, domain_suite, theme_compiler] — test_gc_misc_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_gc_pending_escalation.cpp` (—) [domain_suite, theme_compiler] — AC1: consecutive pending attempts past the threshold run a bounded burst

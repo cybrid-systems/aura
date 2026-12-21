@@ -98,6 +98,21 @@ public:
         return overflowed_.load(std::memory_order_acquire);
     }
 
+    // Read-only query for diagnostics (#6129): whether the card covering
+    // obj_index is currently dirty. Never clears the bit.
+    [[nodiscard]] bool is_dirty(std::size_t obj_index) const noexcept {
+        const std::size_t card_index = obj_index >> CardShift;
+        const std::size_t block_index = card_index >> 12;
+        if (block_index >= kMaxBlocks)
+            return overflowed_.load(std::memory_order_acquire);
+        const CardBlock* block_ptr = blocks_[block_index].load(std::memory_order_acquire);
+        if (block_ptr == nullptr)
+            return false;
+        const std::size_t word_index = (card_index >> 6) & 63u;
+        const std::uint64_t bit_mask = std::uint64_t{1} << (card_index & 63u);
+        return (block_ptr->words[word_index].load(std::memory_order_acquire) & bit_mask) != 0;
+    }
+
     [[nodiscard]] bool take_overflowed() noexcept {
         return overflowed_.exchange(false, std::memory_order_acq_rel);
     }

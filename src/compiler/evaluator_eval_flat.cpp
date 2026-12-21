@@ -3739,6 +3739,40 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                                     had_pending, cycle_done, cycle_gc_us, &deferred_frees);
     if (had_pending && !stepped)
         aura_gc_note_pending_reclaim();
+    // Issue #6129: full-liveness verification at cycle end while the STW
+    // epoch still holds every root segment parked. Collect the full root set
+    // (all registered segments, this thread's plain/fiber segments and IR
+    // in-flight roots) and run one reference mark against the cycle result.
+    if (stepped && cycle_done && gc_liveness_verify_enabled()) {
+        std::vector<const Env*> verify_envs;
+        std::vector<types::EvalValue> verify_held;
+        auto collect_seg = [&](TwRootSet* set) {
+            if (set == nullptr || set->dead.load(std::memory_order_acquire))
+                return;
+            collect_tw_root_segment(set->frames, set->results, set->vecs, set->spans, verify_envs,
+                                    verify_held);
+        };
+        collect_seg(t_tw_cur);
+        collect_seg(t_tw_default.seg);
+        std::vector<std::shared_ptr<TwRootSet>> segs;
+        {
+            std::scoped_lock<std::mutex> lk(g_tw_reg_mu);
+            segs = g_tw_registry;
+        }
+        for (const auto& sp : segs)
+            collect_seg(sp.get());
+        std::vector<std::int64_t> ir_roots;
+        if (local_ir_drivers > 0)
+            (void)ir_inflight::collect_closure_envs(ir_roots);
+        if (ir_inflight::collect(ir_roots) > 0 || !ir_roots.empty()) {
+            for (const auto raw : ir_roots) {
+                if (!gc_raw_is_no_pointer_imm(raw))
+                    verify_held.emplace_back(raw);
+            }
+        }
+        gc_liveness_verify_cycle(verify_envs, verify_held,
+                                 gc_sticky_last_cycle_minor_.load(std::memory_order_relaxed));
+    }
     const std::uint64_t slice_end_us = aura::gc_trace::now_steady_us();
     if (cycle_done)
         g_tw_registry_reclaims.fetch_add(1, std::memory_order_relaxed);
