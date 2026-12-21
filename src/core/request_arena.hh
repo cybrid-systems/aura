@@ -175,7 +175,7 @@ struct BumpChunk {
                 chunk->l1_region = reg;
                 chunk->cap = reg->region_bytes - hdr;
                 chunk->used = 0;
-                aura::asan::poison(chunk->data, chunk->cap);
+                aura::asan::poison(&chunk->data[0], chunk->cap);
                 return chunk;
             }
         }
@@ -187,7 +187,7 @@ struct BumpChunk {
         chunk->l1_region = nullptr;
         chunk->cap = cap_bytes;
         chunk->used = 0;
-        aura::asan::poison(chunk->data, chunk->cap);
+        aura::asan::poison(&chunk->data[0], chunk->cap);
         return chunk;
     }
 
@@ -197,7 +197,7 @@ struct BumpChunk {
         if (auto* reg = chunk->l1_region) {
             aura::region_heap::global_heap().release_l1_region(reg);
         } else {
-            aura::asan::unpoison(chunk->data, chunk->cap);
+            aura::asan::unpoison(&chunk->data[0], chunk->cap);
             std::free(chunk);
         }
     }
@@ -295,7 +295,7 @@ struct RequestArenaFrame {
             return nullptr;
         extra_chunks = nc;
         nc->used = bytes;
-        aura::asan::unpoison(nc->data, bytes);
+        aura::asan::unpoison(&nc->data[0], bytes);
         return nc->data;
     }
 
@@ -363,7 +363,7 @@ struct RequestArenaFrame {
         }
         if (head_chunk) {
             head_chunk->used = 0;
-            aura::asan::poison(head_chunk->data, head_chunk->cap);
+            aura::asan::poison(&head_chunk->data[0], head_chunk->cap);
         }
         pairs_head = nullptr;
         vectors_head = nullptr;
@@ -424,7 +424,7 @@ struct RequestArenaFrame {
             if (do_poison && head_chunk->used > 0)
                 std::memset(head_chunk->data, kPoisonByte, head_chunk->used);
             head_chunk->used = 0;
-            aura::asan::poison(head_chunk->data, head_chunk->cap);
+            aura::asan::poison(&head_chunk->data[0], head_chunk->cap);
         }
         id = 0;
         pairs_head = nullptr;

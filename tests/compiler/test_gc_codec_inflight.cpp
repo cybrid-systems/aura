@@ -382,13 +382,14 @@ void ac6009_to_6015_contracts() {
     const auto eval_flat = aura::test::aura_read_repo_file("src/compiler/evaluator_eval_flat.cpp");
     const auto ctor = aura::test::aura_read_repo_file("src/compiler/evaluator_ctor.cpp");
     const auto jit_rt = aura::test::aura_read_repo_file("src/compiler/aura_jit_runtime.cpp");
-    CHECK(ffi.find("thread_local std::array<ExtHostBinding, kExtHostBindingStackMax> "
-                   "t_ext_host_stack{}") != std::string::npos &&
+    CHECK(ffi.find("thread_local void* t_ext_host_head = nullptr;") != std::string::npos &&
+              ffi.find("AuraExtHostFrame") != std::string::npos &&
+              ffi.find("aura_ext_current_host_slot") != std::string::npos &&
               ffi.find("ext_host_resolve_binding()") != std::string::npos &&
               eval_flat.find("EvaluatorExtHostScope6010") != std::string::npos &&
               ctor.find("aura_ext_unregister_host(&string_heap_)") != std::string::npos &&
               jit_rt.find("aura_jit_get_ffi_fast_owner") != std::string::npos,
-          "6010: ext host binding is per-thread/per-Evaluator and unregistered on teardown");
+          "6010: ext host binding is per-fiber/per-Evaluator and unregistered on teardown");
 
     const auto fiber = aura::test::aura_read_repo_file("src/serve/fiber.cpp");
     const auto hard_fail = fiber.find("if (!check_and_enforce_resume_invariants()) {");

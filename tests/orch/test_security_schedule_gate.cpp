@@ -1522,7 +1522,13 @@ int run_test_security_schedule_gate() {
         if (h.ok && h.fiber && h.mailbox && h.fiber->mailbox() == nullptr)
             h.mailbox->attach(h.fiber);
         auto* prev_fiber = g_current_fiber;
-        g_current_fiber = h.fiber;
+        // #3938/#4639: do not point g_current_fiber at the scheduler-owned
+        // fiber: its body may exit concurrently on the worker thread, racing
+        // add_body_exit_hook and freeing the FiberSlabArena mid-mint. A local
+        // unscheduled Fiber carries the registered caller scope instead.
+        aura::serve::Fiber caller_fiber([] {});
+        aura::serve::mf_mailbox::register_caller_scope(caller_fiber.id(), h.mailbox);
+        g_current_fiber = &caller_fiber;
         // Issue #4639: parallel-intend is a strategy primitive, and the
         // CAPABILITY face refuses it ("capability denied: strategy
         // required") BEFORE the schedule gate runs - a member that only
@@ -1574,6 +1580,7 @@ int run_test_security_schedule_gate() {
         CHECK(!rej_b.has_value() || rej_b->find("mailbox-hold-slo") == std::string::npos,
               "3938: B live schedule-gate is not mailbox-hold-slo");
         g_current_fiber = prev_fiber;
+        aura::serve::mf_mailbox::unregister_caller_scope(caller_fiber.id());
         if (h.ok)
             (void)join_agent(h, JoinPolicy{.primary_ms = 500, .drain_ms = 100});
         const auto mbc = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1665,7 +1672,9 @@ int run_test_security_schedule_gate() {
         // Caller in scope B: the gate samples scope B -> admitted.
         {
             auto* prev_fiber = g_current_fiber;
-            g_current_fiber = hb.fiber;
+            aura::serve::Fiber caller_fiber([] {});
+            aura::serve::mf_mailbox::register_caller_scope(caller_fiber.id(), hb.mailbox);
+            g_current_fiber = &caller_fiber;
             // The CAPABILITY face refuses the strategy primitive before the
             // schedule gate runs; build the evaluator with the capability
             // registry Off so the member exercises the SCHEDULE GATE.
@@ -1683,11 +1692,14 @@ int run_test_security_schedule_gate() {
             CHECK(intend.has_value() && !aura::compiler::types::is_error(*intend),
                   "4639: B parallel-intend evaluated");
             g_current_fiber = prev_fiber;
+            aura::serve::mf_mailbox::unregister_caller_scope(caller_fiber.id());
         }
         // Caller in scope A: the gate samples scope A -> still denied.
         {
             auto* prev_fiber = g_current_fiber;
-            g_current_fiber = ha.fiber;
+            aura::serve::Fiber caller_fiber([] {});
+            aura::serve::mf_mailbox::register_caller_scope(caller_fiber.id(), ha.mailbox);
+            g_current_fiber = &caller_fiber;
             set_mode(SandboxMode::Off);
             CompilerService cs;
             set_mode(SandboxMode::Strict);
@@ -1702,6 +1714,7 @@ int run_test_security_schedule_gate() {
             CHECK(!intend.has_value() || aura::compiler::types::is_error(*intend),
                   "4639: A parallel-intend is denied");
             g_current_fiber = prev_fiber;
+            aura::serve::mf_mailbox::unregister_caller_scope(caller_fiber.id());
         }
         if (hb.ok)
             (void)join_agent(hb, JoinPolicy{.primary_ms = 500, .drain_ms = 100});

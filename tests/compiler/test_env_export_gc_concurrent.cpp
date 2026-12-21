@@ -71,8 +71,7 @@ void concurrent_export_views() {
                 const int e = (i * 5) % 16;
                 const std::string name = "f" + std::to_string(m) + "_" + std::to_string(e);
                 const auto direct = shared_env.lookup_export_views_entry(name);
-                if (direct == nullptr || !is_int(direct->value) ||
-                    as_int(direct->value) != m * 100 + e) {
+                if (!direct || !is_int(direct->value) || as_int(direct->value) != m * 100 + e) {
                     failures.fetch_add(1, std::memory_order_relaxed);
                     return;
                 }
@@ -82,7 +81,7 @@ void concurrent_export_views() {
                     failures.fetch_add(1, std::memory_order_relaxed);
                     return;
                 }
-                if (shared_env.lookup_export_views_entry("absent_6141") != nullptr) {
+                if (shared_env.lookup_export_views_entry("absent_6141").has_value()) {
                     failures.fetch_add(1, std::memory_order_relaxed);
                     return;
                 }

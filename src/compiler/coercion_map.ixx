@@ -1199,7 +1199,7 @@ export std::size_t apply_coercion_map(aura::ast::FlatAST& flat, const CoercionMa
             }
             if (persist_elim_cone) {
                 elim_ast.push_back(e.original_child);
-                if (e.parent_id != 0)
+                if (e.parent_id != aura::ast::NULL_NODE)
                     elim_ast.push_back(e.parent_id);
             }
             continue;
@@ -1226,7 +1226,7 @@ export std::size_t apply_coercion_map(aura::ast::FlatAST& flat, const CoercionMa
             }
             if (persist_elim_cone) {
                 elim_ast.push_back(e.original_child);
-                if (e.parent_id != 0)
+                if (e.parent_id != aura::ast::NULL_NODE)
                     elim_ast.push_back(e.parent_id);
             }
             continue;

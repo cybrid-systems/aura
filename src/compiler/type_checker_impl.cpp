@@ -15767,7 +15767,9 @@ std::size_t force_adt_exhaust_undermark_into_cone(FlatAST& flat, const StringPoo
     for (auto id : dirty_nodes) {
         if (id == NULL_NODE || id >= flat.size())
             continue;
-        (void)dirty::expand_adt_enclosing_parent_into_cone(flat.parent_of(id));
+        const NodeId parent = flat.parent_of(id);
+        if (parent != NULL_NODE)
+            (void)dirty::expand_adt_enclosing_parent_into_cone(parent);
     }
     if (!define_types.empty())
         refresh_adt_constructors_for_dirty_define_types_impl(flat, pool, reg, define_types,

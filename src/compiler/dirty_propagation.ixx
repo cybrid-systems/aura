@@ -591,6 +591,10 @@ struct BlockDepDecode {
 // Used so type-affected subtrees share a dirty cone with hybrid
 // cascade (#2110/#2187) without colliding with encode_block_node.
 inline constexpr NodeId kAstDepTag = 0x20000000u;
+inline constexpr NodeId kNullAstNodeId = ~NodeId{0};
+[[nodiscard]] inline bool is_present_ast_node(NodeId nid) noexcept {
+    return nid != 0 && nid != kNullAstNodeId;
+}
 
 [[nodiscard]] inline NodeId encode_ast_dep_node(NodeId ast_nid) noexcept {
     contract_assert((ast_nid & 0xE0000000u) == 0);
@@ -803,8 +807,8 @@ inline std::size_t mirror_type_affected_to_cascade(std::span<const NodeId> affec
     t_last_type_cone_ast.reserve(affected_ast.size());
     std::size_t mirrored = 0;
     for (NodeId nid : affected_ast) {
-        if (nid == 0)
-            continue; // NULL_NODE
+        if (!is_present_ast_node(nid))
+            continue; // absent / NULL_NODE
         if (!seen.insert(nid).second)
             continue;
         t_last_type_cone_ast.push_back(nid);
@@ -845,7 +849,7 @@ inline std::size_t force_adt_exhaust_sites_into_cone(std::span<const NodeId> mat
         return 0; // Quiet: no ADT touch → zero extra beyond existing dirty
     std::size_t n = 0;
     for (NodeId nid : match_sites) {
-        if (nid == 0)
+        if (!is_present_ast_node(nid))
             continue;
         // Cascade root for this pass only. Do not persist on
         // g_global_dirty — the next mutate's pull_cascade_ast_dirty_into
@@ -865,7 +869,7 @@ inline std::size_t force_adt_exhaust_sites_into_cone(std::span<const NodeId> mat
 // constructor cannot skip exhaustiveness. parent==0 → 0 extra (Quiet).
 // Reuses force_adt_exhaust_sites_into_cone (no new process-wide lock).
 inline std::size_t expand_adt_enclosing_parent_into_cone(NodeId parent) {
-    if (parent == 0)
+    if (!is_present_ast_node(parent))
         return 0;
     NodeId one = parent;
     return force_adt_exhaust_sites_into_cone(std::span<const NodeId>(&one, 1));
@@ -891,7 +895,7 @@ inline std::size_t force_dead_coercion_elim_into_cone(std::span<const NodeId> el
     std::unordered_set<NodeId> seen(t_last_type_cone_ast.begin(), t_last_type_cone_ast.end());
     std::size_t added = 0;
     for (NodeId nid : elim_ast) {
-        if (nid == 0)
+        if (!is_present_ast_node(nid))
             continue;
         if (!seen.insert(nid).second)
             continue;
@@ -959,7 +963,7 @@ inline std::size_t force_residual_castop_blocks_into_cone(std::span<const NodeId
 [[nodiscard]] inline bool residual_persist_sites_durable() noexcept {
     const std::scoped_lock<std::mutex> lock(g_pipeline_cascade_mtx);
     for (NodeId nid : t_residual_castop_ast) {
-        if (nid != 0 && g_global_dirty.is_dirty(encode_ast_dep_node(nid)))
+        if (is_present_ast_node(nid) && g_global_dirty.is_dirty(encode_ast_dep_node(nid)))
             return true;
     }
     for (NodeId enc : t_residual_castop_blocks) {

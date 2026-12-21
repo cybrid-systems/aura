@@ -6329,6 +6329,42 @@ struct AuraJIT::Impl {
                 if (fn.blocks[mbi].instructions[mii].opcode == OpMakeClosure)
                     builder.mc_value_slots.insert(fn.blocks[mbi].instructions[mii].ops[0]);
 
+        // Issue #5518 phase 2: root mode. One contiguous mirror of the tagged
+        // slots, alloca'd and registered at the very start of the entry block
+        // (executed once per call, dominates every store). The array is
+        // intentionally not zeroed: a stale value can only retain, and the
+        // mark range-checks every id.
+        //
+        // Issue #6131 follow-up: emit this BEFORE the prologue/shape/depth guards
+        // below. Those guards emit early returns via emit_ret(); emit_ret only
+        // appends aura_pair_roots_pop() when pair_root_arr is already set, and
+        // the push runs at the start of entry_bb regardless. Emitting the
+        // push after the guards leaked one root frame on every prologue deopt,
+        // shape-guard miss, or recursion-depth refusal (ThreadRootGuard abort).
+        if (pair_gc_root_mode_5518() && builder.pair_roots_push_fn() != nullptr) {
+            // Always push, even for a zero-local function: the frame counter
+            // is incremented for every native entry, so the root depth must
+            // match it or the sweep gate would never fire.
+            const std::uint32_t root_n = fn.local_count > 0 ? fn.local_count : 1;
+            auto* i64_ty = llvm::Type::getInt64Ty(ctx);
+            auto* arr_ty = llvm::ArrayType::get(i64_ty, root_n);
+            auto* entry_bb = builder.block_map[fn.entry_block];
+            builder.irb->SetInsertPoint(entry_bb, entry_bb->getFirstInsertionPt());
+            builder.set_pair_root(builder.irb->CreateAlloca(arr_ty, nullptr, "pair_roots"), arr_ty,
+                                  root_n);
+            auto* slots0 = builder.irb->CreateConstInBoundsGEP2_64(builder.pair_root_type(),
+                                                                   builder.pair_root_value(), 0, 0);
+            // Issue #5518: the frame count is incremented here, in the same
+            // entry block as the root push, so both run exactly once per
+            // call. entry_body_bb is the loop header for a self-tail-call
+            // function; emitting the enter there counted every iteration
+            // (frames=262147 after one seam) and no sweep could run.
+            if (builder.jit_frame_enter_fn() != nullptr)
+                builder.irb->CreateCall(llvm::FunctionCallee(builder.jit_frame_enter_fn()), {});
+            builder.irb->CreateCall(builder.pair_roots_push_fn(),
+                                    {slots0, builder.irb->getInt32(static_cast<int>(root_n))});
+        }
+
         // Issue #1537 + #1540: Apply prologue — dual-epoch + linear_post_mutate.
         //   %cur = call @aura_jit_get_current_bridge_epoch()
         //   %stale = call @aura_jit_is_fn_epoch_stale(name, %cur)
@@ -6684,35 +6720,6 @@ struct AuraJIT::Impl {
             } else {
                 builder.entry_body_bb = bb_ok;
             }
-        }
-
-        // Issue #5518 phase 2: root mode. One contiguous mirror of the tagged
-        // slots, alloca'd and registered at the very start of the entry block
-        // (executed once per call, dominates every store). The array is
-        // intentionally not zeroed: a stale value can only retain, and the
-        // mark range-checks every id.
-        if (pair_gc_root_mode_5518() && builder.pair_roots_push_fn() != nullptr) {
-            // Always push, even for a zero-local function: the frame counter
-            // is incremented for every native entry, so the root depth must
-            // match it or the sweep gate would never fire.
-            const std::uint32_t root_n = fn.local_count > 0 ? fn.local_count : 1;
-            auto* i64_ty = llvm::Type::getInt64Ty(ctx);
-            auto* arr_ty = llvm::ArrayType::get(i64_ty, root_n);
-            auto* entry_bb = builder.block_map[fn.entry_block];
-            builder.irb->SetInsertPoint(entry_bb, entry_bb->getFirstInsertionPt());
-            builder.set_pair_root(builder.irb->CreateAlloca(arr_ty, nullptr, "pair_roots"), arr_ty,
-                                  root_n);
-            auto* slots0 = builder.irb->CreateConstInBoundsGEP2_64(builder.pair_root_type(),
-                                                                   builder.pair_root_value(), 0, 0);
-            // Issue #5518: the frame count is incremented here, in the same
-            // entry block as the root push, so both run exactly once per
-            // call. entry_body_bb is the loop header for a self-tail-call
-            // function; emitting the enter there counted every iteration
-            // (frames=262147 after one seam) and no sweep could run.
-            if (builder.jit_frame_enter_fn() != nullptr)
-                builder.irb->CreateCall(llvm::FunctionCallee(builder.jit_frame_enter_fn()), {});
-            builder.irb->CreateCall(builder.pair_roots_push_fn(),
-                                    {slots0, builder.irb->getInt32(static_cast<int>(root_n))});
         }
 
         // Lower each block

@@ -396,9 +396,10 @@ namespace {
         }
     }
 
-    void reap_exited_thread_fibers(Evaluator& ev) noexcept {
+    bool reap_exited_thread_fibers(Evaluator& ev) noexcept {
         if (g_thread_fiber_exited_pending.load(std::memory_order_acquire) == 0)
-            return;
+            return false;
+        bool reaped = false;
         void* owner = static_cast<void*>(&ev);
         try {
             for (;;) {
@@ -408,7 +409,7 @@ namespace {
                     std::scoped_lock<std::mutex> lock(s_thread_fiber_threads_mtx);
                     auto qit = s_thread_fiber_exited.find(owner);
                     if (qit == s_thread_fiber_exited.end())
-                        return;
+                        return reaped;
                     auto& exited = qit->second;
                     while (!exited.empty() && fid == 0) {
                         const std::int64_t candidate = exited.front();
@@ -425,9 +426,10 @@ namespace {
                         s_thread_fiber_exited.erase(qit);
                 }
                 if (fid == 0)
-                    return;
+                    return reaped;
                 if (worker.joinable())
                     worker.join(); // the body has exited: back once the thread is gone
+                reaped = true;
                 // The body ran, so the pin taken at spawn is no longer
                 // needed (idempotent: a later fiber:join releases again).
                 aura_fiber_release_pending_body(owner, static_cast<std::uint64_t>(fid));
@@ -445,6 +447,7 @@ namespace {
             // fiber whose bookkeeping failed keeps its result root until
             // its join or the drain, as before.
         }
+        return reaped;
     }
 
     // Issue #5446: an Evaluator that goes away takes the bookkeeping of its
@@ -2876,14 +2879,18 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
             // frees the memory to the allocator but not to the OS, so a
             // server that has served a burst reports the high-water RSS
             // forever; trim at most once a second (#5907).
-            reap_exited_thread_fibers(ev);
+            const bool reaped_thread_fibers = reap_exited_thread_fibers(ev);
             {
                 static std::atomic<std::int64_t> last_trim_ms{0};
+                static std::atomic<bool> trim_due{false};
+                if (reaped_thread_fibers)
+                    trim_due.store(true, std::memory_order_relaxed);
                 const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                         std::chrono::steady_clock::now().time_since_epoch())
                                         .count();
                 auto prev = last_trim_ms.load(std::memory_order_relaxed);
-                if (now_ms - prev >= 1000 &&
+                if (trim_due.load(std::memory_order_relaxed) && now_ms - prev >= 1000 &&
+                    trim_due.exchange(false, std::memory_order_relaxed) &&
                     last_trim_ms.compare_exchange_strong(prev, now_ms, std::memory_order_relaxed)) {
                     (void)malloc_trim(0);
                 }

@@ -74,6 +74,7 @@ Test tiers (./build.py test [name]; default ci — see ./build.py list):
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1414,7 +1415,16 @@ def test_smoke():
     if not AURA.exists():
         fail(f"{AURA} not found")
         return 1
-    specs = [CommandSpec(name=sc.name, command=sc.command, expect=sc.expected, cwd=ROOT) for sc in load_smoke_cases()]
+    aura_cmd = shlex.quote(str(AURA))
+    specs = [
+        CommandSpec(
+            name=sc.name,
+            command=sc.command.replace("build/aura", aura_cmd),
+            expect=sc.expected,
+            cwd=ROOT,
+        )
+        for sc in load_smoke_cases()
+    ]
     return run_command_suite("Smoke", specs, env=_aura_test_env(), jobs=_case_jobs())
 
 
