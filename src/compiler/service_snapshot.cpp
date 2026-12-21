@@ -1177,11 +1177,9 @@ CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalV
         job->adaptive_cache_key = cache_key;
         if (::aura::compiler::jit_cache::disk_cache_enabled()) {
             auto& dc = ::aura::compiler::jit_cache::global_disk_cache();
-            std::string seed;
-            const bool seed_hit = dc.lookup_profile_seed(cache_key, seed);
-            if (!seed_hit)
-                (void)dc.store_profile_seed(cache_key, "profile=" + profile_desc);
-            (void)dc.record_hot_profile_seed(name, ki.config_bits, "profile=" + profile_desc);
+            const std::string seed_payload = "profile=" + profile_desc;
+            (void)dc.enqueue_profile_seed(cache_key, seed_payload);
+            (void)dc.enqueue_hot_profile_seed(name, ki.config_bits, seed_payload);
         }
     }
     if (job->feedback_profile) {

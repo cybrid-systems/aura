@@ -1,16 +1,37 @@
 // jit_disk_cache.hh - Issue #6036 (adaptive compilation P12): persistent
 // compiled-unit cache key, file format and validation. Issue #6037 (P13)
-// adds profile-seed records consumed on a cold start.
+// adds profile-seed records consumed on a cold start. Issue #6158 adds
+// in-memory byte accounting, off-lock LRU eviction, hot-seed deduplication,
+// and asynchronous .seed persistence so eval/tick threads never perform
+// synchronous disk writes or locked directory scans.
 #ifndef AURA_COMPILER_JIT_DISK_CACHE_HH
 #define AURA_COMPILER_JIT_DISK_CACHE_HH
 
+#include <atomic>
+#include <concepts>
+#include <condition_variable>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <mutex>
-#include <string>
 #include <span>
+#include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
+
+#if defined(__clang__)
+#ifndef contract_assert
+#define contract_assert(expr) ((void)0)
+#endif
+#ifndef pre
+#define pre(...)
+#endif
+#ifndef post
+#define post(...)
+#endif
+#endif
 
 namespace aura::compiler::jit_cache {
 
@@ -42,13 +63,43 @@ struct Stats {
     std::uint64_t evictions = 0;
     std::uint64_t not_cacheable = 0;
     std::uint64_t prewarm_seed_hits = 0;
+    // Issue #6158 observability counters.
+    std::uint64_t dir_scans = 0;
+    std::uint64_t locked_scan_ns = 0;
+    std::uint64_t seed_sync_writes = 0;
+    std::uint64_t seed_async_writes = 0;
+    std::uint64_t seed_dedup_skips = 0;
+    std::uint64_t seed_async_drops = 0;
 };
+
+struct DirEntryInfo {
+    std::filesystem::path path;
+    std::uint64_t size = 0;
+    std::filesystem::file_time_type mtime{};
+};
+
+template <typename Policy>
+concept EvictionOrderPolicy =
+    requires(const Policy& policy, const DirEntryInfo& lhs, const DirEntryInfo& rhs) {
+        { policy(lhs, rhs) } -> std::convertible_to<bool>;
+    };
+
+struct LruMtimeOrder {
+    [[nodiscard]] bool operator()(const DirEntryInfo& lhs, const DirEntryInfo& rhs) const noexcept {
+        return lhs.mtime < rhs.mtime;
+    }
+};
+
+static_assert(EvictionOrderPolicy<LruMtimeOrder>);
 
 class DiskCache {
 public:
+    static constexpr std::size_t kMaxAsyncSeedQueue = 256;
+    static constexpr std::size_t kMaxSeedMemoEntries = 4096;
+
     explicit DiskCache(std::filesystem::path dir,
                        std::uint64_t max_bytes = 64ull * 1024ull * 1024ull);
-    ~DiskCache() = default;
+    ~DiskCache();
     DiskCache(const DiskCache&) = delete;
     DiskCache& operator=(const DiskCache&) = delete;
 
@@ -71,23 +122,62 @@ public:
     std::size_t prewarm_module_seeds(std::span<const std::string> fn_names,
                                      std::uint32_t config_bits);
 
+    // Issue #6158: asynchronous .seed persistence for eval/tick threads.
+    // Returns true if deduplicated or enqueued; false if disabled or dropped.
+    bool enqueue_profile_seed(std::uint64_t key, std::string_view profile_seed);
+    bool enqueue_hot_profile_seed(std::string_view fn_name, std::uint32_t config_bits,
+                                  std::string_view profile_desc);
+    // Waits until all currently queued async .seed writes complete.
+    void flush_async_writes();
+
     [[nodiscard]] const std::filesystem::path& directory() const noexcept { return dir_; }
     [[nodiscard]] std::uint64_t max_bytes() const noexcept { return max_bytes_; }
+    [[nodiscard]] std::uint64_t accounted_bytes() const noexcept;
     [[nodiscard]] Stats stats() const noexcept;
     void reset_stats_for_test() noexcept;
 
 private:
+    struct HotSeedMemoEntry {
+        bool exists = false;
+        bool has_hash = false;
+        std::uint64_t content_hash = 0;
+    };
+
     bool store_record(std::uint64_t key, std::string_view payload, std::uint32_t flags,
-                      bool cacheable, const char* extension);
+                      bool cacheable, const char* extension, bool is_async_seed = false);
     bool read_record(std::string& payload, std::uint64_t key, const char* extension,
                      std::uint32_t flags);
-    void enforce_limits_locked() noexcept;
+    void ensure_ledger_initialized_unlocked() noexcept;
+    template <EvictionOrderPolicy OrderPolicy = LruMtimeOrder>
+    std::uint64_t evict_to_limit_unlocked(OrderPolicy order = {}) noexcept
+        post(r : r <= max_bytes() || max_bytes() == 0);
+    bool enqueue_seed_task(std::uint64_t key, std::string_view payload);
+    void async_worker_loop() noexcept;
 
     std::filesystem::path dir_;
     std::uint64_t max_bytes_ = 0;
     mutable std::mutex mu_;
     Stats stats_{};
-    std::unordered_map<std::uint64_t, bool> hot_seed_memo_;
+    std::uint64_t accounted_bytes_ = 0;
+    bool ledger_initialized_ = false;
+    bool ledger_init_in_progress_ = false;
+    bool eviction_in_progress_ = false;
+    std::uint64_t write_delta_during_init_ = 0;
+    std::uint64_t write_delta_during_evict_ = 0;
+    std::unordered_map<std::uint64_t, HotSeedMemoEntry> hot_seed_memo_;
+    std::unordered_map<std::uint64_t, std::uint64_t> seed_memo_;
+
+    // Dedicated background writer for async .seed persistence.
+    // Lock ordering invariant: mu_ and async_mu_ are NEVER held simultaneously.
+    mutable std::mutex async_mu_;
+    std::condition_variable async_cv_;
+    std::condition_variable async_idle_cv_;
+    std::deque<std::uint64_t> async_order_;
+    std::unordered_map<std::uint64_t, std::string> async_pending_;
+    bool async_stop_ = false;
+    bool async_in_flight_ = false;
+    bool async_started_ = false;
+    std::thread async_thread_;
 };
 
 [[nodiscard]] bool disk_cache_enabled() noexcept;

@@ -178,9 +178,111 @@ int main() {
     CHECK(small.stats().evictions > 0, "lru evictions");
     CHECK(small.stats().bytes <= 6000, "lru bytes bounded");
 
+    // Issue #6158: 6,000+ files under cap must perform 0 directory scans on writes.
+    const auto big_dir = make_temp_dir();
+    {
+        std::error_code mk_ec;
+        std::filesystem::create_directories(big_dir, mk_ec);
+        for (int i = 0; i < 6100; ++i) {
+            std::ofstream out(big_dir / ("dummy_" + std::to_string(i) + ".auc"),
+                              std::ios::binary | std::ios::out | std::ios::trunc);
+            out << "x";
+        }
+        jc::DiskCache big_cache(big_dir, 64ull * 1024ull * 1024ull);
+        // First write initializes the in-memory byte ledger off-lock.
+        const auto k_init = jc::compute_key(base) ^ 0xA000ull;
+        CHECK(big_cache.store(k_init, "init-payload"), "6158 initial store");
+        big_cache.reset_stats_for_test();
+        for (std::uint64_t i = 0; i < 32; ++i) {
+            const auto k = jc::compute_key(base) ^ (0xA100ull + i);
+            CHECK(big_cache.store(k, "under-cap-payload"), "6158 under-cap store");
+            CHECK(big_cache.store_profile_seed(k ^ 0xFFull, "profile=1:2"),
+                  "6158 under-cap seed store");
+        }
+        const auto st = big_cache.stats();
+        CHECK(st.dir_scans == 0, "6158 zero dir scans under cap with 6100 files");
+        CHECK(st.locked_scan_ns == 0, "6158 zero locked scan time");
+    }
+
+    // Issue #6158: hot-seed deduplication skips redundant disk writes.
+    {
+        const auto dedup_dir = make_temp_dir();
+        jc::DiskCache dedup_cache(dedup_dir, 4ull * 1024ull * 1024ull);
+        CHECK(dedup_cache.record_hot_profile_seed("fn-hot", 7u, "profile=1:2"),
+              "6158 first hot seed write");
+        const auto writes_after_first = dedup_cache.stats().writes;
+        CHECK(dedup_cache.record_hot_profile_seed("fn-hot", 7u, "profile=1:2"),
+              "6158 duplicate hot seed dedup");
+        CHECK(dedup_cache.stats().writes == writes_after_first,
+              "6158 duplicate hot seed skips disk write");
+        CHECK(dedup_cache.stats().seed_dedup_skips >= 1, "6158 dedup skip counter incremented");
+        CHECK(dedup_cache.record_hot_profile_seed("fn-hot", 7u, "profile=1:3"),
+              "6158 changed hot seed writes again");
+        CHECK(dedup_cache.stats().writes == writes_after_first + 1,
+              "6158 changed hot seed updates disk");
+        std::error_code rm_ec;
+        std::filesystem::remove_all(dedup_dir, rm_ec);
+    }
+
+    // Issue #6158: async .seed persistence writes off main thread with zero sync seed writes.
+    {
+        const auto async_dir = make_temp_dir();
+        jc::DiskCache async_cache(async_dir, 4ull * 1024ull * 1024ull);
+        const auto k_async = jc::compute_key(base) ^ 0xB000ull;
+        CHECK(async_cache.enqueue_profile_seed(k_async, "profile=10:20"),
+              "6158 enqueue profile seed");
+        CHECK(async_cache.enqueue_profile_seed(k_async, "profile=10:20"),
+              "6158 enqueue duplicate profile seed deduped");
+        CHECK(async_cache.enqueue_hot_profile_seed("fn-async", 9u, "profile=10:20"),
+              "6158 enqueue hot profile seed");
+        async_cache.flush_async_writes();
+        const auto st = async_cache.stats();
+        CHECK(st.seed_sync_writes == 0, "6158 zero sync seed writes on async path");
+        CHECK(st.seed_async_writes == 2, "6158 two async seed writes completed");
+        CHECK(st.seed_dedup_skips >= 1, "6158 async dedup skip counted");
+        std::string loaded_seed;
+        CHECK(async_cache.lookup_profile_seed(k_async, loaded_seed) &&
+                  loaded_seed == "profile=10:20",
+              "6158 async profile seed readable");
+        std::string loaded_hot;
+        CHECK(async_cache.lookup_hot_profile_seed("fn-async", 9u, loaded_hot) &&
+                  loaded_hot == "profile=10:20",
+              "6158 async hot seed readable");
+        std::error_code rm_ec;
+        std::filesystem::remove_all(async_dir, rm_ec);
+    }
+
+    // Issue #6158: concurrent readers, writers, eviction, and async seed writes.
+    {
+        const auto stress_dir = make_temp_dir();
+        jc::DiskCache stress_cache(stress_dir, 8192);
+        std::string big_val(1800, 'z');
+        std::vector<std::thread> threads;
+        for (int t = 0; t < 4; ++t) {
+            threads.emplace_back([&stress_cache, &base, &big_val, t] {
+                for (std::uint64_t i = 0; i < 12; ++i) {
+                    const auto k = jc::compute_key(base) ^ (0xC000ull + (t * 32ull) + i);
+                    (void)stress_cache.store(k, big_val);
+                    (void)stress_cache.enqueue_hot_profile_seed("fn-stress-" + std::to_string(t),
+                                                                1u, "profile=" + std::to_string(i));
+                    std::string out;
+                    (void)stress_cache.lookup(k, out);
+                }
+            });
+        }
+        for (auto& th : threads)
+            th.join();
+        stress_cache.flush_async_writes();
+        CHECK(stress_cache.stats().locked_scan_ns == 0, "6158 concurrent zero locked scan time");
+        CHECK(stress_cache.stats().evictions > 0, "6158 concurrent evictions triggered");
+        std::error_code rm_ec;
+        std::filesystem::remove_all(stress_dir, rm_ec);
+    }
+
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     std::filesystem::remove_all(small_dir, ec);
+    std::filesystem::remove_all(big_dir, ec);
     std::println("test_jit_disk_cache_6036: {}/{} passed", aura::test::g_passed,
                  aura::test::g_passed + aura::test::g_failed);
     return aura::test::g_failed == 0 ? 0 : 1;
