@@ -13,7 +13,14 @@ PROCESS_TIER = "fast"
 # times, so a slow runner multiplies rather than adds: keep 2x headroom
 # over the worst observed run. Job budget is 50 min; the job runs ~20 min.
 PROCESS_TIMEOUT = 600
-PARTS = ("alloc_stats", "gc_blocked_wait", "error_store_reclaim", "fiber_reclaim_rss", "soak_gate")
+PARTS = (
+    "alloc_stats",
+    "gc_blocked_wait",
+    "gc_sticky_minor_live",
+    "error_store_reclaim",
+    "fiber_reclaim_rss",
+    "soak_gate",
+)
 CASES = (
     (5636, "default cli reads arena and alloc stats", "alloc_stats.AllocStats.test_default_cli_reads_stats"),
     (
@@ -240,6 +247,16 @@ CASES = (
         5920,
         "blocked wait uses bounded incremental slices",
         "gc_blocked_wait.GcBlockedWait5920.test_blocked_wait_uses_bounded_incremental_slices",
+    ),
+    (
+        6123,
+        "short GC slices keep live boxed flonums and hash keys in sticky minor cycles",
+        "gc_sticky_minor_live.StickyMinorLiveObjects.test_short_slices_keep_live_floats_and_keys",
+    ),
+    (
+        6123,
+        "short GC slices without JIT keep live boxed flonums and hash keys",
+        "gc_sticky_minor_live.StickyMinorLiveObjects.test_short_slices_without_jit_keep_live_floats_and_keys",
     ),
     (
         5924,

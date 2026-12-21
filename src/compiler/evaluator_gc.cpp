@@ -4937,6 +4937,8 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
         if (index < st->seen_pair.size() && st->seen_pair[index] == 0) {
             st->seen_pair[index] = mark_byte;
             pairs_.set_slot_mark(index, mark_byte);
+            if (sticky && mark_byte == 1)
+                (void)sticky_pair_cards_.mark_dirty(index);
             if (st->minor_cycle && st->phase == IncGcState::Phase::Sweeping) {
                 ++st->sticky_new_live_pairs;
                 ++st->sticky_old_pairs;
@@ -5415,6 +5417,8 @@ bool Evaluator::reclaim_tw_incremental_step(
     // still kept, not judged by a zero bit. Refresh fast pointers after
     // any resize; a realloc dangles seen_*_ptr.
     auto grow_seen_to_heap = [&]() {
+        const std::size_t cur_floats = static_cast<std::size_t>(aura_float_pool_high_water());
+        const std::size_t cur_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
         std::scoped_lock lock(alloc_storage_lock_);
         const std::size_t pair_target = pairs_.size() + kIncrementalPairSeenHeadroom;
         if (st.seen_pair.size() < pair_target)
@@ -5425,6 +5429,10 @@ bool Evaluator::reclaim_tw_incremental_step(
             st.seen_ev_cell.resize(cells_.size(), 0);
         if (st.seen_string.size() < string_heap_.size())
             st.seen_string.resize(string_heap_.size(), 0);
+        if (st.seen_float.size() < cur_floats)
+            st.seen_float.resize(cur_floats, 0);
+        if (st.seen_jit_string.size() < cur_jit_strings)
+            st.seen_jit_string.resize(cur_jit_strings, 0);
     };
 
     // Issue #5744: scan dirty cards in the lock-free remembered set and push
@@ -5441,7 +5449,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             cards_scanned += sticky_pair_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t idx = beg; idx < end; ++idx) {
-                        if (st.seen_pair[idx] != 1)
+                        if (st.seen_pair[idx] == 0)
                             continue;
                         const Pair pr = pairs_.load_slot(PairSlotId::from_size(idx));
                         if (!gc_raw_is_no_pointer_imm(pr.car.val))
@@ -5455,7 +5463,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             cards_scanned += sticky_vec_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t idx = beg; idx < end; ++idx) {
-                        if (st.seen_vec[idx] != 1)
+                        if (st.seen_vec[idx] == 0)
                             continue;
                         if (idx < vector_layout_.size() &&
                             vector_layout_[idx] ==
@@ -5472,7 +5480,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             cards_scanned += sticky_cell_cards_.drain_dirty_ranges(
                 [&](std::size_t beg, std::size_t end) {
                     for (std::size_t idx = beg; idx < end; ++idx) {
-                        if (st.seen_ev_cell[idx] != 1)
+                        if (st.seen_ev_cell[idx] == 0)
                             continue;
                         const EvalValue cv = cells_.load_slot(CellSlotId::from_size(idx));
                         if (!gc_raw_is_no_pointer_imm(cv.val))
@@ -5487,7 +5495,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             std::scoped_lock hlock(hash_tables_mtx_);
             const std::size_t hash_limit = std::min(st.seen_hash.size(), g_hash_tables.size());
             auto scan_one_hash = [&](std::size_t hidx) {
-                if (hidx >= hash_limit || st.seen_hash[hidx] != 1)
+                if (hidx >= hash_limit || st.seen_hash[hidx] == 0)
                     return;
                 auto* ht = g_hash_tables[hidx];
                 if (ht == nullptr)
@@ -6244,7 +6252,11 @@ bool Evaluator::reclaim_tw_incremental_step(
                                          st.live_channel_ids};
             mark_ctx.seen_jit_string = &st.seen_jit_string;
             mark_ctx.init_fast_ptrs(vector_layout_);
-            mark_ctx.mark_val = st.minor_cycle ? 2 : 1;
+            // Issue #6123: Remark already marked every surviving young slot with 2;
+            // objects shaded during Sweeping may sit below a completed sweep stage
+            // cursor, so stamp 1 directly to prevent stale 2-bits from leaking into
+            // the next minor cycle.
+            mark_ctx.mark_val = 1;
             if (gc_verify_enabled()) {
                 mark_ctx.verify_counter = &gc_verify_shared_to_private_;
                 mark_ctx.pair_owner = &pairs_;
@@ -6813,12 +6825,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                         }
                     };
                     promote_tail(st.seen_pair, st.n_pairs);
-                    promote_tail(st.seen_vec, st.n_vecs);
-                    promote_tail(st.seen_ev_cell, st.n_cells);
-                    promote_tail(st.seen_string, st.n_strings);
-                    promote_tail(st.seen_float, st.n_floats);
-                    promote_tail(st.seen_jit_string, st.n_jit_strings);
-                    promote_tail(st.seen_hash, st.n_hashes);
+                    promote_tail(st.seen_vec, st.minor_sweep_vecs ? st.n_vecs : 0);
+                    promote_tail(st.seen_ev_cell, st.minor_sweep_cells ? st.n_cells : 0);
+                    promote_tail(st.seen_string, st.minor_sweep_strings ? st.n_strings : 0);
+                    promote_tail(st.seen_float, st.minor_sweep_floats ? st.n_floats : 0);
+                    promote_tail(st.seen_jit_string, 0);
+                    promote_tail(st.seen_hash, st.minor_sweep_hashes ? st.n_hashes : 0);
                     const auto cur_allocs =
                         file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
                     const auto cur_bytes =
