@@ -5634,6 +5634,36 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
                                    const aura::ast::FlatAST* snap_flat_4765,
                                    const aura::ast::StringPool* snap_pool_4765,
                                    CompilerMetrics* metrics) {
+    // Issue #6188: the native Tier-1 -> evaluator bridge calls apply_closure
+    // with a closure word that was loaded before a sibling rebind/eval-current
+    // could recycle the workspace FlatAST. Register the body reader FIRST,
+    // then handshake the closure's workspace epoch with the live epoch. A
+    // same-executor mutation keeps the closure callable; a sibling mutation
+    // fails closed so the caller re-reads the live cell (tree-walker inline
+    // retry / native deopt to IR) instead of running recycled nodes.
+    struct ApplyWsReader {
+        bool on = false;
+        ~ApplyWsReader() {
+            if (on)
+                aura::ast::FlatAST::exit_body_reader();
+        }
+    } apply_ws_reader;
+    if (cl_copy.flat != nullptr && cl_copy.flat == workspace_flat_ &&
+        !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
+        aura::ast::FlatAST::enter_body_reader();
+        apply_ws_reader.on = true;
+        if (cl_copy.workspace_epoch != Closure::kNoWorkspaceEpoch) {
+            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+            if (cl_copy.workspace_epoch != live_ws_epoch) {
+                const bool same_executor = workspace_mutation_writer_.load(
+                                               std::memory_order_acquire) == workspace_eval_token();
+                if (same_executor)
+                    cl_copy.workspace_epoch = live_ws_epoch;
+                else
+                    return std::nullopt;
+            }
+        }
+    }
     // Issue #145 Phase 2.3 — materialize the call env from
     // the SoA arena (env_frames_[cl.env_id]) -- legacy cl.env pointer path removed in P0.
     // materialize_call_env now takes env_frames_mtx_
@@ -5892,25 +5922,9 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
             feedback_enter_call(cid, cl_copy.name, args.data(), static_cast<std::uint32_t>(nnote),
                                 this, tw_hot_key_(cl_copy), cl_copy.name);
         }
-        // Issue #5477 follow-up: hold a workspace body reader for the
-        // whole applied body. The closure may have been fetched just
-        // before a rebind published a new define (the stale-stamp case);
-        // the reader makes that harmless by keeping the old body's node
-        // slots out of the free list and out of the recycler. No epoch
-        // abort: executing the body the closure actually names is the
-        // rebind linearization point.
-        struct ApplyWsReader {
-            bool on = false;
-            ~ApplyWsReader() {
-                if (on)
-                    aura::ast::FlatAST::exit_body_reader();
-            }
-        } apply_ws_reader;
-        if (cl_copy.flat != nullptr && cl_copy.flat == workspace_flat_ &&
-            !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
-            aura::ast::FlatAST::enter_body_reader();
-            apply_ws_reader.on = true;
-        }
+        // Issue #5477 follow-up: the workspace body reader registered at
+        // entry stays live for the whole body, keeping the old body's node
+        // slots out of the free list and out of the recycler.
         // Issue #5561: a reloaded host slot runs before the tree walker.
         // A miss falls through so the interpreter still reports the arity
         // error and runs the rebound body.
