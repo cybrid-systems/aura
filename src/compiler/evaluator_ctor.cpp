@@ -487,6 +487,8 @@ Evaluator::Evaluator() {
     // (which would rewrite the process SSOT). Do NOT call set_mode here.
     // Soft/Off: effect_sandbox_mode()==0 → bool stays false (one load).
     sandbox_mode_ = (effect_sandbox_mode() != 0);
+    // Issue #6135: register built-in GC root providers for this Evaluator.
+    init_gc_root_providers();
 }
 
 
@@ -542,6 +544,8 @@ void Evaluator::pin_mirror_thunk(void* ctx, std::size_t slot, bool set) noexcept
 }
 
 Evaluator::~Evaluator() {
+    // Issue #6135: unregister built-in GC root providers before member teardown.
+    teardown_gc_root_providers();
     // Issue #6111: detach the pin mirror before CellHeap teardown; the
     // shared_ptr registry may outlive this Evaluator.
     if (gc_pin_registry_)

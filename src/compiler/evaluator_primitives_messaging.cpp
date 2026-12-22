@@ -21,6 +21,7 @@ module;
 #include "channel_id.hh"                // Issue #4854: tagged channel ids for GC reclaim
 #include "fiber_result_roots.hh"        // Issue #4710: fiber:join result roots
 #include "codec_inflight_roots.hh"      // Issue #5294: decode roots while a payload is built
+#include "gc_roots.hh"                  // Issue #6135: Rooted<EvalValue> / RootSpan for codec
 #include "tw_plain_park.h"              // Issue #5274: certified park across a blocking wait
 #include "observability/aura_probes.hh" // Issue #5409: USDT channel probes
 #include "core/perf_obs.hh"             // Issue #5720: fiber blocking duration observability
@@ -1601,33 +1602,41 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                     const auto n = static_cast<std::size_t>(get_u64());
                     std::vector<EvalValue> elems;
                     elems.reserve(std::min<std::size_t>(n, 1u << 16));
-                    for (std::size_t i = 0; i < n && pos < in.size(); ++i)
+                    gc_roots::RootSpan elems_root;
+                    for (std::size_t i = 0; i < n && pos < in.size(); ++i) {
                         elems.push_back(self(self));
-                    EvalValue acc = self(self); // tail
+                        elems_root.rebind(reinterpret_cast<const std::int64_t*>(elems.data()),
+                                          elems.size());
+                    }
+                    gc_roots::Rooted<EvalValue> acc(self(self)); // tail
                     for (auto it = elems.rbegin(); it != elems.rend(); ++it) {
                         codec_inflight_roots::CreationGuard guard;
-                        acc = cons(*it, acc);
-                        codec_inflight_roots::push(frame.id(), acc.val);
+                        acc.set(cons(*it, acc.get()));
+                        codec_inflight_roots::push(frame.id(), acc.raw());
                     }
-                    return acc;
+                    return acc.get();
                 }
                 case 'V': {
                     const auto n = static_cast<std::size_t>(get_u64());
                     std::vector<EvalValue> elems;
-                    for (std::size_t i = 0; i < n && pos < in.size(); ++i)
+                    gc_roots::RootSpan elems_root;
+                    for (std::size_t i = 0; i < n && pos < in.size(); ++i) {
                         elems.push_back(self(self));
-                    EvalValue acc = make_void(); // '() is void-terminated (see _agent:list)
+                        elems_root.rebind(reinterpret_cast<const std::int64_t*>(elems.data()),
+                                          elems.size());
+                    }
+                    gc_roots::Rooted<EvalValue> acc(make_void()); // '() is void-terminated
                     for (auto it = elems.rbegin(); it != elems.rend(); ++it) {
                         codec_inflight_roots::CreationGuard guard;
-                        acc = cons(*it, acc);
-                        codec_inflight_roots::push(frame.id(), acc.val);
+                        acc.set(cons(*it, acc.get()));
+                        codec_inflight_roots::push(frame.id(), acc.raw());
                     }
                     if (!l2v)
-                        return acc;
+                        return acc.get();
                     codec_inflight_roots::CreationGuard guard;
-                    const EvalValue vec = (*l2v)({acc});
-                    codec_inflight_roots::push(frame.id(), vec.val);
-                    return vec;
+                    const gc_roots::Rooted<EvalValue> vec((*l2v)({acc.get()}));
+                    codec_inflight_roots::push(frame.id(), vec.raw());
+                    return vec.get();
                 }
                 case 'B': {
                     const auto n = static_cast<std::size_t>(get_u64());
@@ -1643,16 +1652,16 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                 case 'H': {
                     const auto n = static_cast<std::size_t>(get_u64());
                     codec_inflight_roots::CreationGuard guard;
-                    EvalValue h = mkhash ? (*mkhash)({}) : make_void();
-                    codec_inflight_roots::push(frame.id(), h.val);
-                    codec_inflight_roots::push_hash_slot(frame.id(), as_hash_idx(h));
+                    const gc_roots::Rooted<EvalValue> h(mkhash ? (*mkhash)({}) : make_void());
+                    codec_inflight_roots::push(frame.id(), h.raw());
+                    codec_inflight_roots::push_hash_slot(frame.id(), as_hash_idx(h.get()));
                     for (std::size_t i = 0; i < n && pos < in.size(); ++i) {
-                        EvalValue k = self(self);
-                        EvalValue v = self(self);
+                        const gc_roots::Rooted<EvalValue> k(self(self));
+                        const gc_roots::Rooted<EvalValue> v(self(self));
                         if (hset)
-                            (*hset)({h, k, v});
+                            (*hset)({h.get(), k.get(), v.get()});
                     }
-                    return h;
+                    return h.get();
                 }
                 default:
                     return make_void();

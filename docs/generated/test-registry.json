@@ -1397,6 +1397,12 @@
       "issue": null
     },
     {
+      "file": "tests/compiler/test_gc_root_providers.cpp",
+      "category": "unit",
+      "reason": "Issue #6135 — Verify RootProviderRegistry (concept RootSource,",
+      "issue": null
+    },
+    {
       "file": "tests/compiler/test_gc_slo_pacer.cpp",
       "category": "unit",
       "reason": "Issue #6091 (G7) — SLO-driven adaptive GC pacer controller boundaries:",

@@ -36,6 +36,7 @@ module;
 #include "fiber_overlay_roots.hh"          // Issue #4849: pending COW overlay roots
 #include "metrics_intern_roots.hh"         // #5065: interned engine:metrics key strings
 #include "codec_inflight_roots.hh"         // #5294: channel codec values under construction
+#include "compiler/gc_roots.hh"            // #6135: RootProvider registry & RAII roots
 #include "typed_mutation_audit.h"          // Issue #2984: compact vs proof linear_root_count
 
 module aura.compiler.evaluator;
@@ -61,6 +62,13 @@ namespace {
 }
 } // namespace
 extern "C" void aura_pair_roots_scan_all(void (*cb)(std::int64_t, void*), void* ud);
+
+namespace {
+inline void scan_jit_and_raii_roots_6135(void (*cb)(std::int64_t, void*), void* ud) {
+    aura_pair_roots_scan_all(cb, ud);
+    ::aura::compiler::gc_roots::GlobalRootSlotRegistry::instance().scan_all(cb, ud);
+}
+} // namespace
 extern "C" std::uint32_t aura_pair_roots_overflowed();
 extern "C" std::uint64_t aura_pair_roots_total_depth();
 extern "C" std::uint32_t aura_pair_gc_armed();
@@ -2832,7 +2840,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     // and thread fallbacks) exposes its slot mirrors; fold them into the same
     // mark so a pair only a frame holds survives. Captureless lambda -> the
     // C callback the runtime expects.
-    aura_pair_roots_scan_all(
+    scan_jit_and_raii_roots_6135(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_jit_child(types::EvalValue{raw},
                                         *static_cast<FileModeMarkContext*>(ud));
@@ -4092,7 +4100,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     ref_ctx.init_fast_ptrs(vector_layout_);
     ref_ctx.mark_val = Mark::Old;
     ref_ctx.pending_closures = &pending_closures;
-    aura_pair_roots_scan_all(
+    scan_jit_and_raii_roots_6135(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_jit_child(types::EvalValue{raw},
                                         *static_cast<FileModeMarkContext*>(ud));
@@ -4735,7 +4743,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // and thread fallbacks) exposes its slot mirrors; fold them into the same
     // mark so a pair only a frame holds survives. Captureless lambda -> the
     // C callback the runtime expects.
-    aura_pair_roots_scan_all(
+    scan_jit_and_raii_roots_6135(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_jit_child(types::EvalValue{raw},
                                         *static_cast<FileModeMarkContext*>(ud));
@@ -5552,6 +5560,171 @@ void Evaluator::IncGcDeleter::operator()(IncGcState* state) const noexcept {
     delete state;
 }
 
+// Issue #6135: built-in RootSource implementations registered into
+// Evaluator::root_providers_ on construction and unregistered on teardown.
+// Zero virtual dispatch, zero std::function — all dispatched via compile-time
+// template thunks constrained by concept gc_roots::RootSource<T>.
+struct Evaluator::BuiltinRootProviders {
+    struct EnvAndModulesSource {
+        const Evaluator* ev;
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            if (ev->inc_gc_ && ev->inc_gc_->n_frames > 0)
+                visitor.visit_frame(static_cast<std::uint32_t>(0));
+            const EnvId top_parent = ev->top_.parent_id();
+            if (top_parent != NULL_ENV_ID)
+                visitor.visit_frame(static_cast<std::uint32_t>(top_parent));
+            visitor.visit_env(&ev->top_env());
+            if (ev->require_inject_env_ != nullptr)
+                visitor.visit_env(ev->require_inject_env_);
+            for (const Env* m : ev->modules_) {
+                if (m != nullptr)
+                    visitor.visit_env(m);
+            }
+        }
+    };
+
+    struct FiberResultSource {
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            std::vector<std::int64_t> values;
+            if (fiber_result_roots::collect(values) > 0)
+                visitor.visit_span(values);
+        }
+    };
+
+    struct FiberOverlaySource {
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            std::vector<std::int64_t> values;
+            if (fiber_overlay_roots::collect(values) > 0)
+                visitor.visit_span(values);
+        }
+    };
+
+    struct MetricsInternSource {
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            std::vector<std::int64_t> values;
+            if (metrics_intern_roots::collect(values) > 0)
+                visitor.visit_span(values);
+        }
+    };
+
+    struct CodecInflightSource {
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            codec_inflight_roots::RegistryLock codec_registry;
+            std::vector<std::int64_t> values;
+            if (codec_inflight_roots::collect(values) > 0)
+                visitor.visit_span(values);
+        }
+    };
+
+    struct EvaluatorInternsSource {
+        Evaluator* ev;
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            std::scoped_lock lock(ev->alloc_storage_lock_);
+            const bool initial = visitor.is_initial_snapshot();
+            if (initial) {
+                if (ev->inc_gc_)
+                    ev->inc_gc_->idle_short_str_cache_n = ev->short_str_cache_.size();
+                if (!ev->error_values_.empty())
+                    visitor.visit_value(ev->error_values_[0]);
+                for (const auto& entry : ev->short_str_cache_)
+                    visitor.visit_value(entry.second);
+                ev->for_each_string_intern_live(
+                    [&](const EvalValue& val) { visitor.visit_value(val); });
+                ev->for_each_keyword_intern_live(
+                    [&](const EvalValue& val) { visitor.visit_value(val); });
+                ev->for_each_float_intern_live(
+                    [&](const EvalValue& val) { visitor.visit_value(val); });
+            } else if (!ev->inc_gc_ ||
+                       ev->short_str_cache_.size() != ev->inc_gc_->idle_short_str_cache_n) {
+                for (const auto& entry : ev->short_str_cache_)
+                    visitor.visit_value(entry.second);
+            }
+            if (ev->last_eval_current_result_)
+                visitor.visit_value(*ev->last_eval_current_result_);
+        }
+    };
+
+    struct SwitchDefineSnapsSource {
+        Evaluator* ev;
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            const bool initial = visitor.is_initial_snapshot();
+            if (initial) {
+                if (ev->inc_gc_)
+                    ev->inc_gc_->idle_switch_snaps_n = ev->switch_define_snaps_.size();
+                for (const auto& snap : ev->switch_define_snaps_) {
+                    for (const auto& entry : snap.entries)
+                        visitor.visit_value(entry.value);
+                }
+            } else if (!ev->inc_gc_ ||
+                       ev->switch_define_snaps_.size() != ev->inc_gc_->idle_switch_snaps_n) {
+                for (const auto& snap : ev->switch_define_snaps_) {
+                    for (const auto& entry : snap.entries)
+                        visitor.visit_value(entry.value);
+                }
+            }
+        }
+    };
+
+    struct ScopedRaiiHandlesSource {
+        void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+            gc_roots::GlobalRootSlotRegistry::instance().enumerate_roots(visitor);
+        }
+    };
+
+    static_assert(gc_roots::RootSource<EnvAndModulesSource>);
+    static_assert(gc_roots::RootSource<FiberResultSource>);
+    static_assert(gc_roots::RootSource<FiberOverlaySource>);
+    static_assert(gc_roots::RootSource<MetricsInternSource>);
+    static_assert(gc_roots::RootSource<CodecInflightSource>);
+    static_assert(gc_roots::RootSource<EvaluatorInternsSource>);
+    static_assert(gc_roots::RootSource<SwitchDefineSnapsSource>);
+    static_assert(gc_roots::RootSource<ScopedRaiiHandlesSource>);
+
+    EnvAndModulesSource env_and_modules;
+    FiberResultSource fiber_results{};
+    FiberOverlaySource fiber_overlays{};
+    MetricsInternSource metrics_intern{};
+    CodecInflightSource codec_inflight{};
+    EvaluatorInternsSource evaluator_interns;
+    SwitchDefineSnapsSource switch_define_snaps;
+    ScopedRaiiHandlesSource scoped_raii_handles{};
+
+    explicit BuiltinRootProviders(Evaluator* ev)
+        : env_and_modules{ev}
+        , evaluator_interns{ev}
+        , switch_define_snaps{ev} {}
+};
+
+void Evaluator::init_gc_root_providers() {
+    if (builtin_root_providers_)
+        return;
+    builtin_root_providers_ = std::make_shared<BuiltinRootProviders>(this);
+    auto& p = *builtin_root_providers_;
+    root_providers_.register_provider(p.env_and_modules, "env_and_modules");
+    root_providers_.register_provider(p.fiber_results, "fiber_results");
+    root_providers_.register_provider(p.fiber_overlays, "fiber_overlays");
+    root_providers_.register_provider(p.metrics_intern, "metrics_intern");
+    root_providers_.register_provider(p.codec_inflight, "codec_inflight");
+    root_providers_.register_provider(p.evaluator_interns, "evaluator_interns");
+    root_providers_.register_provider(p.switch_define_snaps, "switch_define_snaps");
+    root_providers_.register_provider(p.scoped_raii_handles, "scoped_raii_handles");
+}
+
+void Evaluator::teardown_gc_root_providers() noexcept {
+    if (!builtin_root_providers_)
+        return;
+    auto& p = *builtin_root_providers_;
+    root_providers_.unregister_provider(&p.scoped_raii_handles);
+    root_providers_.unregister_provider(&p.switch_define_snaps);
+    root_providers_.unregister_provider(&p.evaluator_interns);
+    root_providers_.unregister_provider(&p.codec_inflight);
+    root_providers_.unregister_provider(&p.metrics_intern);
+    root_providers_.unregister_provider(&p.fiber_overlays);
+    root_providers_.unregister_provider(&p.fiber_results);
+    root_providers_.unregister_provider(&p.env_and_modules);
+    builtin_root_providers_.reset();
+}
+
 void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
     if (!inc_gc_marking_.load(std::memory_order_acquire))
         return;
@@ -5875,7 +6048,7 @@ bool Evaluator::reclaim_tw_incremental_step(
     const std::uint64_t slice_cpu_start_us = gc_thread_cpu_us();
     std::uint64_t deadline_us = slice_start_us + slice_budget_us;
 
-    auto push_env_to = [&](const Env& e, std::vector<EvalValue>& dst) {
+    auto push_env_to = [](const Env& e, std::vector<EvalValue>& dst) {
         auto bind_guard = e.lock_bindings_shared();
         const auto named = e.bindings();
         const auto sym = e.bindings_symid();
@@ -5932,171 +6105,144 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
     };
 
+    // Issue #6135: collect_roots_into iterates the Evaluator's RootProviderRegistry
+    // instead of a hand-maintained per-source checklist.
+    auto snapshot_heap_bounds_for_cycle = [&]() {
+        st.n_strings = string_heap_.size();
+        st.string_mint_limit = string_heap_.mint_serial_limit();
+        if (!st.minor_cycle || st.minor_sweep_strings)
+            string_heap_.free_slot_snapshot_into(st.free_at_mark);
+        st.n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
+        if (!st.minor_cycle || st.minor_sweep_floats)
+            aura_float_pool_free_snapshot(st.float_free_at_mark);
+        st.float_mint_limit = aura_float_pool_mint_limit();
+        st.n_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
+        if (!st.minor_cycle) {
+            aura_jit_string_pool_free_snapshot(st.jit_string_free_at_mark);
+            st.jit_string_mint_limit = aura_jit_string_pool_mint_limit();
+        }
+        // Issue #5929: the drain runs inside the cycle-start window (asserted
+        // below at the guard), so no TLAB fast path can refill between the
+        // drain and the active switch.
+        std::scoped_lock lock(alloc_storage_lock_);
+        drain_all_pair_tlabs_locked();
+        st.n_pairs = pairs_.size();
+        st.pair_sweep_deferred = false;
+        st.sticky_prev_pair_hi = sticky_pair_hi_.load(std::memory_order_relaxed);
+        sticky_pair_hi_.store(st.n_pairs, std::memory_order_relaxed);
+        st.sticky_new_live_pairs = 0;
+        st.sticky_old_live_pairs = 0;
+        st.sticky_marked_pairs_full = 0;
+        if (sticky_eval_enabled() && !st.minor_cycle)
+            st.sticky_reused_pairs.assign(st.n_pairs, 0);
+        else
+            st.sticky_reused_pairs.clear();
+        st.n_vecs = vector_heap_.size();
+        st.n_cells = cells_.size();
+        // Issue #5924: pair the bound with the free flags so a cause minted
+        // after the snapshot is treated as newborn.
+        st.err_free_at_mark = primitive_error_free_snapshot(st.n_errs);
+        if (!st.minor_cycle)
+            pairs_.snapshot_freelist_to(st.pair_free_at_mark, st.n_pairs);
+        if (!st.minor_cycle || st.minor_sweep_vecs)
+            st.vec_free_at_mark.assign(vector_on_freelist_.begin(), vector_on_freelist_.end());
+        if (!st.minor_cycle || st.minor_sweep_cells)
+            cells_.snapshot_freelist_to(st.cell_free_at_mark, st.n_cells);
+        if (!st.minor_cycle) {
+            const auto gens = ffi_runtime_.opaque_generations();
+            st.opaque_gen.assign(gens.begin(), gens.end());
+            const auto frees = ffi_runtime_.opaque_free_flags();
+            st.opaque_free_at_mark.assign(frees.begin(), frees.end());
+            GcHeapTraits<HeapKind::Opaque>::reset(st.marks.marks<HeapKind::Opaque>(),
+                                                  opaque_heap_.size());
+        } else {
+            GcHeapTraits<HeapKind::Opaque>::grow(st.marks.marks<HeapKind::Opaque>(),
+                                                 opaque_heap_.size());
+        }
+    };
+
     auto collect_roots_into = [&](bool initial_snapshot, const PendingClosurePins& pending_pins) {
         std::vector<EnvId> pending;
-        auto note_frame = [&](EnvId id) {
-            if (id != NULL_ENV_ID)
-                pending.push_back(id);
-        };
-        if (st.n_frames > 0)
-            note_frame(static_cast<EnvId>(0));
-        note_frame(top_.parent_id());
-
         // Open-addressed power-of-2 pointer set reusing st.visited_env_table
         // (zero per-node malloc/free when scanning 10k+ parked fibers, #5739).
         EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + modules_.size() + 32) * 2);
-        auto mark_visited_env = [&](const Env* p) -> bool { return visited.insert(p); };
-        for (const Env* root : stack_envs) {
-            const Env* cur = root;
+
+        struct VisitorCtx {
+            IncGcState* st;
+            std::vector<EnvId>* pending;
+            EnvPtrSet* visited;
+            void (*push_env)(const Env&, std::vector<EvalValue>&);
+        } vctx{&st, &pending, &visited, +push_env_to};
+
+        auto on_value = [](void* raw_ctx, std::int64_t raw) {
+            static_cast<VisitorCtx*>(raw_ctx)->st->work.push_back(EvalValue(raw));
+        };
+        auto on_frame = [](void* raw_ctx, std::uint32_t frame_id) {
+            const auto id = static_cast<EnvId>(frame_id);
+            if (id != NULL_ENV_ID)
+                static_cast<VisitorCtx*>(raw_ctx)->pending->push_back(id);
+        };
+        auto on_env = [](void* raw_ctx, const void* raw_env) {
+            auto* c = static_cast<VisitorCtx*>(raw_ctx);
+            const Env* cur = static_cast<const Env*>(raw_env);
             int hops = 0;
-            while (cur && hops < 64) {
-                if (!mark_visited_env(cur))
+            while (cur != nullptr && hops < 64) {
+                if (!c->visited->insert(cur))
                     break;
                 ++hops;
-                push_env_to(*cur, st.work);
-                note_frame(cur->parent_id());
+                c->push_env(*cur, c->st->work);
+                if (const EnvId pid = cur->parent_id(); pid != NULL_ENV_ID)
+                    c->pending->push_back(pid);
                 if (const auto& snap = cur->cap_snapshot()) {
                     int sh = 0;
                     for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
                         if (sp->bindings_.size() == sp->bindings_symid_.size()) {
                             for (const auto& b : sp->bindings_symid_)
-                                st.work.push_back(b.second);
+                                c->st->work.push_back(b.second);
                         } else {
                             for (const auto& b : sp->bindings_)
-                                st.work.push_back(b.second);
+                                c->st->work.push_back(b.second);
                             for (const auto& b : sp->bindings_symid_)
-                                st.work.push_back(b.second);
+                                c->st->work.push_back(b.second);
                         }
-                        note_frame(sp->source_frame);
-                        note_frame(sp->parent_id);
+                        if (sp->source_frame != NULL_ENV_ID)
+                            c->pending->push_back(sp->source_frame);
+                        if (sp->parent_id != NULL_ENV_ID)
+                            c->pending->push_back(sp->parent_id);
                     }
                 }
                 cur = cur->parent();
             }
-        }
-        if (mark_visited_env(&top_env()))
-            push_env_to(top_env(), st.work);
-        if (require_inject_env_ && mark_visited_env(require_inject_env_))
-            push_env_to(*require_inject_env_, st.work);
-        for (Env* m : modules_) {
-            if (m && mark_visited_env(m))
-                push_env_to(*m, st.work);
-        }
-        for (const auto& h : held)
-            st.work.push_back(h);
-        {
-            std::vector<std::int64_t> fiber_results;
-            if (fiber_result_roots::collect(fiber_results) > 0) {
-                for (const auto raw : fiber_results)
-                    st.work.push_back(EvalValue(raw));
+        };
+
+        struct CallFrameRootSource {
+            std::span<const Env* const> call_envs;
+            std::span<const EvalValue> call_held;
+            void enumerate_roots(gc_roots::RootVisitor& visitor) const {
+                for (const Env* root : call_envs)
+                    visitor.visit_env(root);
+                for (const auto& h : call_held)
+                    visitor.visit_value(h);
             }
-            std::vector<std::int64_t> overlay_pending;
-            if (fiber_overlay_roots::collect(overlay_pending) > 0) {
-                for (const auto raw : overlay_pending)
-                    st.work.push_back(EvalValue(raw));
-            }
-            std::vector<std::int64_t> metrics_keys;
-            if (metrics_intern_roots::collect(metrics_keys) > 0) {
-                for (const auto raw : metrics_keys)
-                    st.work.push_back(EvalValue(raw));
-            }
-        }
-        {
-            codec_inflight_roots::RegistryLock codec_registry;
-            if (initial_snapshot)
-                st.hash_mint_limit = hash_mint_serial_next_.load(std::memory_order_acquire);
-            std::vector<std::int64_t> codec_values;
-            if (codec_inflight_roots::collect(codec_values) > 0) {
-                for (const auto raw : codec_values)
-                    st.work.push_back(EvalValue(raw));
-            }
-            if (initial_snapshot) {
-                st.n_strings = string_heap_.size();
-                st.string_mint_limit = string_heap_.mint_serial_limit();
-                if (!st.minor_cycle || st.minor_sweep_strings)
-                    string_heap_.free_slot_snapshot_into(st.free_at_mark);
-                st.n_floats = static_cast<std::size_t>(aura_float_pool_high_water());
-                if (!st.minor_cycle || st.minor_sweep_floats)
-                    aura_float_pool_free_snapshot(st.float_free_at_mark);
-                st.float_mint_limit = aura_float_pool_mint_limit();
-                st.n_jit_strings = static_cast<std::size_t>(aura_jit_pool_size());
-                if (!st.minor_cycle) {
-                    aura_jit_string_pool_free_snapshot(st.jit_string_free_at_mark);
-                    st.jit_string_mint_limit = aura_jit_string_pool_mint_limit();
-                }
-                {
-                    // Issue #5929: the drain runs inside the cycle-start
-                    // window (asserted below at the guard), so no TLAB fast
-                    // path can refill between the drain and the active switch.
-                    std::scoped_lock lock(alloc_storage_lock_);
-                    drain_all_pair_tlabs_locked();
-                    st.n_pairs = pairs_.size();
-                    st.pair_sweep_deferred = false;
-                    st.sticky_prev_pair_hi = sticky_pair_hi_.load(std::memory_order_relaxed);
-                    sticky_pair_hi_.store(st.n_pairs, std::memory_order_relaxed);
-                    st.sticky_new_live_pairs = 0;
-                    st.sticky_old_live_pairs = 0;
-                    st.sticky_marked_pairs_full = 0;
-                    if (sticky_eval_enabled() && !st.minor_cycle)
-                        st.sticky_reused_pairs.assign(st.n_pairs, 0);
-                    else
-                        st.sticky_reused_pairs.clear();
-                    st.n_vecs = vector_heap_.size();
-                    st.n_cells = cells_.size();
-                    // Issue #5924: pair the bound with the free flags so a
-                    // cause minted after the snapshot is treated as newborn.
-                    st.err_free_at_mark = primitive_error_free_snapshot(st.n_errs);
-                    if (!st.minor_cycle)
-                        pairs_.snapshot_freelist_to(st.pair_free_at_mark, st.n_pairs);
-                    if (!st.minor_cycle || st.minor_sweep_vecs)
-                        st.vec_free_at_mark.assign(vector_on_freelist_.begin(),
-                                                   vector_on_freelist_.end());
-                    if (!st.minor_cycle || st.minor_sweep_cells)
-                        cells_.snapshot_freelist_to(st.cell_free_at_mark, st.n_cells);
-                    if (!st.minor_cycle) {
-                        const auto gens = ffi_runtime_.opaque_generations();
-                        st.opaque_gen.assign(gens.begin(), gens.end());
-                        const auto frees = ffi_runtime_.opaque_free_flags();
-                        st.opaque_free_at_mark.assign(frees.begin(), frees.end());
-                        GcHeapTraits<HeapKind::Opaque>::reset(st.marks.marks<HeapKind::Opaque>(),
-                                                              opaque_heap_.size());
-                    } else {
-                        GcHeapTraits<HeapKind::Opaque>::grow(st.marks.marks<HeapKind::Opaque>(),
-                                                             opaque_heap_.size());
-                    }
-                }
-            }
-        }
-        {
-            std::scoped_lock lock(alloc_storage_lock_);
-            if (initial_snapshot) {
-                st.idle_short_str_cache_n = short_str_cache_.size();
-                if (!error_values_.empty())
-                    st.work.push_back(error_values_[0]);
-                for (const auto& entry : short_str_cache_)
-                    st.work.push_back(entry.second);
-                for_each_string_intern_live([&](const EvalValue& val) { st.work.push_back(val); });
-                for_each_keyword_intern_live([&](const EvalValue& val) { st.work.push_back(val); });
-                for_each_float_intern_live([&](const EvalValue& val) { st.work.push_back(val); });
-            } else if (short_str_cache_.size() != st.idle_short_str_cache_n) {
-                for (const auto& entry : short_str_cache_)
-                    st.work.push_back(entry.second);
-            }
-            if (last_eval_current_result_)
-                st.work.push_back(*last_eval_current_result_);
-        }
+        };
+        static_assert(gc_roots::RootSource<CallFrameRootSource>);
+
+        const CallFrameRootSource call_source{stack_envs, held};
+        const gc_roots::ScopedRootProvider call_reg(root_providers_, call_source, "call_frame");
+        gc_roots::RootVisitor visitor(&vctx, on_value, on_frame, on_env, initial_snapshot);
+
         if (initial_snapshot) {
-            st.idle_switch_snaps_n = switch_define_snaps_.size();
-            for (const auto& snap : switch_define_snaps_) {
-                for (const auto& entry : snap.entries)
-                    st.work.push_back(entry.value);
-            }
-        } else if (switch_define_snaps_.size() != st.idle_switch_snaps_n) {
-            for (const auto& snap : switch_define_snaps_) {
-                for (const auto& entry : snap.entries)
-                    st.work.push_back(entry.value);
-            }
+            // Issue #5294: hold the codec registry lock across root enumeration
+            // and heap-bound sampling so a concurrent decode cannot mint between
+            // the two.
+            codec_inflight_roots::RegistryLock codec_registry;
+            st.hash_mint_limit = hash_mint_serial_next_.load(std::memory_order_acquire);
+            root_providers_.enumerate_all(visitor);
+            snapshot_heap_bounds_for_cycle();
+        } else {
+            root_providers_.enumerate_all(visitor);
         }
+
         absorb_frames(pending);
         seed_pinned_closures_5535(closures_shards_, pending_pins, st.pending_closures);
     };
@@ -6483,7 +6629,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         init_ctx.init_fast_ptrs(vector_layout_);
         init_ctx.mark_val = st.minor_cycle ? Mark::Young : Mark::Old;
         init_ctx.pending_closures = &st.pending_closures;
-        aura_pair_roots_scan_all(
+        scan_jit_and_raii_roots_6135(
             [](std::int64_t raw, void* ud) {
                 file_reclaim_mark_jit_child(types::EvalValue{raw},
                                             *static_cast<FileModeMarkContext*>(ud));
@@ -6792,7 +6938,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         // continuation slices after a budget break only drain new SATB / cards.
         if (!st.remark_roots_done) {
             collect_roots_into(/*initial_snapshot=*/false, remark_pins);
-            aura_pair_roots_scan_all(
+            scan_jit_and_raii_roots_6135(
                 [](std::int64_t raw, void* ud) {
                     file_reclaim_mark_jit_child(types::EvalValue{raw},
                                                 *static_cast<FileModeMarkContext*>(ud));
@@ -6904,7 +7050,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             // fresh budget (same-slice sweep is kept for tiny heaps so
             // one-slice cycles do not double their reclaim window).
             const std::uint64_t now_us = aura::gc_trace::now_steady_us();
-            constexpr std::size_t kRemarkSweepBacklogSlots = 4 * 8192;
+            constexpr std::size_t kRemarkSweepBacklogSlots = std::size_t{4} * std::size_t{8192};
             const std::size_t sweep_backlog =
                 st.n_pairs + st.n_strings + st.n_vecs + st.n_cells + st.n_floats + st.n_hashes;
             const bool large_sweep_backlog = sweep_backlog > kRemarkSweepBacklogSlots;
@@ -7032,7 +7178,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
             mark_ctx.pending_closures = &st.pending_closures;
             const PendingClosurePins sweep_pins(*this);
-            aura_pair_roots_scan_all(
+            scan_jit_and_raii_roots_6135(
                 [](std::int64_t raw, void* ud) {
                     file_reclaim_mark_jit_child(types::EvalValue{raw},
                                                 *static_cast<FileModeMarkContext*>(ud));

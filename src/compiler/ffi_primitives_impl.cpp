@@ -16,6 +16,7 @@ module;
 #include <sys/epoll.h> // Issue #5702: wait_fd event bits
 #include "compiler/ffi_hot_path.hh"
 #include "compiler/codec_inflight_roots.hh" // Issue #5841: ext call value roots
+#include "compiler/gc_roots.hh"             // Issue #6135: Rooted / RootSpan RAII handles
 #include "../../lib/rt/ext_loader.h"        // Issue #5699: shared aura_ext loader
 #include "compiler/value_tags.h"            // Issue #4532: ffi closure id namespace
 #include "compiler/typed_mutation_audit.h"
@@ -610,8 +611,8 @@ namespace {
         // Empty (no allocation) for calls that make no heap values.
         std::vector<std::int64_t> pending;
         std::vector<std::int64_t> jit_pairs;
+        ::aura::compiler::gc_roots::RootSpan jit_pairs_root{};
         int string_mode = 0;
-        bool jit_pushed = false;
     };
     thread_local ExtCallRoots* t_ext_roots = nullptr;
     extern "C" void** aura_ext_current_roots_slot() noexcept __attribute__((weak));
@@ -657,8 +658,7 @@ namespace {
             // exception/nested return never drops them in a half-open
             // registry state, then restore the enclosing call's roots.
             ext_flush_roots(roots_);
-            if (roots_.jit_pushed && aura_pair_roots_pop != nullptr)
-                aura_pair_roots_pop();
+            roots_.jit_pairs_root.reset();
             set_current_ext_roots(previous_);
         }
         ExtCallRootScope(const ExtCallRootScope&) = delete;
@@ -698,19 +698,13 @@ namespace {
             ext_flush_roots(*roots);
     }
 
-    // The pair-root record for jit_pairs is re-pushed after each growth, so
-    // it always names the current buffer. Callers pop their own records
-    // first; this one is then on top.
+    // Issue #6135: jit_pairs is rooted via RAII RootSpan::rebind (no manual push/pop).
     void ext_keep_jit_pair(std::int64_t value) {
         auto* roots = current_ext_roots();
-        if (roots == nullptr || aura_pair_roots_push == nullptr || aura_pair_roots_pop == nullptr)
+        if (roots == nullptr)
             return;
-        if (roots->jit_pushed)
-            aura_pair_roots_pop();
         roots->jit_pairs.push_back(value);
-        aura_pair_roots_push(roots->jit_pairs.data(),
-                             static_cast<std::uint32_t>(roots->jit_pairs.size()));
-        roots->jit_pushed = true;
+        roots->jit_pairs_root.rebind(roots->jit_pairs.data(), roots->jit_pairs.size());
     }
 
     aura_v ext_make_container_now(const aura_v* items, std::size_t len, bool as_list) {
@@ -718,30 +712,26 @@ namespace {
             return ext_host_error(as_list ? "make_list: null items" : "make_vector: null items");
         if (len > std::numeric_limits<std::uint32_t>::max())
             return ext_host_error(as_list ? "make_list: too long" : "make_vector: too long");
-        if (as_list && current_ext_string_mode() == 1 && aura_alloc_pair != nullptr &&
-            aura_pair_roots_push != nullptr && aura_pair_roots_pop != nullptr) {
+        if (as_list && current_ext_string_mode() == 1 && aura_alloc_pair != nullptr) {
             // --jit: the program's lists are JIT pairs (aura_jit_list).
-            std::int64_t tail = AURA_V_VOID;
-            if (len != 0)
-                aura_pair_roots_push(items, static_cast<std::uint32_t>(len));
-            aura_pair_roots_push(&tail, 1);
+            // Issue #6135: RAII RootSpan + Rooted<int64_t> replace manual push/pop.
+            const ::aura::compiler::gc_roots::RootSpan items_root(items, len);
+            ::aura::compiler::gc_roots::Rooted<std::int64_t> tail(AURA_V_VOID);
             bool failed = false;
             for (std::size_t i = len; i-- > 0;) {
-                const std::int64_t pair = aura_alloc_pair(items[i], tail);
+                const std::int64_t pair = aura_alloc_pair(items[i], tail.get());
                 if (pair == AURA_V_VOID) {
                     failed = true;
                     break;
                 }
-                tail = pair;
+                tail.set(pair);
             }
-            aura_pair_roots_pop();
-            if (len != 0)
-                aura_pair_roots_pop();
             if (failed)
                 return ext_host_error("make_list: out of memory");
-            if (tail != AURA_V_VOID)
-                ext_keep_jit_pair(tail);
-            return static_cast<aura_v>(tail);
+            const std::int64_t result = tail.get();
+            if (result != AURA_V_VOID)
+                ext_keep_jit_pair(result);
+            return static_cast<aura_v>(result);
         }
         if (ext_host_runtime() == nullptr || !ext_host_runtime()->has_ext_container())
             return ext_host_error(as_list ? "make_list: no evaluator"

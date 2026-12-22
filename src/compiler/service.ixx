@@ -5,6 +5,7 @@ module;
 #include "rebind_phase_stats.h"             // per-phase rebind timing (opt-in)
 #include "compiler/security_capabilities.h" // Issue #4876: macro deny text
 #include "compiler/gc_pin_registry.hh"      // Issue #5909: pinned tier self cell
+#include "compiler/gc_roots.hh"             // Issue #6135: RAII RootSpan across JIT boundary
 #include "compiler/module_fingerprint.hh"   // Issue #6103 (I5): Salsa Red-Green fingerprints
 #include <algorithm>
 #include "core/atomic_fence_port.h"
@@ -9804,22 +9805,14 @@ public:
             for (std::uint32_t i = 0; i < root_count; ++i)
                 stack_locals[i] = 0;
         }
-        struct TierRootGuard6109 {
-            const std::int64_t* slots;
-            std::uint32_t count;
-            TierRootGuard6109(const std::int64_t* s, std::uint32_t n) noexcept
-                : slots(s)
-                , count(n) {
-                aura_jit_frame_enter();
-                aura_pair_roots_push(slots, count);
-            }
-            ~TierRootGuard6109() {
-                aura_pair_roots_pop();
-                aura_jit_frame_leave();
-            }
-            TierRootGuard6109(const TierRootGuard6109&) = delete;
-            TierRootGuard6109& operator=(const TierRootGuard6109&) = delete;
-        } tier_root_guard{locals, root_count};
+        // Issue #6135: RAII RootSpan replaces manual aura_pair_roots_push/pop.
+        struct TierFrameGuard6135 {
+            TierFrameGuard6135() noexcept { aura_jit_frame_enter(); }
+            ~TierFrameGuard6135() { aura_jit_frame_leave(); }
+            TierFrameGuard6135(const TierFrameGuard6135&) = delete;
+            TierFrameGuard6135& operator=(const TierFrameGuard6135&) = delete;
+        } tier_frame_guard;
+        const gc_roots::RootSpan tier_root_span{locals, root_count};
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::int64_t v = types::is_string(args[i])
                                        ? convert_str_for_jit(args[i].val, &evaluator_.primitives())

@@ -8,6 +8,7 @@ module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "compiler/pure_init_snapshot.hh" // Issue #6102: Pure-Init snapshot
 #include "compiler/gc_pin_registry.hh"    // Issue #5909: pinned cell roots
+#include "compiler/gc_roots.hh"           // Issue #6135: RootProvider registry & RAII roots
 #include "compiler/fiber_alloc_arena.hh"  // Issue #4714: per-fiber string nursery
 #include "codec_inflight_roots.hh"        // Issue #5294: protect a received payload's tables
 // Issue #4714: the string payload index-space codec (AURA_STR_*). Same SSOT
@@ -9860,6 +9861,12 @@ public:
     [[nodiscard]] std::shared_ptr<GcPinRegistry> gc_pin_registry() const noexcept {
         return gc_pin_registry_;
     }
+    [[nodiscard]] const gc_roots::RootProviderRegistry& root_providers() const noexcept {
+        return root_providers_;
+    }
+    [[nodiscard]] gc_roots::RootProviderRegistry& root_providers() noexcept {
+        return root_providers_;
+    }
     static void pin_mirror_thunk(void* ctx, std::size_t slot, bool set) noexcept;
     static void unpin_gc_root_cell(const std::shared_ptr<GcPinRegistry>& registry,
                                    std::size_t cell_id) noexcept {
@@ -13182,6 +13189,13 @@ private:
         void operator()(IncGcState* state) const noexcept;
     };
     std::unique_ptr<IncGcState, IncGcDeleter> inc_gc_;
+    // Issue #6135: RootProvider registry — every GC root source registers on
+    // construction and unregisters on teardown (zero virtual dispatch / no std::function).
+    gc_roots::RootProviderRegistry root_providers_{};
+    struct BuiltinRootProviders;
+    std::shared_ptr<BuiltinRootProviders> builtin_root_providers_;
+    void init_gc_root_providers();
+    void teardown_gc_root_providers() noexcept;
     std::atomic<bool> inc_gc_active_{false};
     // Issue #5929: true from the start of the Idle root snapshot until the
     // cycle becomes active. The TLAB fast path must not refill during it:

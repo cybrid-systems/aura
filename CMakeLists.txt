@@ -3827,6 +3827,10 @@ add_dependencies(all_test_issue_targets test_region_heap_poison)
 aura_add_issue_test(test_fiber_stw_sticky_concurrency)
 aura_issue_test_link_light(test_fiber_stw_sticky_concurrency)
 add_dependencies(all_test_issue_targets test_fiber_stw_sticky_concurrency)
+# Issue #6135: GC RootProvider registry + RAII Rooted<EvalValue>/RootSpan.
+aura_add_issue_test(test_gc_root_providers)
+aura_issue_test_link_light(test_gc_root_providers)
+add_dependencies(all_test_issue_targets test_gc_root_providers)
 
 # tests/compiler/jit/ AOT hot-update consolidation (#1640/#544/#1370/#1480/#1641).
 # Keep test_jit_metrics (+ stub) as custom non-module LLVM target above.

@@ -31,6 +31,7 @@ module;
 // would re-declare std entities inside this module (GCC error).
 #include "compiler/fiber_cow_overlay.hh"
 #include "compiler/fiber_overlay_roots.hh" // Issue #4849: pending writes as roots
+#include "compiler/gc_roots.hh"            // Issue #6135: Rooted<EvalValue> across overlay commit
 #include "core/ownership.hh"               // #4936 immortal<T>
 
 module aura.compiler.evaluator;
@@ -589,18 +590,24 @@ void RegSplitParts::register_fiber_overlay_primitives(
                     // active request arena. Detach/promote the cell itself and
                     // store through store_cell_value so its payload and '()
                     // tracking follow the same publish contract.
+                    // Issue #6135: keep uncommitted overlay value and newly published
+                    // cell rooted across promotion / allocation / env bind.
+                    const gc_roots::Rooted<EvalValue> rooted_value(value);
+                    gc_roots::Rooted<EvalValue> rooted_cell(make_void());
                     std::uint64_t ci = 0;
                     if (private_cell != 0 && private_cell < ev.cells_.size()) {
                         ci = private_cell;
+                        rooted_cell.set(make_cell(ci));
                         if ((aura_gc_barrier_load() & kAuraGcBarrierArena) != 0 &&
                             aura::req_arena::current_frame() != nullptr) {
-                            ev.arena_promote_value(make_cell(ci), "overlay-commit");
+                            ev.arena_promote_value(rooted_cell.get(), "overlay-commit");
                         }
-                        ev.store_cell_value(static_cast<std::size_t>(ci), value);
+                        ev.store_cell_value(static_cast<std::size_t>(ci), rooted_value.get());
                     } else {
                         ci = static_cast<std::uint64_t>(
-                            ev.alloc_cell(value, /*attach_request_arena=*/false));
-                        ev.store_cell_value(static_cast<std::size_t>(ci), value);
+                            ev.alloc_cell(rooted_value.get(), /*attach_request_arena=*/false));
+                        rooted_cell.set(make_cell(ci));
+                        ev.store_cell_value(static_cast<std::size_t>(ci), rooted_value.get());
                     }
                     ev.top_env().bind(name, make_cell(ci));
                     ev.bump_cell_store_gen_5066();
