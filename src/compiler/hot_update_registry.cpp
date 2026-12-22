@@ -1766,10 +1766,9 @@ bool HotUpdateRegistry::should_throttle_reemit(std::uint64_t region_or_priority)
     RegionWindow* w = nullptr;
     {
         // Issue #2316: wire HotUpdateRegistry region_windows_mtx_
-        // acquisition to lock_order audit (Level::HotUpdate rank).
-        (void)::aura::compiler::lock_order::on_acquire(
-            ::aura::compiler::lock_order::Level::HotUpdate, __builtin_FILE(), __builtin_LINE());
-        std::scoped_lock<std::mutex> lock(region_windows_mtx_);
+        // acquisition to lock_order audit (Level::HotUpdate rank) via RAII.
+        const ::aura::compiler::lock_order::OrderedUniqueLock<std::mutex> lock(
+            region_windows_mtx_, ::aura::compiler::lock_order::Level::HotUpdate);
         auto it = region_windows_.find(key);
         if (it != region_windows_.end() && it->second)
             w = it->second.get();
@@ -2716,10 +2715,9 @@ std::uint64_t HotUpdateRegistry::emit_region_mask() const noexcept {
 
 std::uint64_t HotUpdateRegistry::register_epoch_listener(EpochListener fn) {
     // Issue #2316: wire HotUpdateRegistry listeners_mtx_ acquisition
-    // to lock_order audit (Level::HotUpdate rank).
-    (void)::aura::compiler::lock_order::on_acquire(::aura::compiler::lock_order::Level::HotUpdate,
-                                                   __builtin_FILE(), __builtin_LINE());
-    std::scoped_lock<std::mutex> lock(listeners_mtx_);
+    // to lock_order audit (Level::HotUpdate rank) via RAII.
+    const ::aura::compiler::lock_order::OrderedUniqueLock<std::mutex> lock(
+        listeners_mtx_, ::aura::compiler::lock_order::Level::HotUpdate);
     epoch_listeners_.push_back(std::move(fn));
     register_calls_.fetch_add(1, std::memory_order_relaxed);
     return next_listener_id_++;

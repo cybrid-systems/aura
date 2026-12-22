@@ -7685,6 +7685,20 @@ extern "C" PairSlot* aura_pair_slot_take() {
     return t_pair_slot_free[--t_pair_slot_free_n];
 }
 
+extern "C" void aura_pair_slot_pool_scavenge() {
+    if (t_pair_slot_free_n > 0) {
+        pair_slot_pool_put(t_pair_slot_free, t_pair_slot_free_n);
+        t_pair_slot_free_n = 0;
+    }
+    std::scoped_lock lock(g_pair_slot_pool_mtx);
+    const std::size_t kept =
+        aura_pair_slab_scavenge_slots(g_pair_slot_pool.data(), g_pair_slot_pool.size());
+    g_pair_slot_pool.resize(kept);
+    if (g_pair_slot_pool.capacity() > std::max<std::size_t>(65536, kept * 2))
+        g_pair_slot_pool.shrink_to_fit();
+    g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
+}
+
 static inline int64_t pair_capacity_error_value() noexcept {
     return aura::compiler::types::make_ref(aura::compiler::types::RefError, 0);
 }

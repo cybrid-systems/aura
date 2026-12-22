@@ -2486,9 +2486,9 @@ FFIRuntime::drain_native_finalizers(const std::vector<void*>& oh) {
 }
 
 void FFIRuntime::mark_live_view_owners(std::span<aura::compiler::Mark> seen) const {
-    const auto n = std::min(native_views_.extent(), seen.size());
+    const auto n = native_views_.extent();
     for (std::size_t slot = 0; slot < n; ++slot) {
-        if (aura::compiler::is_dead(seen[slot]))
+        if (slot < seen.size() && aura::compiler::is_dead(seen[slot]))
             continue;
         const auto* found = native_views_.find(slot);
         if (found == nullptr)

@@ -1071,15 +1071,21 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             const std::size_t jit_n = std::min<std::size_t>(
                 static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
                 seen_jit_pair.size());
+            std::uint64_t highest_live_jit_id = 0;
+            std::size_t jit_freed = 0;
             for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                if (seen_jit_pair.is_live(jx))
-                    continue;
                 const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
+                if (seen_jit_pair.is_live(jx)) {
+                    highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
+                    continue;
+                }
                 PairSlot* jit_slot = g_pair_slots[id];
                 if (!jit_slot)
                     continue;
-                if (g_pair_slots.load_tenant(id) != capability_tenant_id_)
+                if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
+                    highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                     continue;
+                }
                 if (g_pair_slots.release(id, jit_slot)) {
                     static const bool trace5518 = std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
                     if (trace5518)
@@ -1088,7 +1094,14 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                                      aura_pair_roots_depth());
                     aura_pair_slot_free(jit_slot);
                     aura_pair_id_recycle(id);
+                    ++jit_freed;
+                } else {
+                    highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                 }
+            }
+            if (jit_freed >= 1024 || jit_n >= 4096) {
+                aura_pair_scavenge_jit_segments(highest_live_jit_id);
+                aura_pair_slot_pool_scavenge();
             }
             (void)aura_jit_string_pool_release_unmarked_range(
                 seen_jit_string, jit_string_free_at_mark,
@@ -1882,15 +1895,21 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             const std::size_t jit_n = std::min<std::size_t>(
                 static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
                 seen_jit_pair.size());
+            std::uint64_t highest_live_jit_id = 0;
+            std::size_t jit_freed = 0;
             for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                if (seen_jit_pair.is_live(jx))
-                    continue;
                 const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
+                if (seen_jit_pair.is_live(jx)) {
+                    highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
+                    continue;
+                }
                 PairSlot* jit_slot = g_pair_slots[id];
                 if (!jit_slot)
                     continue;
-                if (g_pair_slots.load_tenant(id) != capability_tenant_id_)
+                if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
+                    highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                     continue;
+                }
                 if (g_pair_slots.release(id, jit_slot)) {
                     static const bool trace5518 = std::getenv("AURA_PAIR_GC_TRACE") != nullptr;
                     if (trace5518)
@@ -1899,7 +1918,14 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                      aura_pair_roots_depth());
                     aura_pair_slot_free(jit_slot);
                     aura_pair_id_recycle(id);
+                    ++jit_freed;
+                } else {
+                    highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                 }
+            }
+            if (jit_freed >= 1024 || jit_n >= 4096) {
+                aura_pair_scavenge_jit_segments(highest_live_jit_id);
+                aura_pair_slot_pool_scavenge();
             }
             (void)aura_jit_string_pool_release_unmarked_range(
                 seen_jit_string, jit_string_free_at_mark,

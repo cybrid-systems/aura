@@ -23,6 +23,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#if defined(__unix__) || defined(__APPLE__)
+#include <sys/mman.h>
+#endif
 #include "core/ownership.hh" // #4936 c_alloc / c_free
 
 import std;
@@ -69,7 +72,7 @@ namespace {
 constexpr std::size_t kPairSegSlots = 1024;
 constexpr std::size_t kPairMaxSegs = 1u << 16;
 
-struct PairSegment {
+struct alignas(4096) PairSegment {
     std::atomic<PairSlot*> slots[kPairSegSlots];
     std::atomic<std::uint64_t> tenants[kPairSegSlots];
     PairSegment() {
@@ -94,7 +97,30 @@ PairSegment* pair_segment(std::size_t id, bool create) {
         return existing;
     if (!create)
         return nullptr;
-    auto fresh = std::make_unique<PairSegment>();
+    struct PairSegmentDeleter {
+        void operator()(PairSegment* p) const noexcept {
+            if (p == nullptr)
+                return;
+#if defined(__unix__) || defined(__APPLE__)
+            ::munmap(p, sizeof(PairSegment));
+#else
+            delete p;
+#endif
+        }
+    };
+    PairSegment* raw_seg = nullptr;
+#if defined(__unix__) || defined(__APPLE__)
+    void* mapped = ::mmap(nullptr, sizeof(PairSegment), PROT_READ | PROT_WRITE,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (mapped == MAP_FAILED)
+        return nullptr;
+    raw_seg = static_cast<PairSegment*>(mapped);
+#else
+    raw_seg = new (std::nothrow) PairSegment();
+    if (raw_seg == nullptr)
+        return nullptr;
+#endif
+    std::unique_ptr<PairSegment, PairSegmentDeleter> fresh(raw_seg);
     PairSegment* expected = nullptr;
     if (cell.compare_exchange_strong(expected, fresh.get(), std::memory_order_release,
                                      std::memory_order_acquire))
@@ -106,13 +132,35 @@ PairSegment* pair_segment(std::size_t id, bool create) {
 // them without a per-cons vector push under the workspace write lock.
 // Fixed-size slot array: a flexible array member is not ISO C++ and
 // test_ir builds with -Wpedantic -Werror.
-constexpr std::uint32_t kPairSlabCap = 1024;
-struct PairSlab {
-    PairSlab* next;
-    std::uint32_t cap;
+constexpr std::size_t kPairSlabBytes = 16384; // 4 x 4 KiB OS pages
+constexpr std::uint32_t kPairSlabCap = 1020;  // 1020 * 16 B + 64 B header = 16384 B
+constexpr std::uint64_t kPairSlabMagic = 0x4155524150534C42ull;
+struct alignas(4096) PairSlab {
+    std::uint64_t magic{kPairSlabMagic};
+    std::uint32_t cap{kPairSlabCap};
+    std::uint32_t free_count{0};
+    std::array<std::uint64_t, 6> reserved{};
     PairSlot slots[kPairSlabCap];
 };
-std::atomic<PairSlab*> g_pair_slabs{nullptr};
+static_assert(sizeof(PairSlab) == kPairSlabBytes,
+              "PairSlab must be exact 4 OS pages for mmap/munmap RSS return");
+static_assert(offsetof(PairSlab, slots) == 64, "PairSlab header must be 64 bytes");
+static_assert(sizeof(PairSegment) == 16384 && alignof(PairSegment) == 4096,
+              "PairSegment must be exact 4 OS pages for THP-safe page return");
+struct PairSlabDeleter {
+    void operator()(PairSlab* s) const noexcept {
+        if (s == nullptr)
+            return;
+#if defined(__unix__) || defined(__APPLE__)
+        ::munmap(s, sizeof(PairSlab));
+#else
+        delete s;
+#endif
+    }
+};
+using PairSlabPtr = std::unique_ptr<PairSlab, PairSlabDeleter>;
+std::mutex g_pair_slabs_mtx;
+std::vector<PairSlabPtr> g_pair_slabs;
 std::atomic<std::uint64_t> g_pair_slab_publishes{0};
 
 struct TlsPairBump {
@@ -167,8 +215,10 @@ extern "C" std::uint64_t aura_pair_storage_bytes() noexcept {
         if (dir[i].load(std::memory_order_relaxed) != nullptr)
             bytes += sizeof(PairSegment);
     }
-    for (PairSlab* s = g_pair_slabs.load(std::memory_order_acquire); s != nullptr; s = s->next)
-        bytes += sizeof(PairSlab);
+    {
+        std::scoped_lock<std::mutex> slab_lock(g_pair_slabs_mtx);
+        bytes += static_cast<std::uint64_t>(g_pair_slabs.size()) * sizeof(PairSlab);
+    }
     std::scoped_lock<std::mutex> lock(g_owned_pair_slots_mtx);
     bytes += static_cast<std::uint64_t>(g_owned_pair_slots_.capacity()) * sizeof(PairSlot*);
     bytes += static_cast<std::uint64_t>(g_owned_pair_slots_.size()) * sizeof(PairSlot);
@@ -1544,22 +1594,162 @@ PairTenantTable::Ref& PairTenantTable::Ref::operator=(std::uint64_t tenant) {
 }
 
 extern "C" PairSlot* aura_pair_tls_bump() {
-    if (!tls_pair_bump.slab || tls_pair_bump.used >= tls_pair_bump.slab->cap) {
-        auto* slab = static_cast<PairSlab*>(::aura::core::c_alloc(sizeof(PairSlab)));
-        if (!slab)
+    if (!tls_pair_bump.slab || tls_pair_bump.used >= kPairSlabCap) {
+        PairSlab* raw_slab = nullptr;
+#if defined(__unix__) || defined(__APPLE__)
+        void* mapped = ::mmap(nullptr, sizeof(PairSlab), PROT_READ | PROT_WRITE,
+                              MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (mapped == MAP_FAILED)
             return nullptr;
-        slab->cap = kPairSlabCap;
-        slab->next = nullptr;
-        PairSlab* head = g_pair_slabs.load(std::memory_order_relaxed);
-        do {
-            slab->next = head;
-        } while (!g_pair_slabs.compare_exchange_weak(head, slab, std::memory_order_release,
-                                                     std::memory_order_relaxed));
+        raw_slab = static_cast<PairSlab*>(mapped);
+        raw_slab->magic = kPairSlabMagic;
+        raw_slab->cap = kPairSlabCap;
+        raw_slab->free_count = 0;
+#else
+        raw_slab = new (std::nothrow) PairSlab();
+        if (raw_slab == nullptr)
+            return nullptr;
+#endif
+        PairSlabPtr fresh(raw_slab);
+        PairSlab* slab = fresh.get();
+        {
+            std::scoped_lock<std::mutex> lock(g_pair_slabs_mtx);
+            g_pair_slabs.push_back(std::move(fresh));
+        }
         g_pair_slab_publishes.fetch_add(1, std::memory_order_relaxed);
         tls_pair_bump.slab = slab;
         tls_pair_bump.used = 0;
     }
     return &tls_pair_bump.slab->slots[tls_pair_bump.used++];
+}
+
+extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size_t count) {
+    if (slots == nullptr || count < kPairSlabCap)
+        return count;
+    std::scoped_lock<std::mutex> lock(g_pair_slabs_mtx);
+    if (g_pair_slabs.empty())
+        return count;
+    std::vector<PairSlab*> sorted_slabs;
+    sorted_slabs.reserve(g_pair_slabs.size());
+    for (const auto& slab : g_pair_slabs) {
+        slab->free_count = 0;
+        sorted_slabs.push_back(slab.get());
+    }
+    std::ranges::sort(sorted_slabs, [](const PairSlab* a, const PairSlab* b) noexcept {
+        return reinterpret_cast<std::uintptr_t>(a) < reinterpret_cast<std::uintptr_t>(b);
+    });
+    const auto find_slab = [&sorted_slabs](const PairSlot* p) noexcept -> PairSlab* {
+        const auto addr = reinterpret_cast<std::uintptr_t>(p);
+        auto it = std::ranges::upper_bound(sorted_slabs, addr, {}, [](const PairSlab* s) noexcept {
+            return reinterpret_cast<std::uintptr_t>(s);
+        });
+        if (it == sorted_slabs.begin())
+            return nullptr;
+        PairSlab* cand = *std::prev(it);
+        const auto base = reinterpret_cast<std::uintptr_t>(cand);
+        return (addr >= base && addr < base + sizeof(PairSlab)) ? cand : nullptr;
+    };
+    for (std::size_t i = 0; i < count; ++i) {
+        if (PairSlot* p = slots[i]) {
+            if (PairSlab* slab = find_slab(p))
+                ++slab->free_count;
+        }
+    }
+    bool any_empty = false;
+    for (const PairSlab* slab : sorted_slabs) {
+        if (slab->free_count == kPairSlabCap) {
+            any_empty = true;
+            break;
+        }
+    }
+    if (!any_empty)
+        return count;
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        PairSlot* p = slots[i];
+        if (p == nullptr)
+            continue;
+        const PairSlab* slab = find_slab(p);
+        if (slab != nullptr && slab->free_count == kPairSlabCap)
+            continue;
+        slots[kept++] = p;
+    }
+    if (tls_pair_bump.slab != nullptr && tls_pair_bump.used >= kPairSlabCap) {
+        tls_pair_bump.slab = nullptr;
+        tls_pair_bump.used = 0;
+    }
+    std::erase_if(g_pair_slabs,
+                  [](const PairSlabPtr& s) noexcept { return s->free_count == kPairSlabCap; });
+    if (g_pair_slabs.capacity() > std::max<std::size_t>(256, g_pair_slabs.size() * 2))
+        g_pair_slabs.shrink_to_fit();
+    return kept;
+}
+
+extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_id) {
+    const std::uint64_t jit_base = pair_jit_base_5518();
+    const std::uint64_t old_jw = g_pair_jit_water.load(std::memory_order_acquire);
+    if (old_jw <= jit_base)
+        return;
+
+    // Flush current thread's recycled JIT pair IDs into the shared free pool
+    // before trimming dead tail IDs.
+    TLarena& a = g_tl_arena;
+    if (a.free_n > 0) {
+        std::scoped_lock<std::mutex> lock(g_pair_free_mtx);
+        g_pair_free_ids.insert(g_pair_free_ids.end(), a.free_ids, a.free_ids + a.free_n);
+        g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
+        a.free_n = 0;
+    }
+
+    std::uint64_t target_jw = jit_base;
+    if (highest_live_jit_id > jit_base) {
+        const std::uint64_t span = highest_live_jit_id - jit_base;
+        const std::uint64_t batches = (span + kPairIdBatch - 1) / kPairIdBatch;
+        target_jw = jit_base + batches * kPairIdBatch;
+    }
+    std::uint64_t active_jw = old_jw;
+    if (target_jw < old_jw) {
+        std::uint64_t expected = old_jw;
+        if (g_pair_jit_water.compare_exchange_strong(expected, target_jw, std::memory_order_acq_rel,
+                                                     std::memory_order_acquire)) {
+            g_pair_claim_epoch.fetch_add(1, std::memory_order_release);
+            active_jw = target_jw;
+        } else {
+            active_jw = expected;
+        }
+    }
+
+    {
+        std::scoped_lock<std::mutex> lock(g_pair_free_mtx);
+        if (active_jw < old_jw && !g_pair_free_ids.empty()) {
+            std::erase_if(g_pair_free_ids,
+                          [active_jw](std::uint64_t id) noexcept { return id >= active_jw; });
+        }
+        if (g_pair_free_ids.capacity() > std::max<std::size_t>(65536, g_pair_free_ids.size() * 2))
+            g_pair_free_ids.shrink_to_fit();
+        g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
+    }
+
+    // Return OS pages of completely empty JIT PairSegments (zero-on-fault
+    // preserves the exact nullptr/0 empty segment state without unlinking).
+    std::atomic<PairSegment*>* dir = pair_seg_dir();
+    const std::size_t seg_begin = static_cast<std::size_t>(jit_base / kPairSegSlots);
+    const std::size_t seg_end =
+        static_cast<std::size_t>((old_jw + kPairSegSlots - 1) / kPairSegSlots);
+    for (std::size_t s = seg_begin; s < seg_end && s < kPairMaxSegs; ++s) {
+        PairSegment* seg = dir[s].load(std::memory_order_acquire);
+        if (seg == nullptr)
+            continue;
+        bool empty = true;
+        for (std::size_t off = 0; off < kPairSegSlots; ++off) {
+            if (seg->slots[off].load(std::memory_order_relaxed) != nullptr) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty)
+            (void)aura::region_heap::platform::return_pages_thp_safe(seg, sizeof(PairSegment));
+    }
 }
 
 extern "C" std::uint64_t aura_pair_slab_publish_count() {
@@ -1568,12 +1758,8 @@ extern "C" std::uint64_t aura_pair_slab_publish_count() {
 
 namespace {
 void free_pair_slabs() {
-    PairSlab* slab = g_pair_slabs.exchange(nullptr, std::memory_order_acquire);
-    while (slab) {
-        PairSlab* next = slab->next;
-        ::aura::core::c_free(slab);
-        slab = next;
-    }
+    std::scoped_lock<std::mutex> lock(g_pair_slabs_mtx);
+    g_pair_slabs.clear();
 }
 } // namespace
 

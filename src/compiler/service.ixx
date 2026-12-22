@@ -8574,9 +8574,12 @@ public:
         auto value_cells = tw_value_cells_snapshot_4682_();
         if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells, true))
             return refuse("unresolved free name");
-        auto ir_mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
-                                                     &evaluator_.primitives(), nullptr, nullptr,
-                                                     &name, &type_registry_, &value_cells);
+        auto ir_mod = [&] {
+            const IrCacheGate ir_gate(ir_cache_gate_);
+            return lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
+                                                  &evaluator_.primitives(), nullptr, nullptr, &name,
+                                                  &type_registry_, &value_cells);
+        }();
         if (tier_jit_trace_4682_()) {
             std::fprintf(stderr, "[tier4682] tw %s lowered funcs=%zu entry=%u\n", name.c_str(),
                          ir_mod.functions.size(), ir_mod.entry_function_id);
@@ -8709,9 +8712,12 @@ public:
         if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, define_name, value_cells,
                                                   true))
             return false;
-        auto mod = lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
+        auto mod = [&] {
+            const IrCacheGate ir_gate(ir_cache_gate_);
+            return lower_to_ir_with_cache_tracked(flat, pool, arena_, nullptr, nullptr,
                                                   &evaluator_.primitives(), nullptr, nullptr,
                                                   &define_name, &type_registry_, &value_cells);
+        }();
         const auto nparams = loop_body_nparams;
         const aura::ir::IRFunction* cand = nullptr;
         for (const auto& f : mod.functions) {
@@ -9805,13 +9811,9 @@ public:
             for (std::uint32_t i = 0; i < root_count; ++i)
                 stack_locals[i] = 0;
         }
-        // Issue #6135: RAII RootSpan replaces manual aura_pair_roots_push/pop.
-        struct TierFrameGuard6135 {
-            TierFrameGuard6135() noexcept { aura_jit_frame_enter(); }
-            ~TierFrameGuard6135() { aura_jit_frame_leave(); }
-            TierFrameGuard6135(const TierFrameGuard6135&) = delete;
-            TierFrameGuard6135& operator=(const TierFrameGuard6135&) = delete;
-        } tier_frame_guard;
+        // Issue #6135: RAII RootSpan roots host locals via GlobalRootSlotRegistry
+        // without inflating aura_jit_frames_active() (which tracks only native
+        // JIT frames paired with aura_pair_roots_push/pop).
         const gc_roots::RootSpan tier_root_span{locals, root_count};
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::int64_t v = types::is_string(args[i])
@@ -9852,6 +9854,7 @@ public:
             // from now on instead of re-entering native at every level.
             if (deopted)
                 slot.state.store(3, std::memory_order_release);
+            aura_jit_ret_root_clear();
             tier_stats_4682_.fallbacks.fetch_add(1, std::memory_order_relaxed);
             return std::nullopt;
         }
@@ -9866,6 +9869,9 @@ public:
             rv = tier_convert_jit_pairs_4682_(rv);
         else if (types::is_string(rv))
             rv = types::EvalValue(convert_str_for_eval(rv.val, &evaluator_.primitives()));
+        // Issue #6140: rv has been bridged to evaluator storage; release the
+        // epilogue return-root handle so dead JIT pair graphs can be reclaimed.
+        aura_jit_ret_root_clear();
         return rv;
     }
 

@@ -311,9 +311,12 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
                 entry.ineligible = true;
                 return refuse("unresolved free name");
             }
-            auto mod = lower_to_ir_with_cache_tracked(
-                scratch_flat, scratch_pool, arena_, nullptr, nullptr, &evaluator_.primitives(),
-                nullptr, nullptr, nullptr, &type_registry_, &value_cells);
+            auto mod = [&] {
+                const IrCacheGate ir_gate(ir_cache_gate_);
+                return lower_to_ir_with_cache_tracked(
+                    scratch_flat, scratch_pool, arena_, nullptr, nullptr, &evaluator_.primitives(),
+                    nullptr, nullptr, nullptr, &type_registry_, &value_cells);
+            }();
             const aura::ir::IRFunction* cand = nullptr;
             std::size_t non_entry = 0;
             for (const auto& f : mod.functions) {

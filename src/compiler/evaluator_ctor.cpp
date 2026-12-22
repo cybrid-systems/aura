@@ -98,8 +98,23 @@ namespace {
     Evaluator* g_pair_gc_evaluator_5518 = nullptr;
 
     void pair_gc_hook_5518() {
-        if (g_pair_gc_evaluator_5518)
-            (void)g_pair_gc_evaluator_5518->reclaim_tw_unreachable_now();
+        if (!g_pair_gc_evaluator_5518)
+            return;
+        // Issue #5739 / #6161: Drive a bounded incremental GC slice when
+        // incremental GC is enabled so JIT pair allocation bursts respect the
+        // pacer pause budget instead of injecting an unbudgeted full STW pause.
+        const char* raw_inc = ::aura::config::raw(::aura::config::Key::AURA_GC_INCREMENTAL);
+        const bool inc_enabled =
+            raw_inc == nullptr || raw_inc[0] == '\0' ||
+            (std::string_view(raw_inc) != "0" && std::string_view(raw_inc) != "false" &&
+             std::string_view(raw_inc) != "FALSE" && std::string_view(raw_inc) != "off" &&
+             std::string_view(raw_inc) != "OFF");
+        if (inc_enabled) {
+            (void)g_pair_gc_evaluator_5518->reclaim_tw_step_incremental(
+                /*sched_mode=*/-1, /*budget_override_us=*/0);
+            return;
+        }
+        (void)g_pair_gc_evaluator_5518->reclaim_tw_unreachable_now();
     }
 
     // Issue #5739: scheduler-cooperative incremental GC hook (yield/idle slices).

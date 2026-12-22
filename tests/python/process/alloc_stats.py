@@ -1377,6 +1377,14 @@ class AllocStats(unittest.TestCase):
   (let* ((j (json-parse (stats:get "engine:alloc-stats"))))
     (quotient (hash-ref j "rss_bytes" 0) 1024)))
 
+;; Warm up one-time native while-loop JIT compilation (#6161) before recording
+;; base-kb so read-only LLVM ELF .text page faults are part of the process
+;; baseline rather than counted as unreturned heap spike RSS.
+(let ((w 0) (acc '()))
+  (while (< w 50000)
+    (set! acc (cons w acc))
+    (set! w (+ w 1))))
+(gc-heap)
 (gc-heap)
 (define base-kb (rss-kb))
 

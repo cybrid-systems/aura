@@ -604,6 +604,9 @@ std::uint64_t aura_jit_frames_active();
 // the sweep is reused by the same thread's next cons).
 extern "C" void aura_pair_slot_free(PairSlot* slot);
 extern "C" PairSlot* aura_pair_slot_take();
+extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size_t count);
+extern "C" void aura_pair_slot_pool_scavenge();
+extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_id);
 extern "C" void aura_pair_id_recycle(std::uint64_t id);
 std::uint64_t aura_pair_id_take_recycled();
 extern "C" void aura_pair_scope_release_to(TLarena* arena, TLarena::PairIdRec* stop);

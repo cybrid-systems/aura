@@ -5192,19 +5192,32 @@ bool Evaluator::reclaim_tw_incremental_step(
                         const std::size_t jit_n = std::min<std::size_t>(
                             static_cast<std::size_t>(aura_pair_jit_high_water() - jit_base),
                             jit_pair_marks.size());
+                        std::uint64_t highest_live_jit_id = 0;
+                        std::size_t jit_freed = 0;
                         for (std::size_t jx = 0; jx < jit_n; ++jx) {
-                            if (jit_pair_marks.is_live(jx))
-                                continue;
                             const std::size_t id = static_cast<std::size_t>(jit_base) + jx;
+                            if (jit_pair_marks.is_live(jx)) {
+                                highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
+                                continue;
+                            }
                             PairSlot* jit_slot = g_pair_slots[id];
                             if (!jit_slot)
                                 continue;
-                            if (g_pair_slots.load_tenant(id) != capability_tenant_id_)
+                            if (g_pair_slots.load_tenant(id) != capability_tenant_id_) {
+                                highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                                 continue;
+                            }
                             if (g_pair_slots.release(id, jit_slot)) {
                                 aura_pair_slot_free(jit_slot);
                                 aura_pair_id_recycle(id);
+                                ++jit_freed;
+                            } else {
+                                highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                             }
+                        }
+                        if (!st.minor_cycle && jit_freed >= 32768) {
+                            aura_pair_scavenge_jit_segments(highest_live_jit_id);
+                            aura_pair_slot_pool_scavenge();
                         }
                         if (!st.minor_cycle) {
                             (void)aura_jit_string_pool_release_unmarked_range(
@@ -5260,7 +5273,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 ++file_heap_reclaim_runs_;
 
                 std::vector<std::pair<void*, void*>> native_fins;
-                {
+                if (!st.minor_cycle) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     auto& opaque_marks = st.marks.marks<HeapKind::Opaque>();
                     ffi_runtime_.keep_newborn_opaques(opaque_marks.mut_span(), st.opaque_gen,
@@ -5268,6 +5281,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     ffi_runtime_.mark_live_view_owners(opaque_marks.mut_span());
                     native_fins =
                         ffi_runtime_.take_unreachable_handles(opaque_heap_, opaque_marks.span());
+                    (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, opaque_marks.span());
                 }
                 for (const auto& fp : native_fins)
                     FFIRuntime::run_native_finalizer(fp.first, fp.second);

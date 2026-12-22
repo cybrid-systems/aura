@@ -6,10 +6,10 @@
 
 #include "test_harness.hpp"
 
+#include "compiler/gc_heap_registry.hh"
 #include "core/asan_annotations.hh"
 #include "core/region_heap.hh"
 #include "core/request_arena.hh"
-#include "compiler/gc_heap_registry.hh"
 
 #include <algorithm>
 #include <array>
@@ -26,12 +26,10 @@ import std;
 import aura.compiler.evaluator;
 import aura.compiler.value;
 
-#include "compiler/cell_heap.hh"
-
 namespace {
 
-using aura::compiler::CellHeap;
-using aura::compiler::CellSlotId;
+using CellHeap = std::remove_cvref_t<decltype(std::declval<aura::compiler::Evaluator&>().cells())>;
+using aura::compiler::Mark;
 using aura::compiler::Pair;
 using aura::compiler::PairHeap;
 using aura::compiler::types::make_int;
@@ -221,8 +219,7 @@ void test_cell_heap_slab_poison() {
     CHECK(!aura::asan::address_is_poisoned(&blk->v[1]), "CellHeap live slot is unpoisoned");
 
     // Reclaim slot 1 via reclaim_unmarked_cells
-    std::array<aura::compiler::Mark, 3> seen{aura::compiler::Mark::Old, aura::compiler::Mark::Dead,
-                                             aura::compiler::Mark::Old};
+    std::array<Mark, 3> seen{Mark::Old, Mark::Dead, Mark::Old};
     std::vector<std::size_t> reuse;
     (void)heap.reclaim_unmarked_cells(seen.data(), seen.size(), reuse,
                                       [](std::size_t) { return false; });
@@ -240,8 +237,9 @@ void test_cell_heap_slab_poison() {
     heap.clear_slot_freelist(1);
     CHECK(!aura::asan::address_is_poisoned(&blk->v[1]),
           "CellHeap slot 1 unpoisoned after clear_slot_freelist");
-    CHECK(heap.store_slot(CellSlotId::from_size(1), make_int(222)),
-          "CellHeap store_slot succeeds on revived slot 1");
+    heap[1] = make_int(222);
+    CHECK(static_cast<aura::compiler::types::EvalValue>(heap[1]).val == make_int(222).val,
+          "CellHeap store succeeds on revived slot 1");
 
 #if AURA_ASAN_ENABLED
     CHECK(expect_asan_use_after_poison("CellHeap slab UAF",
@@ -269,8 +267,7 @@ void test_pair_heap_slab_poison() {
     CHECK(!aura::asan::address_is_poisoned(&blk->entries[1]), "PairHeap live slot is unpoisoned");
 
     // Reclaim slot 1 via reclaim_unmarked_pairs
-    std::array<aura::compiler::Mark, 3> seen{aura::compiler::Mark::Old, aura::compiler::Mark::Dead,
-                                             aura::compiler::Mark::Old};
+    std::array<Mark, 3> seen{Mark::Old, Mark::Dead, Mark::Old};
     std::vector<std::size_t> reuse;
     (void)heap.reclaim_unmarked_pairs(seen.data(), seen.size(), reuse, [](std::size_t) {});
     CHECK(reuse.size() == 1 && reuse[0] == 1, "PairHeap reclaimed unmarked slot 1");
