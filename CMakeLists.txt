@@ -3810,6 +3810,11 @@ add_dependencies(all_test_issue_targets test_while_loop_tier)
 aura_add_issue_test(test_gc_survival_window)
 aura_issue_test_link_light(test_gc_survival_window)
 add_dependencies(all_test_issue_targets test_gc_survival_window)
+
+# Issue #6163: lock-free PairTlab fast path.
+aura_add_issue_test(test_pair_tlab_lockfree)
+aura_issue_test_link_light(test_pair_tlab_lockfree)
+add_dependencies(all_test_issue_targets test_pair_tlab_lockfree)
 # Issue #6131: JIT pair root stack overflow visibility + conservative fallback.
 aura_add_issue_test(test_pair_roots_overflow)
 aura_issue_test_link_light(test_pair_roots_overflow)

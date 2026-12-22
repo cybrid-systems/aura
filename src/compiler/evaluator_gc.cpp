@@ -5218,6 +5218,23 @@ namespace {
         };
         std::array<Entry, 4> entries{};
         std::size_t count = 0;
+        // Issue #6163: fast-path cache for the owning thread's current
+        // (Evaluator, instance) TLAB node and WorkerTlabContext. The node is
+        // still owned by entries[] (shared_ptr), so eviction/replacement must
+        // clear these raw pointers before dropping the old shared_ptr.
+        const Evaluator* fast_eval = nullptr;
+        std::uint64_t fast_instance = 0;
+        PairTlabNode* fast_node = nullptr;
+        ::aura::compiler::WorkerTlabContext* fast_ctx = nullptr;
+
+        void clear_fast_if(PairTlabNode* old) noexcept {
+            if (fast_node != old)
+                return;
+            fast_eval = nullptr;
+            fast_instance = 0;
+            fast_node = nullptr;
+            fast_ctx = nullptr;
+        }
 
         ~PairTlabTls5740() {
             for (std::size_t idx = 0; idx < count; ++idx) {
@@ -5232,7 +5249,9 @@ namespace {
                     if (entries[idx].node &&
                         !entries[idx].node->detached.load(std::memory_order_acquire))
                         return entries[idx].node.get();
+                    auto* old = entries[idx].node.get();
                     entries[idx].node = reg.register_node();
+                    clear_fast_if(old);
                     return entries[idx].node.get();
                 }
             }
@@ -5242,11 +5261,35 @@ namespace {
                 entries[count++] = Entry{eval, std::move(node)};
             } else {
                 // Evict slot 0 safely.
+                auto* old = entries[0].node.get();
                 if (entries[0].node)
                     entries[0].node->thread_exited.store(true, std::memory_order_release);
                 entries[0] = Entry{eval, std::move(node)};
+                clear_fast_if(old);
             }
             return raw;
+        }
+
+        [[nodiscard]] PairTlabNode* get_fast(const Evaluator* eval, std::uint64_t instance,
+                                             PairTlabRegistry& reg) {
+            if (fast_node != nullptr && fast_eval == eval && fast_instance == instance &&
+                !fast_node->detached.load(std::memory_order_relaxed)) {
+                if (fast_ctx == nullptr || fast_ctx->owner != eval ||
+                    fast_ctx->instance != instance) {
+                    fast_ctx = &::aura::compiler::worker_tlab_context(eval, instance);
+                    fast_ctx->pair_tlab_node = fast_node;
+                } else if (fast_ctx->pair_tlab_node != fast_node) {
+                    fast_ctx->pair_tlab_node = fast_node;
+                }
+                return fast_node;
+            }
+            PairTlabNode* node = get_or_create(eval, reg);
+            fast_eval = eval;
+            fast_instance = instance;
+            fast_node = node;
+            fast_ctx = &::aura::compiler::worker_tlab_context(eval, instance);
+            fast_ctx->pair_tlab_node = node;
+            return node;
         }
     };
 
@@ -8052,8 +8095,29 @@ namespace {
     const EvalPairFieldInstall g_eval_pair_field_install{};
 } // namespace
 
+// Issue #6163: PairTlab fast-path lockless drain contract.
+//
+// mint_pair's owner-thread fast path bumps cur_id / pops free_buf directly and
+// never takes PairTlabNode::busy; drain_all_pair_tlabs_locked therefore runs
+// only where no owner thread can be inside that fast path. Audited callsites:
+//  - reclaim_file_mode_unreachable / reclaim_tw_unreachable: tree/IR reclaim
+//    holds the TwStw epoch or aura_host_gc_begin + sweep gate, so mutator
+//    bodies are parked before the alloc lock and this drain.
+//  - reclaim_tw_step_incremental (cycle start and pair sweep): whole slice is
+//    inside TwStw; inc_gc_starting_ additionally blocks refill until active
+//    switch.
+//  - gc-heap-reset! / abandon_file_heap_freelists / Evaluator::reset /
+//    destructor: caller has exclusive workspace/heap locks or is quiescent
+//    teardown; destructive GC refuses inside a fiber and fiber bodies are
+//    joined before teardown.
+//  - restore_panic_checkpoint / note_file_heap_truncated: panic recovery holds
+//    destructive GC defer and runs with the faulting evaluation stopped; the
+//    truncate is the same quiescent point as the pre-#6163 lock-protected path.
+// pair_tlab_epoch_ is advanced before any reset; the fast path acquire-loads
+// it on every allocation, so a resumed owner discards its stale cached slice.
 void Evaluator::drain_all_pair_tlabs_locked() noexcept {
     const auto next_epoch = pair_tlab_epoch_.fetch_add(1, std::memory_order_acq_rel) + 1;
+    contract_assert(pair_tlab_epoch_.load(std::memory_order_relaxed) == next_epoch);
     const auto voidv = types::make_void();
     const auto cur_size = pairs_.size();
     pair_tlab_registry_.drain_all(
@@ -8148,11 +8212,15 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     // alloc_storage_lock_ only once every 256 pairs on refill.
     if (gc_tlab_enabled_5740() && !inc_gc_starting_.load(std::memory_order_relaxed) &&
         (!check_quota || !prim_heap_quota_pairs_active())) {
-        PairTlabNode* tlab = tls_pair_tlab_5740.get_or_create(this, pair_tlab_registry_);
-        ::aura::compiler::worker_tlab_context(this, instance_id_).pair_tlab_node = tlab;
+        PairTlabNode* tlab = tls_pair_tlab_5740.get_fast(this, instance_id_, pair_tlab_registry_);
+        AURA_HOT_CONTRACT(tlab != nullptr);
         const bool tlab_stamps = tenant_stamps_observable();
         const auto tlab_want_stamp = tlab_stamps ? capability_tenant_id_ + 1 : 0;
-        tlab->lock();
+        // Issue #6163: the owner thread fast path bumps/freelist-pops without
+        // taking PairTlabNode::busy. drain_all_pair_tlabs_locked runs at
+        // mutator-quiescent points (TW/IR STW or destructive reset/teardown
+        // with exclusive workspace/heap locks) and advances pair_tlab_epoch_;
+        // the epoch check below invalidates any cached slice after a drain.
         if (!tlab->detached.load(std::memory_order_relaxed)) {
             const auto cur_epoch = pair_tlab_epoch_.load(std::memory_order_acquire);
             if (tlab->epoch == cur_epoch &&
@@ -8167,7 +8235,6 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                     if (pace_shared)
                         ++tlab->pending_shared_allocs;
                     ++tlab->pending_tlab_hits;
-                    tlab->unlock();
                     if (req_frame != nullptr) {
                         req_frame->push_slot(req_frame->pairs_head, id);
                         req_frame->note_alloc(sizeof(Pair));
@@ -8185,7 +8252,6 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                     if (pace_shared)
                         ++tlab->pending_shared_allocs;
                     ++tlab->pending_tlab_hits;
-                    tlab->unlock();
                     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
                         inc_gc_note_pair_reuse(id);
                     if (req_frame != nullptr) {
@@ -8197,14 +8263,12 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                 }
             }
             // Refill TLAB under alloc_storage_lock_ (once per 256 pairs).
-            // Lock order: release tlab->busy before acquiring alloc_storage_lock_
-            // to match drain_all_pair_tlabs_locked (alloc_storage_lock_ -> reg_mu_ -> tlab->busy).
-            tlab->unlock();
+            // The node is owner-only on the fast path; the refill shares only
+            // the alloc_storage_lock_ and refreshes the epoch for later drains.
             {
                 std::scoped_lock lock(alloc_storage_lock_);
                 if (!inc_gc_starting_.load(std::memory_order_relaxed) &&
                     (!check_quota || !prim_heap_quota_pairs_active())) {
-                    tlab->lock();
                     if (!tlab->detached.load(std::memory_order_relaxed)) {
                         const bool refill_stamps = tenant_stamps_observable();
                         const auto refill_stamp = refill_stamps ? capability_tenant_id_ + 1 : 0;
@@ -8283,7 +8347,6 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                             if (pace_shared)
                                 ++tlab->pending_shared_allocs;
                             ++tlab->pending_tlab_hits;
-                            tlab->unlock();
                             if (req_frame != nullptr) {
                                 req_frame->push_slot(req_frame->pairs_head, id);
                                 req_frame->note_alloc(sizeof(Pair));
@@ -8327,7 +8390,6 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                                 if (pace_shared)
                                     ++tlab->pending_shared_allocs;
                                 ++tlab->pending_tlab_hits;
-                                tlab->unlock();
                                 if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
                                     inc_gc_note_pair_reuse(id);
                                 if (req_frame != nullptr) {
@@ -8340,11 +8402,8 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
                             }
                         }
                     }
-                    tlab->unlock();
                 }
             }
-        } else {
-            tlab->unlock();
         }
     }
 
