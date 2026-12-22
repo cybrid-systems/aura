@@ -82,7 +82,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 HEAP = ROOT / "src" / "compiler" / "locked_string_heap.hh"
-GC = ROOT / "src" / "compiler" / "evaluator_gc.cpp"
+GC_PARTS = [
+    ROOT / "src" / "compiler" / "gc_marker.hh",
+    ROOT / "src" / "compiler" / "gc_marker.cpp",
+    ROOT / "src" / "compiler" / "evaluator_gc.cpp",
+]
 IXX = ROOT / "src" / "compiler" / "evaluator.ixx"
 IR_IXX = ROOT / "src" / "compiler" / "ir_executor.ixx"
 IR_IMPL = ROOT / "src" / "compiler" / "ir_executor_impl.cpp"
@@ -111,7 +115,7 @@ def _between(text: str, start: str, end: str) -> str:
 
 def main() -> int:
     heap = HEAP.read_text()
-    gc = GC.read_text()
+    gc = "\n".join(p.read_text() for p in GC_PARTS)
     ixx = IXX.read_text()
     ir_ixx = IR_IXX.read_text()
     ir_impl = IR_IMPL.read_text()

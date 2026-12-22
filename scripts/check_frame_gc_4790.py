@@ -89,7 +89,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 ENV = ROOT / "src" / "compiler" / "evaluator_env.cpp"
-GC = ROOT / "src" / "compiler" / "evaluator_gc.cpp"
+GC = ROOT / "src" / "compiler" / "gc_marker.cpp"
 ARENA = ROOT / "src" / "compiler" / "env_frame_arena.hh"
 TST = ROOT / "tests" / "compiler" / "test_envframe_epoch_batch.cpp"
 BUILD = ROOT / "build.py"

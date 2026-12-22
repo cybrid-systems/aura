@@ -9,6 +9,7 @@
 
 #include "test_harness.hpp"
 #include "core/region_heap.hh"
+#include "compiler/gc_heap_registry.hh"
 
 #include <fstream>
 #include <print>
@@ -200,8 +201,8 @@ static void ac7_gc_slab_header_and_empty_block_reclaim() {
 
     PairHeap big;
     big.resize(8192);
-    std::vector<std::uint8_t> seen(8192, 0);
-    seen[4096] = 1;
+    std::vector<aura::compiler::Mark> seen(8192, aura::compiler::Mark::Dead);
+    seen[4096] = aura::compiler::Mark::Old;
     std::vector<std::size_t> reuse;
     std::size_t keep = 0;
     const auto live =
@@ -227,8 +228,8 @@ static void ac7_gc_slab_header_and_empty_block_reclaim() {
     auto& ev = cs.evaluator();
     auto& cells = ev.cells();
     cells.resize(8192);
-    std::vector<std::uint8_t> seen_cells(8192, 0);
-    seen_cells[4096] = 1;
+    std::vector<aura::compiler::Mark> seen_cells(8192, aura::compiler::Mark::Dead);
+    seen_cells[4096] = aura::compiler::Mark::Old;
     std::vector<std::size_t> cell_reuse;
     const auto live_cells = cells.reclaim_unmarked_cells(seen_cells.data(), 8192, cell_reuse,
                                                          [](std::size_t) { return false; });

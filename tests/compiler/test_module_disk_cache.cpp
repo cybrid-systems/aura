@@ -14,8 +14,11 @@
 #include "core/runtime_config.hh"
 #include "test_harness.hpp"
 
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <print>
@@ -84,17 +87,22 @@ static std::size_t count_cache_files(const std::string& dir) {
 }
 
 // One require + call in a fresh service; returns the captured stdout.
-static std::string load_and_call(const std::string& mod_dir, const std::string& call) {
+static std::string load_named_and_call(const std::string& mod_dir, const std::string& name,
+                                       const std::string& call) {
     ::aura::config::test_setenv("AURA_PATH", mod_dir.c_str(), 1);
     CompilerService cs;
     std::string out = with_stdout_capture([&] {
-        auto req = cs.eval("(require \"diskmod\" all:)");
+        auto req = cs.eval("(require \"" + name + "\" all:)");
         if (!req || (is_error(*req) && !is_string(*req)))
             return;
         (void)cs.eval(call);
     });
     ::aura::config::test_unsetenv("AURA_PATH");
     return out;
+}
+
+static std::string load_and_call(const std::string& mod_dir, const std::string& call) {
+    return load_named_and_call(mod_dir, "diskmod", call);
 }
 
 static const char* kBodyV1 = R"((export dm-helper dm-add)
@@ -301,6 +309,119 @@ static void ac_i2_macro_and_corrupt_fallback(const std::string& cache_dir,
     CHECK(post_warm.find("42") != std::string::npos, "I2 rewritten v7 cache hits cleanly");
 }
 
+// Issue #6138: trailing content checksum. Any byte flip, tail truncation,
+// partial overwrite or old-version header must be rejected as corrupt and
+// fall back to the source parse path, then rewrite a valid v8 cache.
+static std::string find_mod_cache_file(const std::string& cache_dir, const std::string& needle) {
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(cache_dir, ec)) {
+        if (!e.is_regular_file() || e.path().extension() != ".abfc")
+            continue;
+        const auto name = e.path().filename().string();
+        if (name.find(needle) != std::string::npos)
+            return e.path().string();
+    }
+    return {};
+}
+
+static std::string read_bytes(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+static bool write_bytes(const std::string& path, const std::string& bytes) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out)
+        return false;
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    return out.good();
+}
+
+static void ac_6138_checksum_corruption_fallback(const std::string& cache_dir,
+                                                 const std::string& mod_dir) {
+    std::println("\n--- #6138: .abfc checksum corruption / old-version fallback ---");
+    const char* body = R"((export cs-add cs-msg)
+(define (cs-add a b) (+ a b 9))
+(define (cs-msg) "checksum-ok")
+)";
+    CHECK(write_mod(mod_dir, "csmod.aura", body), "6138: write checksum module");
+    const std::string call =
+        "(begin (display (cs-add 2 3)) (display \":\") (display (cs-msg)) (newline))";
+    const std::string expected = "14:checksum-ok";
+
+    const std::size_t before = count_cache_files(cache_dir);
+    const std::string cold = load_named_and_call(mod_dir, "csmod", call);
+    CHECK(cold.find(expected) != std::string::npos, "6138: cold module output");
+    const std::size_t after_cold = count_cache_files(cache_dir);
+    CHECK(after_cold == before + 1, "6138: cold require writes one .abfc");
+    const std::string path = find_mod_cache_file(cache_dir, "csmod");
+    CHECK(!path.empty(), "6138: located csmod .abfc");
+    if (path.empty())
+        return;
+    const std::string valid_bytes = read_bytes(path);
+    CHECK(valid_bytes.size() > 80, "6138: cache file has v8 payload + checksum trailer");
+    if (valid_bytes.size() <= 80)
+        return;
+
+    auto assert_recovered = [&](const char* label) {
+        const std::string recovered = load_named_and_call(mod_dir, "csmod", call);
+        CHECK(recovered.find(expected) != std::string::npos,
+              std::string("6138: ") + label + " falls back to source");
+        const std::string rewritten = read_bytes(path);
+        CHECK(rewritten.size() > 80, std::string("6138: ") + label + " rewrites cache");
+        std::uint32_t ver = 0;
+        if (rewritten.size() >= 52) {
+            std::memcpy(&ver, rewritten.data() + 48, sizeof(ver));
+        }
+        CHECK(ver == 8, std::string("6138: ") + label + " rewritten cache is v8");
+        const std::size_t warm_before = count_cache_files(cache_dir);
+        const std::string warm = load_named_and_call(mod_dir, "csmod", call);
+        CHECK(warm.find(expected) != std::string::npos,
+              std::string("6138: ") + label + " warm load after rewrite");
+        CHECK(count_cache_files(cache_dir) == warm_before,
+              std::string("6138: ") + label + " warm hit does not rewrite");
+    };
+
+    // 1) Random byte flip (deterministic PRNG, inside the file payload).
+    {
+        std::string bad = valid_bytes;
+        std::uint32_t rng = 0x6138u;
+        rng = rng * 1664525u + 1013904223u;
+        const std::size_t lo = 72;
+        const std::size_t hi = bad.size() > 9 ? bad.size() - 9 : lo;
+        const std::size_t idx = lo + (rng % (hi > lo ? (hi - lo + 1) : 1));
+        bad[idx] = static_cast<char>(static_cast<unsigned char>(bad[idx]) ^ 0x5Au);
+        CHECK(write_bytes(path, bad), "6138: write flipped-byte cache");
+        assert_recovered("byte flip");
+    }
+    // 2) Tail truncation.
+    {
+        std::string bad = valid_bytes.substr(0, valid_bytes.size() - 16);
+        CHECK(write_bytes(path, bad), "6138: write truncated cache");
+        assert_recovered("tail truncation");
+    }
+    // 3) Partial overwrite in the middle.
+    {
+        std::string bad = valid_bytes;
+        const std::size_t off = std::max<std::size_t>(72, bad.size() / 3);
+        if (off < bad.size()) {
+            const std::size_t n = std::min<std::size_t>(24, bad.size() - off);
+            for (std::size_t i = 0; i < n; ++i)
+                bad[off + i] = static_cast<char>(0xAA);
+        }
+        CHECK(write_bytes(path, bad), "6138: write partially overwritten cache");
+        assert_recovered("partial overwrite");
+    }
+    // 4) Old v7 header invalidates and rebuilds.
+    {
+        std::string old = valid_bytes;
+        const std::uint32_t old_version = 7;
+        std::memcpy(old.data() + 48, &old_version, sizeof(old_version));
+        CHECK(write_bytes(path, old), "6138: write old-version cache");
+        assert_recovered("old version");
+    }
+}
+
 } // namespace
 
 int run_test_module_disk_cache() {
@@ -323,6 +444,11 @@ int run_test_module_disk_cache() {
     ac_deep_path_hits_cache(modules_dir);
     ac_i2_zero_function_module_caches(modules_dir, mod_dir);
     ac_i2_macro_and_corrupt_fallback(modules_dir, mod_dir);
+    // Issue #6138: exercise loose .abfc directly (the .abfb super-bundle
+    // otherwise serves a valid co-load slice and masks loose-cache damage).
+    ::aura::config::test_setenv("AURA_SUPER_BUNDLE", "0", 1);
+    ac_6138_checksum_corruption_fallback(modules_dir, mod_dir);
+    ::aura::config::test_unsetenv("AURA_SUPER_BUNDLE");
     ::aura::config::test_unsetenv("XDG_CACHE_HOME");
     std::error_code ec;
     std::filesystem::remove_all(cache_dir, ec);

@@ -94,7 +94,9 @@ int cache_validate_header(const void* h, std::uint64_t file_size) {
     // v6 names every function in an IR bundle owner#pos; v5 cannot be
     // reconstructed into a whole bundle on a warm require.
     // v7 adds extended FlatAST columns + compact binary IR (#6100).
-    if (ch->version < 1 || ch->version > 7)
+    // v8 appends the trailing content checksum (#6138); open_cache only
+    // accepts v8 and rebuilds older cache files from source.
+    if (ch->version < 1 || ch->version > 8)
         return -2;
     if (ch->num_nodes == 0 || ch->num_nodes > 10000000)
         return -3;

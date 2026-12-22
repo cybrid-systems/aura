@@ -35,7 +35,7 @@ def main() -> int:
         if n not in hay:
             fails.append(f"{label}: missing {n!r}")
 
-    gc = _read("src/compiler/evaluator_gc.cpp")
+    gc = _read("src/compiler/gc_roots.cpp") + "\n" + _read("src/compiler/evaluator_gc.cpp")
     met = _read("src/compiler/observability_metrics.h")
     ixx = _read("src/compiler/evaluator.ixx")
     test = _read("tests/compiler/test_gc_closures_mtx_flush_sweep.cpp")

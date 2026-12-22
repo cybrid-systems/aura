@@ -8,6 +8,7 @@ module;
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include "../reflect/cache_format.h"
+#include "../compiler/hash_meta.h"
 
 module aura.compiler.cache;
 import std;
@@ -22,6 +23,8 @@ using namespace aura::ast;
 namespace {
 
     constexpr std::uint32_t kCacheVersionV7 = 7;
+    constexpr std::uint32_t kCacheVersionV8 = 8; // Issue #6138: trailing checksum
+    constexpr std::size_t kAbFcChecksumSize = sizeof(std::uint64_t);
     constexpr std::uint32_t kV7AstExtMagic = 0x39545341u; // "AST9" (#6103 fingerprints)
     constexpr std::uint32_t kV7IrMagic = 0x38565249u;     // "IRV8"
     constexpr std::uint32_t kV7FlagExpandedAst = 1u << 0;
@@ -111,6 +114,134 @@ namespace {
     template <typename T> inline void append_pod(std::vector<std::uint8_t>& out, const T& v) {
         static_assert(std::is_trivially_copyable_v<T>);
         append_bytes(out, &v, sizeof(T));
+    }
+
+    // Issue #6138: content checksum over the full .abfc payload (header +
+    // all sections + padding). The trailer stores it as the final 8 bytes.
+    // Four independent lanes process 32 bytes per iteration so the warm-load
+    // scan is a single sequential pass at memory bandwidth; it catches bit
+    // flips, truncation and overwrite of any byte before the trailer.
+    class AbFcHasher {
+    public:
+        static constexpr std::uint64_t kPrime0 = 0x9E3779B185EBCA87ull;
+        static constexpr std::uint64_t kPrime1 = 0xC2B2AE3D27D4EB4Full;
+        static constexpr std::uint64_t kPrime2 = 0x165667B19E3779F9ull;
+        static constexpr std::uint64_t kPrime3 = 0x85EBCA77C2B2AE63ull;
+        static constexpr std::uint64_t kFinal0 = 0xFF51AFD7ED558CCDull;
+        static constexpr std::uint64_t kFinal1 = 0xC4CEB9FE1A85EC53ull;
+
+        void update(const std::uint8_t* data, std::size_t len) noexcept {
+            while (tail_len_ != 0 && len != 0) {
+                tail_[tail_len_++] = *data++;
+                --len;
+                if (tail_len_ == sizeof(tail_)) {
+                    process_block(tail_.data());
+                    tail_len_ = 0;
+                }
+            }
+            while (len >= 32) {
+                process_block(data);
+                data += 32;
+                len -= 32;
+            }
+            while (len != 0) {
+                tail_[tail_len_++] = *data++;
+                --len;
+            }
+        }
+
+        [[nodiscard]] std::uint64_t finish() noexcept {
+            if (tail_len_ != 0) {
+                for (std::size_t i = 0; i < tail_len_; ++i) {
+                    lane0_ ^= tail_[i];
+                    lane0_ *= kPrime0;
+                }
+            }
+            std::uint64_t hash = lane0_ ^ ((lane1_ << 13u) | (lane1_ >> 51u)) ^
+                                 ((lane2_ << 29u) | (lane2_ >> 35u)) ^
+                                 ((lane3_ << 47u) | (lane3_ >> 17u));
+            hash ^= hash >> 33u;
+            hash *= kFinal0;
+            hash ^= hash >> 33u;
+            hash *= kFinal1;
+            hash ^= hash >> 29u;
+            return hash;
+        }
+
+    private:
+        void process_block(const std::uint8_t* block) noexcept {
+            std::uint64_t w0 = 0;
+            std::uint64_t w1 = 0;
+            std::uint64_t w2 = 0;
+            std::uint64_t w3 = 0;
+            std::memcpy(&w0, block, 8);
+            std::memcpy(&w1, block + 8, 8);
+            std::memcpy(&w2, block + 16, 8);
+            std::memcpy(&w3, block + 24, 8);
+            lane0_ = (lane0_ ^ w0) * kPrime0;
+            lane1_ = (lane1_ ^ w1) * kPrime1;
+            lane2_ = (lane2_ ^ w2) * kPrime2;
+            lane3_ = (lane3_ ^ w3) * kPrime3;
+        }
+
+        std::uint64_t lane0_ = 0x243F6A8885A308D3ull;
+        std::uint64_t lane1_ = 0x13198A2E03707344ull;
+        std::uint64_t lane2_ = 0xA4093822299F31D0ull;
+        std::uint64_t lane3_ = 0x082EFA98EC4E6C89ull;
+        std::array<std::uint8_t, 32> tail_{};
+        std::size_t tail_len_ = 0;
+    };
+
+    bool verify_abfc_checksum(const void* data, std::size_t size) noexcept {
+        if (data == nullptr || size < sizeof(CacheHeader) + kAbFcChecksumSize)
+            return false;
+        const auto* bytes = static_cast<const std::uint8_t*>(data);
+        const std::size_t content_size = size - kAbFcChecksumSize;
+        std::uint64_t stored = 0;
+        std::memcpy(&stored, bytes + content_size, sizeof(stored));
+        AbFcHasher hasher;
+        hasher.update(bytes, content_size);
+        return stored == hasher.finish();
+    }
+
+    bool write_abfc_checksum(int fd, std::uint64_t content_size) {
+        AbFcHasher hasher;
+        std::array<std::uint8_t, std::size_t{64} * 1024> buf{};
+        std::uint64_t off = 0;
+        while (off < content_size) {
+            const auto want =
+                static_cast<std::size_t>(std::min<std::uint64_t>(buf.size(), content_size - off));
+            std::size_t done = 0;
+            while (done < want) {
+                const ssize_t got =
+                    ::pread(fd, buf.data() + done, want - done, static_cast<off_t>(off + done));
+                if (got < 0) {
+                    if (errno == EINTR)
+                        continue;
+                    return false;
+                }
+                if (got == 0)
+                    return false;
+                done += static_cast<std::size_t>(got);
+            }
+            hasher.update(buf.data(), want);
+            off += want;
+        }
+        const std::uint64_t hash = hasher.finish();
+        std::size_t done = 0;
+        while (done < sizeof(hash)) {
+            const auto w = ::pwrite(fd, reinterpret_cast<const char*>(&hash) + done,
+                                    sizeof(hash) - done, static_cast<off_t>(content_size + done));
+            if (w < 0) {
+                if (errno == EINTR)
+                    continue;
+                return false;
+            }
+            if (w == 0)
+                return false;
+            done += static_cast<std::size_t>(w);
+        }
+        return true;
     }
 
     inline void append_string(std::vector<std::uint8_t>& out, std::string_view s) {
@@ -668,7 +799,7 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
 
     CacheHeader header = {};
     std::memcpy(header.magic, "AURACACHE", 8);
-    header.version = kCacheVersionV7;
+    header.version = kCacheVersionV8;
     header.num_nodes = static_cast<std::uint32_t>(n);
     header.num_strings = static_cast<std::uint32_t>(stbl.strings.size());
     header.content_hash = static_cast<std::uint64_t>(root);
@@ -780,11 +911,15 @@ bool write_cache(const std::string& path, const FlatAST& flat, const StringPool&
         header.sig_size = sig_len;
     }
 
-    // Rewrite header with IR + sig offsets
+    // Rewrite header with IR + sig offsets. The checksum covers this final
+    // header too, so it is computed only after the rewrite.
+    const std::uint64_t content_end = cursor;
     header.ir_offset = ir_start;
     header.num_functions = has_ir ? 1u : 0u;
     put_at(0, &header, sizeof(header));
     if (!io_ok)
+        return false;
+    if (!write_abfc_checksum(tmp.fd, content_end))
         return false;
 
     if (::fsync(tmp.fd) != 0)
@@ -840,14 +975,18 @@ bool setup_pointers(MappedCache& cache) {
         cache.match_info_count_ = 0;
         return false;
     };
-    if (!cache.header_ || !cache.data_ || cache.header_->node_offset > cache.file_size_)
+    if (!cache.header_ || !cache.data_ ||
+        cache.file_size_ < sizeof(CacheHeader) + kAbFcChecksumSize)
+        return clear();
+    const std::uint64_t payload_end = cache.file_size_ - kAbFcChecksumSize;
+    if (cache.header_->node_offset > payload_end)
         return clear();
 
     const std::uint64_t n = cache.num_nodes_;
     const std::uint64_t node_off = cache.header_->node_offset;
-    std::uint64_t limit = cache.file_size_;
+    std::uint64_t limit = payload_end;
     const auto str_off = cache.header_->string_offset;
-    if (str_off > node_off && str_off <= cache.file_size_)
+    if (str_off > node_off && str_off <= payload_end)
         limit = str_off;
     if (n > (UINT64_MAX / 8))
         return clear();
@@ -1318,12 +1457,15 @@ bool MappedCache::load_ir_index() {
     if (header_->num_functions == 0)
         return true;
 
+    if (file_size_ < kAbFcChecksumSize)
+        return false;
+    const std::uint64_t payload_size = file_size_ - kAbFcChecksumSize;
     const auto off = static_cast<std::uint64_t>(header_->ir_offset);
-    const bool fits = off <= file_size_ && file_size_ - off >= 4;
+    const bool fits = off <= payload_size && payload_size - off >= 4;
     std::uint32_t ir_size = 0;
     if (fits)
         std::memcpy(&ir_size, static_cast<const char*>(data_) + off, 4);
-    if (!fits || ir_size < sizeof(V7IrHeader) || file_size_ - off - 4 < ir_size)
+    if (!fits || ir_size < sizeof(V7IrHeader) || payload_size - off - 4 < ir_size)
         return false;
 
     const auto* ir_data = static_cast<const std::uint8_t*>(data_) + off + 4;
@@ -1450,12 +1592,19 @@ bool MappedCache::load_ir() {
 
 bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t size,
                                    bool load_ir_now) {
-    if (data == nullptr || size < sizeof(CacheHeader))
+    if (data == nullptr || size < sizeof(CacheHeader) + kAbFcChecksumSize)
+        return false;
+    auto* hdr = static_cast<const CacheHeader*>(data);
+    // Version gate + content checksum run BEFORE section/structure validation
+    // (Issue #6138). Older v7 .abfc files invalidate and rebuild from source.
+    if (hdr->version != kCacheVersionV8)
+        return false;
+    if (!verify_abfc_checksum(data, size))
         return false;
     cache.data_ = data;
     cache.file_size_ = size;
-    auto* hdr = static_cast<const CacheHeader*>(data);
-    if (cache_validate_header(hdr, cache.file_size_) != 0 || hdr->version != kCacheVersionV7) {
+    const std::uint64_t payload_size = cache.file_size_ - kAbFcChecksumSize;
+    if (cache_validate_header(hdr, payload_size) != 0) {
         cache.data_ = nullptr;
         cache.file_size_ = 0;
         return false;
@@ -1472,8 +1621,8 @@ bool init_mapped_cache_from_buffer(MappedCache& cache, void* data, std::size_t s
     }
 
     // Wire up string table
-    std::uint64_t str_end = cache.file_size_;
-    if (hdr->ir_offset > hdr->string_offset && hdr->ir_offset <= cache.file_size_)
+    std::uint64_t str_end = payload_size;
+    if (hdr->ir_offset > hdr->string_offset && hdr->ir_offset <= payload_size)
         str_end = hdr->ir_offset;
     cache.string_section_end_ = str_end;
     if (hdr->num_strings > 0) {
@@ -1519,7 +1668,7 @@ MappedCache open_cache(const std::string& path, bool load_ir_now) {
     const bool regular = S_ISREG(st.st_mode);
     const bool owned = st.st_uid == static_cast<uid_t>(::geteuid());
     const bool priv = (st.st_mode & (S_IWGRP | S_IWOTH)) == 0;
-    const bool sized = st.st_size >= static_cast<off_t>(sizeof(CacheHeader));
+    const bool sized = st.st_size >= static_cast<off_t>(sizeof(CacheHeader) + kAbFcChecksumSize);
     if (!regular || !owned || !priv || !sized) {
         ::close(fd);
         return cache;
@@ -1549,7 +1698,7 @@ extern "C" int aura_open_readonly_nofollow(const char* path) noexcept {
 MappedCache open_cache_from_memory(const void* data, std::size_t size,
                                    std::shared_ptr<const void> backing_pin, bool load_ir_now) {
     MappedCache cache;
-    if (data == nullptr || size < sizeof(CacheHeader) || !backing_pin)
+    if (data == nullptr || size < sizeof(CacheHeader) + kAbFcChecksumSize || !backing_pin)
         return cache;
     cache.backing_pin_ = std::move(backing_pin);
     if (!init_mapped_cache_from_buffer(cache, const_cast<void*>(data), size, load_ir_now)) {

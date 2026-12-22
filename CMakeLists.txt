@@ -105,6 +105,8 @@ set(AURA_EVALUATOR_SOURCE_FILES
     src/compiler/evaluator_module_loader.cpp
     src/compiler/evaluator_workspace_tree.cpp
  src/compiler/evaluator_gc.cpp
+ src/compiler/gc_marker.cpp
+ src/compiler/gc_roots.cpp
  src/compiler/hotness.cpp
     src/compiler/adaptive_jit.cpp
     src/compiler/jit_disk_cache.cpp

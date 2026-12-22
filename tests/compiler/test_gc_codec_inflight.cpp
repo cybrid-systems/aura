@@ -413,7 +413,8 @@ void ac6009_to_6015_contracts() {
               fail_check - spawn_pos < 200,
           "6012: scheduler g_fiber_spawn <= 0 enters spawn_failed without thread fallback");
 
-    const auto gc = aura::test::aura_read_repo_file("src/compiler/evaluator_gc.cpp");
+    const auto gc = aura::test::aura_read_repo_file("src/compiler/evaluator_gc.cpp") +
+                    aura::test::aura_read_repo_file("src/compiler/gc_marker.hh");
     const auto fiber_mut =
         aura::test::aura_read_repo_file("src/compiler/evaluator_fiber_mutation.cpp");
     CHECK(jit_rt.find("aura_jit_string_pool_release_unmarked_range") != std::string::npos &&

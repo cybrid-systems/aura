@@ -118,8 +118,10 @@ static void ac4704_source_cite() {
               "[#4704] AC3 (gc-freeze) no longer writes the watermark field directly");
     }
 
-    const auto gc = read_source("src/compiler/evaluator_gc.cpp");
-    CHECK(!gc.empty(), "4704: src/compiler/evaluator_gc.cpp is readable");
+    const auto gc =
+        read_source("src/compiler/evaluator_gc.cpp") + read_source("src/compiler/gc_marker.cpp") +
+        read_source("src/compiler/gc_marker.hh") + read_source("src/compiler/gc_roots.cpp");
+    CHECK(!gc.empty(), "4704: GC sources are readable");
     CHECK(gc.find("gc_safe_closure_id_") == std::string::npos,
           "[#4704] AC1 the reclaim reads the watermark through the atomic accessor");
     CHECK(gc.find("gc_safe_closure_id()") != std::string::npos,

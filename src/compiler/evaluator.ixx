@@ -6744,7 +6744,7 @@ public:
     // Issue #2473: also takes shared_lock(closures_shards_[closures_shard_index(cid)].mu) for the
     // closures_ walk (heap_mutex_ alone does not serialize with
     // register_active_closure). Bumps gc_flush_closures_locked_total.
-    void flush_gc_roots(void* root_set_out);
+    void flush_gc_roots(void* root_set_out) pre(root_set_out != nullptr);
     // Total number of vector-heap entries that would be marked as roots.
     // Cheap (no allocation, just sizes + map iteration). Useful for
     // pre-GC metrics and for tests that want to verify root set
@@ -7670,6 +7670,10 @@ public:
     [[nodiscard]] bool reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                                               std::span<const types::EvalValue> held,
                                               TwSweepDeferred* deferred = nullptr);
+    // Issue #6138: gc_marker.cpp boundary helpers (IncGcState stays private
+    // to evaluator_gc.cpp; the moved full reclaims call these instead).
+    void note_inc_gc_pair_sweep_deferred() noexcept;
+    void trim_inc_gc_scratch_after_full_reclaim() noexcept;
     // Issue #4474: dynamic reclaim trigger window. Shared constexpr
     // constants so the defaults, the scaling, and the contracts cannot
     // drift apart; the post-conditions pin every reader/writer to the

@@ -158,17 +158,17 @@ public:
         auto thunk = [](const void* raw_src, RootVisitor& visitor) {
             static_cast<const T*>(raw_src)->enumerate_roots(visitor);
         };
-        std::unique_lock lock(mtx_);
+        const std::unique_lock lock(mtx_);
         AURA_GC_ROOT_CONTRACT_ASSERT(!contains_locked(key));
         AURA_GC_ROOT_CONTRACT_ASSERT(count_ < kMaxProviders);
-        entries_[count_++] = Entry{key, thunk, name};
+        entries_.at(count_++) = Entry{key, thunk, name};
     }
 
     void unregister_provider(const void* instance) AURA_GC_ROOT_PRE(instance != nullptr) {
-        std::unique_lock lock(mtx_);
+        const std::unique_lock lock(mtx_);
         std::size_t found = count_;
         for (std::size_t i = 0; i < count_; ++i) {
-            if (entries_[i].instance == instance) {
+            if (entries_.at(i).instance == instance) {
                 found = i;
                 break;
             }
@@ -176,52 +176,52 @@ public:
         AURA_GC_ROOT_CONTRACT_ASSERT(found < count_);
         // Preserve registration order when removing so diagnostics stay stable.
         for (std::size_t i = found + 1; i < count_; ++i)
-            entries_[i - 1] = entries_[i];
-        entries_[--count_] = Entry{};
+            entries_.at(i - 1) = entries_.at(i);
+        entries_.at(--count_) = Entry{};
     }
 
     void enumerate_all(RootVisitor& visitor) const {
         std::array<Entry, kMaxProviders> snapshot{};
-        std::size_t n = 0;
+        std::size_t count = 0;
         {
-            std::shared_lock lock(mtx_);
-            n = count_;
-            for (std::size_t i = 0; i < n; ++i)
-                snapshot[i] = entries_[i];
+            const std::shared_lock lock(mtx_);
+            count = count_;
+            for (std::size_t i = 0; i < count; ++i)
+                snapshot.at(i) = entries_.at(i);
         }
-        for (std::size_t i = 0; i < n; ++i)
-            snapshot[i].enumerate_fn(snapshot[i].instance, visitor);
+        for (std::size_t i = 0; i < count; ++i)
+            snapshot.at(i).enumerate_fn(snapshot.at(i).instance, visitor);
     }
 
     [[nodiscard]] std::size_t size() const noexcept {
-        std::shared_lock lock(mtx_);
+        const std::shared_lock lock(mtx_);
         return count_;
     }
 
     [[nodiscard]] bool contains(const void* instance) const noexcept {
         if (instance == nullptr)
             return false;
-        std::shared_lock lock(mtx_);
+        const std::shared_lock lock(mtx_);
         return contains_locked(instance);
     }
 
-    template <typename Fn> void for_each_name(const Fn& fn) const {
+    template <typename Fn> void for_each_name(const Fn& callback) const {
         std::array<const char*, kMaxProviders> names{};
-        std::size_t n = 0;
+        std::size_t count = 0;
         {
-            std::shared_lock lock(mtx_);
-            n = count_;
-            for (std::size_t i = 0; i < n; ++i)
-                names[i] = entries_[i].name;
+            const std::shared_lock lock(mtx_);
+            count = count_;
+            for (std::size_t i = 0; i < count; ++i)
+                names.at(i) = entries_.at(i).name;
         }
-        for (std::size_t i = 0; i < n; ++i)
-            fn(names[i]);
+        for (std::size_t i = 0; i < count; ++i)
+            callback(names.at(i));
     }
 
 private:
     [[nodiscard]] bool contains_locked(const void* instance) const noexcept {
         for (std::size_t i = 0; i < count_; ++i) {
-            if (entries_[i].instance == instance)
+            if (entries_.at(i).instance == instance)
                 return true;
         }
         return false;
@@ -282,13 +282,10 @@ struct RootNode {
     ThreadRootList* owner{nullptr};
 };
 
-struct ThreadRootList {
-    mutable std::mutex mtx{};
-    RootNode* head{nullptr};
-    std::uint32_t depth{0};
-
+class ThreadRootList {
+public:
     void link_head(RootNode& node) noexcept {
-        std::scoped_lock lock(mtx);
+        const std::scoped_lock lock(mtx);
         AURA_GC_ROOT_CONTRACT_ASSERT(node.owner == nullptr);
         node.expected_depth = depth;
         node.prev = nullptr;
@@ -301,7 +298,7 @@ struct ThreadRootList {
     }
 
     void unlink(RootNode& node) noexcept {
-        std::scoped_lock lock(mtx);
+        const std::scoped_lock lock(mtx);
         AURA_GC_ROOT_CONTRACT_ASSERT(node.owner == this);
         AURA_GC_ROOT_CONTRACT_ASSERT(depth > 0);
         if (node.prev == nullptr) {
@@ -311,9 +308,9 @@ struct ThreadRootList {
         } else {
             // Out-of-order unwind (e.g., a moved Rooted destroyed before a newer
             // handle): keep expected_depth exact for nodes closer to head.
-            for (RootNode* p = node.prev; p != nullptr; p = p->prev) {
-                AURA_GC_ROOT_CONTRACT_ASSERT(p->expected_depth > 0);
-                --p->expected_depth;
+            for (RootNode* cursor = node.prev; cursor != nullptr; cursor = cursor->prev) {
+                AURA_GC_ROOT_CONTRACT_ASSERT(cursor->expected_depth > 0);
+                --cursor->expected_depth;
             }
             node.prev->next = node.next;
         }
@@ -325,25 +322,25 @@ struct ThreadRootList {
         --depth;
     }
 
-    void relink_moved(RootNode& from, RootNode& to, const std::int64_t* new_raw_slots,
+    void relink_moved(RootNode& from, RootNode& target, const std::int64_t* new_raw_slots,
                       const std::atomic<std::int64_t>* new_atomic_slot,
                       std::uint32_t new_count) noexcept {
-        std::scoped_lock lock(mtx);
+        const std::scoped_lock lock(mtx);
         AURA_GC_ROOT_CONTRACT_ASSERT(from.owner == this);
-        AURA_GC_ROOT_CONTRACT_ASSERT(to.owner == nullptr);
-        to.raw_slots = new_raw_slots;
-        to.atomic_slot = new_atomic_slot;
-        to.count = new_count;
-        to.expected_depth = from.expected_depth;
-        to.prev = from.prev;
-        to.next = from.next;
-        to.owner = this;
-        if (to.prev != nullptr)
-            to.prev->next = &to;
+        AURA_GC_ROOT_CONTRACT_ASSERT(target.owner == nullptr);
+        target.raw_slots = new_raw_slots;
+        target.atomic_slot = new_atomic_slot;
+        target.count = new_count;
+        target.expected_depth = from.expected_depth;
+        target.prev = from.prev;
+        target.next = from.next;
+        target.owner = this;
+        if (target.prev != nullptr)
+            target.prev->next = &target;
         else
-            head = &to;
-        if (to.next != nullptr)
-            to.next->prev = &to;
+            head = &target;
+        if (target.next != nullptr)
+            target.next->prev = &target;
         from.raw_slots = nullptr;
         from.atomic_slot = nullptr;
         from.count = 0;
@@ -355,7 +352,7 @@ struct ThreadRootList {
 
     void rebind_raw(RootNode& node, const std::int64_t* new_slots,
                     std::uint32_t new_count) noexcept {
-        std::scoped_lock lock(mtx);
+        const std::scoped_lock lock(mtx);
         AURA_GC_ROOT_CONTRACT_ASSERT(node.owner == this);
         node.raw_slots = new_slots;
         node.atomic_slot = nullptr;
@@ -363,24 +360,30 @@ struct ThreadRootList {
     }
 
     [[nodiscard]] std::uint32_t current_depth() const noexcept {
-        std::scoped_lock lock(mtx);
+        const std::scoped_lock lock(mtx);
         return depth;
     }
 
-    void scan(void (*cb)(std::int64_t, void*), void* ud) const {
-        std::scoped_lock lock(mtx);
+    void scan(void (*callback)(std::int64_t, void*), void* user_data) const {
+        const std::scoped_lock lock(mtx);
         for (const RootNode* cur = head; cur != nullptr; cur = cur->next) {
             if (cur->atomic_slot != nullptr) {
-                cb(cur->atomic_slot->load(std::memory_order_acquire), ud);
+                callback(cur->atomic_slot->load(std::memory_order_acquire), user_data);
             } else if (cur->raw_slots != nullptr) {
-                for (std::uint32_t i = 0; i < cur->count; ++i) {
-                    const std::int64_t raw = std::atomic_ref<const std::int64_t>(cur->raw_slots[i])
-                                                 .load(std::memory_order_acquire);
-                    cb(raw, ud);
+                for (const std::int64_t& raw_slot :
+                     std::span<const std::int64_t>(cur->raw_slots, cur->count)) {
+                    const std::int64_t raw = std::atomic_ref<const std::int64_t>(raw_slot).load(
+                        std::memory_order_acquire);
+                    callback(raw, user_data);
                 }
             }
         }
     }
+
+private:
+    mutable std::mutex mtx{};
+    RootNode* head{nullptr};
+    std::uint32_t depth{0};
 };
 
 class GlobalRootSlotRegistry {
@@ -392,7 +395,7 @@ public:
 
     void register_list(ThreadRootList* list) {
         AURA_GC_ROOT_CONTRACT_ASSERT(list != nullptr);
-        std::scoped_lock lock(reg_mtx_);
+        const std::scoped_lock lock(reg_mtx_);
         for (const auto* existing : lists_) {
             if (existing == list)
                 return;
@@ -403,7 +406,7 @@ public:
     void unregister_list(ThreadRootList* list) noexcept {
         if (list == nullptr)
             return;
-        std::scoped_lock lock(reg_mtx_);
+        const std::scoped_lock lock(reg_mtx_);
         for (std::size_t i = 0; i < lists_.size(); ++i) {
             if (lists_[i] == list) {
                 lists_[i] = lists_.back();
@@ -413,16 +416,17 @@ public:
         }
     }
 
-    void scan_all(void (*cb)(std::int64_t, void*), void* ud) const {
-        if (cb == nullptr)
+    void scan_all(void (*callback)(std::int64_t, void*), void* user_data) const {
+        if (callback == nullptr)
             return;
-        std::scoped_lock lock(reg_mtx_);
+        const std::scoped_lock lock(reg_mtx_);
         for (const ThreadRootList* list : lists_)
-            list->scan(cb, ud);
+            list->scan(callback, user_data);
     }
 
     void enumerate_roots(RootVisitor& visitor) const {
-        scan_all([](std::int64_t raw, void* ud) { static_cast<RootVisitor*>(ud)->visit_raw(raw); },
+        scan_all([](std::int64_t raw,
+                    void* user_data) { static_cast<RootVisitor*>(user_data)->visit_raw(raw); },
                  &visitor);
     }
 
@@ -436,18 +440,22 @@ public:
     [[nodiscard]] static ThreadRootList& current_list() noexcept {
         if (ThreadRootList* bound = bound_list_slot(); bound != nullptr)
             return *bound;
-        struct ThreadLocalListGuard {
-            ThreadRootList list{};
-            ThreadLocalListGuard() { GlobalRootSlotRegistry::instance().register_list(&list); }
+        class ThreadLocalListGuard {
+        public:
+            ThreadLocalListGuard() { GlobalRootSlotRegistry::instance().register_list(&list_); }
             ~ThreadLocalListGuard() {
-                AURA_GC_ROOT_CONTRACT_ASSERT(list.current_depth() == 0);
-                GlobalRootSlotRegistry::instance().unregister_list(&list);
+                AURA_GC_ROOT_CONTRACT_ASSERT(list_.current_depth() == 0);
+                GlobalRootSlotRegistry::instance().unregister_list(&list_);
             }
             ThreadLocalListGuard(const ThreadLocalListGuard&) = delete;
             ThreadLocalListGuard& operator=(const ThreadLocalListGuard&) = delete;
+            [[nodiscard]] ThreadRootList& get() noexcept { return list_; }
+
+        private:
+            ThreadRootList list_{};
         };
-        thread_local ThreadLocalListGuard t_guard;
-        return t_guard.list;
+        thread_local ThreadLocalListGuard guard;
+        return guard.get();
     }
 
     [[nodiscard]] static std::uint32_t current_depth() noexcept {
@@ -481,8 +489,7 @@ public:
 
     ~Rooted() {
         if (node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == current);
+            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == &GlobalRootSlotRegistry::current_list());
             node_.owner->unlink(node_);
         }
     }
@@ -493,9 +500,10 @@ public:
     Rooted(Rooted&& other) noexcept
         : slot_(other.slot_.load(std::memory_order_acquire)) {
         if (other.node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner == current);
-            current->relink_moved(other.node_, node_, nullptr, &slot_, 1);
+            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner ==
+                                         &GlobalRootSlotRegistry::current_list());
+            GlobalRootSlotRegistry::current_list().relink_moved(other.node_, node_, nullptr, &slot_,
+                                                                1);
         }
     }
 
@@ -503,15 +511,15 @@ public:
         if (this == &other)
             return *this;
         if (node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == current);
+            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == &GlobalRootSlotRegistry::current_list());
             node_.owner->unlink(node_);
         }
         slot_.store(other.slot_.load(std::memory_order_acquire), std::memory_order_release);
         if (other.node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner == current);
-            current->relink_moved(other.node_, node_, nullptr, &slot_, 1);
+            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner ==
+                                         &GlobalRootSlotRegistry::current_list());
+            GlobalRootSlotRegistry::current_list().relink_moved(other.node_, node_, nullptr, &slot_,
+                                                                1);
         }
         return *this;
     }
@@ -531,7 +539,7 @@ public:
         return slot_.load(std::memory_order_acquire);
     }
 
-    [[nodiscard]] operator T() const noexcept { return get(); }
+    [[nodiscard]] explicit operator T() const noexcept { return get(); }
 
     [[nodiscard]] bool is_rooted() const noexcept { return node_.owner != nullptr; }
 
@@ -566,8 +574,7 @@ public:
 
     ~RootSpan() {
         if (node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == current);
+            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == &GlobalRootSlotRegistry::current_list());
             node_.owner->unlink(node_);
         }
     }
@@ -577,10 +584,10 @@ public:
 
     RootSpan(RootSpan&& other) noexcept {
         if (other.node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner == current);
-            current->relink_moved(other.node_, node_, other.node_.raw_slots, nullptr,
-                                  other.node_.count);
+            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner ==
+                                         &GlobalRootSlotRegistry::current_list());
+            GlobalRootSlotRegistry::current_list().relink_moved(
+                other.node_, node_, other.node_.raw_slots, nullptr, other.node_.count);
         }
     }
 
@@ -588,15 +595,14 @@ public:
         if (this == &other)
             return *this;
         if (node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == current);
+            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == &GlobalRootSlotRegistry::current_list());
             node_.owner->unlink(node_);
         }
         if (other.node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner == current);
-            current->relink_moved(other.node_, node_, other.node_.raw_slots, nullptr,
-                                  other.node_.count);
+            AURA_GC_ROOT_CONTRACT_ASSERT(other.node_.owner ==
+                                         &GlobalRootSlotRegistry::current_list());
+            GlobalRootSlotRegistry::current_list().relink_moved(
+                other.node_, node_, other.node_.raw_slots, nullptr, other.node_.count);
         }
         return *this;
     }
@@ -624,8 +630,7 @@ public:
 
     void reset() noexcept {
         if (node_.owner != nullptr) {
-            ThreadRootList* const current = &GlobalRootSlotRegistry::current_list();
-            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == current);
+            AURA_GC_ROOT_CONTRACT_ASSERT(node_.owner == &GlobalRootSlotRegistry::current_list());
             node_.owner->unlink(node_);
         }
         node_.raw_slots = nullptr;

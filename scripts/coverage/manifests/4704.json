@@ -33,7 +33,7 @@
     },
     {
       "ac": "AC1",
-      "path": "src/compiler/evaluator_gc.cpp",
+      "path": "src/compiler/gc_marker.cpp",
       "contains": [
         "gc_safe_closure_id()",
         "Issue #4704"

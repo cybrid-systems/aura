@@ -172,7 +172,7 @@ static void ac1_stress() {
 // ── AC2: source dual-lock ──
 static void ac2_source() {
     std::println("\n--- #2473 AC2: source shared/unique closures_mtx_ ---");
-    auto gc = read_file("src/compiler/evaluator_gc.cpp");
+    auto gc = read_file("src/compiler/gc_roots.cpp") + read_file("src/compiler/evaluator_gc.cpp");
     auto ixx = read_file("src/compiler/evaluator.ixx");
     auto met = read_file("src/compiler/observability_metrics.h");
     CHECK(!gc.empty(), "AC2: read evaluator_gc.cpp");
@@ -211,7 +211,7 @@ static void ac2_source() {
 // ── AC4: lock order documentation ──
 static void ac4_lock_order() {
     std::println("\n--- #2473 AC4: closures lock order ---");
-    auto gc = read_file("src/compiler/evaluator_gc.cpp");
+    auto gc = read_file("src/compiler/gc_roots.cpp") + read_file("src/compiler/evaluator_gc.cpp");
     // AuditScope Closures on both paths
     auto fpos = gc.find("void Evaluator::flush_gc_roots");
     auto spos = gc.find("Evaluator::CompactSweepResult Evaluator::compact_sweep");

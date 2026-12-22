@@ -27,7 +27,7 @@
     },
     {
       "ac": "AC3",
-      "path": "src/compiler/evaluator_gc.cpp",
+      "path": "src/compiler/gc_marker.cpp",
       "contains": [
         "Issue #5057 AC3: FILE mode marks capture frames exactly like the",
         "Issue #5057 AC3: reclaim the frames the mark did not reach",

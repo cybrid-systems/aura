@@ -783,7 +783,9 @@ static void ac4608_string_heap_reclaim() {
 
     // AC3: the source cite — the string heap is part of the mark and
     // the release, the free list lives in the string-heap owner.
-    const auto gc = read_file("src/compiler/evaluator_gc.cpp");
+    const auto gc = read_file("src/compiler/evaluator_gc.cpp") +
+                    read_file("src/compiler/gc_marker.hh") +
+                    read_file("src/compiler/gc_marker.cpp");
     CHECK(gc.find("seen_string") != std::string::npos,
           "4608 AC3: the reclaim marks the string slots");
     CHECK(gc.find("release_unreachable_string_slots") != std::string::npos,
@@ -946,7 +948,9 @@ static void ac4613_pair_vector_hash_reclaim() {
           "4613 AC5: list->vector mints the vector through the evaluator heap");
     CHECK(prims.find("ev.mint_hash_table(ht)") != std::string::npos,
           "4613 AC5: (hash) publishes the table through the evaluator heap");
-    const auto gc = read_file("src/compiler/evaluator_gc.cpp");
+    const auto gc = read_file("src/compiler/evaluator_gc.cpp") +
+                    read_file("src/compiler/gc_marker.hh") +
+                    read_file("src/compiler/gc_marker.cpp");
     CHECK(gc.find("release_unreachable_hash_tables(seen_hash, hash_at_mark") != std::string::npos,
           "4613 AC5: the reclaim releases the unreachable hash tables");
 }
@@ -2362,7 +2366,9 @@ static void ac_float_pool_reclaim() {
 
     // AC3: the source cite — the float pool is part of the mark and the
     // release, and the free list lives in the runtime pool owner.
-    const auto gc = read_file("src/compiler/evaluator_gc.cpp");
+    const auto gc = read_file("src/compiler/evaluator_gc.cpp") +
+                    read_file("src/compiler/gc_marker.hh") +
+                    read_file("src/compiler/gc_marker.cpp");
     CHECK(gc.find("seen_float") != std::string::npos,
           "float AC3: the reclaim marks the float slots");
     CHECK(gc.find("aura_float_pool_release_unmarked") != std::string::npos,

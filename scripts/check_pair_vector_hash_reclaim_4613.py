@@ -77,7 +77,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 PRIMS = ROOT / "src" / "compiler" / "evaluator_primitives_vector.cpp"
-GC = ROOT / "src" / "compiler" / "evaluator_gc.cpp"
+GC_PARTS = [
+    ROOT / "src" / "compiler" / "gc_marker.hh",
+    ROOT / "src" / "compiler" / "gc_marker.cpp",
+    ROOT / "src" / "compiler" / "evaluator_gc.cpp",
+]
 IXX = ROOT / "src" / "compiler" / "evaluator.ixx"
 TST = ROOT / "tests" / "compiler" / "test_pmr_alloc_fiber_safe.cpp"
 BUILD = ROOT / "build.py"
@@ -118,7 +122,7 @@ def has(text: str, needle: str) -> bool:
 
 def main() -> int:
     prims = PRIMS.read_text()
-    gc = GC.read_text()
+    gc = "\n".join(p.read_text() for p in GC_PARTS)
     ixx = IXX.read_text()
     tst = TST.read_text()
     allow = ALLOW.read_text()

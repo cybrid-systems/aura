@@ -9,6 +9,7 @@
 #include "core/asan_annotations.hh"
 #include "core/region_heap.hh"
 #include "core/request_arena.hh"
+#include "compiler/gc_heap_registry.hh"
 
 #include <algorithm>
 #include <array>
@@ -220,7 +221,8 @@ void test_cell_heap_slab_poison() {
     CHECK(!aura::asan::address_is_poisoned(&blk->v[1]), "CellHeap live slot is unpoisoned");
 
     // Reclaim slot 1 via reclaim_unmarked_cells
-    std::array<std::uint8_t, 3> seen{1, 0, 1};
+    std::array<aura::compiler::Mark, 3> seen{aura::compiler::Mark::Old, aura::compiler::Mark::Dead,
+                                             aura::compiler::Mark::Old};
     std::vector<std::size_t> reuse;
     (void)heap.reclaim_unmarked_cells(seen.data(), seen.size(), reuse,
                                       [](std::size_t) { return false; });
@@ -267,7 +269,8 @@ void test_pair_heap_slab_poison() {
     CHECK(!aura::asan::address_is_poisoned(&blk->entries[1]), "PairHeap live slot is unpoisoned");
 
     // Reclaim slot 1 via reclaim_unmarked_pairs
-    std::array<std::uint8_t, 3> seen{1, 0, 1};
+    std::array<aura::compiler::Mark, 3> seen{aura::compiler::Mark::Old, aura::compiler::Mark::Dead,
+                                             aura::compiler::Mark::Old};
     std::vector<std::size_t> reuse;
     (void)heap.reclaim_unmarked_pairs(seen.data(), seen.size(), reuse, [](std::size_t) {});
     CHECK(reuse.size() == 1 && reuse[0] == 1, "PairHeap reclaimed unmarked slot 1");

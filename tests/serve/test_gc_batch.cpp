@@ -169,12 +169,12 @@ static void run_1667_safepoint_after_dtor() {
 static void run_1734_source_metric() {
     std::println("\n--- AC1/AC2 (#1734): drift check + metric ---");
     std::string gc;
-    for (const char* p : {"src/compiler/evaluator_gc.cpp", "../src/compiler/evaluator_gc.cpp"}) {
+    for (const char* p : {"src/compiler/gc_roots.cpp", "../src/compiler/gc_roots.cpp"}) {
         gc = read_file(p);
         if (!gc.empty())
             break;
     }
-    CHECK(!gc.empty(), "read evaluator_gc.cpp");
+    CHECK(!gc.empty(), "read gc_roots.cpp");
     CHECK(gc.find("#1734") != std::string::npos, "cites #1734");
     CHECK(gc.find("gc_roots_bridge_epoch_drift_total") != std::string::npos, "bumps drift metric");
     CHECK(gc.find("current_bridge_epoch()") != std::string::npos, "reads live epoch");
@@ -246,9 +246,9 @@ static std::string read_first(std::initializer_list<const char*> paths) {
 
 static void run_1864_source() {
     std::println("\n--- AC1 (#1864): gc_root_count shared_lock closures_mtx_ ---");
-    auto src = read_first({"src/compiler/evaluator_gc.cpp", "../src/compiler/evaluator_gc.cpp"});
+    auto src = read_first({"src/compiler/gc_roots.cpp", "../src/compiler/gc_roots.cpp"});
     auto ixx = read_first({"src/compiler/evaluator.ixx", "../src/compiler/evaluator.ixx"});
-    CHECK(!src.empty(), "read evaluator_gc.cpp");
+    CHECK(!src.empty(), "read gc_roots.cpp");
     CHECK(src.find("#1864") != std::string::npos, "cites #1864");
     auto pos = src.find("Evaluator::gc_root_count");
     CHECK(pos != std::string::npos, "gc_root_count present");

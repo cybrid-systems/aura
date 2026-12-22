@@ -334,8 +334,8 @@ void ac6_content_index_5146() {
     CHECK(h.find_content("yy") == first, "5146: note_write indexes the new content");
     CHECK(h.find_content("zz") == second, "5146: note_write drops the old content");
 
-    std::vector<std::uint8_t> seen(h.size(), 1);
-    seen[second] = 0;
+    std::vector<aura::compiler::Mark> seen(h.size(), aura::compiler::Mark::Old);
+    seen[second] = aura::compiler::Mark::Dead;
     std::vector<std::uint8_t> free_at(h.size(), 0);
     h.release_unmarked(seen, free_at);
     CHECK(h.find_content("zz") == LockedStringHeap::npos, "5146: a released slot leaves the index");
@@ -439,9 +439,9 @@ void ac7_duplicate_content_5335() {
     // Releasing the head promotes the next duplicate; the contract is still
     // "earliest still-live slot", not "some slot".
     const auto second = first + 1;
-    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<aura::compiler::Mark> seen(h.size(), aura::compiler::Mark::Old);
     std::vector<std::uint8_t> free_at(h.size(), 0);
-    seen[first] = 0;
+    seen[first] = aura::compiler::Mark::Dead;
     (void)h.release_unmarked(seen, free_at);
     CHECK(h.find_content("same-content") == second,
           "5335: releasing the head promotes the next duplicate");
@@ -495,9 +495,9 @@ void ac8_inline_slots_5856() {
     CHECK(h.find_content("mutable-inline-value") == c0, "5856: note_write indexes the mutation");
 
     // Reclaim release/reuse of an inline slot.
-    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<aura::compiler::Mark> seen(h.size(), aura::compiler::Mark::Old);
     std::vector<std::uint8_t> free_at(h.size(), 0);
-    seen[a] = 0;
+    seen[a] = aura::compiler::Mark::Dead;
     (void)h.release_unmarked(seen, free_at);
     CHECK(h.slot_is_free(a), "5856: reclaim frees an unreachable inline slot");
     const auto reused = h.mint(std::string_view("reused"));
@@ -528,12 +528,13 @@ void ac8_inline_slots_5856() {
         bulk.push_back(h.mint_locked_bulk(std::string_view(stamp)));
     CHECK(h.view_at(bulk.front()) == stamp && h.view_at(bulk.back()) == stamp,
           "5856: bulk string_view mints are readable");
-    std::vector<std::uint8_t> bulk_seen(h.size(), 1);
+    std::vector<aura::compiler::Mark> bulk_seen(h.size(), aura::compiler::Mark::Old);
     std::vector<std::uint8_t> bulk_free(h.size(), 0);
     (void)h.release_unmarked(bulk_seen, bulk_free);
     CHECK(h.view_at(bulk.front()) == stamp && h.view_at(bulk.back()) == stamp,
           "5856: bulk strings survive a mark that sees them");
-    std::fill(bulk_seen.begin() + static_cast<std::ptrdiff_t>(bulk_start), bulk_seen.end(), 0);
+    std::fill(bulk_seen.begin() + static_cast<std::ptrdiff_t>(bulk_start), bulk_seen.end(),
+              aura::compiler::Mark::Dead);
     (void)h.release_unmarked(bulk_seen, bulk_free);
     CHECK(h.slot_is_free(bulk.front()) && h.slot_is_free(bulk.back()),
           "5856: an unmarked bulk is reclaimed");
@@ -559,9 +560,9 @@ void ac9_bulk_views_5856() {
           "5856: short stays inline, long uses the fallback");
 
     // Release one slot, then a second range mint reuses it first.
-    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<aura::compiler::Mark> seen(h.size(), aura::compiler::Mark::Old);
     std::vector<std::uint8_t> free_at(h.size(), 0);
-    seen[ids[2]] = 0;
+    seen[ids[2]] = aura::compiler::Mark::Dead;
     (void)h.release_unmarked(seen, free_at);
     CHECK(h.slot_is_free(ids[2]), "5856: range slot released");
     const std::array<std::string_view, 2> again = {std::string_view("reused"),
@@ -580,9 +581,9 @@ void ac10_bulk_mint_serial_6006() {
     LockedStringHeap h;
     (void)h.mint(std::string_view("seed-keep"));
     const auto dead = h.mint(std::string_view("dead-before-mark"));
-    std::vector<std::uint8_t> seen(h.size(), 1);
+    std::vector<aura::compiler::Mark> seen(h.size(), aura::compiler::Mark::Old);
     std::vector<std::uint8_t> free_at(h.size(), 0);
-    seen[dead] = 0;
+    seen[dead] = aura::compiler::Mark::Dead;
     const auto mark_limit = h.mint_serial_limit();
     (void)h.release_unmarked(seen, free_at, mark_limit);
     CHECK(h.slot_is_free(dead), "6006: dead slot released to freelist");
@@ -602,7 +603,7 @@ void ac10_bulk_mint_serial_6006() {
                                                   std::string_view("tail-two")};
     std::array<std::uint64_t, 2> tids{};
     CHECK(h.mint_views_bulk(tail, tids) == 2, "6006: mint_views_bulk appends tail slots");
-    std::vector<std::uint8_t> zero_seen(h.size(), 0);
+    std::vector<aura::compiler::Mark> zero_seen(h.size(), aura::compiler::Mark::Dead);
     std::vector<std::uint8_t> zero_free(h.size(), 0);
     (void)h.release_unmarked(zero_seen, zero_free, tail_limit);
     CHECK(!h.slot_is_free(tids[0]) && !h.slot_is_free(tids[1]) &&

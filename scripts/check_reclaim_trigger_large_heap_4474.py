@@ -127,7 +127,9 @@ def main() -> int:
     )
 
     # ── AC2: implementation clamps via the heap-scaled ceiling ──────
-    body = _between(gc, "void Evaluator::note_live_set_for_reclaim_trigger(", "bool Evaluator::reclaim_tw_unreachable(")
+    body = _between(
+        gc, "void Evaluator::note_live_set_for_reclaim_trigger(", "// 2026-12-09: bound the shard-lock acquisition"
+    )
     must(
         "const auto ceiling = reclaim_trigger_ceiling_for(live_objects);" in body,
         "AC2: clamp reads the heap-scaled ceiling",
