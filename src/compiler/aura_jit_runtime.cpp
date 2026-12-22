@@ -6404,7 +6404,14 @@ static bool tw_closure_bridge_6181(int64_t closure_id, int64_t* args, int64_t ar
         aura::compiler::types::is_ffi_closure_id(aura::compiler::types::ref_index(closure_id)))
         return false;
     const auto n = argc > 0 ? static_cast<std::int32_t>(argc) : 0;
-    return aura_jit_call_tw_closure(closure_id, args, n, out) != 0;
+    if (aura_jit_call_tw_closure(closure_id, args, n, out) != 0)
+        return true;
+    // Issue #6190: a TW closure apply that refused (stale workspace epoch,
+    // forced deopt, ...) must leave native, not fall through to the legacy
+    // "return callee word" miss path. The interpreter reloads the live cell
+    // (or reports the real diagnostic) instead of returning a closure word.
+    *out = closure_dispatch_leave_native();
+    return true;
 }
 
 extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int64_t* args,

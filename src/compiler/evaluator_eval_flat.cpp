@@ -5659,8 +5659,64 @@ Evaluator::apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> arg
                                                std::memory_order_acquire) == workspace_eval_token();
                 if (same_executor)
                     cl_copy.workspace_epoch = live_ws_epoch;
-                else
+                else {
+                    // Drop the reader before refreshing from the live cell. The
+                    // stale closure may already point at recycled nodes; resolve
+                    // the define's current publication by name and re-run this
+                    // closure call (native bridge and IR Call both land here).
+                    apply_ws_reader.on = false;
+                    aura::ast::FlatAST::exit_body_reader();
+                    static thread_local int t_apply_ws_retry_5477 = 0;
+                    if (!cl_copy.name.empty() && t_apply_ws_retry_5477 < 4) {
+                        struct RetryPop {
+                            int& depth;
+                            ~RetryPop() { --depth; }
+                        } retry_pop{t_apply_ws_retry_5477};
+                        ++t_apply_ws_retry_5477;
+                        for (int spin = 0; spin < 500; ++spin) {
+                            yield_for_rebind_publish_5477(spin);
+                            auto bound = top_env().lookup(cl_copy.name);
+                            if (!bound)
+                                continue;
+                            types::EvalValue v = *bound;
+                            if (types::is_cell(v)) {
+                                const auto ci = types::as_cell_id(v);
+                                const auto& cells = this->cells();
+                                if (ci >= cells.size())
+                                    continue;
+                                v = cells.get(ci);
+                            }
+                            if (!types::is_closure(v))
+                                continue;
+                            const auto fresh_cid = types::as_closure_id(v);
+                            bool fresh_ok = fresh_cid != cid;
+                            if (!fresh_ok) {
+                                // An unchanged sibling closure keeps its id
+                                // when set-code installs a fresh workspace
+                                // flat; retry only once its epoch/flat is no
+                                // longer stale.
+                                std::shared_lock<std::shared_mutex> rlock(
+                                    closures_shards_[closures_shard_index(fresh_cid)].mu);
+                                auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
+                                auto it = cmap.find(fresh_cid);
+                                if (it != cmap.end() && it->second.lifetime_valid_for_views()) {
+                                    const auto& fresh_cl = it->second;
+                                    const auto live_epoch =
+                                        workspace_mutation_epoch_.load(std::memory_order_acquire);
+                                    fresh_ok =
+                                        fresh_cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
+                                        fresh_cl.flat != workspace_flat_ ||
+                                        fresh_cl.workspace_epoch == live_epoch;
+                                }
+                            }
+                            if (!fresh_ok)
+                                continue;
+                            if (auto r = apply_closure(fresh_cid, args))
+                                return r;
+                        }
+                    }
                     return std::nullopt;
+                }
             }
         }
     }
