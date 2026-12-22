@@ -4720,7 +4720,7 @@ public:
                         match = llvm::ConstantInt::getFalse(ctx);
                     } else {
                         llvm::Value* cur = nullptr;
-                        if (jit_defuse_word_enabled()) {
+                        if (jit_defuse_word_enabled() && !fn.relocatable_code) {
                             auto* slotp =
                                 irb->CreateIntToPtr(c64u(aura_jit_defuse_word_slot_addr()),
                                                     llvm::PointerType::getUnqual(ctx));
@@ -4772,7 +4772,7 @@ public:
                     // get_version hook call per access. Same atomic, same
                     // ordering as the hook (Evaluator::get_defuse_version).
                     llvm::Value* cur = nullptr;
-                    if (jit_defuse_word_enabled()) {
+                    if (jit_defuse_word_enabled() && !fn.relocatable_code) {
                         auto* slotp = irb->CreateIntToPtr(c64u(aura_jit_defuse_word_slot_addr()),
                                                           llvm::PointerType::getUnqual(ctx));
                         auto* wp = irb->CreateLoad(llvm::PointerType::getUnqual(ctx), slotp);
@@ -4910,7 +4910,7 @@ public:
                         match = llvm::ConstantInt::getFalse(ctx);
                     } else {
                         llvm::Value* cur = nullptr;
-                        if (jit_defuse_word_enabled()) {
+                        if (jit_defuse_word_enabled() && !fn.relocatable_code) {
                             auto* slotp =
                                 irb->CreateIntToPtr(c64u(aura_jit_defuse_word_slot_addr()),
                                                     llvm::PointerType::getUnqual(ctx));
@@ -4956,7 +4956,7 @@ public:
                     auto* i64_ty = llvm::Type::getInt64Ty(ctx);
                     // Issue #4600 §5: same direct word read as OpCar.
                     llvm::Value* cur = nullptr;
-                    if (jit_defuse_word_enabled()) {
+                    if (jit_defuse_word_enabled() && !fn.relocatable_code) {
                         auto* slotp = irb->CreateIntToPtr(c64u(aura_jit_defuse_word_slot_addr()),
                                                           llvm::PointerType::getUnqual(ctx));
                         auto* wp = irb->CreateLoad(llvm::PointerType::getUnqual(ctx), slotp);
@@ -6358,8 +6358,8 @@ struct AuraJIT::Impl {
         // a frame-deopt exit — skip the L2 inline arming there.
         const bool force_deopt_routes_pairs =
             builder.frame_deopt_ok && jit_force_guard_deopt() >= 1 && reads_pairs;
-        if (jit_l2_enabled() && !force_deopt_routes_pairs && builder.fn_pair_inline_ok &&
-            reads_pairs) {
+        if (jit_l2_enabled() && !fn.relocatable_code && !force_deopt_routes_pairs &&
+            builder.fn_pair_inline_ok && reads_pairs) {
             auto* ok = builder.irb->CreateCall(builder.fn_pair_inline_ok, {});
             builder.pair_ok = builder.irb->CreateICmpNE(ok, builder.c64(0));
             builder.pair_dir = builder.irb->CreateIntToPtr(

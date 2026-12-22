@@ -92,12 +92,18 @@ void Evaluator::build_primitive_slots() {
 // evaluator's sweep (opt-in root mode). The pointer is cleared in the
 // destructor below, so a dangling hook can never run a collection.
 extern "C" void aura_set_pair_gc_hook(void (*fn)());
+extern "C" void aura_set_pair_gc_incremental_hook(void (*fn)());
 extern "C" void aura_ext_unregister_host(void* strings) noexcept;
 
 namespace {
     Evaluator* g_pair_gc_evaluator_5518 = nullptr;
 
     void pair_gc_hook_5518() {
+        if (g_pair_gc_evaluator_5518)
+            (void)g_pair_gc_evaluator_5518->reclaim_tw_unreachable_now();
+    }
+
+    void pair_gc_incremental_hook_5518() {
         if (!g_pair_gc_evaluator_5518)
             return;
         // Issue #5739 / #6161: Drive a bounded incremental GC slice when
@@ -136,6 +142,7 @@ extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
     if (g_pair_gc_evaluator_5518 == ev) {
         g_pair_gc_evaluator_5518 = nullptr;
         aura_set_pair_gc_hook(nullptr);
+        aura_set_pair_gc_incremental_hook(nullptr);
     }
     {
         std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739);
@@ -158,6 +165,7 @@ Evaluator::Evaluator() {
     // collection hook (a no-op unless AURA_PAIR_GC arms root mode).
     g_pair_gc_evaluator_5518 = this;
     aura_set_pair_gc_hook(&pair_gc_hook_5518);
+    aura_set_pair_gc_incremental_hook(&pair_gc_incremental_hook_5518);
     {
         std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739);
         g_sched_gc_evaluator_5739 = this;

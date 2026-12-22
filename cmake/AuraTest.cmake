@@ -252,7 +252,12 @@ endfunction()
 # Header-only / gap-buffer style tests (no CXX modules).
 function(aura_add_issue_test_standalone NAME)
     aura_resolve_test_cpp(${NAME} _src)
-    add_executable(${NAME} ${_src})
+    # Header-only standalone tests do not directly reference aura_test_objects,
+    # so mold --as-needed can drop libaura_test_objects.so while keeping
+    # libaura_jit_light_test_objects.so (needed for C++26 contract stubs).
+    # Provide test_concurrent_stubs.cpp weak fallbacks (e.g.
+    # aura_production_defaults_active_probe) in the standalone executable.
+    add_executable(${NAME} ${_src} ${CMAKE_SOURCE_DIR}/src/compiler/test_concurrent_stubs.cpp)
     target_include_directories(${NAME} PRIVATE src)
     target_compile_options(${NAME} PRIVATE -Wall -Wextra)
     target_compile_features(${NAME} PUBLIC cxx_std_26)

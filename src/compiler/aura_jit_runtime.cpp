@@ -7613,6 +7613,7 @@ extern "C" int64_t aura_pack_rest(int64_t* locals, int64_t start, int64_t count)
 // the runtime SSOT library shared with the evaluator).
 extern "C" std::uint32_t aura_pair_gc_armed();
 extern "C" void aura_maybe_collect_pairs();
+extern "C" void aura_maybe_collect_pairs_incremental();
 
 // Issue #5518 phase 2: reclaimed heap slots. The sweep frees the slot after
 // clearing its table cell; the same thread's next cons reuses it instead of
@@ -7717,7 +7718,7 @@ int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     if (aura_pair_gc_armed() != 0) {
         static thread_local std::uint64_t allocs_5518 = 0;
         if (((++allocs_5518) & 0x3FFFFu) == 0)
-            aura_maybe_collect_pairs();
+            aura_maybe_collect_pairs_incremental();
     }
     // Issue #898: thread-local slab (one malloc per 64 pairs) and a
     // release publish into the non-moving segment table. No workspace

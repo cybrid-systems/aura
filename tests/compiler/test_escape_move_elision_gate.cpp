@@ -1529,7 +1529,7 @@ static void ac3759_1_apply_capture_linear_uses_fence() {
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto ir = read_file("src/compiler/ir_executor_impl.cpp");
     const auto efl = read_file("src/compiler/evaluator_eval_flat.cpp");
-    const auto apply = case_body(jit, "case OpApply:");
+    const auto apply = case_body(jit, "case OpApply: {");
     CHECK(apply.ok, "3759 AC1: OpApply case boundary found");
     // Structural, not byte-pinned: the slice ends at the next sibling
     // case/default, so growing the body cannot push the fence out.

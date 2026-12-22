@@ -1930,6 +1930,7 @@ struct Evaluator::IncGcState {
     std::size_t n_vecs = 0;
     std::size_t n_cells = 0;
     std::size_t n_errs = 0;
+    std::size_t n_opaque = 0;
     std::size_t n_strings = 0;
     std::size_t n_floats = 0;
     std::size_t n_frames = 0;
@@ -3390,12 +3391,12 @@ bool Evaluator::reclaim_tw_incremental_step(
         if (!st.minor_cycle || st.minor_sweep_cells)
             cells_.snapshot_freelist_to(st.cell_free_at_mark, st.n_cells);
         if (!st.minor_cycle) {
+            st.n_opaque = opaque_heap_.size();
             const auto gens = ffi_runtime_.opaque_generations();
             st.opaque_gen.assign(gens.begin(), gens.end());
             const auto frees = ffi_runtime_.opaque_free_flags();
             st.opaque_free_at_mark.assign(frees.begin(), frees.end());
-            GcHeapTraits<HeapKind::Opaque>::reset(st.marks.marks<HeapKind::Opaque>(),
-                                                  opaque_heap_.size());
+            GcHeapTraits<HeapKind::Opaque>::reset(st.marks.marks<HeapKind::Opaque>(), st.n_opaque);
         } else {
             GcHeapTraits<HeapKind::Opaque>::grow(st.marks.marks<HeapKind::Opaque>(),
                                                  opaque_heap_.size());
@@ -5276,12 +5277,13 @@ bool Evaluator::reclaim_tw_incremental_step(
                 if (!st.minor_cycle) {
                     std::scoped_lock lock(alloc_storage_lock_);
                     auto& opaque_marks = st.marks.marks<HeapKind::Opaque>();
-                    ffi_runtime_.keep_newborn_opaques(opaque_marks.mut_span(), st.opaque_gen,
+                    const std::size_t opaque_limit = std::min(opaque_marks.size(), st.n_opaque);
+                    auto opaque_seen = opaque_marks.mut_span().first(opaque_limit);
+                    ffi_runtime_.keep_newborn_opaques(opaque_seen, st.opaque_gen,
                                                       st.opaque_free_at_mark);
-                    ffi_runtime_.mark_live_view_owners(opaque_marks.mut_span());
-                    native_fins =
-                        ffi_runtime_.take_unreachable_handles(opaque_heap_, opaque_marks.span());
-                    (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, opaque_marks.span());
+                    ffi_runtime_.mark_live_view_owners(opaque_seen);
+                    native_fins = ffi_runtime_.take_unreachable_handles(opaque_heap_, opaque_seen);
+                    (void)ffi_runtime_.recycle_unreachable_views(opaque_heap_, opaque_seen);
                 }
                 for (const auto& fp : native_fins)
                     FFIRuntime::run_native_finalizer(fp.first, fp.second);

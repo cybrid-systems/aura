@@ -1070,6 +1070,7 @@ template <PairRootScanCallback Cb>
 }
 
 std::atomic<void (*)()> g_pair_gc_hook{nullptr};
+std::atomic<void (*)()> g_pair_gc_inc_hook{nullptr};
 std::atomic<std::uint32_t> g_pair_gc_running{0};
 } // namespace
 
@@ -1224,6 +1225,10 @@ extern "C" void aura_set_pair_gc_hook(void (*fn)()) {
     g_pair_gc_hook.store(fn, std::memory_order_release);
 }
 
+extern "C" void aura_set_pair_gc_incremental_hook(void (*fn)()) {
+    g_pair_gc_inc_hook.store(fn, std::memory_order_release);
+}
+
 // Run the evaluator collection from an allocation point. Re-entrant calls are
 // ignored; the callback itself is only wired when an Evaluator exists.
 extern "C" void aura_maybe_collect_pairs() {
@@ -1235,6 +1240,22 @@ extern "C" void aura_maybe_collect_pairs() {
                      static_cast<unsigned long long>(aura_jit_frames_active()),
                      aura_pair_roots_depth());
     }
+    std::uint32_t expected = 0;
+    if (!g_pair_gc_running.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
+        return;
+    fn();
+    g_pair_gc_running.store(0, std::memory_order_release);
+}
+
+// Drive a bounded incremental GC slice from the amortized JIT pair allocation
+// seam (#5739 / #6161) so pair bursts stay within the pacer pause budget while
+// synchronous callers (aura_maybe_collect_pairs) keep exact full collection.
+extern "C" void aura_maybe_collect_pairs_incremental() {
+    auto* fn = g_pair_gc_inc_hook.load(std::memory_order_acquire);
+    if (!fn)
+        fn = g_pair_gc_hook.load(std::memory_order_acquire);
+    if (!fn)
+        return;
     std::uint32_t expected = 0;
     if (!g_pair_gc_running.compare_exchange_strong(expected, 1, std::memory_order_acq_rel))
         return;

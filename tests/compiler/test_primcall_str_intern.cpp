@@ -253,7 +253,8 @@ static void ac4319_ophashref_hashed_probe() {
     std::println("\n--- #4319: OpHashRef hashed probe ---");
     const auto jit = read_file("src/compiler/aura_jit.cpp");
     const auto op = jit.find("case OpHashRef:");
-    const auto set = jit.find("case OpHashSet:");
+    const auto set =
+        (op == std::string::npos) ? std::string::npos : jit.find("case OpHashSet:", op);
     CHECK(op != std::string::npos && set != std::string::npos && op < set, "4319: OpHashRef case");
     if (op != std::string::npos && set > op) {
         const auto win = jit.substr(op, set - op);

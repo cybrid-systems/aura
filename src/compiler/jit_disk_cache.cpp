@@ -510,7 +510,7 @@ std::uint64_t compute_hot_seed_key(std::string_view fn_name, std::uint32_t confi
     inputs.profile_summary = "prewarm";
     inputs.tier = 1;
     inputs.build_id = "aura-adaptive";
-    inputs.abi_version = 3;
+    inputs.abi_version = 4;
     inputs.config_bits = config_bits;
     return compute_key(inputs);
 }

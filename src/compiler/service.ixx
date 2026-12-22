@@ -7222,7 +7222,7 @@ public:
                 ki.cpu_features = "baseline";
                 ki.build_id = "aura-adaptive";
                 ki.llvm_version = "23.1.7";
-                ki.abi_version = 3;
+                ki.abi_version = 4;
                 ki.config_bits = ::aura::compiler::pure_init::current_config_bits();
                 obj_cache_key = ::aura::compiler::jit_cache::compute_key(ki);
                 job->adaptive_cache_key = obj_cache_key;

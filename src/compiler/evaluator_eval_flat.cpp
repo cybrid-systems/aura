@@ -1818,11 +1818,25 @@ namespace {
     // until an erase or a unique write of a cid they hold.
     inline constexpr std::size_t kTwMetaCacheSlots5066 = 8;
 
+    struct FbHotState5838 {
+        std::uint64_t cooled_epoch = 0;
+        std::uint64_t mono_epoch = 0;
+        std::array<std::uint8_t, feedback::kMaxUserArgs> mono_lats{};
+        std::uint8_t mono_argc = 0;
+
+        void reset() noexcept {
+            cooled_epoch = 0;
+            mono_epoch = 0;
+            mono_lats.fill(0);
+            mono_argc = 0;
+        }
+    };
+
     struct TwMetaSlot5066 {
         std::uint64_t instance_id = 0;
         std::uint64_t cid = 0;
         std::uint64_t epoch = 0;
-        std::uint64_t fb_cooled_epoch = 0;
+        FbHotState5838 fb_state;
         bool ok = false;
         bool tier_ineligible = false;
         TwCallMeta cl;
@@ -1844,7 +1858,7 @@ namespace {
             if (s.epoch != epoch) {
                 s.ok = false;
                 s.tier_ineligible = false;
-                s.fb_cooled_epoch = 0;
+                s.fb_state.reset();
                 // A stale slot must not keep a reclaimed (eval ...) program.
                 s.cl.program.reset();
                 continue;
@@ -1859,7 +1873,7 @@ namespace {
             if (s.instance_id == instance && s.cid == cid) {
                 s.ok = false;
                 s.tier_ineligible = false;
-                s.fb_cooled_epoch = 0;
+                s.fb_state.reset();
                 s.cl.program.reset();
             }
         }
@@ -1874,7 +1888,7 @@ namespace {
                 s.cl.param_annotation_tags = std::move(tags);
                 s.epoch = epoch;
                 s.tier_ineligible = false;
-                s.fb_cooled_epoch = 0;
+                s.fb_state.reset();
                 return;
             }
         }
@@ -1895,7 +1909,7 @@ namespace {
         slot->cid = cid;
         slot->epoch = epoch;
         slot->tier_ineligible = false;
-        slot->fb_cooled_epoch = 0;
+        slot->fb_state.reset();
         slot->ok = true;
     }
 
@@ -4497,9 +4511,19 @@ static std::string_view feedback_call_name(std::string_view closure_name,
     return feedback_call_head_name(flat, pool, call_id);
 }
 
-static void feedback_enter_call(std::uint64_t cid, std::string_view name, const EvalValue* args,
-                                std::uint32_t nargs, const Evaluator* ev,
-                                const hotness::UnitKey& callee_unit, std::string_view define_name) {
+struct FbEnterResult5838 {
+    bool saturated = false;
+    bool mono_ready = false;
+    std::uint8_t mono_argc = 0;
+    std::array<std::uint8_t, feedback::kMaxUserArgs> mono_lats{};
+};
+
+static FbEnterResult5838 feedback_enter_call(std::uint64_t cid, std::string_view name,
+                                             const EvalValue* args, std::uint32_t nargs,
+                                             const Evaluator* ev,
+                                             const hotness::UnitKey& callee_unit,
+                                             std::string_view define_name) {
+    FbEnterResult5838 result;
     const auto* key =
         aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
     auto argc = nargs;
@@ -4518,12 +4542,20 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
     }
     bool fb_on = false;
     feedback::Row* arg_row = feedback::enter_named_fast(key, name, argc, fb_on);
-    if (!args || arg_row == nullptr)
-        return;
-    if (!profile_on && !fb_on)
-        return;
-    if (!fb_on && profile_on && arg_row->args_saturated.load(std::memory_order_relaxed) != 0)
-        return;
+    if (!args || arg_row == nullptr) {
+        result.saturated = !fb_on && (!profile_on || argc == 0);
+        return result;
+    }
+    if (!profile_on && !fb_on) {
+        result.saturated = true;
+        return result;
+    }
+    if (!fb_on && profile_on && arg_row->args_saturated.load(std::memory_order_relaxed) != 0) {
+        result.saturated = true;
+        return result;
+    }
+    bool any_updated = false;
+    bool all_val_multi = !fb_on && profile_on && argc > 0;
     for (std::uint32_t i = 0; i < argc; ++i) {
         const EvalValue& v = args[i];
         std::uint8_t lat = feedback::kOther;
@@ -4541,42 +4573,75 @@ static void feedback_enter_call(std::uint64_t cid, std::string_view name, const 
             if (cur_val == feedback::kValStateMulti) {
                 // Value profile is terminal; only a type-lattice widening
                 // still needs a write, and no value sample is needed.
-                if (cur_lat == lat || feedback::detail::lat_terminal(cur_lat))
+                if (cur_lat == lat || feedback::detail::lat_terminal(cur_lat)) {
+                    result.mono_lats.at(i) = cur_lat;
                     continue;
+                }
                 feedback::note_arg_profile(arg_row, {i, 0, lat}, nullptr);
+                result.mono_lats.at(i) = arg_row->arg_lat.at(i).load(std::memory_order_relaxed);
+                any_updated = true;
                 continue;
             }
+            all_val_multi = false;
         }
         const auto sample = feedback_value_sample(v, ev);
         if (fb_on)
             feedback::note_arg(arg_row, 0, {i, 0, lat}, &sample);
-        else
+        else {
             feedback::note_arg_profile(arg_row, {i, 0, lat}, &sample);
+            any_updated = true;
+        }
     }
-    if (!fb_on && profile_on)
-        (void)feedback::row_args_saturated(arg_row, argc);
+    if (!fb_on && profile_on) {
+        if (any_updated || argc == 0)
+            result.saturated = feedback::row_args_saturated(arg_row, argc);
+        if (!result.saturated && all_val_multi) {
+            result.mono_ready = true;
+            result.mono_argc = static_cast<std::uint8_t>(argc);
+        }
+    }
+    return result;
 }
 
 // Issue #5838 + #4568 + #6096: fast epoch-gated feedback check for hot closures.
 // Issue #6026: argument/value profiling survives entry-budget cooling until all
-// user arguments reach terminal (Other, Multi); once saturated, fb_cooled_epoch
-// restores the 2-instruction fast path.
+// user arguments reach terminal (Other, Multi); once saturated, cooled_epoch
+// restores the 2-instruction fast path, and once value profiling is terminal
+// (kValStateMulti), mono_epoch checks the cached per-arg lattice inline.
 static inline void feedback_enter_call_hot_5838(std::uint64_t cid, std::string_view name,
                                                 const EvalValue* args, std::uint32_t nargs,
-                                                std::uint64_t& fb_cooled_epoch, const Evaluator* ev,
+                                                FbHotState5838& fb_state, const Evaluator* ev,
                                                 const hotness::UnitKey& callee_unit,
                                                 std::string_view define_name) {
     const std::uint64_t ep = feedback::detail::table().epoch.load(std::memory_order_acquire);
-    if (fb_cooled_epoch == ep && !feedback::caller_recording()) [[likely]]
-        return;
-    feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
-    const auto* key =
-        aura::core::pointer_from_address_bits<const void*>(static_cast<std::uintptr_t>(cid) + 1u);
-    if (!feedback::detail::profile_enabled()) {
-        if (feedback::known_off(key))
-            fb_cooled_epoch = ep;
-    } else if (feedback::known_off_and_saturated(key, nargs)) {
-        fb_cooled_epoch = ep;
+    if (!feedback::caller_recording()) [[likely]] {
+        if (fb_state.cooled_epoch == ep) [[likely]]
+            return;
+        if (fb_state.mono_epoch == ep && args != nullptr && nargs == fb_state.mono_argc)
+            [[likely]] {
+            bool match = true;
+            for (std::uint32_t i = 0; i < nargs; ++i) {
+                const EvalValue& v = args[i];
+                const std::uint8_t lat = is_int(v)
+                                             ? feedback::kFixnum
+                                             : (is_float(v) ? feedback::kFloat : feedback::kOther);
+                const std::uint8_t rec = fb_state.mono_lats.at(i);
+                if (lat != rec && !feedback::detail::lat_terminal(rec)) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) [[likely]]
+                return;
+        }
+    }
+    const auto res = feedback_enter_call(cid, name, args, nargs, ev, callee_unit, define_name);
+    if (res.saturated) {
+        fb_state.cooled_epoch = ep;
+    } else if (res.mono_ready) {
+        fb_state.mono_epoch = ep;
+        fb_state.mono_argc = res.mono_argc;
+        fb_state.mono_lats = res.mono_lats;
     }
 }
 
@@ -11792,7 +11857,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                             const auto fbn =
                                                 feedback_call_name(mslot.cl.name, flat, pool, id);
                                             feedback_enter_call_hot_5838(
-                                                cid, fbn, &av, 1u, mslot.fb_cooled_epoch, this,
+                                                cid, fbn, &av, 1u, mslot.fb_state, this,
                                                 tw_hot_key_(mslot.cl), fbn);
                                         }
                                         if (compiler_metrics_)
@@ -11865,9 +11930,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                             feedback_call_name(mslot.cl.name, flat, pool, id);
                                         feedback_enter_call_hot_5838(
                                             cid, fbn, pin_buf.data() + 1,
-                                            static_cast<std::uint32_t>(nnote),
-                                            mslot.fb_cooled_epoch, this, tw_hot_key_(mslot.cl),
-                                            fbn);
+                                            static_cast<std::uint32_t>(nnote), mslot.fb_state, this,
+                                            tw_hot_key_(mslot.cl), fbn);
                                     }
                                     if (compiler_metrics_)
                                         note_tw_closure_call_5066(
@@ -12226,8 +12290,8 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             const auto nnote = std::min(nargs, static_cast<std::size_t>(feedback::kMaxUserArgs));
             const auto fbn = feedback_call_name(mslot->cl.name, flat, pool, id);
             feedback_enter_call_hot_5838(cid, fbn, pin_buf.data() + 1,
-                                         static_cast<std::uint32_t>(nnote), mslot->fb_cooled_epoch,
-                                         this, tw_hot_key_(mslot->cl), fbn);
+                                         static_cast<std::uint32_t>(nnote), mslot->fb_state, this,
+                                         tw_hot_key_(mslot->cl), fbn);
         }
         if (compiler_metrics_)
             note_tw_closure_call_5066(static_cast<CompilerMetrics*>(compiler_metrics_), this);
@@ -12476,7 +12540,7 @@ EvalResult Evaluator::eval_flat(aura::ast::FlatAST& flat, aura::ast::StringPool&
         for (auto& s : tls_tw_meta_5066.slots) {
             s.ok = false;
             s.tier_ineligible = false;
-            s.fb_cooled_epoch = 0;
+            s.fb_state.reset();
         }
     }
     // Issue #4745 follow-up: the #4599 per-node memo is keyed by NodeId and

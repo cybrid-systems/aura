@@ -175,7 +175,7 @@ def _self_test() -> int:
         if (nested_structural_mutate) {
             if (typed_audit::production_defaults_active() ||
                 typed_audit::get_strategy() == typed_audit::AuditStrategy::Full) {
-                defuse_index_ = nullptr;
+                defuse_index_invalidate(defuse_index_);
                 if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                     m->nested_exit_dirty_pending_forced_total.fetch_add(
                         1, std::memory_order_relaxed);

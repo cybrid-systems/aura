@@ -278,12 +278,12 @@ static void ac5_source_and_metrics() {
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");
     // Force at least one reject so stats surface is non-zero.
     bool ok = true;
+    MultiFiberMailbox mb;
     {
         auto guard_r =
             Evaluator::MutationBoundaryGuard::try_acquire(cs.evaluator(), /*pending=*/1, &ok);
         CHECK(guard_r.has_value(), "guard for stats");
         auto guard = std::move(*guard_r);
-        MultiFiberMailbox mb;
         (void)mb.recv(true, 50);
     }
     CHECK(href(cs, "schema-2188") == 2188, "schema-2188");
