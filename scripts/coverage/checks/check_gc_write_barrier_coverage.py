@@ -60,6 +60,12 @@ SITES: list[tuple[str, str, str, int]] = [
         200,
     ),
     ("src/compiler/aura_jit_runtime.cpp", "aura_hash_remove", "aura_gc_satb_record_slow", 600),
+    (
+        "lib/rt/obj.c",
+        "void aura_rt_cell_set(int64_t cell, int64_t val)",
+        "aura_rt_write_barrier",
+        180,
+    ),
 ]
 
 BITS = ("kAuraGcBarrierSatb", "kAuraGcBarrierArena", "kAuraGcBarrierCard", "kAuraGcBarrierVerify")

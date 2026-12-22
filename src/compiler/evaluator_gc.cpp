@@ -5758,6 +5758,14 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
+    // Issue #6140: a reference stored after remark, while the cycle is
+    // sweeping, has no later mark pass in this cycle. Pin a JIT string by
+    // advancing its mint serial past this cycle's snapshot; no cycle grace.
+    if (st->phase == IncGcState::Phase::Sweeping) {
+        if (types::is_string(value))
+            aura_jit_string_pool_touch(value.val);
+        return;
+    }
     try {
         std::scoped_lock lock(st->satb_mtx);
         if (st->phase == IncGcState::Phase::Marking &&
@@ -7025,7 +7033,9 @@ bool Evaluator::reclaim_tw_incremental_step(
             !remark_budget_exhausted && st.work.empty() && st.pending_closures.empty();
         if (remark_done) {
             inc_gc_marking_.store(false, std::memory_order_release);
-            st.set_satb_active(false);
+            // Issue #6140: keep the SATB flag armed through Sweeping so an
+            // incremental write during the sweep still routes through
+            // inc_gc_satb_push (which pins a JIT string without a grace cycle).
             inc_gc_move_phase(st.phase, IncGcPhase::Sweeping);
             inc_gc_move_sweep_stage(st.sweep_stage, SweepStage::Cells);
             st.sweep_cursor = 0;
@@ -7796,6 +7806,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 ++st.sticky_minor_streak;
                 st.sticky_valid = !st.pair_sweep_deferred;
                 st.minor_cycle = false;
+                st.set_satb_active(false);
                 inc_gc_move_phase(st.phase, IncGcPhase::Idle);
                 inc_gc_active_.store(false, std::memory_order_release);
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
@@ -8109,8 +8120,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                 }
                 gc_sticky_last_cycle_minor_.store(false, std::memory_order_relaxed);
                 st.minor_cycle = false;
+                st.set_satb_active(false);
                 inc_gc_move_phase(st.phase, IncGcPhase::Idle);
-                inc_gc_active_.store(false, std::memory_order_release);
+                inc_gc_active_.store(false, std::memory_order_relaxed);
                 inc_pending_slice_streak_.store(0, std::memory_order_relaxed);
                 inc_pending_bytes_origin_.store(0, std::memory_order_relaxed);
                 inc_gc_cycles_total_.fetch_add(1, std::memory_order_relaxed);

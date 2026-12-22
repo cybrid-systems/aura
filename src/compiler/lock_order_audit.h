@@ -87,20 +87,24 @@
 //   Mode  value  atomics  abort  How enabled
 //   ────  ─────  ───────  ─────  ─────────────────────────────────────────
 //   unset 0      —        —      not yet resolved (first mode() call)
-//   off   1      no       no     AURA_SANDBOX=off default; AUDIT=0/off;
+//   off   1      no       no     AURA_SANDBOX=off default (non-test,
+//                                non-sanitizer); AUDIT=0/off;
 //                                pre-#2557 lazy default when defaults
 //                                not applied
 //   soft  2      yes      no     AURA_LOCK_ORDER_AUDIT=1|soft (explicit)
 //   hard  3      yes      yes    production Restricted/Strict default
-//                                (#3119); AURA_LOCK_ORDER_CANARY=1
+//                                (#3119); AURA_LOCK_ORDER_CANARY=1;
+//                                sanitizer/test builds (#6140)
 //
 // Env precedence (highest first):
 //   1. AURA_LOCK_ORDER_CANARY=1  → hard (3)
 //   2. AURA_LOCK_ORDER_AUDIT=1|soft|on → soft (2)
 //   3. AURA_LOCK_ORDER_AUDIT=0|off|false → force off (1)
 //   4. apply_production_lock_order_default(!sandbox_off):
-//        sandbox != off → hard (3); sandbox=off → off (1)
-//   5. Lazy first-touch without production defaults → off (1)
+//        sandbox != off → hard (3); sandbox=off → off (1) unless
+//        sanitizer/test build (AURA_LOCK_ORDER_HARD_BUILD) → hard (3)
+//   5. Lazy first-touch without production defaults → hard (3) in
+//        sanitizer/test builds, otherwise off (1)
 //
 // TLS depth is ALWAYS tracked (nest safety for
 // OrderedUniqueLock::acquire_if_needed) regardless of mode.
@@ -123,9 +127,24 @@
 #include <cstdlib>
 #include <mutex>
 #include <shared_mutex>
+// Issue #6140: sanitizer builds and test builds default to Hard lock-order
+// audit instead of being switched off together with AURA_SANDBOX=off.
+#if defined(__clang__)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define AURA_LOCK_ORDER_HARD_BUILD 1
+#endif
+#endif
+#ifndef AURA_LOCK_ORDER_HARD_BUILD
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) || defined(AURA_TEST_BUILD)
+#define AURA_LOCK_ORDER_HARD_BUILD 1
+#else
+#define AURA_LOCK_ORDER_HARD_BUILD 0
+#endif
+#endif
 #include <utility>
 
 namespace aura::compiler::lock_order {
+inline constexpr bool kLockOrderHardDefaultBuild = AURA_LOCK_ORDER_HARD_BUILD != 0;
 
 // Levels: lower index = must be acquired earlier. Append-only after
 // DepGraph so #2316 numeric ranks remain stable.
@@ -298,6 +317,12 @@ inline std::atomic<int> g_lock_order_mode{0};
         g_lock_order_mode.store(3, std::memory_order_release);
         return 3;
     }
+    // Issue #6140: test/sanitizer builds default to Hard (fail-closed).
+    if constexpr (kLockOrderHardDefaultBuild) {
+        g_lock_order_mode.store(3, std::memory_order_release);
+        g_lock_order_canary_enabled.store(1, std::memory_order_release);
+        return 3;
+    }
     // Lazy default without production defaults: OFF (zero atomics).
     // Production binaries call apply_production_lock_order_default first.
     g_lock_order_mode.store(1, std::memory_order_release);
@@ -372,6 +397,14 @@ inline void apply_production_lock_order_default(bool sandbox_off) noexcept {
     }
     // 3) Profile default.
     if (sandbox_off) {
+        if constexpr (kLockOrderHardDefaultBuild) {
+            // Issue #6140: sanitizer/test builds stay Hard even under
+            // AURA_SANDBOX=off; only an explicit AUDIT=0/soft opts out.
+            g_lock_order_mode.store(3, std::memory_order_release);
+            g_lock_order_canary_enabled.store(1, std::memory_order_release);
+            g_lock_order_production_soft_default.store(0, std::memory_order_release);
+            return;
+        }
         // Unit Soft path: OFF (zero atomics) unless tests force later.
         g_lock_order_mode.store(1, std::memory_order_release);
         g_lock_order_canary_enabled.store(0, std::memory_order_release);

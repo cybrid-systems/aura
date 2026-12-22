@@ -41,6 +41,7 @@ using aura::compiler::lock_order::g_lock_inversion_detected_total;
 using aura::compiler::lock_order::g_lock_order_acquire_total;
 using aura::compiler::lock_order::g_lock_order_violation_total;
 using aura::compiler::lock_order::is_held;
+using aura::compiler::lock_order::kLockOrderHardDefaultBuild;
 using aura::compiler::lock_order::Level;
 using aura::compiler::lock_order::level_name;
 using aura::compiler::lock_order::lock_order_audit_enabled;
@@ -258,6 +259,13 @@ static void ac3119_production_defaults_hard() {
     on_release(Level::Closures);
     on_release(Level::Workspace);
     apply_production_lock_order_default(/*sandbox_off=*/true);
+    if constexpr (kLockOrderHardDefaultBuild) {
+        // Issue #6140: test/sanitizer builds keep Hard even with sandbox=off.
+        CHECK(lock_order_mode() == 3, "6140 AC3: test/sanitizer sandbox=off → Hard");
+        CHECK(lock_order_canary_enabled(), "6140 AC3: Hard canary stays armed");
+        force_audit_mode_for_test(1);
+        reset_tls_for_test();
+    }
     CHECK(lock_order_mode() == 1, "3119 AC3: sandbox=off → Off");
     CHECK(!lock_order_audit_enabled(), "3119 AC3: audit off under sandbox=off");
     const auto h = read_file("src/compiler/lock_order_audit.h");

@@ -37,6 +37,13 @@ void aura_rt_frame_pop(AuraRtFrame* frame);
 typedef void (*aura_rt_slot_fn)(int64_t* slot, void* ctx);
 typedef void (*aura_rt_root_fn)(aura_rt_slot_fn visit, void* ctx, void* root_ctx);
 void aura_rt_set_roots(aura_rt_root_fn fn, void* root_ctx);
+/* Issue #6140: optional host GC write barrier for AOT-C reference writes
+ * (old value before overwrite, new value). Standalone images leave it
+ * null (their own collector is STW mark-compact at safepoints); a host
+ * embedding an AOT-C image next to an incremental/generational cycle
+ * installs the barrier so old->young edges are recorded. */
+typedef void (*aura_rt_write_barrier_fn)(int64_t old_val, int64_t new_val, void* ctx);
+void aura_rt_set_write_barrier(aura_rt_write_barrier_fn fn, void* ctx);
 
 /* 0 writes a pair ref. -1 when the live set cannot grow under the limit. */
 int aura_rt_cons(int64_t car, int64_t cdr, int64_t* out);

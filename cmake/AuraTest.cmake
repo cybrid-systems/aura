@@ -37,11 +37,15 @@ function(aura_resolve_test_cpp NAME OUT_VAR)
     endif()
 endfunction()
 
-function(aura_test_compile_options TARGET)
-    # Issue #3489: Soft/unit keep IRFunctionSoA::mark_block_dirty. The
-    # production `aura` target also calls this helper, but sets
-    # AURA_PRODUCTION_PACK which wins and deletes the symbol.
-    target_compile_definitions(${TARGET} PRIVATE AURA_ALLOW_IR_SOA_SINGLE_MARK=1)
+ function(aura_test_compile_options TARGET)
+ # Issue #3489: Soft/unit keep IRFunctionSoA::mark_block_dirty. The
+ # production `aura` target also calls this helper, but sets
+ # AURA_PRODUCTION_PACK which wins and deletes the symbol.
+ target_compile_definitions(${TARGET} PRIVATE AURA_ALLOW_IR_SOA_SINGLE_MARK=1)
+ # Issue #6140: test objects/executables get Hard lock-order audit by default.
+ if(NOT "${TARGET}" STREQUAL "aura")
+     target_compile_definitions(${TARGET} PRIVATE AURA_TEST_BUILD=1)
+ endif()
     target_compile_options(${TARGET} PRIVATE
         -fPIC
         -Wall -Wextra -Wpedantic -Werror

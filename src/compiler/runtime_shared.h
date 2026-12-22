@@ -583,6 +583,9 @@ extern "C" void aura_jit_frame_enter();
 extern "C" void aura_jit_frame_leave();
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count);
 extern "C" void aura_pair_roots_pop();
+// Issue #6140: JIT return-value root handle (published before frame pop).
+extern "C" void aura_jit_ret_root_set(std::int64_t v);
+extern "C" void aura_jit_ret_root_clear();
 extern "C" std::uint32_t aura_pair_roots_depth();
 extern "C" std::uint64_t aura_pair_roots_total_depth();
 extern "C" std::uint32_t aura_pair_roots_overflowed();

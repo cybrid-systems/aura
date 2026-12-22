@@ -59,6 +59,19 @@ static uint32_t g_cell_cap;
 static AuraRtVec* g_vecs;
 static uint32_t g_vec_n;
 static uint32_t g_vec_cap;
+/* Issue #6140: optional host barrier hook for reference writes. */
+static aura_rt_write_barrier_fn g_write_barrier;
+static void* g_write_barrier_ctx;
+
+void aura_rt_set_write_barrier(aura_rt_write_barrier_fn fn, void* ctx) {
+    g_write_barrier = fn;
+    g_write_barrier_ctx = ctx;
+}
+
+static void aura_rt_write_barrier(int64_t old_val, int64_t new_val) {
+    if (g_write_barrier != 0)
+        g_write_barrier(old_val, new_val, g_write_barrier_ctx);
+}
 
 static int aura_rt_clos_reserve(uint32_t need) {
     uint32_t cap;
@@ -295,6 +308,7 @@ void aura_rt_closure_capture(int64_t clos, uint32_t env_idx, int64_t val) {
     idx = aura_rt_obj_idx(clos);
     if (idx >= g_clos_n || env_idx >= AURA_RT_ENV_CAP)
         return;
+    aura_rt_write_barrier(g_clos[idx].env[env_idx], val);
     g_clos[idx].env[env_idx] = val;
     if (env_idx + 1u > g_clos[idx].env_n)
         g_clos[idx].env_n = env_idx + 1u;
@@ -327,8 +341,10 @@ void aura_rt_cell_set(int64_t cell, int64_t val) {
     if (!aura_rt_obj_is(cell, AURA_RT_TY_CELL))
         return;
     idx = aura_rt_obj_idx(cell);
-    if (idx < g_cell_n)
+    if (idx < g_cell_n) {
+        aura_rt_write_barrier(g_cells[idx], val);
         g_cells[idx] = val;
+    }
 }
 
 int aura_rt_cell_get(int64_t cell, int64_t* out) {
@@ -389,6 +405,7 @@ int aura_rt_vec_set(int64_t vec, int64_t idx_v, int64_t val) {
     idx = idx_v >> 1;
     if (vid >= g_vec_n || idx < 0 || (uint32_t)idx >= g_vecs[vid].len)
         return -1;
+    aura_rt_write_barrier(g_vecs[vid].item[idx], val);
     g_vecs[vid].item[idx] = val;
     if (g_vecs[vid].layout == AURA_RT_LAYOUT_NO_PTR && !aura_rt_val_is_no_ptr(val))
         g_vecs[vid].layout = AURA_RT_LAYOUT_MIXED;

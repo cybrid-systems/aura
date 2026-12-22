@@ -33,6 +33,7 @@ using aura::compiler::lock_order::g_lock_order_acquire_total;
 using aura::compiler::lock_order::g_lock_order_production_soft_default;
 using aura::compiler::lock_order::g_lock_order_violation_total;
 using aura::compiler::lock_order::is_held;
+using aura::compiler::lock_order::kLockOrderHardDefaultBuild;
 using aura::compiler::lock_order::Level;
 using aura::compiler::lock_order::lock_order_audit_enabled;
 using aura::compiler::lock_order::lock_order_canary_enabled;
@@ -98,6 +99,14 @@ static void ac2_sandbox_off() {
     std::println("\n--- #2557 AC2: sandbox=off → lock-order OFF ---");
     apply_production_lock_order_default(/*sandbox_off=*/true);
     reset_tls_for_test();
+    if constexpr (kLockOrderHardDefaultBuild) {
+        // Issue #6140: test/sanitizer builds stay Hard under sandbox=off;
+        // explicit off is still available for zero-atomic coverage.
+        CHECK(lock_order_mode() == 3, "6140 AC2: test/sanitizer sandbox=off → Hard");
+        CHECK(lock_order_canary_enabled(), "6140 AC2: Hard canary armed");
+        force_audit_mode_for_test(1);
+        reset_tls_for_test();
+    }
     CHECK(lock_order_mode() == 1, "AC2: mode off (1)");
     CHECK(!lock_order_audit_enabled(), "AC2: audit disabled");
     CHECK(!lock_order_production_soft_active(), "AC2: production soft inactive");

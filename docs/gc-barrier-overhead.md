@@ -59,17 +59,25 @@ enqueue itself (mutex push) is not in this number, see below.
   issue's "<1% idle" target is a compiled-write statement; the interpreter
   cannot resolve it because dispatch dominates.
 
-## AOT-C: nothing to inline where nothing collects
+## AOT-C: nothing to inline in standalone images; optional host barrier hook (#6140)
 
-The emitted C image links `lib/rt`, which allocates objects but has **no
-tracing collector**: `lib/rt` contains no sweep, no mark stack, and no SATB
-queue, and `--emit-c` images run standalone. Adding a flag-word load to
-`set-car!` / `vector-set!` there would be dead code on every write.
+The emitted C image links `lib/rt`, whose own collector is a STW mark-compact
+pair collector at explicit `aura_rt_gc_safepoint()` points; standalone
+`--emit-c` images have no concurrent incremental cycle. Issue #6140 decided
+in favor of **not** adding a mandatory flag-word load to every standalone
+write, while making an embedded/cross-mode host safe:
 
-The barrier matrix therefore stops at the boundary:
+- `lib/rt/obj.c` exposes `aura_rt_set_write_barrier(fn, ctx)`;
+- `aura_rt_cell_set`, `aura_rt_vec_set`, and `aura_rt_closure_capture` invoke
+  the hook with `(old, new, ctx)` before publishing the new reference;
+- standalone images leave the hook null (zero-cost plain store + null check);
+- a host that runs AOT-C alongside Aura's incremental/generational GC installs
+  the Aura SATB/card barrier, so old->young edges cannot be missed.
+
+The barrier matrix therefore covers both faces:
 
 - interpreter and JIT: one flag load per write, unified word (#5736);
-- AOT-C: plain store, because the image has no collector to serve;
+- AOT-C: plain store when standalone, host-installed barrier when embedded;
 - `aura_ext`: the host API mints values and exposes **no reference store**
   (`make_*` only). `AURA_EXT_WRITES_REF` is declared in `include/aura_ext.h`
   and copied into `aura_ext_sym.flags`; the registry check fails the build if

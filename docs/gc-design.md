@@ -200,7 +200,7 @@ and the runtime must keep them free:
 | Interpreter | `set-car!`/`set-cdr!`, `vector-set!`, `hash-set!`/`hash-remove!`, `store_cell_value`, env `set!`/rebind, `mutate`, `channel:send`, `fiber:spawn` | `Evaluator::gc_satb_write` + `arena_promote_value`, behind the flag word |
 | IR executor | same primitives, `global-set`, `return` promotion | same helpers through the `Evaluator` |
 | JIT | `aura_cell_set_checked`, `aura_hash_set_checked`, `aura_hash_remove`, JIT pair slots, `aura_jit_ev_req_arena_promote_*` | inline `aura_gc_satb_write_barrier` (flag-word test) + promote hooks |
-| AOT-C | emitted `aura_c_*` helpers writing the AOT runtime's fixed cell table | **no barrier**: AOT-C does not participate in the incremental L2 cycle today; its cell table is fixed (4096) and is brought under the memory budget by #5742/#5689 rather than under the cycle |
+| AOT-C | emitted `aura_c_*` helpers writing the AOT runtime's object tables | **optional host barrier (#6140)**: standalone images leave the hook null (STW mark-compact at safepoints); embedded/cross-mode hosts install `aura_rt_set_write_barrier` so cell/vector/closure writes feed the incremental SATB/card barrier |
 | `aura_ext` | primitive callbacks that store through the public API | must go through the runtime helpers, and must declare `writes_ref` when they store references |
 
 The write-primitive registry is enforced by a coverage check: a primitive that

@@ -876,6 +876,10 @@ struct PairRootCtx {
     std::uint32_t unrecorded_overflow = 0;
     bool registered = false;
     std::vector<PairRootRec> overflow_recs;
+    // Issue #6140: explicit return-value root handle bridging the JIT
+    // epilogue (root frame pop) and the caller storing the returned value.
+    // Replaces the old one-cycle string-pool sweep grace.
+    std::atomic<std::int64_t> return_root{0};
 };
 
 thread_local PairRootCtx t_pair_roots_thread;
@@ -951,6 +955,9 @@ template <PairRootScanCallback Cb> void scan_ctx_records(const PairRootCtx& c, C
         for (std::uint32_t j = 0; j < rec.count; ++j)
             cb(rec.slots[j], ud);
     }
+    const std::int64_t ret = c.return_root.load(std::memory_order_acquire);
+    if (ret != 0)
+        cb(ret, ud);
 }
 
 template <PairRootScanCallback Cb>
@@ -1033,6 +1040,18 @@ extern "C" void aura_pair_roots_ctx_free(void* ctx) {
 
 extern "C" void aura_pair_roots_bind(void* ctx) {
     t_pair_roots_cur = static_cast<PairRootCtx*>(ctx);
+}
+// Issue #6140: JIT epilogue return-value root handle. The return value is
+// published into the owning execution context's root slot before the JIT
+// frame root record is popped; mark/sweep therefore sees it without any
+// one-cycle grace. The next JIT return overwrites the slot (one value).
+extern "C" void aura_jit_ret_root_set(std::int64_t v) {
+    auto* c = roots_ctx();
+    c->return_root.store(v, std::memory_order_release);
+}
+extern "C" void aura_jit_ret_root_clear() {
+    auto* c = roots_ctx();
+    c->return_root.store(0, std::memory_order_release);
 }
 
 extern "C" void aura_pair_roots_push(const std::int64_t* slots, std::uint32_t count) {

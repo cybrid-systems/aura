@@ -328,7 +328,6 @@ using JitStringChunk = std::array<JitStringSlot, kStrChunkSize>;
 std::array<std::atomic<JitStringChunk*>, kStrMaxChunks> g_string_chunks{};
 std::atomic<std::size_t> g_string_pool_size{0};
 std::atomic<std::uint64_t> g_string_mint_serial_next{0};
-std::atomic<std::uint64_t> g_string_sweep_prev_mint_limit{0};
 std::atomic<std::uint64_t> g_string_pool_reset_epoch{1};
 std::vector<std::size_t> g_string_free_list;
 std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
@@ -9829,14 +9828,10 @@ extern "C" std::uint64_t
 aura_jit_string_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
                                             const std::vector<std::uint8_t>& free_at_mark,
                                             AuraPoolSweepWindow window, std::uint64_t* out_freed) {
-    // Issue #6109: 1-cycle grace bound. Only sweep slots whose mint_serial <=
-    // the previous cycle's mint_limit while advancing the watermark to
-    // mint_limit. Closes the register-handoff window between JIT emit_ret
-    // (aura_pair_roots_pop) and tier_run_4682_ storing rv into its rooted
-    // return slot, while keeping #6013 memory bounded.
-    const std::uint64_t prev_limit =
-        g_string_sweep_prev_mint_limit.exchange(window.mint_limit, std::memory_order_acq_rel);
-    const std::uint64_t sweep_limit = std::min(window.mint_limit, prev_limit);
+    // Issue #6140: the JIT epilogue publishes the return value into the
+    // per-context return root handle before popping its root frame; no
+    // cycle grace is needed. Sweep up to this cycle's mint limit directly.
+    const std::uint64_t sweep_limit = window.mint_limit;
     if (sweep_limit == 0) {
         if (out_freed != nullptr)
             *out_freed = 0;
@@ -10007,7 +10002,6 @@ void aura_reset_runtime() {
     // Issue #1306/#1307: lock pools during clear.
     {
         g_string_pool_reset_epoch.fetch_add(1, std::memory_order_release);
-        g_string_sweep_prev_mint_limit.store(0, std::memory_order_release);
         g_string_intern.clear(); // Issue #2577 / #6064
         std::scoped_lock lock(g_string_pool_mtx);
         const std::size_t old_n = g_string_pool_size.exchange(0, std::memory_order_acq_rel);

@@ -1,6 +1,8 @@
 // aura_jit.cpp — LLVM ORC JIT backend for Aura IR
+#include "core/cpp26_contract_stats.h" // Issue #6140: AURA_HOT_CONTRACT checks
 #include "core/escape_analysis.hh"
 #include "core/runtime_config.hh"
+#include <span>
 #include "compiler/ffi_addr.hh" // #4936 named JIT/FFI addresses
 #include <bit>
 #include <string_view>
@@ -337,6 +339,33 @@ static bool pair_gc_root_mode_5518() {
         return env == nullptr || *env != '0';
     }();
     return enabled;
+}
+// Issue #6140: lowering-time safepoint-root contract. Any native function
+// with an allocation / call / apply / raise point must carry the root-slot
+// mirror and the return-root handshake. The actual active slots are all
+// mirrored by store() into pair_root_arr; emit_ret publishes the return
+// value into the per-context return root before popping the frame roots.
+[[nodiscard]] static bool flat_function_has_gc_point(const FlatFunction& fn) noexcept {
+    for (const FlatBlock& blk : std::span(fn.blocks, fn.num_blocks)) {
+        for (const FlatInstruction& inst : std::span(blk.instructions, blk.num_instructions)) {
+            switch (inst.opcode) {
+                case OpCall:
+                case OpApply:
+                case OpPrimCall:
+                case OpMakeClosure:
+                case OpMakePair:
+                case OpNewCell:
+                case OpConstString:
+                case OpRaise:
+                case OpHashSet:
+                case OpHashRemove:
+                    return true;
+                default:
+                    break;
+            }
+        }
+    }
+    return false;
 }
 
 // Issue #5568: forced-generic debug mode. When set, speculative shape /
@@ -1425,6 +1454,8 @@ private:
     std::uint32_t pair_root_n = 0;
     llvm::Function* fn_pair_roots_push = nullptr;
     llvm::Function* fn_pair_roots_pop = nullptr;
+    // Issue #6140: return-value root handle (published before root-frame pop).
+    llvm::Function* fn_jit_ret_root_set = nullptr;
 
 public:
     bool has_pair_root() const { return pair_root_arr != nullptr; }
@@ -1676,6 +1707,9 @@ public:
         fn_pair_roots_pop =
             llvm::Function::Create(llvm::FunctionType::get(void_ty, {}, false),
                                    llvm::Function::ExternalLinkage, "aura_pair_roots_pop", mod);
+        fn_jit_ret_root_set =
+            llvm::Function::Create(llvm::FunctionType::get(void_ty, {i64}, false),
+                                   llvm::Function::ExternalLinkage, "aura_jit_ret_root_set", mod);
 
         fn_pair_car = llvm::Function::Create(llvm::FunctionType::get(i64, {i64}, false),
                                              llvm::Function::ExternalLinkage, "aura_pair_car", mod);
@@ -2164,6 +2198,11 @@ public:
         flush_hotness_pending();
         if (depth_armed && fn_depth_leave)
             irb->CreateCall(llvm::FunctionCallee(fn_depth_leave), {});
+        // Issue #6140: publish the return value into the execution context's
+        // root handle before popping the frame slot mirror, closing the
+        // register handoff window without a sweep grace cycle.
+        if (fn_jit_ret_root_set != nullptr)
+            irb->CreateCall(llvm::FunctionCallee(fn_jit_ret_root_set), {v});
         if (pair_root_arr != nullptr && fn_pair_roots_pop != nullptr)
             irb->CreateCall(llvm::FunctionCallee(fn_pair_roots_pop), {});
         if (fn_jit_frame_leave != nullptr)
@@ -5547,6 +5586,8 @@ void aura_cell_set_jit_lang(int64_t, int64_t); // Issue #5640
 int64_t aura_top_cell_get(int64_t);
 int64_t aura_alloc_pair(int64_t, int64_t);
 int64_t aura_alloc_pair_arena(int64_t, int64_t);
+// Issue #6140: return-value root handle.
+extern "C" void aura_jit_ret_root_set(std::int64_t);
 int64_t aura_pair_car(int64_t);
 int64_t aura_pair_cdr(int64_t);
 int64_t aura_pair_car_unchecked(int64_t);
@@ -5924,6 +5965,8 @@ struct AuraJIT::Impl {
         reg("aura_top_cell_get", (void*)aura_top_cell_get);
         reg("aura_alloc_pair", (void*)aura_alloc_pair);
         reg("aura_alloc_pair_arena", (void*)aura_alloc_pair_arena);
+        // Issue #6140: return-value root handle emitted in emit_ret.
+        reg("aura_jit_ret_root_set", reinterpret_cast<void*>(aura_jit_ret_root_set));
         reg("aura_pair_car", (void*)aura_pair_car);
         reg("aura_pair_cdr", (void*)aura_pair_cdr);
         reg("aura_pair_car_unchecked", (void*)aura_pair_car_unchecked);
@@ -6123,6 +6166,13 @@ struct AuraJIT::Impl {
         LLVMBuilder builder{ctx};
         builder.mod = mod.get();
         builder.declare_runtime();
+        // Issue #6140: any function with a GC-triggering point must have the
+        // root-mirror runtime linked; all locals are mirrored into root slots
+        // and emit_ret publishes the return through the return root handle.
+        const bool has_gc_point = flat_function_has_gc_point(fn);
+        AURA_HOT_CONTRACT(!has_gc_point || !pair_gc_root_mode_5518() ||
+                          builder.pair_roots_push_fn() != nullptr);
+        AURA_HOT_CONTRACT(fn.arg_count <= fn.local_count);
         builder.shape_map = fn.shape_map;
         builder.shape_map_size = fn.local_count;
         // Issue #170 Phase 1 / item #1: wire metrics into the
@@ -6346,6 +6396,8 @@ struct AuraJIT::Impl {
             // is incremented for every native entry, so the root depth must
             // match it or the sweep gate would never fire.
             const std::uint32_t root_n = fn.local_count > 0 ? fn.local_count : 1;
+            AURA_HOT_CONTRACT(root_n >= fn.local_count);
+            AURA_HOT_CONTRACT(root_n >= fn.arg_count);
             auto* i64_ty = llvm::Type::getInt64Ty(ctx);
             auto* arr_ty = llvm::ArrayType::get(i64_ty, root_n);
             auto* entry_bb = builder.block_map[fn.entry_block];
