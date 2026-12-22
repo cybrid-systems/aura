@@ -696,6 +696,28 @@ namespace {
             "bytes-ref",
             "bytes-compare",
             "bytes=?",
+            // Issue #6181: service-mode JSON / string / channel / atomic /
+            // hash primitives reached as primitive values (OpPrimitive+Call).
+            "json-encode",
+            "json-parse",
+            "json-get-string",
+            "string-join",
+            "string-trim",
+            "string-split",
+            "string-upcase",
+            "string-downcase",
+            "hash-set!",
+            "hash-remove!",
+            "channel:create",
+            "channel:send",
+            "channel:recv",
+            "channel:try-recv",
+            "channel:close",
+            "atomic:counter",
+            "atomic:add!",
+            "atomic:counter-value",
+            "atomic:update!",
+            "atomic:hash-update!",
         };
         return kPure.contains(name);
     }
@@ -927,6 +949,13 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                         in.operands[1] >= f.local_count)
                         return tier_refuse_4682("CellSet outside a function-local cell");
                     break;
+                case Op::TopCellStore:
+                    // Issue #6181: nonlocal set! of a top-level value cell.
+                    // The native tier calls the evaluator TopCellStore bridge
+                    // (arena promotion + SATB/card barriers + workspace seal).
+                    if (in.operands[1] >= f.local_count)
+                        return tier_refuse_4682("TopCellStore value slot out of range");
+                    break;
                 case Op::CellGet:
                     job_zero_self_unsafe = true;
                     // Issue #5491: the named-let self read. The env-arg slot
@@ -979,8 +1008,20 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                             f.local_count) {
                         break;
                     }
-                    return tier_refuse_4682(
-                        "Call is not a guarded self-call or pure primitive call");
+                    // Issue #6181: ordinary Aura function call -> native
+                    // OpCall dispatches through the service TW-closure bridge.
+                    if (in.operands[0] < f.local_count && in.operands[3] < f.local_count &&
+                        static_cast<std::uint64_t>(in.operands[1]) + in.operands[2] <=
+                            f.local_count)
+                        break;
+                    return tier_refuse_4682("Call slot/arg range out of range");
+                case Op::Apply:
+                    // Issue #6181: generic closure apply (map/filter callbacks).
+                    if (in.operands[0] >= f.local_count || in.operands[2] >= f.local_count ||
+                        static_cast<std::uint64_t>(in.operands[0]) + in.operands[1] >=
+                            f.local_count)
+                        return tier_refuse_4682("Apply slot/arg range out of range");
+                    break;
                 default:
                     if (tier_jit_trace_4682_()) {
                         std::fprintf(stderr, "[tier4682] %s ineligible: opcode %u at block %zu",
@@ -992,13 +1033,16 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
             }
             // A slot written by anything but TopCellLoad is no longer
             // the self word.
-            if (in.opcode != Op::TopCellLoad && in.opcode != Op::MakeClosure &&
-                in.opcode != Op::CellGet && in.opcode != Op::CellSet && in.opcode != Op::Call &&
+            if (in.opcode != Op::TopCellLoad && in.opcode != Op::TopCellStore &&
+                in.opcode != Op::MakeClosure && in.opcode != Op::CellGet &&
+                in.opcode != Op::CellSet && in.opcode != Op::Call && in.opcode != Op::Apply &&
                 in.opcode != Op::Branch && in.opcode != Op::Jump && in.opcode != Op::Return &&
                 in.opcode != Op::Nop && in.operands[0] < f.local_count)
                 self_slot[in.operands[0]] = 0;
             if (in.opcode == Op::Call && in.operands[3] < f.local_count)
                 self_slot[in.operands[3]] = 0;
+            if (in.opcode == Op::Apply && in.operands[2] < f.local_count)
+                self_slot[in.operands[2]] = 0;
             // PrimCall's slots are (prim_id, arg_base, arg_count, result);
             // the generic reset above read the prim id as its zero operand.
             if (in.opcode == Op::PrimCall && in.operands[3] < f.local_count)
@@ -1008,14 +1052,18 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                 in.operands[1] < f.local_count) {
                 prim_slot[in.operands[0]] = prim_slot[in.operands[1]];
             } else if (in.opcode != Op::Primitive && in.opcode != Op::Call &&
-                       in.opcode != Op::PrimCall && in.opcode != Op::Branch &&
-                       in.opcode != Op::Jump && in.opcode != Op::Return && in.opcode != Op::Nop &&
-                       in.opcode != Op::CellSet && in.operands[0] < f.local_count) {
+                       in.opcode != Op::PrimCall && in.opcode != Op::Apply &&
+                       in.opcode != Op::Branch && in.opcode != Op::Jump &&
+                       in.opcode != Op::Return && in.opcode != Op::Nop &&
+                       in.opcode != Op::CellSet && in.opcode != Op::TopCellStore &&
+                       in.operands[0] < f.local_count) {
                 prim_slot[in.operands[0]] = 0;
             }
             if ((in.opcode == Op::Call || in.opcode == Op::PrimCall) &&
                 in.operands[3] < f.local_count)
                 prim_slot[in.operands[3]] = 0;
+            if (in.opcode == Op::Apply && in.operands[2] < f.local_count)
+                prim_slot[in.operands[2]] = 0;
         }
     }
     // The self cell must currently hold this binding's closure word, or

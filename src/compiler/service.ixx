@@ -605,6 +605,38 @@ static void pop_linear_hooks_for_eval(aura::compiler::Evaluator* ev) {
 }
 
 extern "C" std::int64_t aura_alloc_string_len(const char* bytes, std::size_t len);
+extern "C" int aura_jit_pair_car_cdr(std::int64_t v, std::int64_t* car, std::int64_t* cdr);
+extern "C" std::uint64_t aura_pair_jit_base();
+inline bool is_str_val(std::int64_t val);
+inline std::int64_t convert_str_for_eval(std::int64_t val, const aura::compiler::Primitives* prims);
+
+// Issue #6181: convert one native value (JIT string pool / JIT pair heap) to
+// the evaluator representation for a tree-walker closure call. Pairs created
+// by native code (ids at/above aura_pair_jit_base) are recursively rebuilt on
+// the evaluator pair heap; evaluator pairs below the base pass through.
+static std::int64_t jit_arg_to_eval_4681(std::int64_t val, const aura::compiler::Primitives* prims,
+                                         aura::compiler::Evaluator& ev, int depth = 0) {
+    if (prims && is_str_val(val))
+        return convert_str_for_eval(val, prims);
+    if (depth < 32 && aura::compiler::types::is_pair(aura::compiler::types::EvalValue{val})) {
+        const auto idx = static_cast<std::uint64_t>(
+            aura::compiler::types::as_pair_idx(aura::compiler::types::EvalValue{val}));
+        if (idx >= aura_pair_jit_base()) {
+            std::int64_t car = 0;
+            std::int64_t cdr = 0;
+            if (aura_jit_pair_car_cdr(val, &car, &cdr)) {
+                const auto ecar = jit_arg_to_eval_4681(car, prims, ev, depth + 1);
+                const auto ecdr = jit_arg_to_eval_4681(cdr, prims, ev, depth + 1);
+                const auto pid = ev.mint_pair(aura::compiler::types::EvalValue{ecar},
+                                              aura::compiler::types::EvalValue{ecdr},
+                                              /*check_quota=*/false);
+                return aura::compiler::types::make_pair(pid).val;
+            }
+        }
+    }
+    return val;
+}
+
 static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* ev) {
     aura_set_lock_hooks(
         [](void* e) { static_cast<aura::compiler::Evaluator*>(e)->lock_workspace_shared(); },
@@ -636,6 +668,21 @@ static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* e
                 return aura_alloc_string_len(text.data(), text.size());
             }
             return cell_val.val;
+        },
+        static_cast<void*>(ev));
+    // Issue #6181: TopCellStore bridge for nonlocal set! in Tier-1. Native
+    // values are converted to evaluator form, then Evaluator::store_cell_value
+    // applies arena promotion, SATB/card barriers and workspace sealing.
+    aura_set_top_cell_setter(
+        [](void* e, int64_t idx, int64_t raw) -> int64_t {
+            auto* evp = static_cast<aura::compiler::Evaluator*>(e);
+            if (evp == nullptr || idx < 0 || static_cast<std::size_t>(idx) >= evp->cells().size())
+                return 0;
+            const auto converted = jit_arg_to_eval_4681(raw, &evp->primitives(), *evp);
+            evp->store_cell_value(static_cast<std::size_t>(idx),
+                                  aura::compiler::types::EvalValue{converted});
+            evp->bump_cell_store_gen_5066();
+            return 1;
         },
         static_cast<void*>(ev));
     // Issue #4321: JIT keyword literals intern into this evaluator.
@@ -1063,6 +1110,30 @@ static bool jit_prim_value_dispatch_safe(std::string_view name) {
         "bytes-compare",
         "bytes=?",
         "string->bytes",
+        // Issue #6181: service-mode JSON / string / channel / atomic / hash
+        // primitives reached as primitive values (OpPrimitive + OpCall). They
+        // dispatch through the evaluator boundary with argument/result string
+        // conversion; handle-returning calls are covered by the result guard.
+        "json-encode",
+        "json-parse",
+        "json-get-string",
+        "string-join",
+        "string-trim",
+        "string-split",
+        "string-upcase",
+        "string-downcase",
+        "hash-set!",
+        "hash-remove!",
+        "channel:create",
+        "channel:send",
+        "channel:recv",
+        "channel:try-recv",
+        "channel:close",
+        "atomic:counter",
+        "atomic:add!",
+        "atomic:counter-value",
+        "atomic:update!",
+        "atomic:hash-update!",
         "bytes->string",
     };
     return kSafe.contains(name);
@@ -1304,6 +1375,39 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
 }
 
 // Issue #5714: JIT bridge for request-level arena push/pop + write-barrier promotion.
+// Issue #6181: evaluator tree-walker closure call bridge. Native OpCall /
+// OpApply on a tagged RefClosure word enters here; arguments are converted
+// from the JIT string/pair layouts, the evaluator's apply_closure runs the
+// callee (including module handlers), and string results return in the JIT
+// pool. A miss leaves native so the interpreter can run the exact path.
+extern "C" int aura_jit_call_tw_closure(std::int64_t closure_val, const std::int64_t* args,
+                                        std::int32_t argc, std::int64_t* out) {
+    if (!out)
+        return 0;
+    auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
+    auto* owner = owner_evaluator(prims);
+    if (!prims || !owner)
+        return 0;
+    const auto cv = aura::compiler::types::EvalValue{closure_val};
+    if (!aura::compiler::types::is_closure(cv))
+        return 0;
+    const std::int32_t nargs = argc > 0 ? argc : 0;
+    std::vector<aura::compiler::types::EvalValue> eval_args;
+    eval_args.reserve(static_cast<std::size_t>(nargs));
+    for (std::int32_t i = 0; i < nargs; ++i) {
+        const auto raw = args ? args[i] : 0;
+        eval_args.emplace_back(jit_arg_to_eval_4681(raw, prims, *owner));
+    }
+    const auto res = owner->apply_closure(aura::compiler::types::as_closure_id(cv), eval_args);
+    if (!res)
+        return 0;
+    std::int64_t outv = res->val;
+    if (is_str_val(outv))
+        outv = convert_str_for_jit(outv, prims);
+    *out = outv;
+    return 1;
+}
+
 extern "C" void aura_jit_ev_req_arena_push() {
     auto* prims = g_jit_prim_ctx.load(std::memory_order_acquire);
     auto* owner = owner_evaluator(prims);
@@ -8000,8 +8104,8 @@ public:
         const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
         const std::string& self_name, TierValueCells4682& value_cells, bool resolve_top_values,
         const std::unordered_map<std::string, std::vector<aura::ir::IRFunction>,
-                                 aura::core::TransparentStringHash, std::equal_to<>>* ir_cache =
-            nullptr) const;
+                                 aura::core::TransparentStringHash, std::equal_to<>>* ir_cache,
+        EnvId closure_env) const;
 
     // Issue #4357: lower one cached define and bind the IR-interpreter closure.
     // Copies non-entry functions into ir_cache_ first so a later caller lower
@@ -8477,11 +8581,10 @@ public:
             tier_worker_4682_->stop_and_join();
     }
 
-    std::unique_ptr<TierJob4682> tw_tier_lower_4682_(const std::string& name,
-                                                     types::EvalValue self_word, TierSlot4682& slot,
-                                                     const void* closure_flat,
-                                                     const void* closure_pool,
-                                                     std::uint32_t closure_body_id) {
+    std::unique_ptr<TierJob4682>
+    tw_tier_lower_4682_(const std::string& name, types::EvalValue self_word, TierSlot4682& slot,
+                        const void* closure_flat, const void* closure_pool,
+                        std::uint32_t closure_body_id, EnvId closure_env) {
         // The lowering arena / type registry are shared across eval threads;
         // serialize parse+lower. Codegen stays on the tier worker. Lock order
         // is workspace -> tier-lower (writers hold workspace unique first);
@@ -8565,14 +8668,13 @@ public:
         if (!pr.success || pr.root == aura::ast::NULL_NODE)
             return refuse("parse failed");
         flat.root = pr.root;
-        if (define_body_sets_nonlocal_4618(flat, pool, pr.root, name))
-            return refuse("sets a nonlocal");
         // Issue #5969: copy the value-cell map under the cache gate and add
         // the top-level cells the walker resolves, so lowering reads one
         // private map (no cross-fiber race on the service map) and emits
         // TopCellLoad for a file-mode global.
         auto value_cells = tw_value_cells_snapshot_4682_();
-        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells, true))
+        if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells, true,
+                                                  nullptr, closure_env))
             return refuse("unresolved free name");
         auto ir_mod = [&] {
             const IrCacheGate ir_gate(ir_cache_gate_);
@@ -8635,6 +8737,46 @@ public:
         return *v == fnv;
     }
 
+    // Issue #6181: resolve the defining name of a closure from its body's
+    // enclosing Define node. Module handlers reached through a local alias
+    // (handler table lookup) still arrive with the alias call-head name; the
+    // canonical Define name keys the source/self-cell/slot cache correctly.
+    std::string tw_canonical_define_name_4682_(const void* flat, const void* pool,
+                                               std::uint32_t body_id) {
+        const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
+        const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
+        if (cf == nullptr || cp == nullptr || body_id >= cf->size())
+            return {};
+        Evaluator::WorkspaceSharedLock workspace_hold(evaluator_);
+        auto soa_guard = cf->try_acquire_soa_reader_lock();
+        std::shared_lock<std::shared_mutex> publish_guard(cf->node_slot_publish_mutex());
+        auto structural_guard = cf->try_acquire_reader_lock();
+        auto cur = static_cast<aura::ast::NodeId>(body_id);
+        for (int hop = 0; hop < 128 && cur != aura::ast::NULL_NODE && cur < cf->size(); ++hop) {
+            if (cf->tag(cur) == aura::ast::NodeTag::Define &&
+                cf->sym_id(cur) != aura::ast::INVALID_SYM) {
+                const auto nm = cp->resolve(cf->sym_id(cur));
+                if (!nm.empty())
+                    return std::string(nm);
+            }
+            cur = cf->parent_of(cur);
+        }
+        return {};
+    }
+
+    // Issue #6181: binding guard for tiered closures. Top-level workspace
+    // defines must still be bound to this closure word; module-only exports
+    // (not mounted in top_env) are valid while their source row is live and
+    // they are not a workspace lambda define.
+    bool tw_tier_binding_ok_4682_(std::string_view name, types::EvalValue fnv) {
+        if (tw_tier_self_bound_4682_(name, fnv))
+            return true;
+        const std::string nm(name);
+        if (is_workspace_lambda_define(nm))
+            return false;
+        return function_source_(nm) != nullptr;
+    }
+
     // Issue #5760: drop entries whose closure was rebound away (a hot
     // define redefined in a loop, an evo:trial rebind) once the map doubles
     // since the last prune. A queued job keeps its own shared_ptr to the
@@ -8643,7 +8785,7 @@ public:
         if (tw_state_4682_().entries.size() < tw_state_4682_().prune_at)
             return;
         std::erase_if(tw_state_4682_().entries, [this](const auto& kv) {
-            return !tw_tier_self_bound_4682_(kv.second.name, kv.second.fn);
+            return !tw_tier_binding_ok_4682_(kv.second.name, kv.second.fn);
         });
         tw_state_4682_().prune_at =
             std::max(kTwTierPruneFloor4682, tw_state_4682_().entries.size() * 2);
@@ -8710,7 +8852,7 @@ public:
             return false;
         auto value_cells = tw_value_cells_snapshot_4682_();
         if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, define_name, value_cells,
-                                                  true))
+                                                  true, nullptr, NULL_ENV_ID))
             return false;
         auto mod = [&] {
             const IrCacheGate ir_gate(ir_cache_gate_);
@@ -8998,7 +9140,7 @@ public:
                 return;
             }
             s.force_tier2.store(true, std::memory_order_release);
-            auto job = tw_tier_lower_4682_(std::string(name), fnv, s, flat, pool, body_id);
+            auto job = tw_tier_lower_4682_(std::string(name), fnv, s, flat, pool, body_id, env_id);
             s.force_tier2.store(false, std::memory_order_release);
             if (!job) {
                 s.upgrading.store(false, std::memory_order_release);
@@ -9029,6 +9171,27 @@ public:
                 evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
             return std::nullopt;
         }
+        // Issue #6181: a closure reached through a local alias / handler table
+        // cell arrives with the alias call-head name. Resolve and cache its
+        // defining name (off the post-compile fast path) so the source/self
+        // cell and slot cache key the real module handler.
+        {
+            static thread_local std::unordered_map<std::uint64_t, std::string> tw_canon_6181;
+            auto cit = tw_canon_6181.find(fnv.val);
+            std::string canonical;
+            if (cit == tw_canon_6181.end()) {
+                canonical = tw_canonical_define_name_4682_(flat, pool, body_id);
+                if (canonical.empty())
+                    canonical = std::string(name);
+                if (tw_canon_6181.size() >= 4096)
+                    tw_canon_6181.clear();
+                tw_canon_6181.emplace(fnv.val, canonical);
+            } else {
+                canonical = cit->second;
+            }
+            if (!canonical.empty() && canonical != name && tw_tier_binding_ok_4682_(canonical, fnv))
+                return tw_tier_try_4682_(fnv, canonical, flat, pool, body_id, lv, env_id, args);
+        }
         // Issue #5969: a named-let loop closure is not a top-level binding.
         // Its body is compiled as one function whose captured values are
         // the leading native args; the call supplies them from the live env.
@@ -9044,8 +9207,14 @@ public:
         // TierSlot behind for the life of the service (~980 B per evo:trial).
         auto it = tw_state_4682_().entries.find(fnv.val);
         if (it == tw_state_4682_().entries.end()) {
-            if (!tw_tier_self_bound_4682_(name, fnv))
+            if (!tw_tier_binding_ok_4682_(name, fnv)) {
+                std::string canonical;
+                canonical = tw_canonical_define_name_4682_(flat, pool, body_id);
+                if (!canonical.empty() && canonical != name &&
+                    tw_tier_binding_ok_4682_(canonical, fnv))
+                    return tw_tier_try_4682_(fnv, canonical, flat, pool, body_id, lv, env_id, args);
                 return tw_loop_tier_try_4682_(fnv, name, flat, pool, body_id, lv, env_id, args);
+            }
             tw_tier_prune_4682_();
             it = tw_state_4682_().entries.try_emplace(fnv.val).first;
         }
@@ -9119,7 +9288,7 @@ public:
                 return std::nullopt;
             }
             const std::string nm(name);
-            auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id);
+            auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id, env_id);
             // Issue #5951: a non-recursive hot closure has self_calls == 0 and
             // no private self cell. Accept exactly that shape; a body that
             // references a self cell without a counted self-call is not the
@@ -9188,7 +9357,7 @@ public:
             if (tier_jit_sync_4682_())
                 tier_worker_4682_->drain();
         }
-        if (!slot.fn.load(std::memory_order_acquire) || !tw_tier_self_bound_4682_(name, fnv))
+        if (!slot.fn.load(std::memory_order_acquire) || !tw_tier_binding_ok_4682_(name, fnv))
             return std::nullopt;
         maybe_upgrade_tier2(slot, slot_ref);
         fast = TwFast4682{static_cast<std::uint64_t>(fnv.val), flat,    body_id, lv,
@@ -9847,8 +10016,8 @@ public:
         if (deopted || !self_ok() ||
             !(types::is_int(rv) || types::is_float(rv) || types::is_pair(rv) ||
               types::is_void(rv) || types::is_string(rv) || types::is_hash(rv) ||
-              types::is_vector(rv) || types::is_keyword(rv) || types::is_symbol(rv) || raw == 3 ||
-              raw == 7)) {
+              types::is_vector(rv) || types::is_keyword(rv) || types::is_symbol(rv) ||
+              types::is_error(rv) || types::is_closure(rv) || raw == 3 || raw == 7)) {
             // A prologue deopt (native depth ceiling, stale epoch, forced
             // deopt) is not transient for this published body: interpret it
             // from now on instead of re-entering native at every level.

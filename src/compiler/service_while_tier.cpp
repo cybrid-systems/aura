@@ -305,9 +305,9 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
                 return refuse("sets a nonlocal binding");
             }
             TierValueCells4682 value_cells;
-            if (workspace_lambda_free_name_unresolved(scratch_flat, scratch_pool, pr.root,
-                                                      "__while__", value_cells,
-                                                      /*resolve_top_values=*/false)) {
+            if (workspace_lambda_free_name_unresolved(
+                    scratch_flat, scratch_pool, pr.root, "__while__", value_cells,
+                    /*resolve_top_values=*/false, nullptr, NULL_ENV_ID)) {
                 entry.ineligible = true;
                 return refuse("unresolved free name");
             }

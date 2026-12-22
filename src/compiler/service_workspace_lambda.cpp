@@ -16,7 +16,7 @@ namespace aura::compiler {
 [[nodiscard]] bool CompilerService::workspace_lambda_free_name_unresolved(
     const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
     const std::string& self_name, decltype(ir_value_cell_bindings_)& value_cells,
-    bool resolve_top_values, const decltype(ir_cache_)* ir_cache) const {
+    bool resolve_top_values, const decltype(ir_cache_)* ir_cache, EnvId closure_env) const {
     struct Walk {
         const aura::ast::FlatAST& f;
         const aura::ast::StringPool& p;
@@ -26,6 +26,8 @@ namespace aura::compiler {
         const Env& top;
         bool resolve_top;
         const decltype(ir_cache_)* cache;
+        const Evaluator* ev = nullptr;
+        EnvId closure_env = NULL_ENV_ID;
         bool hit = false;
         bool in_try = false;
         std::vector<std::unordered_set<std::string>> scopes;
@@ -69,7 +71,22 @@ namespace aura::compiler {
                 return true;
             // No live top binding (or live resolution disabled): an IR-only
             // value cell.
-            return cells.count(nm) != 0;
+            if (cells.count(nm) != 0)
+                return true;
+            // Issue #6181: module closure handlers resolve captured module
+            // bindings from the closure env frame. Cell bindings become a
+            // TopCellLoad/TopCellStore cell index; value bindings remain
+            // unresolved (cannot be mutated safely from native code).
+            if (ev != nullptr && closure_env != NULL_ENV_ID) {
+                if (auto raw = ev->lookup_raw_by_name_chain(closure_env, nm)) {
+                    if (types::is_cell(*raw)) {
+                        cells[std::move(nm)] = types::as_cell_id(*raw);
+                        return true;
+                    }
+                    return false;
+                }
+            }
+            return false;
         }
         static bool syntax_callee(std::string_view n) {
             return n == "list" || n == "with-arena" || n == "with-request-arena" ||
@@ -223,7 +240,9 @@ namespace aura::compiler {
            value_cells,
            evaluator_.top_env(),
            resolve_top_values,
-           ir_cache};
+           ir_cache,
+           &evaluator_,
+           closure_env};
     w.walk(root);
     return w.hit;
 }

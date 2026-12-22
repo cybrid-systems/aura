@@ -958,6 +958,10 @@ extern "C" void aura_register_evaluator_runtime_hook_clearer(void (*fn)(void*));
 // Issue #272 Cycle 5: TopCellLoad bridge to evaluator_.cells().
 extern "C" void aura_set_top_cell_getter(int64_t (*fn)(void*, int64_t), void* user_data);
 extern "C" void aura_clear_top_cell_getter_if_user(void* user);
+// Issue #6181: TopCellStore bridge + TW closure call bridge for Tier-1.
+extern "C" void aura_set_top_cell_setter(int64_t (*fn)(void*, int64_t, int64_t), void* user_data);
+extern "C" void aura_clear_top_cell_setter_if_user(void* user);
+extern "C" void aura_top_cell_store(int64_t cell_index, int64_t value);
 // Issue #4321: JIT ConstString operands[2]==1. intern writes a
 // keyword EvalValue; name reads keyword_table_[idx] for display.
 extern "C" void aura_set_keyword_hooks(int64_t (*intern)(void*, const char*),

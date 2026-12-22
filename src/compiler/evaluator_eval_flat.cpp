@@ -15865,6 +15865,12 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
             std::string_view tw_tier_name = cl.name;
             if (tier_armed && tw_tier_name.empty() && callee.tag == aura::ast::NodeTag::Variable)
                 tw_tier_name = p->resolve(callee.sym_id);
+            // Issue #6181: a closure value reached through an expression
+            // (module handler table lookup, ((hash-ref h k) ...)) has no
+            // call-head name; give the service hook a sentinel so it can
+            // resolve the defining name from the closure's FlatAST body.
+            if (tier_armed && tw_tier_name.empty())
+                tw_tier_name = "__closure__";
             if (tier_armed && !tw_tier_name.empty()) {
                 TwTierHookBlockingGuard tier_hook_guard;
                 if (auto tr = tw_tier_hook_4682_(

@@ -43,6 +43,10 @@ extern "C" int aura_ir_bridge_call_closure(std::uint64_t closure_id, const std::
 extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* args,
                                             std::int32_t argc, std::int64_t* out)
     __attribute__((weak));
+// Issue #6181: call a tree-walker evaluator closure from native code (generic
+// OpCall/OpApply target) through the service's evaluator bridge.
+extern "C" int aura_jit_call_tw_closure(std::int64_t closure_val, const std::int64_t* args,
+                                        std::int32_t argc, std::int64_t* out) __attribute__((weak));
 
 // Issue #5717: fallback FFI closure dispatch (service.ixx) for Opaque/Handle
 // arguments, Opaque return, or interpreter-exact type error diagnostics.
@@ -1235,6 +1239,7 @@ static void clear_evaluator_runtime_hooks_impl(void* user) {
             g_lock_hooks = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     }
     aura_clear_top_cell_getter_if_user(user);
+    aura_clear_top_cell_setter_if_user(user);
     aura_clear_keyword_hooks_if_user(user);
     aura_clear_symbol_hooks_if_user(user); // Issue #4727
     aura_clear_jit_error_display_if_user(user);
@@ -6390,6 +6395,18 @@ static inline void note_cell_heap_write_() noexcept {
     __atomic_add_fetch(&aura_cell_heap_epoch, 1, __ATOMIC_RELEASE);
 }
 
+// Issue #6181: compact helper keeps the dispatch entry's source windows stable.
+static bool tw_closure_bridge_6181(int64_t closure_id, int64_t* args, int64_t argc, int64_t* out) {
+    if (out == nullptr || aura_jit_call_tw_closure == nullptr || closure_id < 0 ||
+        !aura::compiler::types::is_ref(closure_id) ||
+        aura::compiler::types::ref_type(closure_id) != aura::compiler::types::RefClosure ||
+        is_ir_bridge_closure(closure_id) ||
+        aura::compiler::types::is_ffi_closure_id(aura::compiler::types::ref_index(closure_id)))
+        return false;
+    const auto n = argc > 0 ? static_cast<std::int32_t>(argc) : 0;
+    return aura_jit_call_tw_closure(closure_id, args, n, out) != 0;
+}
+
 extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int64_t* args,
                                                         int64_t argc) {
     // Issue #4451: a prior direct refuse must not poison the next call.
@@ -6412,6 +6429,11 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
             aura_jit_call_ffi_closure(fidx, args, ffi_argc, &ffi_out) != 0)
             return ffi_out;
         return closure_dispatch_leave_native();
+    }
+    {
+        std::int64_t tw_out = 0;
+        if (tw_closure_bridge_6181(closure_id, args, argc, &tw_out))
+            return tw_out;
     }
     // Issue #5640: an IR closure riding an OSR handoff has no row in the
     // native closure table; run it on the interpreter that minted it.
@@ -7193,6 +7215,38 @@ extern "C" int64_t aura_top_cell_get(int64_t cell_index) {
         result = g_top_cell_get(g_top_cell_user_data, cell_index);
     aura_unlock_workspace_read();
     return result;
+}
+
+// Issue #6181: TopCellStore bridge (nonlocal set! in Tier-1). The service
+// callback promotes arena values, records GC barriers and seals workspace
+// hashes through Evaluator::store_cell_value.
+namespace {
+    using TopCellSetFn = int64_t (*)(void* user_data, int64_t index, int64_t value);
+    TopCellSetFn g_top_cell_set = nullptr;
+    void* g_top_cell_set_user_data = nullptr;
+} // namespace
+
+extern "C" void aura_set_top_cell_setter(int64_t (*fn)(void*, int64_t, int64_t), void* user_data) {
+    aura_lock_workspace_write();
+    g_top_cell_set_user_data = user_data;
+    g_top_cell_set = fn;
+    aura_unlock_workspace_write();
+}
+
+extern "C" void aura_clear_top_cell_setter_if_user(void* user) {
+    if (!user)
+        return;
+    if (g_top_cell_set_user_data == user) {
+        g_top_cell_set = nullptr;
+        g_top_cell_set_user_data = nullptr;
+    }
+}
+
+extern "C" void aura_top_cell_store(int64_t cell_index, int64_t value) {
+    aura_lock_workspace_write();
+    if (g_top_cell_set && cell_index >= 0)
+        (void)g_top_cell_set(g_top_cell_set_user_data, cell_index, value);
+    aura_unlock_workspace_write();
 }
 
 // Issue #4603: an error value that escapes JIT code (a non-pair car/cdr,

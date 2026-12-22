@@ -352,6 +352,7 @@ static bool pair_gc_root_mode_5518() {
                 case OpCall:
                 case OpApply:
                 case OpPrimCall:
+                case OpTopCellStore:
                 case OpMakeClosure:
                 case OpMakePair:
                 case OpNewCell:
@@ -503,6 +504,9 @@ static std::vector<std::uint8_t> promotable_cells(const FlatFunction& fn) {
                     use(in.ops[0]);
                     break;
                 case Op::OpCellSet: // cell, val
+                    use(in.ops[1]);
+                    break;
+                case Op::OpTopCellStore: // cell, val (cell index is not a slot)
                     use(in.ops[1]);
                     break;
                 case Op::OpCall: // callee, arg_base, arg_count, result
@@ -673,6 +677,9 @@ static std::vector<std::uint8_t> scalar_pairs(const FlatFunction& fn,
                         use(in.ops[0]);
                         use(in.ops[1]);
                     }
+                    break;
+                case Op::OpTopCellStore: // cell, val (cell index is not a slot)
+                    use(in.ops[1]);
                     break;
                 case Op::OpCall: // callee, arg_base, arg_count, result
                     use(in.ops[0]);
@@ -882,6 +889,7 @@ static bool ir_result_slot(const FlatInstruction& in, uint32_t& r) {
             r = in.ops[2];
             return true;
         case Op::OpCellSet:
+        case Op::OpTopCellStore:
         case Op::OpBranch:
         case Op::OpReturn:
         case Op::OpJump:
@@ -4197,6 +4205,17 @@ public:
                 store(inst.ops[0], call);
                 return true;
             }
+            case OpTopCellStore: {
+                // Issue #6181: nonlocal set! -> evaluator cell store bridge
+                // (arena promotion + SATB/card barriers + workspace seal).
+                auto val = load(inst.ops[1]);
+                auto* i64_ty = llvm::Type::getInt64Ty(ctx);
+                auto store_fn = irb->GetInsertBlock()->getModule()->getOrInsertFunction(
+                    "aura_top_cell_store",
+                    llvm::FunctionType::get(llvm::Type::getVoidTy(ctx), {i64_ty, i64_ty}, false));
+                irb->CreateCall(store_fn, llvm::ArrayRef<llvm::Value*>{c64(inst.ops[0]), val});
+                return true;
+            }
 
                 // Drop: call all safe drop functions (runtime's live-flag is idempotent)
                 // ── M4 Linear ownership ops (IROpcode values from ir.ixx) ─
@@ -5583,7 +5602,8 @@ int64_t aura_new_cell();
 int64_t aura_cell_get(int64_t);
 void aura_cell_set(int64_t, int64_t);
 void aura_cell_set_jit_lang(int64_t, int64_t); // Issue #5640
-int64_t aura_top_cell_get(int64_t);
+int64_t aura_top_cell_get(int64_t cell_index);
+void aura_top_cell_store(int64_t cell_index, int64_t value);
 int64_t aura_alloc_pair(int64_t, int64_t);
 int64_t aura_alloc_pair_arena(int64_t, int64_t);
 // Issue #6140: return-value root handle.
@@ -5963,6 +5983,7 @@ struct AuraJIT::Impl {
             reinterpret_cast<void*>(aura_cell_set_jit_lang)); // Issue #5640
         reg("aura_cell_set_jit_bind", reinterpret_cast<void*>(aura_cell_set_jit_bind)); // #4600
         reg("aura_top_cell_get", (void*)aura_top_cell_get);
+        reg("aura_top_cell_store", reinterpret_cast<void*>(aura_top_cell_store));
         reg("aura_alloc_pair", (void*)aura_alloc_pair);
         reg("aura_alloc_pair_arena", (void*)aura_alloc_pair_arena);
         // Issue #6140: return-value root handle emitted in emit_ret.

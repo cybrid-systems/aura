@@ -34,6 +34,16 @@ CASES = (
     (5969, "sibling fibers still tier", "TierJitFileShapes.test_sibling_fibers_tier"),
     (5969, "rebind retires native body", "TierJitFileShapes.test_rebind_retires"),
     (5988, "ineligible reason named", "TierJitFileShapes.test_ineligible_reasons_named_5988"),
+    (
+        6181,
+        "nonlocal set!/ordinary calls/JSON/atomic primitives tier natively",
+        "TierJitFileShapes.test_service_tier_eligibility_6181",
+    ),
+    (
+        6181,
+        "module handler closure through table call tiers natively",
+        "TierJitFileShapes.test_module_handler_closure_tiers_6181",
+    ),
 )
 
 GLOBAL_PROBE = """\
@@ -73,10 +83,60 @@ REBIND_PROBE = """\
 """
 
 
-def run_probe(probe: str, extra_env: dict[str, str] | None = None) -> tuple[int, str, str]:
+SERVICE_TIER_PROBE = """\
+(define n 0)
+(define s "")
+(define (bump!) (set! n (+ n 1)) (set! s (string-append s "x")) n)
+(define (helper x) (+ x 1))
+(define (caller x) (helper x))
+(define (jenc x) (json-encode x))
+(define c (atomic:counter 0))
+(define (abump) (atomic:add! c 1) (atomic:counter-value c))
+(let loop ((i 0) (acc 0))
+  (when (< i 200)
+    (bump!)
+    (set! acc (caller acc))
+    (jenc (hash "i" i))
+    (abump)
+    (loop (+ i 1) acc)))
+(display n) (display " ") (display (string-length s))
+(display " ") (display (caller 40)) (display " ") (display (abump))
+(display " ") (display (jenc (hash "a" 1))) (newline)
+"""
+
+MODULE_HANDLER_PROBE = """\
+(require "mod2" all:)
+(define handlers (hash "call" h-call "inc" h-inc))
+(define c (atomic:counter 0))
+(define (abump) (atomic:add! c 1) (atomic:counter-value c))
+(let loop ((i 0))
+  (when (< i 200)
+    ((hash-ref handlers "call") i)
+    ((hash-ref handlers "inc") i)
+    (abump)
+    (loop (+ i 1))))
+(display ((hash-ref handlers "call") 1)) (display " ")
+(display ((hash-ref handlers "inc") 1)) (display " ") (display (abump)) (newline)
+"""
+
+MODULE_HANDLER_SOURCE = """\
+(export h-call h-inc)
+(define (helper2 x) (+ x 5))
+(define (h-call x) (helper2 x))
+(define (h-inc x) (+ x 7))
+"""
+
+
+def run_probe(
+    probe: str,
+    extra_env: dict[str, str] | None = None,
+    extra_files: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
     with tempfile.TemporaryDirectory() as workdir:
         path = Path(workdir) / "probe.aura"
         path.write_text(probe, encoding="utf-8")
+        for fname, text in (extra_files or {}).items():
+            (Path(workdir) / fname).write_text(text, encoding="utf-8")
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         env["AURA_TIER_JIT"] = "1"
@@ -163,10 +223,12 @@ class TierJitFileShapes(unittest.TestCase):
         text = out + err
         self.assertEqual(rc, 0, text[-1600:])
         self.assertIn("200", out, text[-1600:])
-        self.assertIn("[tier4682] tw bump! ineligible: sets a nonlocal", text)
         self.assertIn("zero-self body allocates heap ref (makes_ref)", text)
-        self.assertIn("Call is not a guarded self-call", text)
         self.assertIn("PrimCall outside the pure subset", text)
+        self.assertIn("bump! native call ok", text)
+        self.assertIn("caller native call ok", text)
+        self.assertNotIn("sets a nonlocal", text)
+        self.assertNotIn("Call is not a guarded self-call", text)
         rc_off, out_off, err_off = run_probe(INELIGIBLE_PROBE, {"AURA_TIER_JIT_HOT": "1", "AURA_TIER_JIT": "0"})
         self.assertEqual(rc_off, 0, (err_off or "")[-1200:])
         self.assertEqual(out_off, out)
@@ -179,6 +241,29 @@ class TierJitFileShapes(unittest.TestCase):
         doc = (ROOT / "docs" / "tier-ineligible-5988.md").read_text(encoding="utf-8")
         for needle in ("pump!", "one-step!", "state-msg", "live-kernel-step", "send-new-chunks"):
             self.assertIn(needle, doc)
+
+    def test_service_tier_eligibility_6181(self) -> None:
+        rc, out, err = run_probe(SERVICE_TIER_PROBE)
+        text = out + err
+        self.assertEqual(rc, 0, text[-2000:])
+        self.assertEqual(out.strip(), '200 200 41 201 {"a":1}', text[-2000:])
+        for fn in ("bump!", "caller", "jenc", "abump"):
+            self.assertIn(f"[tier4682] {fn} native call ok", err, text[-2000:])
+        rc_off, out_off, _err_off = run_probe(SERVICE_TIER_PROBE, {"AURA_TIER_JIT": "0"})
+        self.assertEqual(rc_off, 0, (out_off or "")[-1200:])
+        self.assertEqual(out_off, out)
+
+    def test_module_handler_closure_tiers_6181(self) -> None:
+        rc, out, err = run_probe(
+            MODULE_HANDLER_PROBE,
+            extra_files={"mod2.aura": MODULE_HANDLER_SOURCE},
+        )
+        text = out + err
+        self.assertEqual(rc, 0, text[-2000:])
+        self.assertEqual(out.strip(), "6 8 201", text[-2000:])
+        self.assertIn("h-call native call ok", err, text[-2000:])
+        self.assertIn("h-inc native call ok", err, text[-2000:])
+        self.assertIn("abump native call ok", err, text[-2000:])
 
 
 if __name__ == "__main__":
