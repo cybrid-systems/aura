@@ -229,12 +229,51 @@ total
     }
 }
 
+// Issue #6182: a hash-copy of a shared-heap hash under a request arena must
+// publish the fresh COW table on the shared heap (no whole-table arena
+// promotion on the following global set!), and the arena walker must skip
+// already-shared subtrees. The COW copy must stay independent of the source.
+void test_hash_copy_global_cow_no_arena_promotion() {
+    CompilerService cs;
+    const char* prog = R"aura(
+(define big (hash))
+(let loop ((i 0))
+  (when (< i 64)
+    (hash-set! big (string-append "k" (number->string i)) i)
+    (loop (+ i 1))))
+(define copy #f)
+(define m0 (engine:metrics "query:request-arena-stats"))
+(with-request-arena (lambda ()
+  (set! copy (hash-copy big))
+  (hash-set! copy "extra" 99)
+  #t))
+(define m1 (engine:metrics "query:request-arena-stats"))
+(define promoted
+  (- (hash-ref m1 "arena-promoted-bytes")
+     (hash-ref m0 "arena-promoted-bytes")))
+(if (and (< promoted 512)
+         (= (hash-length copy) 65)
+         (= (hash-length big) 64)
+         (= (hash-ref copy "extra" -1) 99)
+         (= (hash-ref big "extra" 999) 999))
+    1
+    0)
+)aura";
+    auto res = cs.eval(prog);
+    EXPECT_TRUE(res.has_value());
+    if (res.has_value()) {
+        EXPECT_TRUE(is_int(*res));
+        EXPECT_EQ(as_int(*res), 1);
+    }
+}
+
 } // namespace
 
 int main() {
     test_concurrent_fiber_pool_and_cells();
     test_arena_pair_promotion_across_sticky_minor_gc();
     test_rapid_fiber_yield_resume_with_gc();
+    test_hash_copy_global_cow_no_arena_promotion();
     std::println("\n=== #6166 test_fiber_stw_sticky_concurrency: {} passed, {} failed ===",
                  g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;

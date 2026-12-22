@@ -12,6 +12,7 @@ module;
 #include "prim_registrar_scaffold.hh" // Issue #2996
 #include "security_side_effect.hh"    // Issue #4298: kEffectMutate on the in-range consult
 #include "lib/rt/hot_prims_core.h"    // Issue #5723: Aho-Corasick & f32/f64 batch top-k
+#include "core/request_arena.hh"      // Issue #6182: global COW clone publication
 
 #include <cstring> // Issue #4614: hash-copy slot-for-slot table copy
 
@@ -1510,6 +1511,12 @@ void RegSplitParts::register_vector_mutate_primitives(
             // preserving the global lock order:
             //   aura_hash_registry_mutex() -> aura_hash_shard_mutex(hidx) -> alloc_storage_lock_.
             auto hidx = as_hash_idx(a[0]);
+            // Issue #6182: a COW copy of a shared-heap hash is itself a fresh,
+            // independent table whose values are all shared-heap by the write
+            // barrier invariant (hash-set! promotes incoming arena values into
+            // a global target). Creating the clone on the shared heap avoids
+            // tagging/promotion of the whole table on the following set!.
+            const bool source_global = ev.arena_owner_for_hash(hidx) == 0;
             FlatHashTable* copy = nullptr;
             {
                 std::scoped_lock hlock(aura_hash_shard_mutex(hidx));
@@ -1543,6 +1550,11 @@ void RegSplitParts::register_vector_mutate_primitives(
             // hash_owned_ and the reuse freelist, so every hash-copy leaked one
             // 560-byte table per call (two per evo:trial). mint also stamps the
             // tenant, the mint serial, the local marker and the reclaim charge.
+            if (source_global && aura::req_arena::current_frame() != nullptr) {
+                aura::req_arena::GlobalAllocGuard global_clone;
+                const auto newidx = ev.mint_hash_table(copy);
+                return make_hash(newidx);
+            }
             const auto newidx = ev.mint_hash_table(copy);
             return make_hash(newidx);
         },

@@ -6727,6 +6727,45 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         types::is_primitive(root))
         return;
 
+    // Issue #6182: a value already on the shared heap has no arena-owned
+    // reachable subgraph — every store into a global container promotes its
+    // incoming value first. Return in O(1) instead of walking the entire
+    // shared COW structure (the common global-set! / COW-publish path).
+    const auto needs_promotion = [&](const types::EvalValue& v) -> bool {
+        if (types::is_string(v)) {
+            const auto sidx = static_cast<std::size_t>(types::as_string_idx(v));
+            std::scoped_lock lock(alloc_storage_lock_);
+            return sidx < string_arena_owner_.size() && string_arena_owner_[sidx] != 0;
+        }
+        if (types::is_pair(v)) {
+            const auto idx = static_cast<std::size_t>(types::as_pair_idx(v));
+            std::scoped_lock lock(alloc_storage_lock_);
+            if (idx < pairs_.size())
+                return pairs_.owner_at(idx) != 0;
+            return idx < g_pair_slots.size() && g_pair_slots[idx] != nullptr;
+        }
+        if (types::is_vector(v)) {
+            const auto idx = static_cast<std::size_t>(types::as_vector_idx(v));
+            std::scoped_lock lock(alloc_storage_lock_);
+            return idx < vector_arena_owner_.size() && vector_arena_owner_[idx] != 0;
+        }
+        if (types::is_hash(v)) {
+            const auto hidx = static_cast<std::size_t>(types::as_hash_idx(v));
+            std::scoped_lock hlock(hash_tables_mtx_, aura_hash_shard_mutex(hidx));
+            return hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] != 0;
+        }
+        if (types::is_cell(v)) {
+            const auto ci = static_cast<std::size_t>(types::as_cell_id(v));
+            std::scoped_lock lock(alloc_storage_lock_);
+            return ci < cells_.size() && cells_.owner_at(ci) != 0;
+        }
+        // Error payloads can hold arena strings; closures can capture arena
+        // env frames / JIT env snapshots. Keep walking them conservatively.
+        return types::is_error(v) || types::is_closure(v);
+    };
+    if (!needs_promotion(root))
+        return;
+
     aura::req_arena::GlobalAllocGuard suppress_arena;
     const auto escape_site =
         aura::req_arena::escape_site_from_name(site ? std::string_view(site) : "other");
@@ -6768,7 +6807,8 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
             inc_gc_note_frame_reuse(eid);
         }
         for (const auto& b : bound)
-            work.push_back(b);
+            if (needs_promotion(b))
+                work.push_back(b);
         self(self, parent, hops + 1);
     };
 
@@ -6796,13 +6836,19 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         }
         if (types::is_pair(v)) {
             const auto idx = static_cast<std::size_t>(types::as_pair_idx(v));
-            if (!seen_pair.insert(idx).second)
-                continue;
             types::EvalValue car = types::make_void();
             types::EvalValue cdr = types::make_void();
             bool walk_children = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
+                const bool in_range = idx < pairs_.size();
+                const bool arena_owned =
+                    in_range ? pairs_.owner_at(idx) != 0
+                             : (idx < g_pair_slots.size() && g_pair_slots[idx] != nullptr);
+                if (!arena_owned)
+                    continue; // Issue #6182: shared-heap subtree, ALREADY promoted
+                if (!seen_pair.insert(idx).second)
+                    continue;
                 if (pairs_.owner_at(idx) != 0) {
                     pairs_.set_owner(idx, 0);
                     if (sticky_eval_enabled()) [[unlikely]]
@@ -6813,7 +6859,7 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
                     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
                         inc_gc_note_pair_reuse(idx);
                 }
-                if (idx < pairs_.size()) {
+                if (in_range) {
                     car = pairs_.load_car(PairSlotId::from_size(idx));
                     cdr = pairs_.load_cdr(PairSlotId::from_size(idx));
                     walk_children = true;
@@ -6831,24 +6877,30 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         }
         if (types::is_vector(v)) {
             const auto idx = static_cast<std::size_t>(types::as_vector_idx(v));
-            if (!seen_vec.insert(idx).second)
-                continue;
             std::vector<types::EvalValue> elems;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
-                if (idx < vector_arena_owner_.size() && vector_arena_owner_[idx] != 0) {
+                const bool in_range = idx < vector_heap_.size();
+                const bool arena_owned =
+                    idx < vector_arena_owner_.size() && vector_arena_owner_[idx] != 0;
+                if (in_range && !arena_owned)
+                    continue; // Issue #6182: shared-heap subtree, ALREADY promoted
+                if (!arena_owned && !in_range)
+                    continue;
+                if (!seen_vec.insert(idx).second)
+                    continue;
+                if (arena_owned) {
                     vector_arena_owner_[idx] = 0;
                     ++promoted_objs;
-                    const std::size_t n = idx < vector_heap_.size()
-                                              ? vector_slot(VectorSlotId::from_size(idx)).size()
-                                              : 0;
+                    const std::size_t n =
+                        in_range ? vector_slot(VectorSlotId::from_size(idx)).size() : 0;
                     promoted_bytes +=
                         sizeof(std::vector<types::EvalValue>) + n * sizeof(types::EvalValue);
                     file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
                     if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
                         inc_gc_note_vec_reuse(idx);
                 }
-                if (idx < vector_heap_.size())
+                if (in_range)
                     elems.assign(vector_slot(VectorSlotId::from_size(idx)).begin(),
                                  vector_slot(VectorSlotId::from_size(idx)).end());
             }
@@ -6858,11 +6910,16 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         }
         if (types::is_hash(v)) {
             const auto hidx = static_cast<std::size_t>(types::as_hash_idx(v));
-            if (!seen_hash.insert(hidx).second)
-                continue;
             std::vector<types::EvalValue> children;
             {
                 std::scoped_lock hlock(hash_tables_mtx_, aura_hash_shard_mutex(hidx));
+                // Issue #6182: a shared-heap hash's reachable subgraph is
+                // already shared (insert barriers promote incoming values);
+                // skip the whole table instead of rescanning its slots.
+                if (hidx >= hash_arena_owner_.size() || hash_arena_owner_[hidx] == 0)
+                    continue;
+                if (!seen_hash.insert(hidx).second)
+                    continue;
                 if (hidx < hash_arena_owner_.size() && hash_arena_owner_[hidx] != 0) {
                     hash_arena_owner_[hidx] = 0;
                     ++promoted_objs;
@@ -6903,24 +6960,23 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
         }
         if (types::is_cell(v)) {
             const auto ci = static_cast<std::size_t>(types::as_cell_id(v));
-            if (!seen_cell.insert(ci).second)
-                continue;
             types::EvalValue inner = types::make_void();
             bool have = false;
             {
                 std::scoped_lock lock(alloc_storage_lock_);
-                if (cells_.owner_at(ci) != 0) {
-                    cells_.set_owner(ci, 0);
-                    ++promoted_objs;
-                    promoted_bytes += sizeof(types::EvalValue);
-                    file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
-                    if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
-                        inc_gc_note_cell_reuse(ci);
-                }
-                if (ci < cells_.size()) {
-                    inner = cells_.load_slot(CellSlotId::from_size(ci));
-                    have = true;
-                }
+                const bool arena_owned = ci < cells_.size() && cells_.owner_at(ci) != 0;
+                if (!arena_owned)
+                    continue; // Issue #6182: shared-heap cell, contents already shared
+                if (!seen_cell.insert(ci).second)
+                    continue;
+                cells_.set_owner(ci, 0);
+                ++promoted_objs;
+                promoted_bytes += sizeof(types::EvalValue);
+                file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
+                if (inc_gc_active_.load(std::memory_order_relaxed)) [[unlikely]]
+                    inc_gc_note_cell_reuse(ci);
+                inner = cells_.load_slot(CellSlotId::from_size(ci));
+                have = true;
             }
             if (have)
                 work.push_back(inner);
