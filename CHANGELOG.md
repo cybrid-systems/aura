@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.13
+
+v0.3.13 是内存安全与生产韧性加固版本，落地了 v0.3.13 总览的全部 W0–W4 子单（#6129-#6141）与 vs-JVM 性能支线（#6160-#6163），并扩展了服务模式 Tier-1 资格、修复了 main CI 与分布构建回归。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.13 延后至 0.3.14，`AURA_STD_AS_OF=0.3.14` 可验证到期行为。
+
+- GC 运行时与验证（#6129-#6135、#6138）：新增全量存活校验模式与 GC 矩阵压测（不关闭 sticky minor，可拦截 #6123/#6109 类漏标）；自管 RegionHeap/slab/RequestArena 接入 ASan poison/unpoison 并统一 `detect_leaks=1`；JIT pair 根栈 256 层溢出可见化计数与保守根扫描回退；核实并修复 EnvFrameLookupCache 与 lookup_export_views_entry 并发读者生命周期；容量耗尽改为显式可捕获错误并审计窄位宽打包契约；GC 标记元数据统一为 HeapKind + GcHeapTraits 与强类型三态 Mark；根收集改为 RootProvider 注册制与栈上 Rooted/RootSpan；GC 标记/根收集拆分成独立模块，`.abfc` 缓存补内容校验和。
+- 缓存生命周期与运行时韧性（#6136、#6137、#6139-#6141）：引入 PublishedSnapshot<T>（读者计数/RCU 延迟释放 + ReadGuard）并迁移热索引与槽位代际句柄；清理热点 const_cast 并绑定执行上下文 TLS；内存压力分级、abort 收敛为显式错误、GC 进展看门狗与 AURA_* 开关分级；固化 JIT/AOT-C 安全点与并发内存序契约、返回根句柄和写屏障钩子，默认开启锁序审计；GC 与内存域安全编码规范、clang-tidy/AST 语义门禁、UBSan/Fuzz 覆盖升级。
+- vs-JVM 性能（#6160-#6163）：拆分 W2 建堆/trickle 与 W4 wall 口径、按 GC 周期阶段归因；顶层与 fiber 入口热 while 循环接入原生 Tier-1 并消除 JIT 分配串行；按存活率自适应放大建堆期回收窗口并保留压力护栏；PairTlab 快路径去掉每次分配的节点自旋锁并缓存 TLS 节点/上下文。
+- 服务模式 Tier-1/JIT（#6181、#6185）：扩展 module handler closure、普通 Aura 函数调用、nonlocal set!、JSON/string/hash/channel/atomic 原语进入 Tier-1；普通调用经 evaluator bridge 时检测 native re-entry 并回退解释器/IR，修复互递归尾调用；顶层 cell 代际变化改为比较编译期 live word，避免无关 define 令热 named-let 退格；别名解析仅在 call-head 未绑定当前 top binding 时扫描 workspace/FlatAST 锁。
+- Fiber/FFI/GC 修复（#6164-#6166、#6180、#6182-#6184）：扩展宿主绑定与 string_mode 随 fiber 迁移；修复扩展字符串零拷贝视图共享 TLS 悬空与 pending 扩容失效；修复多 fiber STW 唤醒 Dekker 内存序竞态与 sticky minor 残留标记；修复服务模式 Fiber/epoll/timer 唤醒丢失并增加 stale-park 看门狗；COW hash 副本直接发布共享堆并跳过已共享子图 promote；修复 Sweeping 期写屏障丢失新引用；FFI 运行时分块表改 unique_ptr 托管所有权并补齐首次加载单飞同步与稳定函数表发布；GC 根栈改为随 Fiber Context 跨 worker 迁移；修复 Phase 5 panic_residual 轴按当前 Evaluator 维度并排除并发 MutationHold。
+- 构建/CI/测试（#6159、#6185、#6186）：`AURA_BUILD_GIT_SHA` 改为构建期生成头文件并随 HEAD 更新；修复 main build-test p0/suite、dist process 测试与 issue-farm (4/4) park predicate 断言；同步 #6180 seq_cst 内存序回归期望。
+
 ## 0.3.12
 
 v0.3.12 基于 v0.3.9 的批量更新，汇总了增量编译与亚秒级启动计划、自适应分层 JIT、GC/分配器收尾、类型系统计划、增量 GC 与 Arena、64 路分片运行时缓存、HTTP/WebSocket fiber 路径以及内存分层收尾。API 仍未稳定。0.3.9 的 std 转发表仍保留至 0.3.12，并在 0.3.13 到期。
