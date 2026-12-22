@@ -7079,10 +7079,14 @@ public:
         // a named-let loop; the native call substitutes a placeholder int.
         std::uint32_t self_env_index_5491 = UINT32_MAX;
         // Issue #5969: top-level value cells the body reads through
-        // TopCellLoad. Any top-level bind/rebind can replace one of these
-        // cells, so the runner samples top_bind_gen at compile time and
-        // retires the body when it moves.
+        // TopCellLoad. The runner samples top_bind_gen at compile time and
+        // checks the compiled cells' live words when it moves. Issue #6185:
+        // an unrelated new define moves the generation but leaves the
+        // compiled cells untouched; retiring then made a hot named-let loop
+        // fall back to the interpreter across a filler load (interp_baseline
+        // timing regression). A real rebind changes the cell word.
         std::vector<std::uint32_t> global_cells;
+        std::vector<std::int64_t> global_cell_words;
         std::uint64_t top_gen = 0;
         // Issue #5969: trace/debug name and a one-shot native-call marker.
         std::string debug_name;
@@ -9174,8 +9178,11 @@ public:
         // Issue #6181: a closure reached through a local alias / handler table
         // cell arrives with the alias call-head name. Resolve and cache its
         // defining name (off the post-compile fast path) so the source/self
-        // cell and slot cache key the real module handler.
-        {
+        // cell and slot cache key the real module handler. When the call-head
+        // name already names this exact top-level binding (every ordinary
+        // define call), skip the workspace/FlatAST lock scan: a concurrent
+        // rebind otherwise pays it for every freshly minted closure.
+        if (!tw_tier_self_bound_4682_(name, fnv)) {
             static thread_local std::unordered_map<std::uint64_t, std::string> tw_canon_6181;
             auto cit = tw_canon_6181.find(fnv.val);
             std::string canonical;
@@ -9863,11 +9870,20 @@ public:
         if (!fn)
             return std::nullopt;
         // Issue #5969: a body that reads a top-level value cell is only
-        // exact while that binding is unchanged. Any top bind/rebind moves
-        // the generation; retire the body and let the interpreter re-run it.
+        // exact while that binding is unchanged. A moved generation from an
+        // unrelated new define is not a rebind of these cells: compare the
+        // live words and retire only when one actually changed.
         if (!slot.global_cells.empty() && evaluator_.top_bind_generation() != slot.top_gen) {
-            slot.state.store(3, std::memory_order_release);
-            return std::nullopt;
+            const auto& cells = evaluator_.cells();
+            bool changed = slot.global_cell_words.size() != slot.global_cells.size();
+            for (std::size_t i = 0; !changed && i < slot.global_cells.size(); ++i) {
+                const auto idx = static_cast<std::size_t>(slot.global_cells[i]);
+                changed = idx >= cells.size() || cells.get(idx).val != slot.global_cell_words[i];
+            }
+            if (changed) {
+                slot.state.store(3, std::memory_order_release);
+                return std::nullopt;
+            }
         }
         // Entry guards: exact arity, scalar args, no outer deopt host, and
         // the self cell still names this closure. Issue #5747: a boxed
@@ -10001,6 +10017,38 @@ public:
             slot.self_cell == UINT32_MAX ? -1 : static_cast<std::int64_t>(slot.self_cell);
         std::int64_t self_w = self_word.val;
         aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
+        // Issue #6185: a non-tail mutual recursion reaches the tier entry
+        // again through the evaluator bridge. Native frames have no tail-call
+        // elimination across that bridge, so a cycle (a closure already active
+        // on this thread) must retire this body and let the interpreter/IR
+        // path (which replaces its frame on a tail call) run the program.
+        static thread_local std::array<std::int64_t, 64> active_native_4682{};
+        static thread_local std::uint32_t active_native_n_4682 = 0;
+        for (std::uint32_t ai = 0; ai < active_native_n_4682; ++ai) {
+            if (active_native_4682[ai] == self_word.val) {
+                slot.state.store(3, std::memory_order_release);
+                return std::nullopt;
+            }
+        }
+        if (active_native_n_4682 >= active_native_4682.size()) {
+            slot.state.store(3, std::memory_order_release);
+            return std::nullopt;
+        }
+        struct ActiveNative4682 {
+            std::int64_t* slot = nullptr;
+            std::uint32_t* n = nullptr;
+            ActiveNative4682(std::int64_t* s, std::uint32_t* c, std::int64_t v) noexcept
+                : slot(s)
+                , n(c) {
+                slot[*n] = v;
+                ++*n;
+            }
+            ~ActiveNative4682() { --*n; }
+            ActiveNative4682(const ActiveNative4682&) = delete;
+            ActiveNative4682& operator=(const ActiveNative4682&) = delete;
+        };
+        const ActiveNative4682 active_native_guard(&active_native_4682[0], &active_native_n_4682,
+                                                   self_word.val);
         const std::int64_t prev_self = aura_jit_exchange_native_self_id(self_word.val);
         const std::int64_t raw = fn(locals, slot.arg_count);
         std::atomic_ref<std::int64_t>(locals[ret_slot]).store(raw, std::memory_order_seq_cst);

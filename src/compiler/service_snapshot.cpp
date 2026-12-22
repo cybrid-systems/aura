@@ -1408,6 +1408,13 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
     if (has_const_string)
         job->string_pool = mod.string_pool;
     slot.global_cells = std::move(job_globals);
+    slot.global_cell_words.clear();
+    slot.global_cell_words.reserve(slot.global_cells.size());
+    {
+        const auto& cells = evaluator_.cells();
+        for (const auto idx : slot.global_cells)
+            slot.global_cell_words.push_back(idx < cells.size() ? cells[idx].val : 0);
+    }
     slot.top_gen = evaluator_.top_bind_generation();
     slot.debug_name = name;
     job->fn.entry_block = f.entry_block;
