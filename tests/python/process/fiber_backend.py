@@ -217,9 +217,14 @@ class FiberBackend5919(unittest.TestCase):
             self.assertIn("DONE", out)
             hz = os.sysconf("SC_CLK_TCK")
             cpu_pct = ((c2 - c1) / hz) / max(t2 - t1, 1e-9) * 100.0
+            # /proc/<pid>/stat is HZ-quantized: over the 3 s window one tick
+            # is 0.33% of a core at HZ=100. Arm64 CI runners consistently
+            # measure 8 ticks (2.67%), while the busy-spin regression this
+            # guards against is ~44-100%. Keep ample headroom for one-tick
+            # jitter without masking a spin (issue #6189).
             self.assertLess(
                 cpu_pct,
-                2.5,
+                10.0,
                 f"idle sleep-1 poll used {cpu_pct:.2f}% of a core (busy-spin regression is ~100%)",
             )
 
