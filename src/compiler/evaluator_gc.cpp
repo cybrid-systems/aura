@@ -3080,7 +3080,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         const auto mints_at_mark = file_heap_allocs_since_reclaim_.load(std::memory_order_relaxed);
         file_heap_allocs_since_reclaim_.store(0, std::memory_order_relaxed);
         // Issue #4474: the mark just walked the heap — scale the next
-        // reclaim triggers from the reachable set (live/16, clamped).
+        // reclaim triggers from the reachable set (live/8, clamped).
         // Issue #4608: the live string slots count too — the string
         // heap is part of the walked heap now.
         // Issue #4613: the live hash tables count too - the hash table
@@ -3136,13 +3136,13 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
 // mark just walked. The mark is a full-heap pass (seen_* vectors sized
 // by the heap), so firing it every 128 allocations costs O(live) per
 // alloc on large heaps — the #4474 measurements showed 1.7–2.8x on
-// alloc-heavy loops. live/16 keeps one mark per live/16 allocations;
+// alloc-heavy loops. live/8 keeps one mark per live/8 allocations;
 // live set; the 128 floor preserves the #4459 small-heap cadence.
 // Issue #4474 third reopen: the old fixed 32768 cap froze the window
 // above ~1M live objects, so the mark amortized over at most 32768
 // allocations and per-alloc cost grew linearly with the live heap
 // again (~3x at 3M live cells). The clamp is now heap-proportional —
-// reclaim_trigger_ceiling_for = max(32768, live/4) — which the live/16
+// reclaim_trigger_burst_ceiling_for = max(32768, live/4) — which the live/8
 // scaling itself never reaches; it only bounds the burst escalation
 // below, so garbage between reclaims grows with the heap (bounded at
 // ~live/4) while the amortized mark cost per allocation stays ~32.
@@ -3183,17 +3183,46 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
         next = std::max(next, static_cast<std::uint64_t>(file_heap_allocs_trigger_) * 2);
     // A full trace scans the retained graph even with a single mutator. In a
     // running incremental cycle the retained set can shrink between marks.
-    // Leave headroom above the live/4 allocation window so that ordinary
-    // churn does not repeatedly collapse the window back to live/16.
+    // Leave headroom above the live/8 allocation window so that ordinary
+    // churn does not repeatedly collapse the window back to live/8.
     const bool incremental_churn = inc_gc_active_.load(std::memory_order_relaxed) &&
                                    dead_high_water > 0 && dead_high_water <= live_objects / 3;
     if (live_objects >= 16384 && (incremental_churn || (dead_high_water * 8 < live_objects &&
                                                         aura_fiber_bodies_running_other() > 0))) {
         next = std::max(next, static_cast<std::uint64_t>(live_objects) / 4);
     }
-    if (aura::gc_slo::slo_pace_enabled()) {
+    // Issue #6162: high-survival build-up adaptation. The parameters are the
+    // last completed mark's live set, mints and dead high-water. A large live
+    // set with low dead-slot share and high allocation survival may expand
+    // the next window to live/2; closure churn and any heap/RSS pressure keep
+    // the existing (smaller) policy and never delay urgent reclamation.
+    const bool high_survival_candidate =
+        live_objects >= kHighSurvivalMinLive && !closure_churn &&
+        dead_high_water <= live_objects / kHighSurvivalDeadDivisor &&
+        (mints_since_mark > 0 || dead_high_water > 0) &&
+        (mints_since_mark == 0 || mints_since_mark <= live_objects);
+    const bool slo_enabled = aura::gc_slo::slo_pace_enabled();
+    aura::heap_budget::Snapshot hb{};
+    bool have_hb = false;
+    if (high_survival_candidate || slo_enabled) {
+        hb = aura::heap_budget::snapshot();
+        have_hb = true;
+    }
+    bool high_survival_expanded = false;
+    if (high_survival_candidate && have_hb) {
+        const bool mem_pressure = gc_defer_backpressure_.load(std::memory_order_relaxed) ||
+                                  hb.pressure || hb.exceeded || hb.allocation_failed ||
+                                  hb.level != aura::heap_budget::MemoryPressure::Normal ||
+                                  hb.utilization_pct >= kHighSurvivalRssCapPct;
+        if (!mem_pressure) {
+            const auto target =
+                static_cast<std::uint64_t>(live_objects) / kHighSurvivalWindowDivisor;
+            next = std::max(next, std::min(target, reclaim_trigger_ceiling_for(live_objects)));
+            high_survival_expanded = true;
+        }
+    }
+    if (slo_enabled) {
         const auto psum = aura::gc_trace::snapshot_summary();
-        const auto hb = aura::heap_budget::snapshot();
         aura::gc_slo::SloPacerInput slo_in;
         slo_in.live_objects = live_objects;
         slo_in.dead_objects = dead_high_water;
@@ -3212,6 +3241,8 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
             std::max<std::uint64_t>(kReclaimTriggerFloor, (next * slo_out.window_mult_pct) / 100);
     }
     const auto ceiling = reclaim_trigger_ceiling_for(live_objects);
+    if (!high_survival_expanded)
+        next = std::min<std::uint64_t>(next, reclaim_trigger_burst_ceiling_for(live_objects));
     const auto clamped = static_cast<std::uint32_t>(std::min<std::uint64_t>(next, ceiling));
     tw_closure_allocs_trigger_ = clamped;
     file_heap_allocs_trigger_ = clamped;

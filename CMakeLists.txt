@@ -3805,6 +3805,11 @@ aura_add_issue_test(test_while_loop_tier)
 aura_issue_test_link_light(test_while_loop_tier)
 add_dependencies(test_while_loop_tier aura)
 add_dependencies(all_test_issue_targets test_while_loop_tier)
+
+# Issue #6162: high-survival adaptive reclaim trigger window.
+aura_add_issue_test(test_gc_survival_window)
+aura_issue_test_link_light(test_gc_survival_window)
+add_dependencies(all_test_issue_targets test_gc_survival_window)
 # Issue #6131: JIT pair root stack overflow visibility + conservative fallback.
 aura_add_issue_test(test_pair_roots_overflow)
 aura_issue_test_link_light(test_pair_roots_overflow)

@@ -582,14 +582,14 @@ static void ac4474r3_large_heap_window() {
     const Sample mid = measure_median(300000);
     const Sample big = measure_median(3000000);
 
-    // AC1: the window itself — ~300k live (flat region before and after
-    // the fix) and ~3M live both sit at live/8 + 128 (#6080); the 3M window
-    // grows past the old 32768 ceiling instead of freezing there.
-    CHECK(mid.trigger >= 300000 / 8 + 128 && mid.trigger <= 42000,
-          "4474 r3 AC1: ~300k live keeps the live/8 window (got " + std::to_string(mid.trigger) +
-              ", want >= " + std::to_string(300000 / 8 + 128) + ")");
-    CHECK(big.trigger >= 3000000 / 8 + 128 && big.trigger <= 3000000 / 8 + 2048,
-          "4474 r3 AC1: 3M live grows the window past the old 32768 ceiling (got " +
+    // AC1: the window itself — ~300k live and ~3M live build-ups are
+    // high-survival (#6162), so the window grows to the live/2 guardrail
+    // instead of the old live/8 or the fixed 32768 ceiling.
+    CHECK(mid.trigger >= 300000 / 4 && mid.trigger <= 300000 / 2 + 4096,
+          "4474 r3 AC1: ~300k high-survival build-up scales toward live/2 (got " +
+              std::to_string(mid.trigger) + ")");
+    CHECK(big.trigger >= 3000000 / 4 && big.trigger <= 3000000 / 2 + 4096,
+          "4474 r3 AC1: 3M live grows past the old 32768 ceiling (got " +
               std::to_string(big.trigger) + ")");
 
     // AC2: allocation amortization — the reopen measured alloc overhead
