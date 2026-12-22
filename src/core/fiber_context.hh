@@ -57,13 +57,8 @@ struct TregLockFrame {
 // (and keep the nested TcoReuseState definition above its use). This replaces
 // the b6ebbf780 NOLINTNEXTLINE suppression: the layout no longer needs it.
 struct Context {
-    // Public fields form the fiber Context ABI; the user-declared destructor
-    // calls the type-erased GC root-list disposal hook below.
+    // Public fields form the fiber Context ABI.
     // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-    ~Context() noexcept {
-        if (gc_root_list_dispose != nullptr)
-            gc_root_list_dispose(gc_root_list);
-    }
     // --- 8-byte aligned: pointers, 64-bit scalars, shared_ptr, string ---
     // IRInterpreter::t_active_ — the interpreter that owns the running frame
     // set (#4600 / #4617 deopt resume).
@@ -106,10 +101,9 @@ struct Context {
     std::shared_ptr<void> keyword_intern_cache;
     std::shared_ptr<void> float_intern_cache;
     // Per-fiber GC root list (compiler/gc_roots.hh Rooted/RootSpan). The list
-    // follows this fiber across worker migration; the owner callback unregisters
-    // it from GlobalRootSlotRegistry when the fiber context is destroyed.
-    void* gc_root_list = nullptr;
-    void (*gc_root_list_dispose)(void*) noexcept = nullptr;
+    // follows this fiber across worker migration; its destructor unregisters it
+    // from GlobalRootSlotRegistry when the fiber context is destroyed.
+    std::shared_ptr<void> gc_root_list;
     // Observability: owning fiber id (0 = plain thread fallback).
     std::uint64_t owner_fiber = 0;
     // Issue #4717: the #4599 name-resolution memo (#NameResEntry, keyed by

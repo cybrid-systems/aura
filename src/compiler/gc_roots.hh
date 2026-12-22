@@ -26,6 +26,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <shared_mutex>
@@ -273,6 +274,7 @@ private:
 // ── Intrusive per-context root slot list (zero heap alloc for Rooted/Span) ─
 
 struct ThreadRootList;
+class GlobalRootSlotRegistry;
 
 struct RootNode {
     const std::int64_t* raw_slots{nullptr};
@@ -286,6 +288,7 @@ struct RootNode {
 
 class ThreadRootList {
 public:
+    ~ThreadRootList();
     void link_head(RootNode& node) noexcept {
         const std::scoped_lock lock(mtx);
         AURA_GC_ROOT_CONTRACT_ASSERT(node.owner == nullptr);
@@ -448,18 +451,14 @@ public:
         // native tier call or a suspending primitive must unlink from the same
         // list on whatever worker resumes the fiber.
         if (auto* ctx = aura::core::fiber_ctx::t_ctx_cur; ctx != nullptr) {
-            if (ctx->gc_root_list == nullptr) {
-                if (auto* list = new (std::nothrow) ThreadRootList()) {
-                    GlobalRootSlotRegistry::instance().register_list(list);
-                    ctx->gc_root_list = list;
-                    ctx->gc_root_list_dispose = [](void* raw) noexcept {
-                        auto* owned = static_cast<ThreadRootList*>(raw);
-                        GlobalRootSlotRegistry::instance().unregister_list(owned);
-                        delete owned;
-                    };
+            if (!ctx->gc_root_list) {
+                std::unique_ptr<ThreadRootList> fresh(new (std::nothrow) ThreadRootList());
+                if (fresh != nullptr) {
+                    GlobalRootSlotRegistry::instance().register_list(fresh.get());
+                    ctx->gc_root_list = std::shared_ptr<ThreadRootList>(std::move(fresh));
                 }
             }
-            if (auto* list = static_cast<ThreadRootList*>(ctx->gc_root_list))
+            if (auto* list = static_cast<ThreadRootList*>(ctx->gc_root_list.get()))
                 return *list;
         }
         class ThreadLocalListGuard {
@@ -488,6 +487,10 @@ private:
     mutable std::mutex reg_mtx_{};
     std::vector<ThreadRootList*> lists_{};
 };
+
+inline ThreadRootList::~ThreadRootList() {
+    GlobalRootSlotRegistry::instance().unregister_list(this);
+}
 
 static_assert(RootSource<GlobalRootSlotRegistry>);
 
