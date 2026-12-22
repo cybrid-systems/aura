@@ -199,6 +199,7 @@ set(AURA_SERVICE_SOURCE_FILES
     src/compiler/service_module_io.cpp
     src/compiler/service_fallback_decide.cpp
     src/compiler/service_workspace_lambda.cpp
+    src/compiler/service_while_tier.cpp
     src/compiler/service_typecheck.cpp
     src/compiler/service_soft_parity.cpp
     src/compiler/service_dirty.cpp
@@ -3798,6 +3799,12 @@ add_dependencies(all_test_issue_targets test_env_export_gc_concurrent)
 aura_add_issue_test(test_env_frame_lookup_cache_race)
 aura_issue_test_link_light(test_env_frame_lookup_cache_race)
 add_dependencies(all_test_issue_targets test_env_frame_lookup_cache_race)
+
+# Issue #6161: top-level/fiber while loop native tier.
+aura_add_issue_test(test_while_loop_tier)
+aura_issue_test_link_light(test_while_loop_tier)
+add_dependencies(test_while_loop_tier aura)
+add_dependencies(all_test_issue_targets test_while_loop_tier)
 # Issue #6131: JIT pair root stack overflow visibility + conservative fallback.
 aura_add_issue_test(test_pair_roots_overflow)
 aura_issue_test_link_light(test_pair_roots_overflow)

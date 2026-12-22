@@ -3587,6 +3587,12 @@
       "issue": null
     },
     {
+      "file": "tests/compiler/test_while_loop_tier.cpp",
+      "category": "unit",
+      "reason": "Issue #6161 — hot top-level/fiber while loops enter the native",
+      "issue": null
+    },
+    {
       "file": "tests/compiler/test_workload_adaptive_relower.cpp",
       "category": "unit",
       "reason": "Issue #2127 — adaptive partial-relower threshold",

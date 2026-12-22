@@ -8480,6 +8480,55 @@ std::optional<types::EvalValue> Evaluator::mint_pair_run(std::span<const types::
     return out;
 }
 
+std::optional<std::vector<types::EvalValue>>
+Evaluator::mint_pairs_shallow(std::span<const types::EvalValue> cars,
+                              std::span<const types::EvalValue> cdrs) {
+    if (cars.size() != cdrs.size())
+        return std::nullopt;
+    std::vector<types::EvalValue> out;
+    out.reserve(cars.size());
+    if (cars.empty())
+        return out;
+    std::scoped_lock lock(alloc_storage_lock_);
+    auto* req_frame = aura::req_arena::current_frame();
+    if (req_frame == nullptr || req_frame->fiber_private) {
+        file_heap_allocs_since_reclaim_ += cars.size();
+        file_heap_bytes_since_reclaim_.fetch_add(sizeof(Pair) * cars.size(),
+                                                 std::memory_order_relaxed);
+    }
+    aura::perf_obs::record_alloc_n(aura::perf_obs::AllocType::Pair, sizeof(Pair), cars.size());
+    const std::size_t need = pairs_.size() + cars.size();
+    if (pairs_.capacity() < need) {
+        const std::size_t old_cap = pairs_.capacity();
+        const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
+        const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
+        pairs_.reserve(need);
+        aura::gc_trace::record_grow_if_over_1ms("pairs", "mint_pairs_shallow", t0_us, w0_ms,
+                                                old_cap, pairs_.capacity());
+    }
+    const bool stamps = tenant_stamps_observable();
+    if (stamps && pair_slot_tenants_.size() < need)
+        pair_slot_tenants_.resize(need, 0);
+    const auto stamp = capability_tenant_id_ + 1;
+    for (std::size_t i = 0; i < cars.size(); ++i) {
+        const auto id = pairs_.size();
+        pairs_.push_back({cars[i], cdrs[i]});
+        pairs_.clear_slot_freelist(id);
+        pair_workspace_reachable_.clear(id);
+        if (sticky_eval_enabled()) [[unlikely]]
+            sticky_pair_young_blocks_.mark_dirty(id);
+        if (stamps)
+            pair_slot_tenants_[id] = stamp;
+        pairs_.set_owner(id, req_frame ? req_frame->id : 0);
+        if (req_frame) {
+            req_frame->push_slot(req_frame->pairs_head, id);
+            req_frame->note_alloc(sizeof(Pair));
+        }
+        out.push_back(types::make_pair(id));
+    }
+    return out;
+}
+
 std::size_t Evaluator::mint_vector(std::vector<types::EvalValue> elems, bool check_quota) {
     std::scoped_lock lock(alloc_storage_lock_);
     note_sticky_young_vec_alloc();

@@ -37,7 +37,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 |-------|-------|-------:|-----:|-------:|------:|--------------------|
 | `arena_compaction` | Arena / compaction / GC | 0 | 0 | 116 | 116 | P0 — well-contained, batch drivers already exist |
 | `mutation_dirty` | Mutation / dirty propagation / provenance | 0 | 0 | 297 | 297 | P0 — high volume; strong domain suite foothold |
-| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 124 | 124 | P1 — domain suite already collapses many obs gates |
+| `fiber_orch` | Fiber / orchestration / steal / Guard | 0 | 0 | 125 | 125 | P1 — domain suite already collapses many obs gates |
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 63 | 63 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 94 | 94 | P2 — link-profile heavy; migrate AC smoke first |
@@ -1192,6 +1192,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_walk_batch.cpp`
 - `tests/compiler/test_walk_runtime.cpp`
 - `tests/compiler/test_while_define_oneshot.cpp`
+- `tests/compiler/test_while_loop_tier.cpp`
 - `tests/compiler/test_workload_adaptive_relower.cpp`
 - `tests/compiler/test_workspace_delete_child.cpp`
 - `tests/compiler/test_workspace_delete_subtree.cpp`
@@ -1673,13 +1674,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workspace_rollback_latest.cpp` (—) [domain_suite, theme_compiler] — AC1: source has no second all_mutations() ID walk inside rollback-latest
 - `tests/core/test_workspace_state_lock.cpp` (—) [domain_suite, theme_core] — tests/core/test_workspace_state_lock.cpp — Issue #1994 (F-004), retargeted
 
-### `fiber_orch` — Fiber / orchestration / steal / Guard (124)
+### `fiber_orch` — Fiber / orchestration / steal / Guard (125)
 
 **Target:** tests/core/test_fiber_resume_batch (domain/ pilot abandoned in R1)
 
 **Priority:** P1 — domain suite already collapses many obs gates
 
-#### domain/ (124)
+#### domain/ (125)
 
 - `tests/compiler/test_adaptive_compile_queue.cpp` (—) [small, domain_suite, theme_compiler] — enqueue, >=2 worker threads observed, all jobs completed, bounded queue.
 - `tests/orch/test_agent_apply_mutex.cpp` (—) [large, domain_suite, theme_orch] — AC1: No process-static mutex on orch spawn apply path (grep clean).
@@ -1803,6 +1804,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_transaction_guard.cpp` (—) [domain_suite, theme_core] — AC1: Scaffold simulation removed; host try_acquire/release required
 - `tests/compiler/test_tw_plain_park_reclaim.cpp` (—) [domain_suite, theme_compiler] — AC1: while the body is blocked, the park bracket engaged
 - `tests/compiler/test_type_freshness_steal_densify.cpp` (—) [domain_suite, theme_compiler] — AC1: Steal success + old-epoch goals → stale_vs_epoch(new)==0 after fence
+- `tests/compiler/test_while_loop_tier.cpp` (—) [domain_suite, theme_compiler] — tier, compile once, return exact state, and ineligible loops fall back with
 - `tests/compiler/test_workspace_swap_guard.cpp` (—) [domain_suite, theme_compiler] — tests/compiler/test_workspace_swap_guard.cpp — Issue #1717: synthesize:optimize swap-guard test.
 - `tests/serve/test_yield_while_mutation_held.cpp` (—) [domain_suite, theme_serve] — AC1: Under live outermost Guard, yield() / yield(reason) do not
 

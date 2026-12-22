@@ -16745,6 +16745,13 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
                     }
                 }
             }
+            // Issue #6161: top-level and fiber-entry while loops can hand
+            // off to the native tier once hot. The probe is every 64
+            // iterations; a pending compile returns 0 and the interpreted
+            // loop keeps its exact state until the worker publishes.
+            constexpr std::uint64_t kWhileTierProbeEvery4682 = 64;
+            std::uint64_t while_iters_4682 = 0;
+            bool while_tier_declined_4682 = false;
             while (true) {
                 // Issue #4568: back-edge budget. Cooled
                 // rows leave a TLS flag check.
@@ -16770,6 +16777,21 @@ Evaluator::FlatStep Evaluator::eval_flat_on_while(EvalFlatCursor& cur, const aur
                         return FlatStep::ret(body_result);
                     if (is_error(*body_result))
                         return FlatStep::ret(body_result);
+                }
+                ++while_iters_4682;
+                if (!while_tier_declined_4682 &&
+                    (while_iters_4682 % kWhileTierProbeEvery4682) == 0) {
+                    void* while_ctx = tw_while_tier_ctx_4682_;
+                    const auto while_hook = tw_while_tier_hook_4682_;
+                    if (while_hook != nullptr && while_ctx != nullptr) {
+                        const int handled =
+                            while_hook(while_ctx, &eval_env, f, p, static_cast<std::uint32_t>(v.id),
+                                       static_cast<std::uint64_t>(f->generation()));
+                        if (handled > 0)
+                            return FlatStep::ret(make_void());
+                        if (handled < 0)
+                            while_tier_declined_4682 = true;
+                    }
                 }
             }
             return FlatStep::ret(make_void());

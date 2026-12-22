@@ -29,8 +29,11 @@ CompilerService::CompilerService()
     : user_bindings_{"#t", "#f", "nil"}
     , session_id_("default") {
     // Issue #4682 (6b): opt-in TW native tier (off by default).
-    if (tier_jit_enabled_4682_())
+    if (tier_jit_enabled_4682_()) {
         evaluator_.set_tw_tier_hook_4682(&CompilerService::tw_tier_hook_thunk_4682_, this);
+        // Issue #6161: hot top-level / fiber while loops enter the tier too.
+        evaluator_.set_tw_while_tier_hook_4682(&CompilerService::tw_while_hook_thunk_4682_, this);
+    }
     // Issue #4705: the `exit` primitive ends the process with
     // std::exit(), which does NOT unwind the stack -- so this service
     // is never destroyed and the tier-JIT worker is never joined.

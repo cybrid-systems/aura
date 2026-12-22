@@ -106,7 +106,7 @@ PairSegment* pair_segment(std::size_t id, bool create) {
 // them without a per-cons vector push under the workspace write lock.
 // Fixed-size slot array: a flexible array member is not ISO C++ and
 // test_ir builds with -Wpedantic -Werror.
-constexpr std::uint32_t kPairSlabCap = 64;
+constexpr std::uint32_t kPairSlabCap = 1024;
 struct PairSlab {
     PairSlab* next;
     std::uint32_t cap;
@@ -890,6 +890,10 @@ std::atomic<std::uint32_t> g_pair_roots_last_overflow_depth{0};
 std::atomic<std::uint32_t> g_pair_roots_max_overflow_depth{0};
 std::atomic<std::uint64_t> g_pair_roots_conservative_fallbacks_total{0};
 std::atomic<std::uint32_t> g_pair_roots_force_conservative_test{0};
+// Issue #6161: lock-free emptiness probe for the cons GC seam. The slow
+// registry scan only runs while some context is actually in unrecorded
+// overflow; the hot path pays one relaxed-counter read.
+std::atomic<std::uint32_t> g_pair_roots_unrecorded_total{0};
 
 void update_max_overflow_depth(std::uint32_t depth) noexcept {
     std::uint32_t cur = g_pair_roots_max_overflow_depth.load(std::memory_order_relaxed);
@@ -979,6 +983,7 @@ template <PairRootScanCallback Cb>
         }
         if (!spilled) {
             ++c->unrecorded_overflow;
+            g_pair_roots_unrecorded_total.fetch_add(1, std::memory_order_release);
             g_pair_roots_conservative_fallbacks_total.fetch_add(1, std::memory_order_relaxed);
         }
         c->depth = new_depth;
@@ -1000,6 +1005,7 @@ template <PairRootScanCallback Cb>
     contract_assert(c->depth > kPairRootMax);
     if (c->unrecorded_overflow > 0) {
         --c->unrecorded_overflow;
+        g_pair_roots_unrecorded_total.fetch_sub(1, std::memory_order_release);
     } else if (!c->overflow_recs.empty()) {
         c->overflow_recs.pop_back();
     }
@@ -1102,6 +1108,8 @@ extern "C" std::uint32_t aura_pair_roots_overflowed() {
     auto* c = roots_ctx();
     if (c->unrecorded_overflow != 0)
         return 1;
+    if (g_pair_roots_unrecorded_total.load(std::memory_order_acquire) == 0)
+        return 0;
     std::scoped_lock lock(g_pair_roots_reg_mtx);
     for (auto* r : g_pair_roots_registered) {
         if (r->unrecorded_overflow != 0)
@@ -1209,6 +1217,10 @@ std::uint64_t aura_jit_frames_active() {
 namespace {
 std::mutex g_pair_free_mtx;
 std::vector<std::uint64_t> g_pair_free_ids;
+// Issue #6161: lock-free emptiness check for the cons hot path. Without
+// this, every JIT pair allocation took g_pair_free_mtx when no arena scope
+// had returned ids yet, serializing all worker threads on one mutex.
+std::atomic<std::size_t> g_pair_free_avail{0};
 } // namespace
 
 extern "C" void aura_pair_id_recycle(std::uint64_t id) {
@@ -1216,6 +1228,7 @@ extern "C" void aura_pair_id_recycle(std::uint64_t id) {
     if (a.free_n >= TLarena::kFreeBatch) {
         std::scoped_lock lock(g_pair_free_mtx);
         g_pair_free_ids.insert(g_pair_free_ids.end(), a.free_ids, a.free_ids + a.free_n);
+        g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
         a.free_n = 0;
     }
     a.free_ids[a.free_n++] = id;
@@ -1224,13 +1237,18 @@ extern "C" void aura_pair_id_recycle(std::uint64_t id) {
 std::uint64_t aura_pair_id_take_recycled() {
     TLarena& a = g_tl_arena;
     if (a.free_n == 0) {
+        if (g_pair_free_avail.load(std::memory_order_acquire) == 0)
+            return kNoRecycledPairId;
         std::scoped_lock lock(g_pair_free_mtx);
         const std::size_t n = std::min<std::size_t>(TLarena::kFreeBatch, g_pair_free_ids.size());
-        if (n == 0)
+        if (n == 0) {
+            g_pair_free_avail.store(0, std::memory_order_release);
             return kNoRecycledPairId;
+        }
         std::copy(g_pair_free_ids.end() - static_cast<std::ptrdiff_t>(n), g_pair_free_ids.end(),
                   a.free_ids);
         g_pair_free_ids.resize(g_pair_free_ids.size() - n);
+        g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
         a.free_n = static_cast<std::uint32_t>(n);
     }
     return a.free_ids[--a.free_n];
@@ -1493,12 +1511,14 @@ void PairTenantTable::clear() {
 
 PairTenantTable::Ref& PairTenantTable::Ref::operator=(std::uint64_t tenant) {
     g_pair_slots.stamp_tenant(id_, tenant);
-    // The logical tenant table must cover this index or a later read
-    // treats it as short (unstamped). Grow-only, same as resize.
-    std::uint64_t cur = table_->size_.load(std::memory_order_relaxed);
+    // Issue #6161: the logical table must cover this index, but a per-pair
+    // CAS on the shared size_ word serialized JIT cons workers. Grow once per
+    // segment-sized id run instead; reads still see already-stamped slots.
     const auto need = static_cast<std::uint64_t>(id_) + 1;
-    while (cur < need && !table_->size_.compare_exchange_weak(cur, need, std::memory_order_release,
-                                                              std::memory_order_relaxed)) {
+    if (table_->size_.load(std::memory_order_relaxed) < need) {
+        const auto batch = static_cast<std::uint64_t>(kPairSegSlots);
+        const std::uint64_t boundary = ((need + batch - 1) / batch) * batch;
+        table_->resize(static_cast<std::size_t>(boundary), 0);
     }
     snap_ = tenant;
     return *this;

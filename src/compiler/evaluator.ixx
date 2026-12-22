@@ -4337,6 +4337,15 @@ public:
     }
     const PairHeap& pairs() const { return pairs_; }
     PairHeap& pairs() { return pairs_; }
+    // Issue #6161: read one field of an evaluator-heap pair for the loop
+    // tier's returned state vector. Fails closed on an out-of-range id.
+    [[nodiscard]] std::optional<types::EvalValue>
+    eval_pair_field_for_tier(std::uint64_t idx, bool want_car) const noexcept {
+        if (idx >= pairs_.size())
+            return std::nullopt;
+        return want_car ? pairs_.load_car(PairSlotId::from_size(idx))
+                        : pairs_.load_cdr(PairSlotId::from_size(idx));
+    }
     // Issue #5476: the formatting helpers read these from the main thread
     // while a fiber body may intern a new :keyword / symbol. The unlocked
     // span/reference faces race the append; callers that only read take a
@@ -4494,6 +4503,24 @@ public:
         } else {
             tw_tier_hook_4682_ = nullptr;
             tw_tier_ctx_4682_ = nullptr;
+        }
+    }
+    // Issue #6161: native tier for hot top-level / fiber `while` loops.
+    // Called from eval_flat_on_while after the loop has executed enough
+    // iterations. Return 1 = the loop ran to completion natively (state was
+    // written back), 0 = compile pending (retry later), -1 = ineligible or
+    // retired for this (flat, node, generation).
+    using TwWhileTierHookFn = int (*)(void* ctx, const Env* env, const void* flat, const void* pool,
+                                      std::uint32_t node_id, std::uint64_t flat_generation);
+    void set_tw_while_tier_hook_4682(TwWhileTierHookFn fn, void* ctx) noexcept {
+        // Same publish/clear order as set_tw_tier_hook_4682: a fiber body
+        // reads the pair without a lock.
+        if (fn != nullptr) {
+            tw_while_tier_ctx_4682_ = ctx;
+            tw_while_tier_hook_4682_ = fn;
+        } else {
+            tw_while_tier_hook_4682_ = nullptr;
+            tw_while_tier_ctx_4682_ = nullptr;
         }
     }
     // Issue #5838: record that a closure id is permanently ineligible for
@@ -8508,6 +8535,12 @@ public:
     // garbage, as with a mint_pair loop that stops).
     [[nodiscard]] std::optional<types::EvalValue>
     mint_pair_run(std::span<const types::EvalValue> items, types::EvalValue tail, bool check_quota);
+    // Issue #6161: bulk-mint independent pairs under one alloc_storage_lock_
+    // (tier JIT state conversion of pair cars). Returns the new pair values in
+    // input order; fails closed when the quota would be exceeded.
+    [[nodiscard]] std::optional<std::vector<types::EvalValue>>
+    mint_pairs_shallow(std::span<const types::EvalValue> cars,
+                       std::span<const types::EvalValue> cdrs);
     [[nodiscard]] std::size_t mint_vector(std::vector<types::EvalValue> elems, bool check_quota);
     // Issue #5856: nrows proper lists of ncols cells (row major) in a list,
     // every pair under one lock with the side tables sized once. Same
@@ -10446,6 +10479,8 @@ private:
     ClosureBridgeFn closure_bridge_;
     TwTierHookFn tw_tier_hook_4682_ = nullptr;
     void* tw_tier_ctx_4682_ = nullptr;
+    TwWhileTierHookFn tw_while_tier_hook_4682_ = nullptr;
+    void* tw_while_tier_ctx_4682_ = nullptr;
     ExitQuiesceFn exit_quiesce_hook_ = nullptr;
     void* exit_quiesce_ctx_ = nullptr;
     // Issue #252: optional pointer to CompilerMetrics for

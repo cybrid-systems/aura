@@ -7018,6 +7018,33 @@ public:
             return h;
         }
     };
+    // Issue #6161: hot top-level / fiber while loop tier. Keyed by the AST
+    // node + generation so a mutated AST re-lowers instead of running stale
+    // code. Captured bindings are passed as leading args and written back to
+    // their live evaluator cells after the native loop completes.
+    struct TwWhileKey4682 {
+        const void* flat = nullptr;
+        std::uint32_t node = 0;
+        std::uint64_t flat_gen = 0;
+        [[nodiscard]] bool operator==(const TwWhileKey4682& o) const noexcept {
+            return flat == o.flat && node == o.node && flat_gen == o.flat_gen;
+        }
+    };
+    struct TwWhileKeyHash4682 {
+        [[nodiscard]] std::size_t operator()(const TwWhileKey4682& k) const noexcept {
+            std::size_t h = std::hash<const void*>{}(k.flat);
+            h ^= static_cast<std::size_t>(k.node) * 0x9e3779b97f4a7c15ull;
+            h ^= static_cast<std::size_t>(k.flat_gen) * 0xbf58476d1ce4e5b9ull;
+            return h;
+        }
+    };
+    struct TwWhileEntry4682 {
+        std::shared_ptr<TierSlot4682> slot;
+        std::vector<std::string> names;
+        std::vector<std::uint8_t> mutated;
+        std::vector<std::uint8_t> arg_kinds;
+        bool ineligible = false;
+    };
     struct TierJob4682 {
         std::shared_ptr<TierSlot4682> slot;
         std::vector<std::vector<aura::jit::FlatInstruction>> instrs;
@@ -7059,7 +7086,8 @@ public:
     };
     class TierWorker4682 {
     public:
-        TierWorker4682() = default;
+        explicit TierWorker4682(aura::jit::AuraJIT* host_jit = nullptr) noexcept
+            : host_jit_(host_jit) {}
         TierWorker4682(const TierWorker4682&) = delete;
         TierWorker4682& operator=(const TierWorker4682&) = delete;
         TierWorker4682(TierWorker4682&&) = delete;
@@ -7309,6 +7337,11 @@ public:
                         job->slot->upgrading.store(false, std::memory_order_release);
                     job->slot->fn.store(p, std::memory_order_release);
                     job->slot->state.store(2, std::memory_order_release);
+                    // Issue #6161: publish tier compiles in the host JIT's
+                    // metrics line so query:jit-stats reports them.
+                    if (host_jit_ != nullptr)
+                        host_jit_->mutable_metrics().compile_count.fetch_add(
+                            1, std::memory_order_relaxed);
                     if (stats)
                         stats->compiled.fetch_add(1, std::memory_order_relaxed);
                 }
@@ -7387,6 +7420,7 @@ public:
         std::condition_variable idle_cv_;
         std::size_t pending_ = 0;
         bool stop_ = false;
+        aura::jit::AuraJIT* host_jit_ = nullptr;
     };
     static bool tier_jit_enabled_4682_() noexcept {
         static const bool on = [] {
@@ -8245,13 +8279,17 @@ public:
 
     // Issue #4682 (6b): snapshot an eligible define body for the worker.
     // Returns null when the body is outside the pure subset.
-    std::unique_ptr<TierJob4682> tier_snapshot_4682_(const aura::ir::IRModule& mod,
-                                                     types::EvalValue self_word, TierSlot4682& slot,
-                                                     const std::string& name,
-                                                     std::uint32_t mk_self_cell = UINT32_MAX,
-                                                     std::uint32_t target_func_id = UINT32_MAX,
-                                                     std::uint32_t self_env_index = UINT32_MAX,
-                                                     std::uint32_t env_prefix = 0);
+    std::unique_ptr<TierJob4682> tier_snapshot_4682_(
+        const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
+        const std::string& name, std::uint32_t mk_self_cell = UINT32_MAX,
+        std::uint32_t target_func_id = UINT32_MAX, std::uint32_t self_env_index = UINT32_MAX,
+        std::uint32_t env_prefix = 0, bool allow_zero_self_refs = false);
+    // Issue #6161: tree-walker while-loop tier hook (top-level + fiber).
+    static int tw_while_hook_thunk_4682_(void* ctx, const Env* env, const void* flat,
+                                         const void* pool, std::uint32_t node_id,
+                                         std::uint64_t flat_generation);
+    int tw_while_tier_try_4682_(const Env* env, const void* flat, const void* pool,
+                                std::uint32_t node_id, std::uint64_t flat_generation);
 
     // Issue #4682 (6b): tree-walker tier. A workspace over the
     // specialisation cap keeps its defines as TW closures; a hot
@@ -8379,7 +8417,7 @@ public:
     TierWorker4682& ensure_tier_worker_4682_() {
         std::scoped_lock lk(tw_worker_mu_4682_);
         if (!tier_worker_4682_)
-            tier_worker_4682_ = std::make_unique<TierWorker4682>();
+            tier_worker_4682_ = std::make_unique<TierWorker4682>(&jit_);
         // Issue #5969: native bodies that read a top-level value cell go
         // through aura_top_cell_get. That bridge is wired by the main JIT
         // init; file/run mode never initialized it, so the read returned 0.
@@ -9265,6 +9303,308 @@ public:
         };
         if (!is_jit_pair(root))
             return root;
+        static thread_local int conv_depth_4682 = 0;
+        struct ConvDepthGuard4682 {
+            int& depth;
+            explicit ConvDepthGuard4682(int& d) noexcept
+                : depth(d) {
+                ++depth;
+            }
+            ~ConvDepthGuard4682() { --depth; }
+            ConvDepthGuard4682(const ConvDepthGuard4682&) = delete;
+            ConvDepthGuard4682& operator=(const ConvDepthGuard4682&) = delete;
+        } conv_depth_guard_4682{conv_depth_4682};
+        // Issue #6161: the common loop/state shape is a proper JIT list, often
+        // with 1e5-2e6 nodes. Converting it through two per-node hash maps
+        // dominated W2 build and W4 wallN; convert the spine as one bulk
+        // mint_pair_run and keep a flat memo only for non-spine pair cars.
+        {
+            const auto jit_pair_next = [&](types::EvalValue v) -> std::optional<types::EvalValue> {
+                int64_t car_raw = 0;
+                int64_t cdr_raw = 0;
+                if (!aura_jit_pair_car_cdr(v.val, &car_raw, &cdr_raw))
+                    return std::nullopt;
+                return types::EvalValue{cdr_raw};
+            };
+            // Floyd cycle check on the cdr chain; a cyclic pair graph falls
+            // back to the general memoized converter.
+            bool cyclic = false;
+            {
+                types::EvalValue tortoise = root;
+                types::EvalValue hare = root;
+                for (;;) {
+                    for (int hop = 0; hop < 2; ++hop) {
+                        if (!is_jit_pair(hare))
+                            break;
+                        auto nxt = jit_pair_next(hare);
+                        if (!nxt) {
+                            cyclic = true;
+                            break;
+                        }
+                        hare = *nxt;
+                    }
+                    if (cyclic || !is_jit_pair(hare))
+                        break;
+                    if (!is_jit_pair(tortoise)) {
+                        cyclic = true;
+                        break;
+                    }
+                    auto tnxt = jit_pair_next(tortoise);
+                    if (!tnxt) {
+                        cyclic = true;
+                        break;
+                    }
+                    tortoise = *tnxt;
+                    if (tortoise.val == hare.val) {
+                        cyclic = true;
+                        break;
+                    }
+                }
+            }
+            if (!cyclic) {
+                // Issue #6161: fast path for the common loop state shape —
+                // a proper JIT list whose pair cars are shallow (fields are
+                // immediate/string, e.g. W4's (cons i i) entries). Mint all
+                // shallow pairs in one batch and the spine in one run.
+                {
+                    struct FlatIdx {
+                        struct Entry {
+                            std::uint64_t key = 0;
+                            std::uint32_t val = 0;
+                        };
+                        std::vector<Entry> slots;
+                        std::size_t count = 0;
+                        static std::uint64_t hash_key(std::uint64_t k) noexcept {
+                            k += 0x9e3779b97f4a7c15ull;
+                            k = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9ull;
+                            k = (k ^ (k >> 27)) * 0x94d049bb133111ebull;
+                            return k ^ (k >> 31);
+                        }
+                        [[nodiscard]] std::optional<std::uint32_t> find(std::uint64_t key) const {
+                            if (slots.empty())
+                                return std::nullopt;
+                            auto mask = slots.size() - 1;
+                            for (std::size_t i = hash_key(key) & mask;; i = (i + 1) & mask) {
+                                if (slots[i].key == 0)
+                                    return std::nullopt;
+                                if (slots[i].key == key)
+                                    return slots[i].val;
+                            }
+                        }
+                        void insert(std::uint64_t key, std::uint32_t val) {
+                            if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
+                                std::vector<Entry> grown(slots.empty() ? 64 : slots.size() * 2);
+                                for (const auto& e : slots) {
+                                    if (e.key == 0)
+                                        continue;
+                                    auto mask = grown.size() - 1;
+                                    std::size_t i = hash_key(e.key) & mask;
+                                    while (grown[i].key != 0)
+                                        i = (i + 1) & mask;
+                                    grown[i] = e;
+                                }
+                                slots.swap(grown);
+                            }
+                            auto mask = slots.size() - 1;
+                            std::size_t i = hash_key(key) & mask;
+                            while (slots[i].key != 0 && slots[i].key != key)
+                                i = (i + 1) & mask;
+                            if (slots[i].key == 0) {
+                                slots[i].key = key;
+                                ++count;
+                            }
+                            slots[i].val = val;
+                        }
+                    } inner_map;
+                    std::vector<types::EvalValue> outer_cars;
+                    std::vector<std::uint32_t> car_inner;
+                    std::vector<types::EvalValue> inner_cars;
+                    std::vector<types::EvalValue> inner_cdrs;
+                    constexpr std::uint32_t kDirect = std::numeric_limits<std::uint32_t>::max();
+                    bool shallow_ok = true;
+                    types::EvalValue cur = root;
+                    while (is_jit_pair(cur)) {
+                        int64_t car_raw = 0;
+                        int64_t cdr_raw = 0;
+                        if (!aura_jit_pair_car_cdr(cur.val, &car_raw, &cdr_raw)) {
+                            shallow_ok = false;
+                            break;
+                        }
+                        types::EvalValue car_v{car_raw};
+                        if (is_jit_pair(car_v)) {
+                            const auto iid = static_cast<std::uint64_t>(types::as_pair_idx(car_v));
+                            if (auto hit = inner_map.find(iid)) {
+                                outer_cars.push_back(types::make_void());
+                                car_inner.push_back(*hit);
+                            } else {
+                                int64_t icar = 0;
+                                int64_t icdr = 0;
+                                if (!aura_jit_pair_car_cdr(car_v.val, &icar, &icdr)) {
+                                    shallow_ok = false;
+                                    break;
+                                }
+                                types::EvalValue c1{icar};
+                                types::EvalValue c2{icdr};
+                                if (is_jit_pair(c1) || is_jit_pair(c2)) {
+                                    // Nested list/state value (e.g. W4's acc
+                                    // chain): convert it with the same fast
+                                    // path; bound recursion for exotic trees.
+                                    if (conv_depth_4682 >= 16) {
+                                        shallow_ok = false;
+                                        break;
+                                    }
+                                    outer_cars.push_back(tier_convert_jit_pairs_4682_(car_v));
+                                    car_inner.push_back(kDirect);
+                                    cur = types::EvalValue{cdr_raw};
+                                    continue;
+                                }
+                                if (types::is_string(c1))
+                                    c1 = types::EvalValue(
+                                        convert_str_for_eval(c1.val, &evaluator_.primitives()));
+                                if (types::is_string(c2))
+                                    c2 = types::EvalValue(
+                                        convert_str_for_eval(c2.val, &evaluator_.primitives()));
+                                const auto idx = static_cast<std::uint32_t>(inner_cars.size());
+                                inner_map.insert(iid, idx);
+                                inner_cars.push_back(c1);
+                                inner_cdrs.push_back(c2);
+                                outer_cars.push_back(types::make_void());
+                                car_inner.push_back(idx);
+                            }
+                        } else {
+                            if (types::is_string(car_v))
+                                car_v = types::EvalValue(
+                                    convert_str_for_eval(car_v.val, &evaluator_.primitives()));
+                            outer_cars.push_back(car_v);
+                            car_inner.push_back(kDirect);
+                        }
+                        cur = types::EvalValue{cdr_raw};
+                    }
+                    if (shallow_ok) {
+                        if (types::is_string(cur))
+                            cur = types::EvalValue(
+                                convert_str_for_eval(cur.val, &evaluator_.primitives()));
+                        auto inner_vals = evaluator_.mint_pairs_shallow(inner_cars, inner_cdrs);
+                        if (inner_vals) {
+                            for (std::size_t i = 0; i < car_inner.size(); ++i) {
+                                if (car_inner[i] != kDirect)
+                                    outer_cars[i] = (*inner_vals)[car_inner[i]];
+                            }
+                            if (auto built = evaluator_.mint_pair_run(outer_cars, cur,
+                                                                      /*check_quota=*/false))
+                                return *built;
+                        }
+                    }
+                }
+                struct FlatMemo {
+                    struct Entry {
+                        std::uint64_t key = 0;
+                        types::EvalValue val{};
+                    };
+                    std::vector<Entry> slots;
+                    std::size_t count = 0;
+                    static std::uint64_t hash_key(std::uint64_t k) noexcept {
+                        k += 0x9e3779b97f4a7c15ull;
+                        k = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9ull;
+                        k = (k ^ (k >> 27)) * 0x94d049bb133111ebull;
+                        return k ^ (k >> 31);
+                    }
+                    [[nodiscard]] std::optional<types::EvalValue> find(std::uint64_t key) const {
+                        if (slots.empty())
+                            return std::nullopt;
+                        auto mask = slots.size() - 1;
+                        for (std::size_t i = hash_key(key) & mask;; i = (i + 1) & mask) {
+                            if (slots[i].key == 0)
+                                return std::nullopt;
+                            if (slots[i].key == key)
+                                return slots[i].val;
+                        }
+                    }
+                    void insert(std::uint64_t key, types::EvalValue val) {
+                        if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
+                            std::vector<Entry> grown(slots.empty() ? 64 : slots.size() * 2);
+                            for (const auto& e : slots) {
+                                if (e.key == 0)
+                                    continue;
+                                auto mask = grown.size() - 1;
+                                std::size_t i = hash_key(e.key) & mask;
+                                while (grown[i].key != 0)
+                                    i = (i + 1) & mask;
+                                grown[i] = e;
+                            }
+                            slots.swap(grown);
+                        }
+                        auto mask = slots.size() - 1;
+                        std::size_t i = hash_key(key) & mask;
+                        while (slots[i].key != 0 && slots[i].key != key)
+                            i = (i + 1) & mask;
+                        if (slots[i].key == 0) {
+                            slots[i].key = key;
+                            ++count;
+                        }
+                        slots[i].val = val;
+                    }
+                } memo;
+                std::vector<std::uint64_t> active;
+                bool ok = true;
+                auto convert_value = [&](this auto& self, types::EvalValue v,
+                                         int depth) -> std::optional<types::EvalValue> {
+                    if (types::is_string(v))
+                        return types::EvalValue(
+                            convert_str_for_eval(v.val, &evaluator_.primitives()));
+                    if (!is_jit_pair(v))
+                        return v;
+                    if (depth > 16)
+                        return std::nullopt;
+                    const auto id = static_cast<std::uint64_t>(types::as_pair_idx(v));
+                    if (auto hit = memo.find(id))
+                        return *hit;
+                    if (std::find(active.begin(), active.end(), id) != active.end())
+                        return std::nullopt;
+                    active.push_back(id);
+                    int64_t car_raw = 0;
+                    int64_t cdr_raw = 0;
+                    if (!aura_jit_pair_car_cdr(v.val, &car_raw, &cdr_raw)) {
+                        active.pop_back();
+                        return std::nullopt;
+                    }
+                    auto car_c = self(types::EvalValue{car_raw}, depth + 1);
+                    auto cdr_c = self(types::EvalValue{cdr_raw}, depth + 1);
+                    active.pop_back();
+                    if (!car_c || !cdr_c)
+                        return std::nullopt;
+                    const auto pid = evaluator_.mint_pair(*car_c, *cdr_c, /*check_quota=*/false);
+                    const auto out = types::make_pair(pid);
+                    memo.insert(id, out);
+                    return out;
+                };
+                std::vector<types::EvalValue> cars;
+                types::EvalValue cur = root;
+                while (is_jit_pair(cur) && ok) {
+                    int64_t car_raw = 0;
+                    int64_t cdr_raw = 0;
+                    if (!aura_jit_pair_car_cdr(cur.val, &car_raw, &cdr_raw)) {
+                        ok = false;
+                        break;
+                    }
+                    auto car_c = convert_value(types::EvalValue{car_raw}, 0);
+                    if (!car_c) {
+                        ok = false;
+                        break;
+                    }
+                    cars.push_back(*car_c);
+                    cur = types::EvalValue{cdr_raw};
+                }
+                if (ok) {
+                    if (types::is_string(cur))
+                        cur = types::EvalValue(
+                            convert_str_for_eval(cur.val, &evaluator_.primitives()));
+                    if (auto built = evaluator_.mint_pair_run(cars, cur, /*check_quota=*/false)) {
+                        return *built;
+                    }
+                }
+            }
+        }
         struct Item {
             std::uint64_t id;
             bool exit;
@@ -12051,6 +12391,9 @@ private:
     // Issue #4682 (6b): tier stats + worker (worker joins in its dtor).
     TierStats4682 tier_stats_4682_;
     std::unique_ptr<TierWorker4682> tier_worker_4682_;
+    // Issue #6161: hot while-loop tier table (guarded by its own leaf mutex).
+    std::mutex tw_while_mu_4682_;
+    std::unordered_map<TwWhileKey4682, TwWhileEntry4682, TwWhileKeyHash4682> tw_while_4682_;
     // Issue #6068: cross-thread global ineligible body cache.
     mutable std::shared_mutex tw_ineligible_mu_6068_;
     std::uint64_t tw_ineligible_gen_6068_ = 0;
@@ -13004,6 +13347,7 @@ public:
         // AURA_ALLOC_TRACE=1.
         evaluator_.alloc_trace_dump();
         evaluator_.set_tw_tier_hook_4682(nullptr, nullptr);
+        evaluator_.set_tw_while_tier_hook_4682(nullptr, nullptr);
         evaluator_.set_exit_quiesce_hook(nullptr, nullptr);
         if (tier_worker_4682_)
             tier_worker_4682_->drain();

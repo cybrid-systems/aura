@@ -332,7 +332,12 @@ std::atomic<std::uint64_t> g_string_sweep_prev_mint_limit{0};
 std::atomic<std::uint64_t> g_string_pool_reset_epoch{1};
 std::vector<std::size_t> g_string_free_list;
 std::atomic<std::uint64_t> g_string_alloc_since_gc{0};
-std::atomic<std::uint64_t> g_string_gc_next{4096};
+// Issue #6161: JIT string GC polls trigger the evaluator's pair/string
+// collection seam, whose cost scales with the live heap. A 4096 stride made
+// W2's 2M-live trickle collect ~75 times in 64k string-heavy iterations;
+// a 64K stride amortizes that while still bounding dead-string growth.
+constexpr std::uint64_t kStringGcStride = 65536;
+std::atomic<std::uint64_t> g_string_gc_next{kStringGcStride};
 
 
 inline JitStringSlot* jit_string_slot_ptr(std::size_t idx) noexcept {
@@ -7627,6 +7632,9 @@ namespace {
     std::mutex g_pair_slot_pool_mtx;
     std::vector<PairSlot*> g_pair_slot_pool;
     constexpr std::size_t kPairSlotPoolMax = 4u << 20;
+    // Issue #6161: lock-free empty probe. The cons hot path must not take
+    // g_pair_slot_pool_mtx when no slot has ever been returned.
+    std::atomic<std::size_t> g_pair_slot_pool_avail{0};
 
     void pair_slot_pool_put(PairSlot* const* slots, std::uint32_t n) {
         if (n == 0)
@@ -7635,16 +7643,20 @@ namespace {
         if (g_pair_slot_pool.size() >= kPairSlotPoolMax)
             return;
         g_pair_slot_pool.insert(g_pair_slot_pool.end(), slots, slots + n);
+        g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
     }
 
     std::uint32_t pair_slot_pool_get(PairSlot** out, std::uint32_t want) {
         std::scoped_lock lock(g_pair_slot_pool_mtx);
         const std::size_t n = std::min<std::size_t>(want, g_pair_slot_pool.size());
-        if (n == 0)
+        if (n == 0) {
+            g_pair_slot_pool_avail.store(0, std::memory_order_release);
             return 0;
+        }
         std::copy(g_pair_slot_pool.end() - static_cast<std::ptrdiff_t>(n), g_pair_slot_pool.end(),
                   out);
         g_pair_slot_pool.resize(g_pair_slot_pool.size() - n);
+        g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
         return static_cast<std::uint32_t>(n);
     }
 } // namespace
@@ -7663,6 +7675,8 @@ extern "C" void aura_pair_slot_free(PairSlot* slot) {
 
 extern "C" PairSlot* aura_pair_slot_take() {
     if (t_pair_slot_free_n == 0) {
+        if (g_pair_slot_pool_avail.load(std::memory_order_acquire) == 0)
+            return nullptr;
         t_pair_slot_free_n = pair_slot_pool_get(t_pair_slot_free, kPairSlotFreeMax);
         if (t_pair_slot_free_n == 0)
             return nullptr;
@@ -7712,8 +7726,6 @@ int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     // before writing the process-level slot (index space is process-shared,
     // so a foreign tenant's JIT pair can land at idx >= pairs_.size()).
     // push_back already cleared a stale stamp to 0 before the pointer store.
-    if (g_pair_slot_tenants.size() < g_pair_slots.size())
-        g_pair_slot_tenants.resize(g_pair_slots.size(), 0);
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = aura_jit_owner_capability_tenant();
     return (id << 6) | 1; // #4567: evaluator pair tag
 }
@@ -7752,8 +7764,6 @@ int64_t aura_alloc_pair_arena(int64_t car, int64_t cdr) {
     aura_note_arena_pair(id, slot);
     // Issue #4057: same owner-principal stamp as aura_alloc_pair — the arena
     // path publishes into the same process-shared index space.
-    if (g_pair_slot_tenants.size() < g_pair_slots.size())
-        g_pair_slot_tenants.resize(g_pair_slots.size(), 0);
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = aura_jit_owner_capability_tenant();
     return (id << 6) | 1; // #4567: evaluator pair tag
 }
@@ -7780,8 +7790,6 @@ extern "C" int64_t aura_alloc_pair_tenant(int64_t car, int64_t cdr, int64_t owne
     const int64_t id = g_pair_slots.push_back(slot);
     if (id < 0)
         return pair_capacity_error_value();
-    if (g_pair_slot_tenants.size() < g_pair_slots.size())
-        g_pair_slot_tenants.resize(g_pair_slots.size(), 0);
     g_pair_slot_tenants[static_cast<std::size_t>(id)] = static_cast<std::uint64_t>(owner_tenant);
     return (id << 6) | 1; // #4567: evaluator pair tag
 }
@@ -9472,7 +9480,8 @@ extern "C" void aura_jit_string_gc_poll() noexcept {
     const std::uint64_t cur = g_string_alloc_since_gc.load(std::memory_order_relaxed);
     std::uint64_t next = g_string_gc_next.load(std::memory_order_relaxed);
     while (cur >= next) {
-        if (g_string_gc_next.compare_exchange_weak(next, cur + 4096, std::memory_order_relaxed)) {
+        if (g_string_gc_next.compare_exchange_weak(next, cur + kStringGcStride,
+                                                   std::memory_order_relaxed)) {
             aura_maybe_collect_pairs();
             break;
         }
@@ -10012,7 +10021,7 @@ void aura_reset_runtime() {
         g_string_free_list.clear();
         g_string_mint_serial_next.store(0, std::memory_order_relaxed);
         g_string_alloc_since_gc.store(0, std::memory_order_relaxed);
-        g_string_gc_next.store(4096, std::memory_order_relaxed);
+        g_string_gc_next.store(kStringGcStride, std::memory_order_relaxed);
     }
     {
         std::scoped_lock lock(g_float_pool_mtx);

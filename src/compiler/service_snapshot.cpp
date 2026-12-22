@@ -702,11 +702,11 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<CompilerService::TierJob4682>
-CompilerService::tier_snapshot_4682_(const aura::ir::IRModule& mod, types::EvalValue self_word,
-                                     TierSlot4682& slot, const std::string& name,
-                                     std::uint32_t mk_self_cell, std::uint32_t target_func_id,
-                                     std::uint32_t self_env_index, std::uint32_t env_prefix) {
+std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_4682_(
+    const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
+    const std::string& name, std::uint32_t mk_self_cell, std::uint32_t target_func_id,
+    std::uint32_t self_env_index, std::uint32_t env_prefix, bool allow_zero_self_refs) {
+    (void)allow_zero_self_refs;
     using Op = aura::ir::IROpcode;
     // Issue #5491: under the tier trace, name the structural refusal. The
     // per-opcode refusal is named by the default arm of the scan below.
