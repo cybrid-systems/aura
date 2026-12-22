@@ -6635,131 +6635,143 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // defer_reasons_snapshot(); if zero, skip the entire
             // residual block (no extra clears / bumps / abort probes).
             const auto residual = aura::gc_hooks::defer_reasons_snapshot();
+            // Issue #6183: a live peer MutationBoundaryGuard's process-wide
+            // MutationHold bit (or another evaluator's in-flight defer) is
+            // active defer, not residual left by THIS exit. residual_defer_leftover()
+            // masks a live peer MutationHold (#5992); gate the residual policy
+            // block on it so concurrent guards do not bump residual metrics,
+            // force-clear/heal a peer's state, or trip Hard-policy abort.
             if (residual != 0) {
-                if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
-                    m->mutation_boundary_residual_defer_total.fetch_add(1,
-                                                                        std::memory_order_relaxed);
-                // Issue #2269: production-default policy.
-                // AURA_RESIDUAL_DEFER_POLICY=hard | clear | unset
-                // (unset defaults to 'clear' under production security
-                // defaults, 'soft' under AURA_SANDBOX=off).
-                // Legacy AURA_HARD_RESIDUAL_DEFER=1 still maps to hard
-                // for backward compat (kept so pre-#2269 deploys keep
-                // their hard-fail behavior).
-                const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-                const bool dev_off =
-                    sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
-                const bool test_soft = aura::serve::is_residual_defer_soft_for_test();
-                const bool prod_lock = aura::serve::production_residual_policy_locked();
-                // Issue #2853 AC4: bump gauge when production lock is
-                // actively gating the policy (sandbox != off + production
-                // defaults active + not test override). Surfaces to
-                // query:mutation-boundary-hold-stats schema-2853.
-                if (prod_lock && !test_soft) {
-                    aura::serve::g_production_residual_policy_lock_active_total.fetch_add(
-                        1, std::memory_order_relaxed);
-                    if (auto* gm = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
-                        gm->production_residual_policy_lock_active_total.fetch_add(
-                            1, std::memory_order_relaxed);
-                }
-                // Default under production security defaults: clear
-                // (B path — availability-friendly). Sandbox / unit
-                // tests: soft (legacy behavior).
-                //
-                // Issue #2853 AC1: production lock (sandbox != off +
-                // production_defaults_active + not test override) →
-                // AURA_RESIDUAL_DEFER_POLICY=soft env is IGNORED. Only
-                // Clear (default) or Hard (explicit env) applies.
-                enum class ResidualPolicy { Soft, Clear, Hard };
-                ResidualPolicy policy = ResidualPolicy::Clear; // production default
-                if (dev_off || test_soft) {
-                    // Soft path: sandbox=off or explicit test override
-                    // (BOTH bypass the production lock — AC2).
-                    policy = ResidualPolicy::Soft;
-                } else if (prod_lock) {
-                    // Production lock: only Clear (default) or Hard
-                    // (explicit AURA_RESIDUAL_DEFER_POLICY=hard or
-                    // legacy AURA_HARD_RESIDUAL_DEFER=1). Soft env is
-                    // IGNORED.
-                    const char* policy_e =
-                        ::aura::config::raw(::aura::config::Key::AURA_RESIDUAL_DEFER_POLICY);
-                    const bool policy_hard_env =
-                        policy_e && *policy_e && std::string_view(policy_e) == "hard";
-                    const char* legacy_e =
-                        ::aura::config::raw(::aura::config::Key::AURA_HARD_RESIDUAL_DEFER);
-                    const bool legacy_hard = legacy_e && *legacy_e && legacy_e[0] != '0';
-                    if (policy_hard_env || legacy_hard) {
-                        policy = ResidualPolicy::Hard;
-                    }
-                    // else: stay Clear (production default — AC1).
+                if (!aura::gc_hooks::residual_defer_leftover()) {
+                    // Live peer MutationHold is active defer, not residual.
                 } else {
-                    // Non-production (no prod_defaults_active or sandbox=off
-                    // — both bypass prod_lock): legacy env-based path
-                    // honors hard / soft / clear env vars (no production
-                    // lock enforcement).
-                    const char* policy_e =
-                        ::aura::config::raw(::aura::config::Key::AURA_RESIDUAL_DEFER_POLICY);
-                    const bool policy_hard_env =
-                        policy_e && *policy_e && std::string_view(policy_e) == "hard";
-                    const char* legacy_e =
-                        ::aura::config::raw(::aura::config::Key::AURA_HARD_RESIDUAL_DEFER);
-                    const bool legacy_hard = legacy_e && *legacy_e && legacy_e[0] != '0';
-                    if (policy_hard_env || legacy_hard) {
-                        policy = ResidualPolicy::Hard;
-                    } else if (policy_e && *policy_e && std::string_view(policy_e) == "soft") {
-                        policy = ResidualPolicy::Soft;
-                    }
-                    // else: stay Clear (default).
-                }
-                if (policy == ResidualPolicy::Hard) {
                     if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
-                        m->mutation_boundary_residual_defer_hard_fail_total.fetch_add(
+                        m->mutation_boundary_residual_defer_total.fetch_add(
                             1, std::memory_order_relaxed);
-                    // Hard mode: fail closed so sticky defer never ships silent.
-                    // Internal invariant, not a user-facing error. Debug enforce
-                    // uses the cold contract; production NDEBUG leaves it off.
-                    // The abort below is the release fail-closed path.
-                    AURA_COLD_CONTRACT(residual == 0);
-                    // NDEBUG strips the cold contract — still abort when hard policy requested.
-                    if (aura::gc_hooks::defer_reasons_snapshot() != 0)
-                        std::abort();
-                } else if (policy == ResidualPolicy::Clear) {
-                    // Issue #2600 + #2846: force residual clear + hold
-                    // release + residual-after-exit closed loop. Shared
-                    // exit helper matches soft fiber boundary path
-                    // (orch_soft_boundary_exit). Idempotent under multi-
-                    // fiber (CAS-based). Production denseness never
-                    // leaves residual armed across outermost exit.
-                    // #2296 lineage: close_residual_defer_after_exit →
-                    // force_clear_residual_defer_for_evaluator →
-                    // force_clear_all_gc_defer_for_evaluator + reconcile_gc_defer_bits_after_clear.
-                    // Issue #2314: residual GcDeferReason interlock — Guard Phase 5
-                    // inline symbols (force_clear_all_gc_defer_for_evaluator,
-                    // release_mutation_hold_defer, reconcile_gc_defer_bits_after_clear)
-                    // preserved for #2296 contract rows check.
-                    const auto after = aura::gc_hooks::close_residual_defer_after_exit(
-                        static_cast<void*>(ev_), /*production_force=*/true);
-                    aura::compiler::mutation_boundary_shared_exit(static_cast<void*>(ev_));
-                    if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_)) {
-                        const auto n = (after.clear.panic_depth_cleared > 0)
-                                           ? after.clear.panic_depth_cleared
-                                           : 1u;
-                        m->mutation_boundary_residual_defer_forced_clear_total.fetch_add(
-                            n, std::memory_order_relaxed);
-                        if (after.residual_seen)
-                            m->residual_defer_after_exit_total.fetch_add(1,
-                                                                         std::memory_order_relaxed);
+                    // Issue #2269: production-default policy.
+                    // AURA_RESIDUAL_DEFER_POLICY=hard | clear | unset
+                    // (unset defaults to 'clear' under production security
+                    // defaults, 'soft' under AURA_SANDBOX=off).
+                    // Legacy AURA_HARD_RESIDUAL_DEFER=1 still maps to hard
+                    // for backward compat (kept so pre-#2269 deploys keep
+                    // their hard-fail behavior).
+                    const char* sandbox_e = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
+                    const bool dev_off =
+                        sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
+                    const bool test_soft = aura::serve::is_residual_defer_soft_for_test();
+                    const bool prod_lock = aura::serve::production_residual_policy_locked();
+                    // Issue #2853 AC4: bump gauge when production lock is
+                    // actively gating the policy (sandbox != off + production
+                    // defaults active + not test override). Surfaces to
+                    // query:mutation-boundary-hold-stats schema-2853.
+                    if (prod_lock && !test_soft) {
+                        aura::serve::g_production_residual_policy_lock_active_total.fetch_add(
+                            1, std::memory_order_relaxed);
+                        if (auto* gm = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
+                            gm->production_residual_policy_lock_active_total.fetch_add(
+                                1, std::memory_order_relaxed);
                     }
-                } else {
-                    // Soft (sandbox / unit tests): no clear, no abort —
-                    // residual metric bump above (legacy #2211) covers
-                    // observe visibility. Issue #2931: Soft exits do NOT
-                    // bump residual_defer_after_exit (helper or metrics
-                    // twin) — the #2846 detection counter is
-                    // production-only so every detection is matched by a
-                    // clear invocation in the soak gate.
-                    (void)aura::gc_hooks::close_residual_defer_after_exit(
-                        static_cast<void*>(ev_), /*production_force=*/false);
+                    // Default under production security defaults: clear
+                    // (B path — availability-friendly). Sandbox / unit
+                    // tests: soft (legacy behavior).
+                    //
+                    // Issue #2853 AC1: production lock (sandbox != off +
+                    // production_defaults_active + not test override) →
+                    // AURA_RESIDUAL_DEFER_POLICY=soft env is IGNORED. Only
+                    // Clear (default) or Hard (explicit env) applies.
+                    enum class ResidualPolicy { Soft, Clear, Hard };
+                    ResidualPolicy policy = ResidualPolicy::Clear; // production default
+                    if (dev_off || test_soft) {
+                        // Soft path: sandbox=off or explicit test override
+                        // (BOTH bypass the production lock — AC2).
+                        policy = ResidualPolicy::Soft;
+                    } else if (prod_lock) {
+                        // Production lock: only Clear (default) or Hard
+                        // (explicit AURA_RESIDUAL_DEFER_POLICY=hard or
+                        // legacy AURA_HARD_RESIDUAL_DEFER=1). Soft env is
+                        // IGNORED.
+                        const char* policy_e =
+                            ::aura::config::raw(::aura::config::Key::AURA_RESIDUAL_DEFER_POLICY);
+                        const bool policy_hard_env =
+                            policy_e && *policy_e && std::string_view(policy_e) == "hard";
+                        const char* legacy_e =
+                            ::aura::config::raw(::aura::config::Key::AURA_HARD_RESIDUAL_DEFER);
+                        const bool legacy_hard = legacy_e && *legacy_e && legacy_e[0] != '0';
+                        if (policy_hard_env || legacy_hard) {
+                            policy = ResidualPolicy::Hard;
+                        }
+                        // else: stay Clear (production default — AC1).
+                    } else {
+                        // Non-production (no prod_defaults_active or sandbox=off
+                        // — both bypass prod_lock): legacy env-based path
+                        // honors hard / soft / clear env vars (no production
+                        // lock enforcement).
+                        const char* policy_e =
+                            ::aura::config::raw(::aura::config::Key::AURA_RESIDUAL_DEFER_POLICY);
+                        const bool policy_hard_env =
+                            policy_e && *policy_e && std::string_view(policy_e) == "hard";
+                        const char* legacy_e =
+                            ::aura::config::raw(::aura::config::Key::AURA_HARD_RESIDUAL_DEFER);
+                        const bool legacy_hard = legacy_e && *legacy_e && legacy_e[0] != '0';
+                        if (policy_hard_env || legacy_hard) {
+                            policy = ResidualPolicy::Hard;
+                        } else if (policy_e && *policy_e && std::string_view(policy_e) == "soft") {
+                            policy = ResidualPolicy::Soft;
+                        }
+                        // else: stay Clear (default).
+                    }
+                    if (policy == ResidualPolicy::Hard) {
+                        if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
+                            m->mutation_boundary_residual_defer_hard_fail_total.fetch_add(
+                                1, std::memory_order_relaxed);
+                        // Hard mode: fail closed so sticky defer never ships silent.
+                        // Internal invariant, not a user-facing error. Debug enforce
+                        // uses the cold contract; production NDEBUG leaves it off.
+                        // The abort below is the release fail-closed path.
+                        AURA_COLD_CONTRACT(residual == 0);
+                        // NDEBUG strips the cold contract — still abort when hard policy requested.
+                        // Issue #6183: live peer MutationHold is not residual here.
+                        if (aura::gc_hooks::residual_defer_leftover())
+                            std::abort();
+                    } else if (policy == ResidualPolicy::Clear) {
+                        // Issue #2600 + #2846: force residual clear + hold
+                        // release + residual-after-exit closed loop. Shared
+                        // exit helper matches soft fiber boundary path
+                        // (orch_soft_boundary_exit). Idempotent under multi-
+                        // fiber (CAS-based). Production denseness never
+                        // leaves residual armed across outermost exit.
+                        // #2296 lineage: close_residual_defer_after_exit →
+                        // force_clear_residual_defer_for_evaluator →
+                        // force_clear_all_gc_defer_for_evaluator +
+                        // reconcile_gc_defer_bits_after_clear. Issue #2314: residual GcDeferReason
+                        // interlock — Guard Phase 5 inline symbols
+                        // (force_clear_all_gc_defer_for_evaluator, release_mutation_hold_defer,
+                        // reconcile_gc_defer_bits_after_clear) preserved for #2296 contract rows
+                        // check.
+                        const auto after = aura::gc_hooks::close_residual_defer_after_exit(
+                            static_cast<void*>(ev_), /*production_force=*/true);
+                        aura::compiler::mutation_boundary_shared_exit(static_cast<void*>(ev_));
+                        if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_)) {
+                            const auto n = (after.clear.panic_depth_cleared > 0)
+                                               ? after.clear.panic_depth_cleared
+                                               : 1u;
+                            m->mutation_boundary_residual_defer_forced_clear_total.fetch_add(
+                                n, std::memory_order_relaxed);
+                            if (after.residual_seen)
+                                m->residual_defer_after_exit_total.fetch_add(
+                                    1, std::memory_order_relaxed);
+                        }
+                    } else {
+                        // Soft (sandbox / unit tests): no clear, no abort —
+                        // residual metric bump above (legacy #2211) covers
+                        // observe visibility. Issue #2931: Soft exits do NOT
+                        // bump residual_defer_after_exit (helper or metrics
+                        // twin) — the #2846 detection counter is
+                        // production-only so every detection is matched by a
+                        // clear invocation in the soak gate.
+                        (void)aura::gc_hooks::close_residual_defer_after_exit(
+                            static_cast<void*>(ev_), /*production_force=*/false);
+                    }
                 }
             }
         } else {
@@ -6774,7 +6786,9 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                     sandbox_e && *sandbox_e && std::string_view(sandbox_e) == "off";
                 const bool test_soft = aura::serve::is_residual_defer_soft_for_test();
                 const bool production_force = !(dev_off || test_soft);
-                if (aura::gc_hooks::defer_reasons_snapshot() != 0) {
+                // Issue #6183: ignore active peer MutationHold; only this
+                // exit's own leftover residual enters the policy block.
+                if (aura::gc_hooks::residual_defer_leftover()) {
                     if (auto* m = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
                         m->mutation_boundary_residual_defer_total.fetch_add(
                             1, std::memory_order_relaxed);
@@ -7284,7 +7298,17 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         // Production or Hard densify contract: force linear_ok / panic axis
         // so Phase 5 cannot publish half-green success.
         {
-            const bool residual_zero = (aura::gc_hooks::defer_reasons_snapshot() == 0);
+            // Issue #6183: the panic_residual axis is THIS Evaluator/Guard's
+            // own live PanicCheckpoint + panic defer state, never the
+            // process-wide defer bitmask. Concurrent MutationBoundaryGuards
+            // hold process-wide MutationHold; reading defer_reasons_snapshot()
+            // here counted a peer Guard's live hold as panic residual and
+            // failed every concurrent densify with "panic_residual".
+            // panic_residual_ok is already computed from ev_->has_panic_checkpoint()
+            // and gc_deferred_for_evaluator(ev_) (#3850 formula above), so a
+            // real orphaned checkpoint (live CP + no evaluator defer) still
+            // yields ResidualGcDefer and fails closed.
+            const bool residual_zero = panic_residual_ok;
             // Type fence applied later on Moving success; for densify gate
             // evaluate residual + linear first (type fence is step after).
             const auto axis = ev_->evaluate_linear_type_provenance_hard_and(
