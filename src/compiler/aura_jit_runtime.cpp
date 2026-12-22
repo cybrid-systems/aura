@@ -6404,8 +6404,15 @@ static bool tw_closure_bridge_6181(int64_t closure_id, int64_t* args, int64_t ar
         aura::compiler::types::is_ffi_closure_id(aura::compiler::types::ref_index(closure_id)))
         return false;
     const auto n = argc > 0 ? static_cast<std::int32_t>(argc) : 0;
-    if (aura_jit_call_tw_closure(closure_id, args, n, out) != 0)
+    const int tw_rc = aura_jit_call_tw_closure(closure_id, args, n, out);
+    if (tw_rc == 1)
         return true;
+    if (tw_rc == 0) {
+        // Issue #6191: not a live evaluator closure (raw native slot id that
+        // happens to carry the RefClosure bits, e.g. 5): let legacy dispatch
+        // handle the raw slot.
+        return false;
+    }
     // Issue #6190: a TW closure apply that refused (stale workspace epoch,
     // forced deopt, ...) must leave native, not fall through to the legacy
     // "return callee word" miss path. The interpreter reloads the live cell

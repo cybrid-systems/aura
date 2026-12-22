@@ -1398,9 +1398,16 @@ extern "C" int aura_jit_call_tw_closure(std::int64_t closure_val, const std::int
         const auto raw = args ? args[i] : 0;
         eval_args.emplace_back(jit_arg_to_eval_4681(raw, prims, *owner));
     }
-    const auto res = owner->apply_closure(aura::compiler::types::as_closure_id(cv), eval_args);
-    if (!res)
+    const auto cid = aura::compiler::types::as_closure_id(cv);
+    // Issue #6191: evaluator closure ids start at 1; tagged closure 0 is not
+    // a live tree-walker closure. Raw native slot id 5 has that bit pattern,
+    // so let legacy dispatch handle it. 1 = ran, 2 = refused (leave native),
+    // 0 = not a tree-walker closure.
+    if (cid == 0)
         return 0;
+    const auto res = owner->apply_closure(cid, eval_args);
+    if (!res)
+        return 2;
     std::int64_t outv = res->val;
     if (is_str_val(outv))
         outv = convert_str_for_jit(outv, prims);
