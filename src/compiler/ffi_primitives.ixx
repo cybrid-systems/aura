@@ -80,7 +80,6 @@ public:
     // c-func registration is serialized by ffi_table_mu_, while readers
     // (apply_closure / func_at) stay wait-free and never observe a vector
     // reallocation or a half-written row.
-    ~FFIRuntime() noexcept;
 
     // Returns true if signature was parsed successfully.
     // sig format: "(ArgType) -> RetType"
@@ -685,6 +684,7 @@ private:
     mutable std::mutex ffi_table_mu_;
     std::vector<void*> libs_;
     std::array<std::atomic<FfiFuncBlock*>, kFfiFuncBlockCount> func_blocks_{};
+    std::vector<std::unique_ptr<FfiFuncBlock>> owned_blocks_;
     std::atomic<std::size_t> func_count_{0};
     // Issue #980: allocation sizes for c-alloc'd opaques (keyed by pointer).
     // 0 / missing = unknown size (raw c-opaque) — bounds checks skipped.

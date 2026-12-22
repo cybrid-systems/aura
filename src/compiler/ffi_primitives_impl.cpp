@@ -1953,13 +1953,6 @@ EvalValue FFIRuntime::bundled_ext_func(const std::string& lib_path, const std::s
     return types::make_closure(types::make_ffi_closure_id(index));
 }
 
-FFIRuntime::~FFIRuntime() noexcept {
-    for (auto& block : func_blocks_) {
-        if (auto* rows = block.load(std::memory_order_relaxed))
-            delete rows;
-    }
-}
-
 std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
                                              ::aura::compiler::LockedStringHeap* string_heap) {
     // Issue #6184: single-flight registration under ffi_table_mu_. The row is
@@ -1974,7 +1967,9 @@ std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
     const auto block_it = func_blocks_.begin() + static_cast<std::ptrdiff_t>(block_index);
     FfiFuncBlock* rows = block_it->load(std::memory_order_relaxed);
     if (rows == nullptr) {
-        rows = new FfiFuncBlock{};
+        auto owned = std::make_unique<FfiFuncBlock>();
+        rows = owned.get();
+        owned_blocks_.push_back(std::move(owned));
         block_it->store(rows, std::memory_order_release);
     }
     const std::size_t slot = index % kFfiFuncBlockSize;
