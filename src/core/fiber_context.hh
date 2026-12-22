@@ -57,6 +57,13 @@ struct TregLockFrame {
 // (and keep the nested TcoReuseState definition above its use). This replaces
 // the b6ebbf780 NOLINTNEXTLINE suppression: the layout no longer needs it.
 struct Context {
+    // Public fields form the fiber Context ABI; the user-declared destructor
+    // calls the type-erased GC root-list disposal hook below.
+    // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+    ~Context() noexcept {
+        if (gc_root_list_dispose != nullptr)
+            gc_root_list_dispose(gc_root_list);
+    }
     // --- 8-byte aligned: pointers, 64-bit scalars, shared_ptr, string ---
     // IRInterpreter::t_active_ — the interpreter that owns the running frame
     // set (#4600 / #4617 deopt resume).
@@ -98,6 +105,11 @@ struct Context {
     std::shared_ptr<void> string_intern_cache;
     std::shared_ptr<void> keyword_intern_cache;
     std::shared_ptr<void> float_intern_cache;
+    // Per-fiber GC root list (compiler/gc_roots.hh Rooted/RootSpan). The list
+    // follows this fiber across worker migration; the owner callback unregisters
+    // it from GlobalRootSlotRegistry when the fiber context is destroyed.
+    void* gc_root_list = nullptr;
+    void (*gc_root_list_dispose)(void*) noexcept = nullptr;
     // Observability: owning fiber id (0 = plain thread fallback).
     std::uint64_t owner_fiber = 0;
     // Issue #4717: the #4599 name-resolution memo (#NameResEntry, keyed by
@@ -200,6 +212,7 @@ struct Context {
     // AOT table epoch on every successful mutate. A rebind sets this so that
     // commit is not a second global deopt. Consumed by the commit.
     bool rebind_skip_bridge_bump = false;
+    // NOLINTEND(misc-non-private-member-variables-in-classes)
 };
 
 // Issue #5819: package frame accessors over the inline package_stack and

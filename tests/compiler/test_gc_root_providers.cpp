@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <fstream>
+#include <memory>
 #include <new>
 #include <print>
 #include <sstream>
@@ -239,6 +240,35 @@ void test_evaluator_gc_preserves_rooted_values() {
           "6135: RootSpan[1] string survives full GC cycles");
 }
 
+void test_fiber_root_list_follows_context_across_threads() {
+    namespace fc = aura::core::fiber_ctx;
+    auto* ctx = fc::aura_fiber_ctx_create(6135);
+    CHECK(ctx != nullptr, "6135: fiber context created");
+    std::unique_ptr<Rooted<EvalValue>> root;
+    std::thread first([&]() {
+        fc::aura_fiber_ctx_attach(ctx);
+        root = std::make_unique<Rooted<EvalValue>>(make_int(4242));
+        fc::aura_fiber_ctx_detach();
+    });
+    first.join();
+    CHECK(root != nullptr && root->is_rooted(), "6135: root stays linked across fiber detach");
+
+    std::int64_t scanned = -1;
+    RootVisitor visitor(&scanned,
+                        [](void* ud, std::int64_t raw) { *static_cast<std::int64_t*>(ud) = raw; });
+    GlobalRootSlotRegistry::instance().enumerate_roots(visitor);
+    CHECK(scanned == make_int(4242).val,
+          "6135: detached fiber root remains visible to GlobalRootSlotRegistry");
+
+    std::thread second([&]() {
+        fc::aura_fiber_ctx_attach(ctx);
+        root.reset();
+        fc::aura_fiber_ctx_detach();
+    });
+    second.join();
+    fc::aura_fiber_ctx_destroy(ctx);
+}
+
 void test_source_invariants() {
     auto read_file = [](const char* path) -> std::string {
         std::ifstream in(path);
@@ -274,6 +304,7 @@ int main() {
     test_zero_heap_alloc_and_move_semantics();
     test_provider_registry_and_concurrency();
     test_evaluator_gc_preserves_rooted_values();
+    test_fiber_root_list_follows_context_across_threads();
     test_source_invariants();
     std::println("\n=== #6135 results: {} passed, {} failed ===", aura::test::g_passed,
                  aura::test::g_failed);

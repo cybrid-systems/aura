@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <new>
 #include <shared_mutex>
 #include <span>
 #include <type_traits>
@@ -34,6 +35,7 @@
 #include <vector>
 
 #include "core/cpp26_contract_stats.h"
+#include "core/fiber_context.hh"
 #include "core/ownership.hh"
 
 #if defined(__cpp_contracts)
@@ -440,6 +442,26 @@ public:
     [[nodiscard]] static ThreadRootList& current_list() noexcept {
         if (ThreadRootList* bound = bound_list_slot(); bound != nullptr)
             return *bound;
+        // Fibers may yield and resume on another worker thread, so their root
+        // list must live in the fiber Context (swapped in Fiber::resume) rather
+        // than in a worker thread_local. A RootSpan/Rooted created inside a
+        // native tier call or a suspending primitive must unlink from the same
+        // list on whatever worker resumes the fiber.
+        if (auto* ctx = aura::core::fiber_ctx::t_ctx_cur; ctx != nullptr) {
+            if (ctx->gc_root_list == nullptr) {
+                if (auto* list = new (std::nothrow) ThreadRootList()) {
+                    GlobalRootSlotRegistry::instance().register_list(list);
+                    ctx->gc_root_list = list;
+                    ctx->gc_root_list_dispose = [](void* raw) noexcept {
+                        auto* owned = static_cast<ThreadRootList*>(raw);
+                        GlobalRootSlotRegistry::instance().unregister_list(owned);
+                        delete owned;
+                    };
+                }
+            }
+            if (auto* list = static_cast<ThreadRootList*>(ctx->gc_root_list))
+                return *list;
+        }
         class ThreadLocalListGuard {
         public:
             ThreadLocalListGuard() { GlobalRootSlotRegistry::instance().register_list(&list_); }
