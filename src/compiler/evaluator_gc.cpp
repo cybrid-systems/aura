@@ -2992,18 +2992,17 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
         return;
-    // Issue #6140: a reference stored after remark, while the cycle is
-    // sweeping, has no later mark pass in this cycle. Pin a JIT string by
-    // advancing its mint serial past this cycle's snapshot; no cycle grace.
-    if (st->phase == IncGcState::Phase::Sweeping) {
-        if (types::is_string(value))
-            aura_jit_string_pool_touch(value.val);
-        return;
-    }
+    // Issue #6140: pin a JIT string written after remark by advancing its
+    // mint serial past this cycle's snapshot (no cycle grace).  The value
+    // itself must STILL enter the SATB buffer: every sweep slice drains the
+    // buffer and shades it with Mark::Old before freeing any heap, so writes
+    // between sweep slices (reused vectors/cells, hash-set!, vector-set!)
+    // keep evaluator-heap referents alive for the rest of the cycle.
+    if (st->phase == IncGcState::Phase::Sweeping && types::is_string(value))
+        aura_jit_string_pool_touch(value.val);
     try {
         std::scoped_lock lock(st->satb_mtx);
-        if (st->phase == IncGcState::Phase::Marking &&
-            st->satb_buf.size() >= gc_satb_max_entries_5740()) {
+        if (st->satb_buf.size() >= gc_satb_max_entries_5740()) {
             st->satb_overflowed.store(true, std::memory_order_release);
             return;
         }
@@ -4342,6 +4341,13 @@ bool Evaluator::reclaim_tw_incremental_step(
         {
             grow_seen_to_heap();
             drain_satb();
+            if (st.satb_overflowed.exchange(false, std::memory_order_acq_rel)) {
+                // A post-remark write overflowed the sweep SATB buffer; its
+                // referent may still be unmarked. Abort this sweep before any
+                // free and force the next cycle to be a full mark.
+                inc_gc_abort();
+                return false;
+            }
             if (st.minor_cycle)
                 scan_sticky_cards_into();
             auto& pending = st.pending_env_ids;
