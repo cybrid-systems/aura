@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1020 | Preferred destination suites |
-| **Total scanned** | **1020** | |
+| `tests/core/test_*.cpp` | 1021 | Preferred destination suites |
+| **Total scanned** | **1021** | |
 
 ### Related artifacts
 
