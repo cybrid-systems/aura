@@ -9,6 +9,7 @@ module;
 #include "compiler/pure_init_snapshot.hh" // Issue #6102: Pure-Init snapshot
 #include "compiler/gc_pin_registry.hh"    // Issue #5909: pinned cell roots
 #include "compiler/gc_roots.hh"           // Issue #6135: RootProvider registry & RAII roots
+#include "core/published_snapshot.hh"     // Issue #6136: PublishedSnapshot & GenerationalHandle
 #include "compiler/fiber_alloc_arena.hh"  // Issue #4714: per-fiber string nursery
 #include "codec_inflight_roots.hh"        // Issue #5294: protect a received payload's tables
 // Issue #4714: the string payload index-space codec (AURA_STR_*). Same SSOT
@@ -1172,8 +1173,7 @@ public:
         , capture_index_(other.capture_index_)
         , export_views_(other.export_views_)
         , mounted_export_view_keys_(other.mounted_export_view_keys_)
-        , export_view_index_owner_(other.snapshot_export_view_index_if_built())
-        , export_view_index_ptr_(export_view_index_owner_.get())
+        , export_view_index_(other.export_view_index_)
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
         , bindings_(other.bindings_)
         , binding_index_(other.binding_index_)
@@ -1199,8 +1199,7 @@ public:
         capture_index_ = other.capture_index_;
         export_views_ = other.export_views_;
         mounted_export_view_keys_ = other.mounted_export_view_keys_;
-        export_view_index_owner_ = other.snapshot_export_view_index_if_built();
-        export_view_index_ptr_.store(export_view_index_owner_.get(), std::memory_order_release);
+        export_view_index_ = other.export_view_index_;
         pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
                           std::memory_order_release);
         bindings_ = other.bindings_;
@@ -1233,8 +1232,7 @@ public:
         , capture_index_(std::move(other.capture_index_))
         , export_views_(std::move(other.export_views_))
         , mounted_export_view_keys_(std::move(other.mounted_export_view_keys_))
-        , export_view_index_owner_(std::move(other.export_view_index_owner_))
-        , export_view_index_ptr_(export_view_index_owner_.get())
+        , export_view_index_(std::move(other.export_view_index_))
         , pool_epoch_(other.pool_epoch_.load(std::memory_order_acquire))
         , bindings_(std::move(other.bindings_))
         , binding_index_(std::move(other.binding_index_))
@@ -1250,9 +1248,7 @@ public:
         , parent_id_(other.parent_id_)
         , env_version_(other.env_version_)
         , arena_frame_id_(other.arena_frame_id_)
-        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed)) {
-        other.export_view_index_ptr_.store(nullptr, std::memory_order_release);
-    }
+        , bindings_legacy_uses_(other.bindings_legacy_uses_.load(std::memory_order_relaxed)) {}
     Env& operator=(Env&& other) noexcept {
         if (this == &other)
             return *this;
@@ -1263,9 +1259,7 @@ public:
         capture_index_ = std::move(other.capture_index_);
         export_views_ = std::move(other.export_views_);
         mounted_export_view_keys_ = std::move(other.mounted_export_view_keys_);
-        export_view_index_owner_ = std::move(other.export_view_index_owner_);
-        export_view_index_ptr_.store(export_view_index_owner_.get(), std::memory_order_release);
-        other.export_view_index_ptr_.store(nullptr, std::memory_order_release);
+        export_view_index_ = std::move(other.export_view_index_);
         pool_epoch_.store(other.pool_epoch_.load(std::memory_order_acquire),
                           std::memory_order_release);
         bindings_ = std::move(other.bindings_);
@@ -1731,18 +1725,13 @@ private:
 
     void
     publish_export_view_index(std::shared_ptr<const ExportViewIndex> next_index) const noexcept;
-    void invalidate_export_view_index() noexcept { publish_export_view_index(nullptr); }
-    [[nodiscard]] const ExportViewIndex* ensure_export_view_index() const noexcept;
-    [[nodiscard]] const ExportViewIndex*
-    rebuild_export_view_index(const ExportViewIndex* stale_index) const noexcept;
+    void invalidate_export_view_index() noexcept { export_view_index_.invalidate(); }
+    [[nodiscard]] bool ensure_export_view_index() const noexcept;
+    [[nodiscard]] bool rebuild_export_view_index(std::uint64_t stale_version) const noexcept;
 
     std::vector<ExportTableView> export_views_;
     std::unordered_set<ExportViewKey, ExportViewKeyHash, ExportViewKeyEq> mounted_export_view_keys_;
-    mutable std::shared_ptr<const ExportViewIndex> export_view_index_owner_;
-    mutable std::atomic<const ExportViewIndex*> export_view_index_ptr_{nullptr};
-    mutable std::atomic<std::uint8_t> export_view_index_build_lock_{0};
-    mutable std::array<std::atomic<std::uint32_t>, 2> export_view_index_readers_{};
-    mutable std::atomic<std::uint8_t> export_view_index_gen_{0};
+    aura::core::PublishedSnapshot<ExportViewIndex> export_view_index_;
     std::atomic<std::uint64_t> pool_epoch_{0};
     // P0 step 2: cells_ pointer removed (was used for cell deref in
     // lookups). Bindings now always return the raw value (cell
@@ -2167,158 +2156,9 @@ private:
     std::size_t name_mask_ = 0;
 };
 
-export class EnvFrameLookupCache {
-public:
-    // Issue #6132: 双代际读者计数守卫，保证快照在活跃读者退出前绝不析构（热路径零堆分配）。
-    class ReaderGuard {
-    public:
-        explicit ReaderGuard(const EnvFrameLookupCache& cache) noexcept
-            : cache_(cache) {
-            acquire();
-        }
-        ~ReaderGuard() noexcept { release(); }
-        ReaderGuard(const ReaderGuard&) = delete;
-        ReaderGuard& operator=(const ReaderGuard&) = delete;
-        ReaderGuard(ReaderGuard&&) = delete;
-        ReaderGuard& operator=(ReaderGuard&&) = delete;
-
-        [[nodiscard]] bool is_active() const noexcept { return active_; }
-
-        void acquire() noexcept {
-            if (active_)
-                return;
-            for (;;) {
-                const std::uint8_t cur_gen = cache_.gen_.load(std::memory_order_acquire) & 1U;
-                cache_.reader_counter(cur_gen).fetch_add(1, std::memory_order_seq_cst);
-                if ((cache_.gen_.load(std::memory_order_acquire) & 1U) == cur_gen) {
-                    slot_ = cur_gen;
-                    active_ = true;
-                    return;
-                }
-                cache_.reader_counter(cur_gen).fetch_sub(1, std::memory_order_release);
-            }
-        }
-
-        void release() noexcept post(!active_) {
-            if (!active_)
-                return;
-            active_ = false;
-            const std::uint32_t prev =
-                cache_.reader_counter(slot_).fetch_sub(1, std::memory_order_release);
-            contract_assert(prev > 0);
-            if (prev == 0U)
-                std::abort();
-        }
-
-    private:
-        const EnvFrameLookupCache& cache_;
-        std::uint8_t slot_ = 0;
-        bool active_ = false;
-    };
-
-    EnvFrameLookupCache() noexcept = default;
-    EnvFrameLookupCache(const EnvFrameLookupCache& other) noexcept {
-        if (other.ptr_.load(std::memory_order_acquire) != nullptr) {
-            while (other.build_lock_.exchange(1, std::memory_order_acquire) != 0) {
-                std::this_thread::yield();
-            }
-            owner_ = other.owner_;
-            other.build_lock_.store(0, std::memory_order_release);
-            ptr_.store(owner_.get(), std::memory_order_release);
-        }
-    }
-    EnvFrameLookupCache& operator=(const EnvFrameLookupCache& other) noexcept {
-        if (this == &other)
-            return *this;
-        std::shared_ptr<const EnvFrameLookupIndex> snap;
-        if (other.ptr_.load(std::memory_order_acquire) != nullptr) {
-            while (other.build_lock_.exchange(1, std::memory_order_acquire) != 0) {
-                std::this_thread::yield();
-            }
-            snap = other.owner_;
-            other.build_lock_.store(0, std::memory_order_release);
-        }
-        (void)publish(std::move(snap));
-        return *this;
-    }
-    EnvFrameLookupCache(EnvFrameLookupCache&& other) noexcept {
-        std::shared_ptr<const EnvFrameLookupIndex> stolen = other.take_owner_drained();
-        owner_ = std::move(stolen);
-        ptr_.store(owner_.get(), std::memory_order_release);
-    }
-    EnvFrameLookupCache& operator=(EnvFrameLookupCache&& other) noexcept {
-        if (this == &other)
-            return *this;
-        std::shared_ptr<const EnvFrameLookupIndex> stolen = other.take_owner_drained();
-        (void)publish(std::move(stolen));
-        return *this;
-    }
-    ~EnvFrameLookupCache() noexcept {
-        contract_assert(readers_[0].load(std::memory_order_acquire) == 0 &&
-                        readers_[1].load(std::memory_order_acquire) == 0);
-    }
-
-    const EnvFrameLookupIndex*
-    publish(std::shared_ptr<const EnvFrameLookupIndex> next) const noexcept {
-        std::shared_ptr<const EnvFrameLookupIndex> old_owner;
-        const EnvFrameLookupIndex* raw = next.get();
-        {
-            while (build_lock_.exchange(1, std::memory_order_acquire) != 0) {
-                std::this_thread::yield();
-            }
-            old_owner = std::move(owner_);
-            owner_ = std::move(next);
-            ptr_.store(raw, std::memory_order_seq_cst);
-            if (old_owner) {
-                const std::uint8_t old_gen = gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
-                while (reader_counter(old_gen).load(std::memory_order_acquire) != 0) {
-                    std::this_thread::yield();
-                }
-            }
-            build_lock_.store(0, std::memory_order_release);
-        }
-        old_owner.reset();
-        return raw;
-    }
-
-    void reset() noexcept { (void)publish(nullptr); }
-
-    [[nodiscard]] const EnvFrameLookupIndex* load(const ReaderGuard& guard) const noexcept
-        pre(guard.is_active()) {
-        (void)guard;
-        return ptr_.load(std::memory_order_acquire);
-    }
-
-private:
-    [[nodiscard]] std::atomic<std::uint32_t>& reader_counter(std::uint8_t idx) const noexcept {
-        return idx == 0U ? readers_[0] : readers_[1];
-    }
-
-    std::shared_ptr<const EnvFrameLookupIndex> take_owner_drained() const noexcept {
-        std::shared_ptr<const EnvFrameLookupIndex> stolen;
-        while (build_lock_.exchange(1, std::memory_order_acquire) != 0) {
-            std::this_thread::yield();
-        }
-        stolen = std::move(owner_);
-        ptr_.store(nullptr, std::memory_order_seq_cst);
-        if (stolen) {
-            const std::uint8_t old_gen = gen_.fetch_xor(1U, std::memory_order_seq_cst) & 1U;
-            while (reader_counter(old_gen).load(std::memory_order_acquire) != 0) {
-                std::this_thread::yield();
-            }
-        }
-        build_lock_.store(0, std::memory_order_release);
-        return stolen;
-    }
-
-    mutable std::shared_ptr<const EnvFrameLookupIndex> owner_;
-    mutable std::atomic<const EnvFrameLookupIndex*> ptr_{nullptr};
-    mutable std::array<std::atomic<std::uint32_t>, 2> readers_{};
-    mutable std::atomic<std::uint8_t> gen_{0};
-    mutable std::atomic<std::uint8_t> build_lock_{0};
-
-    friend struct EnvFrame;
-};
+// Issue #6136: EnvFrameLookupCache migrated to unified PublishedSnapshot<EnvFrameLookupIndex>
+// (dual-generation reader-counted RCU, ReadGuard-only access, zero heap alloc on reads).
+export using EnvFrameLookupCache = aura::core::PublishedSnapshot<EnvFrameLookupIndex>;
 
 export struct EnvFrame {
 private:
@@ -2382,9 +2222,27 @@ public:
     [[nodiscard]] bool is_tlab_spare() const noexcept {
         return (has_cap_snap_.v.load(std::memory_order_acquire) & std::uint64_t{2u}) != 0u;
     }
+    // Issue #6136: per-slot monotonic generation packed in upper 32 bits of has_cap_snap_
+    // (zero extra bytes on EnvFrame; bumped on every EnvFrame slot reuse).
+    [[nodiscard]] std::uint32_t slot_generation() const noexcept {
+        return static_cast<std::uint32_t>(has_cap_snap_.v.load(std::memory_order_acquire) >> 32U);
+    }
+    std::uint32_t bump_slot_generation() noexcept {
+        std::uint64_t cur = has_cap_snap_.v.load(std::memory_order_relaxed);
+        for (;;) {
+            const auto gen = static_cast<std::uint32_t>(cur >> 32U);
+            const auto next_gen = aura::core::next_slot_generation(gen);
+            const std::uint64_t next_word =
+                (cur & 0xFFFF'FFFFULL) | (static_cast<std::uint64_t>(next_gen) << 32U);
+            if (has_cap_snap_.v.compare_exchange_weak(cur, next_word, std::memory_order_acq_rel,
+                                                      std::memory_order_relaxed)) {
+                return next_gen;
+            }
+        }
+    }
 
 private:
-    CopyableAtomicU64 has_cap_snap_{0};
+    CopyableAtomicU64 has_cap_snap_{std::uint64_t{1} << 32U};
     std::shared_ptr<const ExportViewIndex> export_view_index_;
 
 public:
@@ -2497,11 +2355,9 @@ public:
     [[nodiscard]] bool ensure_dual_path_consistent_fast() const noexcept;
     // Local-only lookup (no parent walk). Phase 2.2 will add
     // walk-aware variants alongside `Evaluator::walk_env_frames`.
-    // Issue #6119: 惰性扁平哈希索引缓存与查找辅助
-    void invalidate_lookup_index() noexcept { lookup_index_cache_.reset(); }
-    [[nodiscard]] const EnvFrameLookupIndex*
-    ensure_lookup_index(EnvFrameLookupCache::ReaderGuard& guard) const noexcept
-        pre(guard.is_active());
+    // Issue #6119 / #6136: 惰性扁平哈希索引缓存与查找辅助（基于 PublishedSnapshot ReadGuard）
+    void invalidate_lookup_index() noexcept { lookup_index_cache_.invalidate(); }
+    [[nodiscard]] bool ensure_lookup_index() const noexcept;
     [[nodiscard]] const EnvFrameLookupCache& lookup_index_cache() const noexcept {
         return lookup_index_cache_;
     }
@@ -3818,6 +3674,7 @@ namespace primitives_detail {
 } // namespace primitives_detail
 
 void defuse_index_destroy(void** slot);
+void defuse_index_invalidate(void* slot) noexcept;
 export bool run_defuse_index_6120_self_test(std::string& report);
 
 // Workspace layering (P13) — shared by workspace-tree TU + workspace primitives TU.
@@ -8664,6 +8521,11 @@ public:
     // env_id is the only capture handle).
     EnvId alloc_env_frame_from_env(const Env& e, EnvId parent_id = NULL_ENV_ID);
     EnvId alloc_env_frame_slot_raw(EnvId parent_id, const Primitives* primitives, bool& is_reused);
+    // Issue #6136: unified generational handle API for EnvFrame arena slots.
+    [[nodiscard]] aura::core::EnvFrameHandle make_env_frame_handle(EnvId id) const noexcept;
+    [[nodiscard]] bool is_env_frame_handle_valid(aura::core::EnvFrameHandle handle) const noexcept;
+    [[nodiscard]] std::expected<const EnvFrame*, aura::core::GenerationalError>
+    resolve_env_frame(aura::core::EnvFrameHandle handle) const noexcept;
     [[nodiscard]] bool is_ephemeral_fiber_thread() const noexcept;
     // Issue #4373: watermark of the closure-id allocator (next_id_).
     // The (eval …) primitive snapshots this before evaluating its string
@@ -10361,14 +10223,20 @@ private:
     private:
         std::shared_ptr<const TagArityBucketVec> bucket_;
     };
-    struct TagArityBucketSnapshotEntry {
+    // Issue #6136: immutable tag-arity bucket snapshot table published via
+    // PublishedSnapshot<TagArityBucketSnapshotTable> for lock-free warm reads.
+    struct TagArityBucketSnapshotTable {
         std::uint64_t epoch = 0;
-        std::shared_ptr<const TagArityBucketVec> bucket;
+        const ast::FlatAST* workspace = nullptr;
+        std::size_t synced_size = 0;
+        std::uint16_t synced_gen = 0;
+        std::uint64_t synced_stale_seq = 0;
+        ast::NodeId synced_root = ast::NULL_NODE;
+        std::unordered_map<std::uint64_t, std::shared_ptr<const TagArityBucketVec>> buckets;
+        std::unordered_map<std::uint64_t, std::shared_ptr<const TagArityBucketVec>> buckets_user;
+        std::unordered_map<std::uint64_t, std::size_t> hygiene_excluded;
     };
-    mutable std::unordered_map<std::uint64_t, TagArityBucketSnapshotEntry>
-        tag_arity_bucket_snapshots_;
-    mutable std::unordered_map<std::uint64_t, TagArityBucketSnapshotEntry>
-        tag_arity_bucket_snapshots_user_;
+    aura::core::PublishedSnapshot<TagArityBucketSnapshotTable> tag_arity_snapshot_;
     // Build (or rebuild) the index for the current
     // workspace. Called by query:pattern (and other
     // future matchers) before walking.
@@ -10420,6 +10288,7 @@ private:
         tag_arity_index_synced_stale_seq_ = 0;
         tag_arity_index_synced_root_ = ast::NULL_NODE;
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
     }
     // Issue #912: typed pointer preferred; void* kept for set_type_registry
     // ABI with CompilerService (core::TypeRegistry lives in another module).

@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/published_snapshot.hh"
 
 #include "observability_metrics.h"
 #include <chrono>
@@ -452,6 +453,7 @@ void Evaluator::tag_arity_index_sync_after_atomic_batch(bool sync_query_index) c
     if (tag_arity_index_workspace_ != workspace_flat_ || tag_arity_index_.empty()) {
         tag_arity_index_rebuild_full(flat);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         bump_pattern_index_rebuild_trigger(
             static_cast<std::uint8_t>(PatternIndexRebuildTrigger::EagerMutate));
         atomic_batch_index_full_rebuilds_.fetch_add(1, std::memory_order_relaxed);
@@ -478,6 +480,7 @@ void Evaluator::tag_arity_index_sync_after_atomic_batch(bool sync_query_index) c
     if (prefer_full) {
         tag_arity_index_rebuild_full(flat);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         bump_pattern_index_rebuild_trigger(
             static_cast<std::uint8_t>(PatternIndexRebuildTrigger::EagerMutate));
         atomic_batch_index_full_rebuilds_.fetch_add(1, std::memory_order_relaxed);
@@ -489,6 +492,7 @@ void Evaluator::tag_arity_index_sync_after_atomic_batch(bool sync_query_index) c
         // Production default under low dirty ratio → delta (no full walk).
         tag_arity_index_sync_after_mutation(flat, &dirty_ids);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         flat.bump_tag_arity_index_delta_hits();
         bump_edsl_tag_arity_delta_patch();
         bump_query_pattern_delta_rebuild(); // Issue #2763 AC1 low-dirty delta
@@ -555,6 +559,7 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
         tag_arity_index_synced_stale_seq_ = 0;
         tag_arity_index_synced_root_ = aura::ast::NULL_NODE;
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         return;
     }
     auto& flat = *workspace_flat_;
@@ -562,6 +567,7 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
     if (tag_arity_index_workspace_ != workspace_flat_ || tag_arity_index_.empty()) {
         tag_arity_index_rebuild_full(flat);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         bump_pattern_index_rebuild_trigger(trigger);
         bump_query_pattern_full_rebuild(); // Issue #2763 cold/full
         // Keep FlatAST index policy knobs mirrored for ensure_tag_arity_index.
@@ -583,6 +589,7 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
         // Append-only growth → delta path (#1503 / #2763).
         tag_arity_index_append_nodes(flat, tag_arity_index_synced_size_);
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         bump_pattern_index_rebuild_trigger(trigger);
         bump_query_pattern_delta_rebuild();
         return;
@@ -605,6 +612,7 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
         flat.mark_tag_arity_index_dirty();
         flat.ensure_tag_arity_index();
         tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+        tag_arity_snapshot_.invalidate();
         bump_pattern_index_rebuild_trigger(trigger);
         bump_query_pattern_full_rebuild(); // Issue #2763
         return;
@@ -613,6 +621,7 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
     // Issue #2763 / #6121 AC1: low dirty ratio → O(dirty + stale) delta rebuild.
     tag_arity_index_sync_after_mutation(flat, &dirty_ids);
     tag_arity_index_epoch_.fetch_add(1, std::memory_order_release);
+    tag_arity_snapshot_.invalidate();
     flat.bump_tag_arity_index_delta_hits();
     bump_edsl_tag_arity_delta_patch();
     bump_pattern_index_rebuild_trigger(trigger);
@@ -714,42 +723,56 @@ Evaluator::snapshot_tag_arity_bucket(std::uint64_t key, std::uint8_t trigger,
         }
     };
 
-    // ── Warm path (Issue #4932) ──────────────────────────────────────
-    // Synced index + a snapshot for this key at the current epoch → serve
-    // under the shared lock only. The snapshot vector is immutable, so the
-    // returned view stays valid after the lock is dropped (and across later
-    // index mutations, which only drop the map's reference).
+    // ── Warm path (Issue #4932 / #6136) ──────────────────────────────
+    // Lock-free read via PublishedSnapshot<TagArityBucketSnapshotTable>::ReadGuard:
+    // zero shared_mutex contention and zero heap allocation on warm hits.
     {
-        std::shared_lock<std::shared_mutex> rlock(tag_arity_index_mtx_);
-        if (tag_arity_index_synced_locked()) {
+        auto guard = tag_arity_snapshot_.read();
+        if (guard && workspace_flat_ != nullptr && guard->workspace == workspace_flat_ &&
+            guard->synced_size == workspace_flat_->size() &&
+            guard->synced_gen == workspace_flat_->generation() &&
+            guard->synced_stale_seq == workspace_flat_->tag_arity_stale_seq() &&
+            guard->synced_root == workspace_flat_->root) {
             const auto epoch_at_read = tag_arity_index_epoch_.load(std::memory_order_acquire);
-            const auto& snaps = skip_macro_introduced ? tag_arity_bucket_snapshots_user_
-                                                      : tag_arity_bucket_snapshots_;
-            const auto sit = snaps.find(key);
-            if (sit != snaps.end() && sit->second.bucket && sit->second.epoch == epoch_at_read) {
-                TagArityBucketView out(sit->second.bucket);
-                credit_hygiene_excluded();
-                // #1372: documented race-window contract — a differing epoch
-                // means the serve cannot be trusted: empty result, caller
-                // falls back. Unreachable while the shared lock is held
-                // (writers bump the epoch only under the exclusive lock);
-                // kept as a defensive check.
-                if (tag_arity_index_epoch_.load(std::memory_order_acquire) != epoch_at_read) {
-                    tag_arity_index_race_window_hits_.fetch_add(1, std::memory_order_relaxed);
-                    out = TagArityBucketView{};
+            if (guard->epoch == epoch_at_read) {
+                const auto& snaps = skip_macro_introduced ? guard->buckets_user : guard->buckets;
+                const auto sit = snaps.find(key);
+                if (sit != snaps.end() && sit->second) {
+                    TagArityBucketView out(sit->second);
+                    if (skip_macro_introduced) {
+                        tag_arity_hygiene_index_served_total_.fetch_add(1,
+                                                                        std::memory_order_relaxed);
+                        if (const auto hit = guard->hygiene_excluded.find(key);
+                            hit != guard->hygiene_excluded.end() && hit->second > 0) {
+                            const auto excluded = static_cast<std::uint64_t>(hit->second);
+                            macro_introduced_skipped_in_query_.fetch_add(excluded,
+                                                                         std::memory_order_relaxed);
+                            if (compiler_metrics_) {
+                                auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
+                                m->pattern_hygiene_filtered_total.fetch_add(
+                                    excluded, std::memory_order_relaxed);
+                                m->pattern_hygiene_filter_hits.fetch_add(excluded,
+                                                                         std::memory_order_relaxed);
+                            }
+                        }
+                    }
+                    if (tag_arity_index_epoch_.load(std::memory_order_acquire) != epoch_at_read) {
+                        tag_arity_index_race_window_hits_.fetch_add(1, std::memory_order_relaxed);
+                        out = TagArityBucketView{};
+                    }
+                    g_tag_arity_warm_shared_serve_total.fetch_add(1, std::memory_order_relaxed);
+                    if (compiler_metrics_)
+                        g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+                    record_post_batch();
+                    return out;
                 }
-                g_tag_arity_warm_shared_serve_total.fetch_add(1, std::memory_order_relaxed);
-                if (compiler_metrics_)
-                    g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-                record_post_batch();
-                return out;
             }
         }
     }
 
     // ── Cold / unsynced path ─────────────────────────────────────────
-    // Build/sync/prune under the exclusive lock (unchanged), then publish an
-    // immutable snapshot for this key so the next probe takes the warm path.
+    // Build/sync/prune under the exclusive lock, then publish a new immutable
+    // TagArityBucketSnapshotTable via PublishedSnapshot (draining old readers).
     TagArityBucketView out;
     {
         std::unique_lock<std::shared_mutex> wlock(tag_arity_index_mtx_);
@@ -765,19 +788,45 @@ Evaluator::snapshot_tag_arity_bucket(std::uint64_t key, std::uint8_t trigger,
         credit_hygiene_excluded();
         const auto epoch_at_copy = tag_arity_index_epoch_.load(std::memory_order_acquire);
         const auto& map = skip_macro_introduced ? tag_arity_index_user_ : tag_arity_index_;
-        auto& snaps =
-            skip_macro_introduced ? tag_arity_bucket_snapshots_user_ : tag_arity_bucket_snapshots_;
         const auto it = map.find(key);
-        // One bucket-sized copy per publish (cold path only): warm hits reuse
-        // this immutable vector instead of copying it again.
         auto snap = std::make_shared<const TagArityBucketVec>(it == map.end() ? TagArityBucketVec{}
                                                                               : it->second);
         g_tag_arity_bucket_snapshot_builds_total.fetch_add(1, std::memory_order_relaxed);
-        snaps.insert_or_assign(key, TagArityBucketSnapshotEntry{epoch_at_copy, snap});
+
+        // Publish updated immutable snapshot table for lock-free warm reads.
+        std::shared_ptr<TagArityBucketSnapshotTable> next_table;
+        if (auto prev = tag_arity_snapshot_.snapshot_shared();
+            prev && prev->epoch == epoch_at_copy && prev->workspace == tag_arity_index_workspace_ &&
+            prev->synced_size == tag_arity_index_synced_size_ &&
+            prev->synced_gen == tag_arity_index_synced_gen_ &&
+            prev->synced_stale_seq == tag_arity_index_synced_stale_seq_ &&
+            prev->synced_root == tag_arity_index_synced_root_) {
+            next_table = std::make_shared<TagArityBucketSnapshotTable>(*prev);
+        } else {
+            next_table = std::make_shared<TagArityBucketSnapshotTable>();
+            next_table->epoch = epoch_at_copy;
+            next_table->workspace = tag_arity_index_workspace_;
+            next_table->synced_size = tag_arity_index_synced_size_;
+            next_table->synced_gen = tag_arity_index_synced_gen_;
+            next_table->synced_stale_seq = tag_arity_index_synced_stale_seq_;
+            next_table->synced_root = tag_arity_index_synced_root_;
+        }
+        if (skip_macro_introduced) {
+            next_table->buckets_user.insert_or_assign(key, snap);
+            std::size_t full_n = 0;
+            std::size_t user_n = 0;
+            if (auto fit = tag_arity_index_.find(key); fit != tag_arity_index_.end())
+                full_n = fit->second.size();
+            if (auto uit = tag_arity_index_user_.find(key); uit != tag_arity_index_user_.end())
+                user_n = uit->second.size();
+            if (full_n > user_n)
+                next_table->hygiene_excluded.insert_or_assign(key, full_n - user_n);
+        } else {
+            next_table->buckets.insert_or_assign(key, snap);
+        }
+        (void)tag_arity_snapshot_.publish(std::move(next_table));
+
         out = TagArityBucketView(std::move(snap));
-        // Defensive: under the exclusive lock the epoch cannot change; if it
-        // ever does, count a race-window hit and return empty so callers fall
-        // back safely.
         if (tag_arity_index_epoch_.load(std::memory_order_acquire) != epoch_at_copy) {
             tag_arity_index_race_window_hits_.fetch_add(1, std::memory_order_relaxed);
             out = TagArityBucketView{};

@@ -18,8 +18,8 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 |----------|------:|-------|
 | `tests/issues/test_issue_*.cpp` | 0 | Legacy per-issue mains / bundle members |
 | `tests/test_*.cpp` (issue-oriented) | 0 | Numbered root tests + `*_batch` drivers |
-| `tests/core/test_*.cpp` | 1025 | Preferred destination suites |
-| **Total scanned** | **1025** | |
+| `tests/core/test_*.cpp` | 1026 | Preferred destination suites |
+| **Total scanned** | **1026** | |
 
 ### Related artifacts
 
@@ -41,7 +41,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 | `linear_ownership` | Linear ownership / borrow / consume | 0 | 0 | 35 | 35 | P1 — small, already partially batched |
 | `edsl_hygiene` | EDSL / macro hygiene / reflect | 0 | 0 | 63 | 63 | P1 — domain hygiene suite exists |
 | `jit_incremental` | JIT / AOT / incremental relower | 0 | 0 | 94 | 94 | P2 — link-profile heavy; migrate AC smoke first |
-| `shape_soa` | Shape / SoA / column layout | 0 | 0 | 57 | 57 | P2 — small-medium; soa_batch precedent |
+| `shape_soa` | Shape / SoA / column layout | 0 | 0 | 58 | 58 | P2 — small-medium; soa_batch precedent |
 | `observability` | Observability / metrics / query:*-stats | 0 | 0 | 138 | 138 | P2 — often thin schema probes; collapse into obs matrix |
 | `uncategorized` | Uncategorized / mixed | 0 | 0 | 96 | 96 | P3 — review case-by-case |
 
@@ -935,6 +935,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 - `tests/compiler/test_prompt6_linear_jit_l2_post_invalidate_arena_gc.cpp`
 - `tests/compiler/test_propagate_marker_cycle_guard.cpp`
 - `tests/compiler/test_provenance_blame_hygiene.cpp`
+- `tests/compiler/test_published_snapshot.cpp`
 - `tests/compiler/test_pure_init_snapshot.cpp`
 - `tests/compiler/test_qq_unwrap_targeted_restamp.cpp`
 - `tests/compiler/test_query_and_replace_batch.cpp`
@@ -2035,13 +2036,13 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_workload_adaptive_relower.cpp` (—) [domain_suite, theme_compiler] — AC1: default base=8 compatible with #2032 (no forced signals)
 - `tests/compiler/test_write_string_escape.cpp` (—) [domain_suite, theme_compiler] — AC1: (write "a\"b") → "a\"b" under default JIT path
 
-### `shape_soa` — Shape / SoA / column layout (57)
+### `shape_soa` — Shape / SoA / column layout (58)
 
 **Target:** tests/core/test_soa_batch.cpp (no move needed)
 
 **Priority:** P2 — small-medium; soa_batch precedent
 
-#### domain/ (57)
+#### domain/ (58)
 
 - `tests/compiler/test_alloc_block_seal_last.cpp` (—) [domain_suite, theme_compiler] — AC1: finalize_last_blocks / finalize_soa_module / #2820 cites
 - `tests/compiler/test_apply_closure_envframe_soa.cpp` (—) [large, domain_suite, theme_compiler] — Issue #1365/#1475/#1511/#1626/#1632/#1660 (#1978 renamed): issue# moved from filename to header.
@@ -2068,6 +2069,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/compiler/test_list_vector_soa_hotpath_ai_loops.cpp` (—) [domain_suite, theme_compiler] — test_list_vector_soa_hotpath_ai_loops.cpp — Issue #752:
 - `tests/compiler/test_matcher_stable_captures.cpp` (—) [domain_suite, theme_compiler] — Issue #1695 (#1978 renamed): issue# moved from filename to header.
 - `tests/core/test_param_begin_count_publish.cpp` (—) [domain_suite, theme_core] — (count last after arena fill) under post-parse contract.
+- `tests/compiler/test_published_snapshot.cpp` (—) [domain_suite, theme_compiler] — ReadGuard-only access, zero-overhead concepts/contracts), migration of all 4 hot
 - `tests/compiler/test_query_find_by_define.cpp` (—) [domain_suite, theme_compiler] — tests/compiler/test_query_find_by_define.cpp --
 - `tests/core/test_raii_guard_flatast_lifetime.cpp` (—) [domain_suite, theme_core] — AC1: scoped StructuralMutationGuard / ReaderLockGuard work
 - `tests/core/test_region_dense_atomic.cpp` (—) [domain_suite, theme_core] — AC1: concurrent writer + reader does not tear dense uint8 cells

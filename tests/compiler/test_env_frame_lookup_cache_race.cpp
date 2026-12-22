@@ -64,9 +64,8 @@ void ac1_env_frame_reader_guard_blocks_reset() {
     std::atomic<bool> reset_finished{false};
 
     std::thread reader([&]() {
-        EnvFrameLookupCache::ReaderGuard guard(frame.lookup_index_cache());
-        const auto* idx = frame.ensure_lookup_index(guard);
-        CHECK(idx != nullptr, "index present under ReaderGuard");
+        auto guard = frame.lookup_index_cache().read();
+        CHECK(static_cast<bool>(guard), "index present under ReadGuard");
         guard_acquired.store(true, std::memory_order_release);
         while (!release_guard.load(std::memory_order_acquire)) {
             std::this_thread::yield();
@@ -74,7 +73,7 @@ void ac1_env_frame_reader_guard_blocks_reset() {
         // 在读者释放前，reset 不得完成（旧索引仍存活）
         CHECK(!reset_finished.load(std::memory_order_acquire),
               "reset must wait until active ReaderGuard releases");
-        auto slot = idx->lookup_name(frame.bindings_, "var_32");
+        auto slot = guard->lookup_name(frame.bindings_, "var_32");
         CHECK(slot.has_value() && as_int(frame.bindings_[*slot].second) == 1032,
               "index remains valid throughout ReaderGuard lifetime");
     });

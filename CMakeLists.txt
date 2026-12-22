@@ -3799,6 +3799,10 @@ add_dependencies(all_test_issue_targets test_env_export_gc_concurrent)
 aura_add_issue_test(test_env_frame_lookup_cache_race)
 aura_issue_test_link_light(test_env_frame_lookup_cache_race)
 add_dependencies(all_test_issue_targets test_env_frame_lookup_cache_race)
+# Issue #6136: PublishedSnapshot<T> RCU deferred reclamation, hot indexes & GenerationalHandle.
+aura_add_issue_test(test_published_snapshot)
+aura_issue_test_link_light(test_published_snapshot)
+add_dependencies(all_test_issue_targets test_published_snapshot)
 
 # Issue #6161: top-level/fiber while loop native tier.
 aura_add_issue_test(test_while_loop_tier)

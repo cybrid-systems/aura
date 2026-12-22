@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/published_snapshot.hh"
 
 #include "observability_metrics.h"
 #include "runtime_shared.h"
@@ -971,53 +972,107 @@ struct DefUseIndex {
     }
 };
 
-// ── DefUseIndex ownership helper (ASAN fix #107 leak) ───────────
+// ── DefUseIndex PublishedSnapshot slot (Issue #6136) ────────────
+struct DefUseIndexSlot {
+    aura::core::PublishedSnapshot<DefUseIndex> snapshot;
+    mutable std::mutex touch_mtx;
+    std::unordered_set<aura::ast::SymId> pending_stale_syms;
+    std::uint64_t touched_version = 0;
+
+    void touch_sym(aura::ast::SymId sym) {
+        if (sym == aura::ast::INVALID_SYM)
+            return;
+        std::scoped_lock lk(touch_mtx);
+        pending_stale_syms.insert(sym);
+        ++touched_version;
+    }
+
+    void clear_stale_syms(const std::unordered_set<aura::ast::SymId>& syms) {
+        std::scoped_lock lk(touch_mtx);
+        for (auto s : syms)
+            pending_stale_syms.erase(s);
+    }
+
+    void clear_all_stale() {
+        std::scoped_lock lk(touch_mtx);
+        pending_stale_syms.clear();
+    }
+
+    [[nodiscard]] std::size_t stale_count() const {
+        std::scoped_lock lk(touch_mtx);
+        return pending_stale_syms.size();
+    }
+
+    [[nodiscard]] std::uint64_t current_version() const {
+        std::scoped_lock lk(touch_mtx);
+        return touched_version;
+    }
+};
+
+static DefUseIndexSlot* ensure_defuse_slot_locked(void*& raw_slot) {
+    if (!raw_slot) {
+        std::unique_ptr<DefUseIndexSlot> fresh = std::make_unique<DefUseIndexSlot>();
+        raw_slot = fresh.release();
+    }
+    return static_cast<DefUseIndexSlot*>(raw_slot);
+}
+
+void defuse_index_invalidate(void* slot) noexcept {
+    if (!slot)
+        return;
+    static_cast<DefUseIndexSlot*>(slot)->snapshot.invalidate();
+}
+
 void defuse_index_destroy(void** slot) {
     if (!slot || !*slot)
         return;
-    const std::unique_ptr<DefUseIndex> owned{static_cast<DefUseIndex*>(*slot)};
+    const std::unique_ptr<DefUseIndexSlot> owned{static_cast<DefUseIndexSlot*>(*slot)};
     *slot = nullptr;
+    owned->snapshot.invalidate();
 }
 
-// Issue #6122: indexed caller lookup for query:calls via DefUseIndex::callers_of_.
+// Issue #6122 / #6136: indexed caller lookup for query:calls via PublishedSnapshot<DefUseIndex>.
 std::vector<aura::ast::NodeId> Evaluator::query_callers_indexed(aura::ast::SymId sym) {
-    std::scoped_lock<std::mutex> dlock(defuse_index_mtx_);
     if (!workspace_flat_ || !workspace_pool_ || sym == aura::ast::INVALID_SYM)
         return {};
-    auto* idx = static_cast<DefUseIndex*>(defuse_index_);
-    if (!idx) {
-        auto fresh = std::make_unique<DefUseIndex>();
-        idx = fresh.get();
-        defuse_index_ = fresh.release();
-        idx->build(*workspace_flat_, *workspace_pool_);
-        (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
-        defuse_rebuild_count_++;
+    DefUseIndexSlot* slot = nullptr;
+    {
+        std::scoped_lock<std::mutex> dlock(defuse_index_mtx_);
+        slot = ensure_defuse_slot_locked(defuse_index_);
+
+        std::unordered_set<aura::ast::SymId> affected_sym_ids;
+        if (!defuse_affected_syms_.empty()) {
+            for (const auto& name : defuse_affected_syms_) {
+                const auto s = workspace_pool_->intern(name);
+                if (s != aura::ast::INVALID_SYM)
+                    affected_sym_ids.insert(s);
+            }
+        }
         defuse_affected_syms_.clear();
-        g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
-        return idx->query_callers(sym, *workspace_flat_);
-    }
 
-    std::unordered_set<aura::ast::SymId> affected_sym_ids;
-    if (!defuse_affected_syms_.empty()) {
-        for (const auto& name : defuse_affected_syms_) {
-            const auto s = workspace_pool_->intern(name);
-            if (s != aura::ast::INVALID_SYM)
-                affected_sym_ids.insert(s);
-        }
-    }
-    defuse_affected_syms_.clear();
-
-    if (affected_sym_ids.empty() && idx->built_ && idx->flat_ == workspace_flat_ &&
-        workspace_flat_->size() == idx->flat_size_at_build_ &&
-        workspace_flat_->generation() == idx->flat_gen_at_build_ &&
-        workspace_flat_->root == idx->root_at_build_) {
-        g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-        return idx->query_callers(sym, *workspace_flat_);
-    }
-
-    if (!affected_sym_ids.empty()) {
-        if (workspace_flat_->size() == idx->flat_size_at_build_ && idx->flat_ == workspace_flat_) {
-            idx->update_callers_for(*workspace_flat_, affected_sym_ids);
+        auto cur = slot->snapshot.snapshot_shared();
+        if (!cur) {
+            auto fresh = std::make_shared<DefUseIndex>();
+            fresh->build(*workspace_flat_, *workspace_pool_);
+            slot->clear_all_stale();
+            (void)slot->snapshot.publish(std::move(fresh));
+            (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
+            defuse_rebuild_count_++;
+            // Issue #3638: cold build-from-scratch walks the whole tree =
+            // defuse-axis full-scan fallback (single bump per query call).
+            g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
+        } else if (affected_sym_ids.empty() && cur->built_ && cur->flat_ == workspace_flat_ &&
+                   workspace_flat_->size() == cur->flat_size_at_build_ &&
+                   workspace_flat_->generation() == cur->flat_gen_at_build_ &&
+                   workspace_flat_->root == cur->root_at_build_) {
+            g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+        } else if (!affected_sym_ids.empty() &&
+                   workspace_flat_->size() == cur->flat_size_at_build_ &&
+                   cur->flat_ == workspace_flat_) {
+            auto next = std::make_shared<DefUseIndex>(*cur);
+            next->update_callers_for(*workspace_flat_, affected_sym_ids);
+            slot->clear_stale_syms(affected_sym_ids);
+            (void)slot->snapshot.publish(std::move(next));
             (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
             ++defuse_incremental_updates_;
             if (compiler_metrics_) {
@@ -1025,37 +1080,55 @@ std::vector<aura::ast::NodeId> Evaluator::query_callers_indexed(aura::ast::SymId
                 m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
             }
             g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-            return idx->query_callers(sym, *workspace_flat_);
-        }
-        const std::size_t cur_root_children =
-            (workspace_flat_->root < workspace_flat_->size())
-                ? workspace_flat_->get(workspace_flat_->root).children.size()
-                : 0;
-        if (idx->flat_ == workspace_flat_ && workspace_flat_->size() > idx->flat_size_at_build_ &&
-            cur_root_children == idx->root_child_count_at_build_ &&
-            idx->mark_dirty_for_syms(affected_sym_ids)) {
-            idx->rebuild_dirty(*workspace_flat_, *workspace_pool_);
-            (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
-            ++defuse_incremental_updates_;
-            if (compiler_metrics_) {
-                auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
-                m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
+        } else {
+            bool did_incremental = false;
+            if (!affected_sym_ids.empty()) {
+                const std::size_t cur_root_children =
+                    (workspace_flat_->root < workspace_flat_->size())
+                        ? workspace_flat_->get(workspace_flat_->root).children.size()
+                        : 0;
+                if (cur->flat_ == workspace_flat_ &&
+                    workspace_flat_->size() > cur->flat_size_at_build_ &&
+                    cur_root_children == cur->root_child_count_at_build_) {
+                    auto next = std::make_shared<DefUseIndex>(*cur);
+                    if (next->mark_dirty_for_syms(affected_sym_ids)) {
+                        next->rebuild_dirty(*workspace_flat_, *workspace_pool_);
+                        slot->clear_stale_syms(affected_sym_ids);
+                        (void)slot->snapshot.publish(std::move(next));
+                        (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
+                        ++defuse_incremental_updates_;
+                        if (compiler_metrics_) {
+                            auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
+                            m->defuse_incremental_updates_total.fetch_add(
+                                1, std::memory_order_relaxed);
+                        }
+                        g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+                        did_incremental = true;
+                    }
+                }
             }
-            g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-            return idx->query_callers(sym, *workspace_flat_);
+            if (!did_incremental) {
+                auto fresh = std::make_shared<DefUseIndex>();
+                fresh->build(*workspace_flat_, *workspace_pool_);
+                slot->clear_all_stale();
+                (void)slot->snapshot.publish(std::move(fresh));
+                (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
+                defuse_rebuild_count_++;
+                ++defuse_full_rebuild_fallbacks_;
+                // Issue #3638: cold build-from-scratch walks the whole tree =
+                // defuse-axis full-scan fallback (single bump per query call).
+                g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
+                if (compiler_metrics_) {
+                    auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
+                    m->defuse_full_rebuild_fallbacks_total.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
         }
     }
-
-    idx->build(*workspace_flat_, *workspace_pool_);
-    (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
-    defuse_rebuild_count_++;
-    ++defuse_full_rebuild_fallbacks_;
-    g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
-    if (compiler_metrics_) {
-        auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
-        m->defuse_full_rebuild_fallbacks_total.fetch_add(1, std::memory_order_relaxed);
-    }
-    return idx->query_callers(sym, *workspace_flat_);
+    auto guard = slot->snapshot.read();
+    if (!guard)
+        return {};
+    return guard->query_callers(sym, *workspace_flat_);
 }
 
 // Issue #6120: direct DefUseIndex regression + microbenchmark self-test.
@@ -1205,48 +1278,48 @@ bool run_defuse_index_6120_self_test(std::string& report) {
 
 void Evaluator::install_defuse_subsystem() {
     // ═══════════════════════════════════════════════════════════════
-    // P9: Def-Use Analysis (P1 — scope-level cached)
+    // P9: Def-Use Analysis (P1 — scope-level cached, Issue #6136 PublishedSnapshot)
     // ═══════════════════════════════════════════════════════════════
 
-    dep_caller_fn_ = [](void* idx_ptr, aura::ast::SymId sym) -> std::vector<aura::ast::NodeId> {
-        if (!idx_ptr)
+    dep_caller_fn_ = [](void* slot_ptr, aura::ast::SymId sym) -> std::vector<aura::ast::NodeId> {
+        if (!slot_ptr)
             return {};
-        auto* idx = static_cast<DefUseIndex*>(idx_ptr);
-        auto result = idx->query_def_use(sym);
+        auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+        auto guard = slot->snapshot.read();
+        if (!guard)
+            return {};
+        auto result = guard->query_def_use(sym);
         return std::move(result.uses);
     };
 
-    defuse_touch_fn_ = [](void* idx_ptr, aura::ast::SymId sym) {
-        if (!idx_ptr)
+    defuse_touch_fn_ = [](void* slot_ptr, aura::ast::SymId sym) {
+        if (!slot_ptr)
             return;
-        auto* idx = static_cast<DefUseIndex*>(idx_ptr);
-        idx->touch_sym(sym);
+        auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+        slot->touch_sym(sym);
     };
 
-    // Helper: get or rebuild the def-use index.
-    // Issue #6120: non-invalidating DefUseIndex refreshes bump defuse_version_
-    // monotonically without locking all 64 env_frame_shards_ or sweeping
-    // env_frames_ (readers check env_frame_stale_floor_ lazily).
-    auto ensure_defuse = [this]() -> DefUseIndex* {
+    // Helper: ensure PublishedSnapshot<DefUseIndex> is up-to-date, returning the slot handle.
+    auto ensure_defuse = [this]() -> void* {
         std::scoped_lock<std::mutex> dlock(defuse_index_mtx_);
         if (!workspace_flat_ || !workspace_pool_)
             return nullptr;
-        auto idx = static_cast<DefUseIndex*>(defuse_index_);
-        if (!idx) {
-            auto fresh = std::make_unique<DefUseIndex>();
-            idx = fresh.get();
-            defuse_index_ = fresh.release();
-            idx->build(*workspace_flat_, *workspace_pool_);
+        auto* slot = ensure_defuse_slot_locked(defuse_index_);
+        auto cur = slot->snapshot.snapshot_shared();
+        if (!cur) {
+            auto fresh = std::make_shared<DefUseIndex>();
+            fresh->build(*workspace_flat_, *workspace_pool_);
+            slot->clear_all_stale();
+            (void)slot->snapshot.publish(std::move(fresh));
             (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
             defuse_rebuild_count_++;
             defuse_affected_syms_.clear();
             // Issue #3638: cold build-from-scratch walks the whole tree =
             // defuse-axis full-scan fallback (single bump per query call).
             g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
-            return idx;
+            return slot;
         }
 
-        // Collect affected syms since last ensure_defuse
         std::unordered_set<aura::ast::SymId> affected_sym_ids;
         if (!defuse_affected_syms_.empty()) {
             for (auto& name : defuse_affected_syms_) {
@@ -1257,20 +1330,21 @@ void Evaluator::install_defuse_subsystem() {
         }
         defuse_affected_syms_.clear();
 
-        // Issue #6122: O(1) warm hit when AST generation, size, root and affected syms are
-        // unchanged.
-        if (affected_sym_ids.empty() && idx->built_ && idx->flat_ == workspace_flat_ &&
-            workspace_flat_->size() == idx->flat_size_at_build_ &&
-            workspace_flat_->generation() == idx->flat_gen_at_build_ &&
-            workspace_flat_->root == idx->root_at_build_) {
+        if (affected_sym_ids.empty() && cur->built_ && cur->flat_ == workspace_flat_ &&
+            workspace_flat_->size() == cur->flat_size_at_build_ &&
+            workspace_flat_->generation() == cur->flat_gen_at_build_ &&
+            workspace_flat_->root == cur->root_at_build_) {
             g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-            return idx;
+            return slot;
         }
 
-        // Incremental path 1: flat size unchanged — refresh callers for affected syms.
         if (!affected_sym_ids.empty()) {
-            if (workspace_flat_->size() == idx->flat_size_at_build_) {
-                idx->update_callers_for(*workspace_flat_, affected_sym_ids);
+            if (workspace_flat_->size() == cur->flat_size_at_build_ &&
+                cur->flat_ == workspace_flat_) {
+                auto next = std::make_shared<DefUseIndex>(*cur);
+                next->update_callers_for(*workspace_flat_, affected_sym_ids);
+                slot->clear_stale_syms(affected_sym_ids);
+                (void)slot->snapshot.publish(std::move(next));
                 (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
                 ++defuse_incremental_updates_;
                 if (compiler_metrics_) {
@@ -1278,43 +1352,49 @@ void Evaluator::install_defuse_subsystem() {
                     m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
                 }
                 g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-                return idx;
+                return slot;
             }
-            // Incremental path 2 (#6120): flat grew by in-scope mutation — mark affected
-            // non-root scopes dirty and rebuild only those dirty scopes.
             const std::size_t cur_root_children =
                 (workspace_flat_->root < workspace_flat_->size())
                     ? workspace_flat_->get(workspace_flat_->root).children.size()
                     : 0;
-            if (workspace_flat_->size() > idx->flat_size_at_build_ &&
-                cur_root_children == idx->root_child_count_at_build_ &&
-                idx->mark_dirty_for_syms(affected_sym_ids)) {
-                idx->rebuild_dirty(*workspace_flat_, *workspace_pool_);
-                (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
-                ++defuse_incremental_updates_;
-                if (compiler_metrics_) {
-                    auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
-                    m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
+            if (cur->flat_ == workspace_flat_ &&
+                workspace_flat_->size() > cur->flat_size_at_build_ &&
+                cur_root_children == cur->root_child_count_at_build_) {
+                auto next = std::make_shared<DefUseIndex>(*cur);
+                if (next->mark_dirty_for_syms(affected_sym_ids)) {
+                    next->rebuild_dirty(*workspace_flat_, *workspace_pool_);
+                    slot->clear_stale_syms(affected_sym_ids);
+                    (void)slot->snapshot.publish(std::move(next));
+                    (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
+                    ++defuse_incremental_updates_;
+                    if (compiler_metrics_) {
+                        auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
+                        m->defuse_incremental_updates_total.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
+                    return slot;
                 }
-                g_query_index_hit_total.fetch_add(1, std::memory_order_relaxed);
-                return idx;
             }
         }
 
-        // Fallback: full rebuild (flat size changed structurally or no scoped affected syms)
-        idx->build(*workspace_flat_, *workspace_pool_);
+        auto fresh = std::make_shared<DefUseIndex>();
+        fresh->build(*workspace_flat_, *workspace_pool_);
+        slot->clear_all_stale();
+        (void)slot->snapshot.publish(std::move(fresh));
         (void)defuse_version_.fetch_add(1, std::memory_order_acq_rel);
         defuse_rebuild_count_++;
         ++defuse_full_rebuild_fallbacks_;
+        // Issue #3638: cold build-from-scratch walks the whole tree =
+        // defuse-axis full-scan fallback (single bump per query call).
         g_query_full_scan_fallback_total.fetch_add(1, std::memory_order_relaxed);
         if (compiler_metrics_) {
             auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
             m->defuse_full_rebuild_fallbacks_total.fetch_add(1, std::memory_order_relaxed);
         }
-        return idx;
+        return slot;
     };
 
-    // Helper: build Aura result list from NodeIds
     auto nodes_to_list = [this](std::span<const DefUseIndex::NodeId> nodes) -> EvalValue {
         std::scoped_lock lock(alloc_storage_lock_);
         EvalValue list = make_void();
@@ -1326,8 +1406,9 @@ void Evaluator::install_defuse_subsystem() {
         return list;
     };
 
-    auto def_use_pair = [this, nodes_to_list](DefUseIndex* idx, aura::ast::SymId sym) -> EvalValue {
-        auto result = idx->query_def_use(sym);
+    auto def_use_pair = [this, nodes_to_list](const DefUseIndex& idx,
+                                              aura::ast::SymId sym) -> EvalValue {
+        auto result = idx.query_def_use(sym);
         auto def_list = nodes_to_list(result.defs);
         auto use_list = nodes_to_list(result.uses);
         std::scoped_lock lock(alloc_storage_lock_);
@@ -1339,10 +1420,19 @@ void Evaluator::install_defuse_subsystem() {
     primitives_detail::register_defuse_query_primitives(
         prim_registrar(), *this, workspace_mtx_, workspace_flat_, workspace_pool_, string_heap_,
         ensure_defuse,
-        [def_use_pair](void* idx, aura::ast::SymId sym) {
-            return def_use_pair(static_cast<DefUseIndex*>(idx), sym);
+        [this, def_use_pair](void* slot_ptr, aura::ast::SymId sym) -> EvalValue {
+            auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+            if (!slot)
+                return make_void();
+            auto guard = slot->snapshot.read();
+            if (!guard)
+                return make_void();
+            return def_use_pair(*guard, sym);
         },
-        [this, nodes_to_list, def_use_pair](void* idx, aura::ast::NodeId target) -> EvalValue {
+        [this, def_use_pair](void* slot_ptr, aura::ast::NodeId target) -> EvalValue {
+            auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+            if (!slot)
+                return make_void();
             auto& flat = *workspace_flat_;
             auto v = flat.get(target);
             aura::ast::SymId defined_sym = aura::ast::INVALID_SYM;
@@ -1358,13 +1448,21 @@ void Evaluator::install_defuse_subsystem() {
             }
             if (defined_sym == aura::ast::INVALID_SYM)
                 return make_merr("internal", "definition node has invalid symbol id");
-            return def_use_pair(static_cast<DefUseIndex*>(idx), defined_sym);
+            auto guard = slot->snapshot.read();
+            if (!guard)
+                return make_void();
+            return def_use_pair(*guard, defined_sym);
         },
-        [this, nodes_to_list](void* idx, aura::ast::SymId sym) -> EvalValue {
-            auto* du_idx = static_cast<DefUseIndex*>(idx);
+        [this, nodes_to_list](void* slot_ptr, aura::ast::SymId sym) -> EvalValue {
+            auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+            if (!slot)
+                return make_void();
+            auto guard = slot->snapshot.read();
+            if (!guard)
+                return make_void();
             auto& flat = *workspace_flat_;
-            auto duo = du_idx->query_def_use(sym);
-            auto callers = du_idx->query_callers(sym, flat);
+            auto duo = guard->query_def_use(sym);
+            auto callers = guard->query_callers(sym, flat);
             auto def_list = nodes_to_list(duo.defs);
             auto use_list = nodes_to_list(duo.uses);
             auto caller_list = nodes_to_list(callers);
@@ -1377,18 +1475,27 @@ void Evaluator::install_defuse_subsystem() {
             pairs_.push_back({def_list, make_pair(c2)});
             return make_pair(c3);
         },
-        // Issue #1129 / #6120: rebuild monotonically bumps defuse_version_
-        // without locking all 64 env_frame_shards_ or sweeping env_frames_.
-        [this](void* idx) -> EvalValue {
-            auto* du_idx = static_cast<DefUseIndex*>(idx);
-            du_idx->build(*workspace_flat_, *workspace_pool_);
+        [this](void* slot_ptr) -> EvalValue {
+            std::scoped_lock<std::mutex> dlock(defuse_index_mtx_);
+            auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+            if (!slot)
+                slot = ensure_defuse_slot_locked(defuse_index_);
+            auto fresh = std::make_shared<DefUseIndex>();
+            fresh->build(*workspace_flat_, *workspace_pool_);
+            slot->clear_all_stale();
+            (void)slot->snapshot.publish(std::move(fresh));
             const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
             defuse_rebuild_count_++;
             defuse_affected_syms_.clear();
             return make_int(static_cast<std::int64_t>(ver));
         },
-        [this](void* idx) -> EvalValue {
-            auto* du_idx = static_cast<DefUseIndex*>(idx);
+        [this](void* slot_ptr) -> EvalValue {
+            auto* slot = static_cast<DefUseIndexSlot*>(slot_ptr);
+            if (!slot)
+                return make_void();
+            auto guard = slot->snapshot.read();
+            if (!guard)
+                return make_void();
             auto& flat = *workspace_flat_;
             auto make_kv = [&](std::string_view k, std::int64_t v) -> types::EvalValue {
                 std::scoped_lock lock(alloc_storage_lock_);
@@ -1408,13 +1515,13 @@ void Evaluator::install_defuse_subsystem() {
                 stats = new_ref;
             };
             push_kv("nodes", static_cast<std::int64_t>(flat.size()));
-            push_kv("scopes", static_cast<std::int64_t>(du_idx->scopes_.size()));
-            push_kv("def-syms", static_cast<std::int64_t>(du_idx->def_syms_.size()));
-            push_kv("refs", static_cast<std::int64_t>(du_idx->refs_.size()));
-            push_kv("callers", static_cast<std::int64_t>(du_idx->callers_of_.size()));
+            push_kv("scopes", static_cast<std::int64_t>(guard->scopes_.size()));
+            push_kv("def-syms", static_cast<std::int64_t>(guard->def_syms_.size()));
+            push_kv("refs", static_cast<std::int64_t>(guard->refs_.size()));
+            push_kv("callers", static_cast<std::int64_t>(guard->callers_of_.size()));
             push_kv("rebuilds", static_cast<std::int64_t>(defuse_rebuild_count_));
-            push_kv("stale-syms", static_cast<std::int64_t>(du_idx->stale_count()));
-            push_kv("defuse-version", static_cast<std::int64_t>(du_idx->current_version()));
+            push_kv("stale-syms", static_cast<std::int64_t>(slot->stale_count()));
+            push_kv("defuse-version", static_cast<std::int64_t>(slot->current_version()));
             return stats;
         },
         [this](const std::string& k, const std::string& m) { return make_merr(k, m); });
@@ -1422,12 +1529,15 @@ void Evaluator::install_defuse_subsystem() {
     primitives_detail::register_ast_primitives(
         prim_registrar(), *this, [this]() { defuse_index_destroy(&defuse_index_); },
         [this]() -> std::optional<std::tuple<std::uint64_t, std::uint64_t, std::uint64_t>> {
-            auto* idx = static_cast<DefUseIndex*>(defuse_index_);
-            if (!idx || !idx->built_)
+            auto* slot = static_cast<DefUseIndexSlot*>(defuse_index_);
+            if (!slot)
                 return std::nullopt;
-            return std::make_tuple(static_cast<std::uint64_t>(idx->scopes_.size()),
-                                   static_cast<std::uint64_t>(idx->def_syms_.size()),
-                                   static_cast<std::uint64_t>(idx->uses_.size()));
+            auto guard = slot->snapshot.read();
+            if (!guard || !guard->built_)
+                return std::nullopt;
+            return std::make_tuple(static_cast<std::uint64_t>(guard->scopes_.size()),
+                                   static_cast<std::uint64_t>(guard->def_syms_.size()),
+                                   static_cast<std::uint64_t>(guard->uses_.size()));
         });
 
     // Issue #2628: query:def-use is private (query :def-use dispatch only).

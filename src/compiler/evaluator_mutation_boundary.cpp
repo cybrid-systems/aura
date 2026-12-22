@@ -1768,7 +1768,7 @@ void Evaluator::invalidate_defuse_index_for_nested_() noexcept {
     if (!(typed_audit::production_defaults_active() ||
           typed_audit::get_strategy() == typed_audit::AuditStrategy::Full))
         return;
-    defuse_index_ = nullptr;
+    defuse_index_invalidate(defuse_index_);
     if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
         m->nested_observation_window_closed_total.fetch_add(1, std::memory_order_relaxed);
 }
@@ -1956,7 +1956,7 @@ void Evaluator::exit_rollback_failed_dual_topology_(
     last_boundary_rollback_stats_ = stats;
     // Invalidate the def-use index — the workspace state
     // is now different from what the index reflects.
-    defuse_index_ = nullptr;
+    defuse_index_invalidate(defuse_index_);
     // Issue #3281: mid-bound authority post-clear check. All ordered
     // clears (IR force-dirty → proof clear → coercion rewind →
     // occurrence restore → dual-clear → persist clear) completed under
@@ -2194,7 +2194,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                     suppressed_misalign_caught_.fetch_add(1, std::memory_order_relaxed);
                 }
                 last_boundary_rollback_stats_ = stats;
-                defuse_index_ = nullptr;
+                defuse_index_invalidate(defuse_index_);
                 // Issue #3821: pair begin fence with force-dirty after
                 // topology restore (same order as dual-topology abort
                 // arms). Clears abort_force_in_progress_; drops pre-abort
@@ -2581,7 +2581,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         clear_type_export_authority();
                         typed_audit::note_outermost_audit_rollback_needs_fail();
                         last_boundary_rollback_stats_ = stats;
-                        defuse_index_ = nullptr;
+                        defuse_index_invalidate(defuse_index_);
                         // Issue #2105: leave txn_dirty set until outermost clean exit,
                         // or clear when no remaining nested guards.
                         if (!nested_boundary)
@@ -2761,7 +2761,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 clear_type_export_authority();
                 typed_audit::note_outermost_audit_rollback_needs_fail();
                 last_boundary_rollback_stats_ = stats;
-                defuse_index_ = nullptr;
+                defuse_index_invalidate(defuse_index_);
                 if (!nested_boundary)
                     clear_txn_dirty();
                 last_mutate_error_ = "guard-reflect-validate-fail-strict-rollback";
@@ -2943,7 +2943,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
             // Issue #4540: type columns, dirty clears and the CS high-water
             // written by the failed infer go back through #4310's helper.
             abort_lightweight_type_face(cp);
-            defuse_index_ = nullptr;
+            defuse_index_invalidate(defuse_index_);
         }
     } else if (!success && workspace_flat_) {
         exit_rollback_failed_dual_topology_(cp, nested_boundary, coerced_nodes_at_exit);
@@ -3010,7 +3010,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
                 // defuse_index_ rebuild so next Agent query sees the
                 // post-mutate state (no pre-cascade IR leak between
                 // nested exit and outermost exit).
-                defuse_index_ = nullptr;
+                defuse_index_invalidate(defuse_index_);
                 if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                     m->nested_exit_dirty_pending_forced_total.fetch_add(1,
                                                                         std::memory_order_relaxed);
@@ -3038,7 +3038,7 @@ Evaluator::MutationCheckpoint Evaluator::exit_mutation_boundary(bool success) {
         // are stale until outermost. Do not run unified_restamp here.
         if (success && (typed_audit::production_defaults_active() ||
                         typed_audit::get_strategy() == typed_audit::AuditStrategy::Full)) {
-            defuse_index_ = nullptr;
+            defuse_index_invalidate(defuse_index_);
             workspace_flat_->note_nested_authority_gap();
             // Issue #3451: production nested success poisons last QueryEpoch
             // so last_query_epoch().is_fresh fails (Agents poll after Guard).

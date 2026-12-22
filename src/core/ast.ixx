@@ -31,6 +31,7 @@ module;
 #include "core/atomic_column.hh" // Issue #5476: atomically readable node metadata
 #include "core/cow_column.hh"    // Issue #4772: chunk-tracked COW columns
 #include "core/cpp26_contract_stats.h"
+#include "core/published_snapshot.hh"   // Issue #6136: PublishedSnapshot & GenerationalHandle
 #include "core/provenance_tracker.hh"   // #2125: maybe_stamp_stable_ref_isolation_tenant
 #include "core/flatast_restamp.hh"      // FlatAST decomp step 1: RestampPolicy SSOT
 #include "core/owned_shared_mutex.hh"   // FlatAST decomp step 1: OwnedSharedMutex
@@ -1573,6 +1574,7 @@ private:
     X(schema_cache_) \
     X(error_kind_) \
     X(node_gen_) \
+    X(slot_generation_) \
     X(free_list_) \
     X(value_cache_) \
     X(node_first_mutation_) \
@@ -1608,6 +1610,7 @@ private:
     X(marker_) \
     X(provenance_) \
     X(node_gen_) \
+    X(slot_generation_) \
     X(free_list_)
 // clang-format on
 
@@ -1873,6 +1876,10 @@ private:
         if (id < match_info_.size() && has_match_info(id))
             match_sites_live_.fetch_add(1, std::memory_order_relaxed);
         node_gen_[id] = generation_;
+        if (id >= slot_generation_.size())
+            slot_generation_.resize(static_cast<std::size_t>(id) + 1, 1U);
+        slot_generation_[id] =
+            aura::core::next_slot_generation(static_cast<std::uint32_t>(slot_generation_[id]));
     }
 
     [[nodiscard]] std::vector<bool> mark_live_nodes() const {
@@ -2329,6 +2336,7 @@ public:
             incoming_parent_edges_[id].clear();
         }
         node_gen_.push_back(generation_);
+        slot_generation_.push_back(1U);
         // Issue #4792: Define birth mints a content version; any other
         // birth drops a stale cell a larger previous state left behind.
         if (tag == NodeTag::Define)
@@ -3021,6 +3029,10 @@ public:
     // Issue #5476: atomically readable; readers use the stable-address
     // mirror, writes still mark the COW dirty chunk for image capture.
     cow::AtomicTrackedColumn<std::uint16_t> node_gen_;
+    // Issue #6136: per-slot monotonic generation bumped on every free-slot reuse
+    // so stale FlatAstNodeHandle references fail with GenerationalError even when
+    // the whole-AST generation_ has not changed.
+    cow::AtomicTrackedColumn<std::uint32_t> slot_generation_;
     // Issue #5529: generation_ last published by a full restamp. 0 until
     // that restamp runs. A later boundary whose generation did not move
     // skips the O(N) walk. Explicit restamp_all_node_generations() still
@@ -4415,6 +4427,7 @@ public:
         , next_mutation_id_(other.next_mutation_id_)
         , generation_(other.generation_.load(std::memory_order_acquire))
         , node_gen_(std::move(other.node_gen_))
+        , slot_generation_(std::move(other.slot_generation_))
         , node_gen_published_(other.node_gen_published_.load(std::memory_order_relaxed))
         , free_list_(std::move(other.free_list_))
         , bump_generation_count_(other.bump_generation_count_.load())
@@ -4527,6 +4540,7 @@ public:
                                 std::memory_order_release);
             error_kind_ = std::move(other.error_kind_);
             node_gen_ = std::move(other.node_gen_);
+            slot_generation_ = std::move(other.slot_generation_);
             free_list_ = std::move(other.free_list_);
             value_cache_ = std::move(other.value_cache_);
             mutation_log_ = std::move(other.mutation_log_);
@@ -4680,6 +4694,7 @@ public:
         , next_mutation_id_(other.next_mutation_id_)
         , generation_(other.generation_.load(std::memory_order_acquire))
         , node_gen_(other.node_gen_)
+        , slot_generation_(other.slot_generation_)
         , node_gen_published_(other.node_gen_published_.load(std::memory_order_relaxed))
         , free_list_(other.free_list_)
         , bump_generation_count_(other.bump_generation_count_.load())
@@ -5128,6 +5143,7 @@ public:
         // Issue #339: per-node occurrence-staleness column.
         , occ_stale_(alloc)
         , node_gen_(alloc)
+        , slot_generation_(alloc)
         , free_list_(alloc) {}
 
     // Issue #300 follow-up #1: release the children_ column before
@@ -6951,6 +6967,37 @@ public:
         return (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
     }
 
+    // Issue #6136: unified per-slot generational handle API for FlatAST.
+    [[nodiscard]] std::uint32_t node_slot_generation(NodeId node_id) const noexcept {
+        return (node_id < slot_generation_.size()) ? slot_generation_[node_id] : 0U;
+    }
+    [[nodiscard]] aura::core::FlatAstNodeHandle make_node_handle(NodeId node_id) const noexcept {
+        if (node_id == NULL_NODE || node_id >= size() || is_free_slot(node_id))
+            return aura::core::FlatAstNodeHandle{};
+        return aura::core::FlatAstNodeHandle{node_id, node_slot_generation(node_id)};
+    }
+    [[nodiscard]] bool is_handle_valid(aura::core::FlatAstNodeHandle handle) const noexcept {
+        return aura::core::validate_generational_handle(
+                   handle, size(), handle.index() < size() ? is_free_slot(handle.index()) : true,
+                   node_slot_generation(handle.index()))
+            .has_value();
+    }
+    [[nodiscard]] std::expected<NodeView, aura::core::GenerationalError>
+    get_checked(aura::core::FlatAstNodeHandle handle) const {
+        const auto validated = aura::core::validate_generational_handle(
+            handle, size(), handle.index() < size() ? is_free_slot(handle.index()) : true,
+            node_slot_generation(handle.index()));
+        if (!validated)
+            return std::unexpected(validated.error());
+        return get(*validated);
+    }
+    [[nodiscard]] NodeView get_with_handle(aura::core::FlatAstNodeHandle handle) const
+        pre(is_handle_valid(handle)) {
+        const NodeId node_id =
+            aura::core::checked_generational_index(handle, node_slot_generation(handle.index()));
+        return get(node_id);
+    }
+
     // Issue #3167: re-pin a SafePCVSpan against the current FlatAST state
     // after a successful structural Guard mutates the owner node. If the
     // captured fingerprint (node_id + generation + wrap_epoch + node_gen)
@@ -8241,6 +8288,7 @@ public:
         free_list_.clear();
         if (node_gen_.size() < tag_.size())
             node_gen_.resize(tag_.size(), 0);
+        slot_generation_.resize(tag_.size(), 1U);
         const auto gen = generation_.load(std::memory_order_acquire) == 0
                              ? std::uint16_t{1}
                              : generation_.load(std::memory_order_acquire);
@@ -8830,7 +8878,17 @@ public:
         binding_gens_.store(std::make_shared<BindingGenMap>(), std::memory_order_release);
         error_kind_ = std::move(new_error_kind);
         node_first_mutation_ = std::move(new_node_first_mutation);
+        const std::size_t compacted_count = new_node_gen.size();
+        cow::AtomicTrackedColumn<std::uint32_t> new_slot_gen(alloc);
+        new_slot_gen.reserve(compacted_count);
+        for (std::size_t idx = 0; idx < compacted_count; ++idx) {
+            const std::uint32_t prev_gen = (idx < slot_generation_.size())
+                                               ? static_cast<std::uint32_t>(slot_generation_[idx])
+                                               : 0U;
+            new_slot_gen.push_back(aura::core::next_slot_generation(prev_gen));
+        }
         node_gen_ = std::move(new_node_gen);
+        slot_generation_ = std::move(new_slot_gen);
         value_cache_ = std::move(new_value_cache);
         // Issue #490: proactive rebuild after compact remap so
         // query:tag-arity-count / find_by_tag_arity avoid a
@@ -9041,6 +9099,7 @@ public:
         narrowing_log_.clear();
         node_first_mutation_.clear();
         node_gen_.clear();
+        slot_generation_.clear();
         free_list_.clear();
         next_mutation_id_ = 1;
         generation_.store(1, std::memory_order_release);
@@ -9593,6 +9652,7 @@ public:
             {
                 const std::vector<std::uint16_t> gens(count, generation_);
                 node_gen_.assign_from_raw(gens.data(), count);
+                slot_generation_.resize(count, 1U);
             }
         }
         error_kind_.assign(count, 0);
@@ -10849,6 +10909,7 @@ public:
             incoming_parent_edges_.size() > keep_size)
             incoming_parent_edges_.resize(keep_size);
         node_gen_.resize(keep_size);
+        slot_generation_.resize(keep_size);
         // Issue #4598: the tail was cut wholesale.
         recompute_live_counters_();
         restamp_all_node_generations();

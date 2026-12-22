@@ -81,12 +81,12 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
         r"if\s*\(\s*typed_audit::production_defaults_active\(\)\s*\|\|\s*"
         r"typed_audit::get_strategy\(\)\s*==\s*"
         r"typed_audit::AuditStrategy::Full\s*\)\s*\{[^}]*"
-        r"defuse_index_\s*=\s*nullptr\s*;",
+        r"defuse_index_invalidate\(\s*defuse_index_\s*\)\s*;",
         "production/Full branch: defuse_index_ invalidate",
     ),
     (
         "src/compiler/evaluator_mutation_boundary.cpp",
-        r"defuse_index_\s*=\s*nullptr\s*;",
+        r"defuse_index_invalidate\(\s*defuse_index_\s*\)\s*;",
         "defuse_index_ = nullptr inline (AC1 minimal cone invalidate)",
     ),
     (

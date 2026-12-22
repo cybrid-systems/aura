@@ -51,7 +51,7 @@ def main() -> int:
     # AC1
     must("Issue #3196", "AC1 boundary", mb)
     must("note_nested_authority_gap", "AC1 note", mb)
-    must("defuse_index_ = nullptr", "AC1 defuse", mb)
+    must("defuse_index_invalidate(defuse_index_)", "AC1 defuse", mb)
     must("nested_authority_gap()", "AC1 export", sec)
     must("note_nested_authority_gap", "AC1 FlatAST", ast)
     must("ac3196_1_production_nested_export_fail_closed", "AC1 test", hyg)
