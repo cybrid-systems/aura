@@ -435,7 +435,9 @@ __PREFIX__
         CHECK(lat_ms < 800,
               "4783 AC2: 20 spawn+join rounds well under the old ~50 ms/round average");
         const auto worker_src = read_file("src/serve/worker.cpp");
-        CHECK(worker_src.find("inject_pending_.load(std::memory_order_acquire) ||") !=
+        // Issue #6180 raised the inject_pending_ Dekker pair to seq_cst; the
+        // park predicate still observes remote (inject) enqueues.
+        CHECK(worker_src.find("inject_pending_.load(std::memory_order_seq_cst) ||") !=
                   std::string::npos,
               "4783 AC2: worker park predicate sees remote (inject) enqueues");
         const auto prim_src = read_file("src/compiler/evaluator_primitives_agent.cpp");
