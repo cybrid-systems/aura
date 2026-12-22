@@ -75,6 +75,13 @@ export class FFIRuntime {
 public:
     using RegisterFn = std::function_ref<void(std::string, PrimFn)>;
 
+    // Issue #6184: the function table is published in stable 64-row blocks
+    // with an atomic count (release/acquire). Concurrent first ext:func /
+    // c-func registration is serialized by ffi_table_mu_, while readers
+    // (apply_closure / func_at) stay wait-free and never observe a vector
+    // reallocation or a half-written row.
+    ~FFIRuntime() noexcept;
+
     // Returns true if signature was parsed successfully.
     // sig format: "(ArgType) -> RetType"
     // e.g. "(String) -> Int", "(Float Float) -> Float"
@@ -217,10 +224,23 @@ public:
     void register_pin_primitives(RegisterFn add);
 
     // Accessors for the FFI state (for tests / debug).
-    std::size_t lib_count() const { return libs_.size(); }
-    std::size_t func_count() const { return funcs_.size(); }
-    const FFIFunc& func_at(std::size_t i) const { return funcs_[i]; }
+    std::size_t lib_count() const {
+        std::scoped_lock lock(ffi_table_mu_);
+        return libs_.size();
+    }
+    [[nodiscard]] std::size_t func_count() const noexcept {
+        return func_count_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] const FFIFunc& func_at(std::size_t i) const noexcept {
+        const auto block_it =
+            func_blocks_.begin() + static_cast<std::ptrdiff_t>(i / kFfiFuncBlockSize);
+        const auto* rows = block_it->load(std::memory_order_acquire);
+        const auto row_it =
+            rows->items.begin() + static_cast<std::ptrdiff_t>(i % kFfiFuncBlockSize);
+        return *row_it;
+    }
     // Appends one FFI row and publishes the JIT fast descriptor.
+    // UINT64_MAX = table capacity exhausted (never returned for valid input).
     std::uint64_t push_recorded_func(FFIFunc rec, ::aura::compiler::LockedStringHeap* string_heap);
 
     // Issue #5709: closure for owner:name in an extension the runtime ships
@@ -230,7 +250,10 @@ public:
     types::EvalValue bundled_ext_func(const std::string& lib_path, const std::string& owner,
                                       const std::string& name,
                                       ::aura::compiler::LockedStringHeap* string_heap);
-    void* lib_at(std::size_t i) const { return libs_[i]; }
+    void* lib_at(std::size_t i) const {
+        std::scoped_lock lock(ffi_table_mu_);
+        return libs_[i];
+    }
 
     // Issue #1230 Phase 1: opaque resource stats for leak detection.
     [[nodiscard]] std::size_t opaque_count() const noexcept { return opaque_sizes_.size(); }
@@ -588,8 +611,8 @@ public:
         native_views_.erase(slot);
         recycle_opaque_slot(oh, packed);
     }
-    [[nodiscard]] void* ffi_func_ptr(std::uint64_t i) const {
-        return i < funcs_.size() ? funcs_[i].fn_ptr : nullptr;
+    [[nodiscard]] void* ffi_func_ptr(std::uint64_t i) const noexcept {
+        return i < func_count() ? func_at(static_cast<std::size_t>(i)).fn_ptr : nullptr;
     }
     void add_native_handle(std::size_t slot, void* finalizer, std::string tag,
                            void* fin_arg = nullptr) {
@@ -654,8 +677,15 @@ public:
     }
 
 private:
+    static constexpr std::size_t kFfiFuncBlockSize = 64;
+    static constexpr std::size_t kFfiFuncBlockCount = 256;
+    struct FfiFuncBlock {
+        std::array<FFIFunc, kFfiFuncBlockSize> items{};
+    };
+    mutable std::mutex ffi_table_mu_;
     std::vector<void*> libs_;
-    std::vector<FFIFunc> funcs_;
+    std::array<std::atomic<FfiFuncBlock*>, kFfiFuncBlockCount> func_blocks_{};
+    std::atomic<std::size_t> func_count_{0};
     // Issue #980: allocation sizes for c-alloc'd opaques (keyed by pointer).
     // 0 / missing = unknown size (raw c-opaque) — bounds checks skipped.
     std::unordered_map<void*, std::size_t> opaque_sizes_;

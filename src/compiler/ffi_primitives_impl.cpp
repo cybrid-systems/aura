@@ -1736,6 +1736,7 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
             std::println(std::cerr, "c-load: {}", msg);
             return make_int(0);
         }
+        std::scoped_lock lock(ffi_table_mu_);
         auto idx = libs_.size();
         libs_.push_back(lib);
         return make_int(static_cast<std::int64_t>(idx));
@@ -1759,13 +1760,16 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
         void* lib = RTLD_DEFAULT;
         if (raw_lib_id >= 0) {
             auto lib_idx = static_cast<std::size_t>(raw_lib_id);
-            if (lib_idx >= libs_.size()) {
-                std::println(std::cerr,
-                             "c-func: invalid library handle {} (use -1 for RTLD_DEFAULT)",
-                             lib_idx);
-                return make_int(0);
+            {
+                std::scoped_lock lock(ffi_table_mu_);
+                if (lib_idx >= libs_.size()) {
+                    std::println(std::cerr,
+                                 "c-func: invalid library handle {} (use -1 for RTLD_DEFAULT)",
+                                 lib_idx);
+                    return make_int(0);
+                }
+                lib = libs_[lib_idx];
             }
-            lib = libs_[lib_idx];
         }
         std::string name = (*sh)[types::as_string_idx(a[1])];
         int ret_type = 1;
@@ -1841,27 +1845,22 @@ void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::L
                          name);
             return make_int(0);
         }
-        auto fidx = funcs_.size();
         FFIFunc rec;
         rec.fn_ptr = fn_ptr;
         rec.name = name;
         rec.ret_type = ret_type;
         rec.arg_types = std::move(arg_types);
         rec.arg_handle_tags = std::move(handle_tags);
-        funcs_.push_back(std::move(rec));
-        if (aura_jit_register_ffi_fast_desc != nullptr) {
-            const auto& saved = funcs_[fidx];
-            aura_jit_register_ffi_fast_desc(
-                static_cast<const void*>(sh), static_cast<std::uint64_t>(fidx), saved.fn_ptr,
-                saved.ret_type, saved.arg_types.data(), saved.arg_types.size());
-        }
+        const auto fidx = push_recorded_func(std::move(rec), sh);
+        if (fidx == std::numeric_limits<std::uint64_t>::max())
+            return make_int(0);
         // Issue #5699: the same table records the c-func. A second registration
         // of the same C symbol stays legal and does not fail this call.
         aura_ext_note_cfunc(name.c_str(), sig_text.c_str(), fn_ptr);
         // Issue #4532: FFI ids carry their own namespace bit. The old
         // (1ULL << 63) tag died in the closure payload's pool shift — the
         // raw index then collided with TW closure ids in apply_closure.
-        auto closure_id = types::make_ffi_closure_id(static_cast<std::uint64_t>(fidx));
+        auto closure_id = types::make_ffi_closure_id(fidx);
         return types::make_closure(closure_id);
     });
 
@@ -1949,19 +1948,44 @@ EvalValue FFIRuntime::bundled_ext_func(const std::string& lib_path, const std::s
     rec.flags = sym.flags;
     rec.ext_nargs = sym.nargs;
     const auto index = push_recorded_func(std::move(rec), string_heap);
+    if (index == std::numeric_limits<std::uint64_t>::max())
+        return fail("error: out of memory");
     return types::make_closure(types::make_ffi_closure_id(index));
+}
+
+FFIRuntime::~FFIRuntime() noexcept {
+    for (auto& block : func_blocks_) {
+        if (auto* rows = block.load(std::memory_order_relaxed))
+            delete rows;
+    }
 }
 
 std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
                                              ::aura::compiler::LockedStringHeap* string_heap) {
-    const auto index = funcs_.size();
-    funcs_.push_back(std::move(rec));
+    // Issue #6184: single-flight registration under ffi_table_mu_. The row is
+    // fully constructed before func_count_ is release-published, and readers
+    // load block pointers / count with acquire, so a concurrent first call
+    // never observes an unbound or torn row (the "cannot call: value" race).
+    std::scoped_lock lock(ffi_table_mu_);
+    const std::size_t index = func_count_.load(std::memory_order_relaxed);
+    const std::size_t block_index = index / kFfiFuncBlockSize;
+    if (block_index >= kFfiFuncBlockCount)
+        return std::numeric_limits<std::uint64_t>::max();
+    const auto block_it = func_blocks_.begin() + static_cast<std::ptrdiff_t>(block_index);
+    FfiFuncBlock* rows = block_it->load(std::memory_order_relaxed);
+    if (rows == nullptr) {
+        rows = new FfiFuncBlock{};
+        block_it->store(rows, std::memory_order_release);
+    }
+    const std::size_t slot = index % kFfiFuncBlockSize;
+    auto row_it = rows->items.begin() + static_cast<std::ptrdiff_t>(slot);
+    *row_it = std::move(rec);
+    func_count_.store(index + 1, std::memory_order_release);
     // Issue #5702: a BLOCKING aura_ext row stays off the JIT fast slot, so
     // the JIT reaches it through apply_closure and the offload path.
-    const bool blocking =
-        funcs_[index].convention == 1 && (funcs_[index].flags & AURA_EXT_BLOCKING) != 0;
+    const FFIFunc& saved = *row_it;
+    const bool blocking = saved.convention == 1 && (saved.flags & AURA_EXT_BLOCKING) != 0;
     if (aura_jit_register_ffi_fast_desc != nullptr && !blocking) {
-        const auto& saved = funcs_[index];
         const int* arg_types = saved.arg_types.empty() ? nullptr : saved.arg_types.data();
         const std::size_t nargs = saved.convention == 1 ? static_cast<std::size_t>(saved.ext_nargs)
                                                         : saved.arg_types.size();

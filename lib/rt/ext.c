@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <poll.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,39 @@ static aura_host_api g_host_copy;
 static int g_host_ready;
 
 static _Thread_local ExtLoad* tls_load;
+
+/* Issue #6184: the extension table is process-global, but first loads and
+ * lookups now run concurrently from multiple scheduler fibers/sessions.
+ * Serialize every table access with one recursive spinlock: the lock is a
+ * release/acquire publish barrier for the fully-registered image, and
+ * ext_load_locked() reuses an existing live image for the same owner
+ * (single-flight). The recursion depth is per-thread so an extension init
+ * callback that re-enters the loader does not deadlock. */
+static atomic_flag g_ext_lock = ATOMIC_FLAG_INIT;
+static _Thread_local int t_ext_lock_depth = 0;
+
+static void ext_lock(void) {
+    if (t_ext_lock_depth > 0) {
+        t_ext_lock_depth += 1;
+        return;
+    }
+    while (atomic_flag_test_and_set_explicit(&g_ext_lock, memory_order_acquire)) {
+#if defined(__aarch64__)
+        __asm__ __volatile__("yield" ::: "memory");
+#elif defined(__x86_64__)
+        __builtin_ia32_pause();
+#endif
+    }
+    t_ext_lock_depth = 1;
+}
+
+static void ext_unlock(void) {
+    if (t_ext_lock_depth <= 0)
+        return;
+    t_ext_lock_depth -= 1;
+    if (t_ext_lock_depth == 0)
+        atomic_flag_clear_explicit(&g_ext_lock, memory_order_release);
+}
 
 static void set_err(char* err, size_t cap, const char* msg) {
     if (msg == 0)
@@ -242,7 +276,7 @@ static int read_u32_symbol(void* lib, const char* name, uint32_t* out) {
     return 0;
 }
 
-int aura_ext_load(const char* path, const char* owner, char* err, size_t err_cap) {
+static int ext_load_locked(const char* path, const char* owner, char* err, size_t err_cap) {
     void* lib;
     uint32_t abi = 0;
     uint32_t value_abi = 0;
@@ -265,6 +299,17 @@ int aura_ext_load(const char* path, const char* owner, char* err, size_t err_cap
     if (!g_host_ready) {
         set_err(err, err_cap, "error: extension host is not installed");
         return 0;
+    }
+    /* Single-flight per owner: a concurrent first load that loses the race
+     * observes the fully published image instead of dlopening/registering a
+     * duplicate (which used to corrupt g_prims / fail duplicate names). */
+    {
+        uint32_t existing;
+        for (existing = 1; existing < g_image_n; ++existing) {
+            if (g_images[existing].live && g_images[existing].owner != 0 &&
+                strcmp(g_images[existing].owner, owner) == 0)
+                return (int)existing;
+        }
     }
     lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (lib == 0) {
@@ -351,7 +396,15 @@ int aura_ext_load(const char* path, const char* owner, char* err, size_t err_cap
     return (int)image_index;
 }
 
-int aura_ext_lookup(int image, const char* name, aura_ext_sym* out) {
+int aura_ext_load(const char* path, const char* owner, char* err, size_t err_cap) {
+    int image;
+    ext_lock();
+    image = ext_load_locked(path, owner, err, err_cap);
+    ext_unlock();
+    return image;
+}
+
+static int ext_lookup_locked(int image, const char* name, aura_ext_sym* out) {
     char qualified[AURA_EXT_NAME_CAP];
     int found;
     ExtPrim* row;
@@ -377,9 +430,17 @@ int aura_ext_lookup(int image, const char* name, aura_ext_sym* out) {
     return 1;
 }
 
+int aura_ext_lookup(int image, const char* name, aura_ext_sym* out) {
+    int found;
+    ext_lock();
+    found = ext_lookup_locked(image, name, out);
+    ext_unlock();
+    return found;
+}
+
 /* Issue #5709: the live image an owner loaded, or 0. A bundled package
  * (aura-git) loads once per process; later evaluators reuse the image. */
-int aura_ext_image_of(const char* owner) {
+static int ext_image_of_locked(const char* owner) {
     uint32_t index;
     if (owner == 0)
         return 0;
@@ -391,11 +452,23 @@ int aura_ext_image_of(const char* owner) {
     return 0;
 }
 
-int aura_ext_is_registered(const char* qualified) {
-    return find_name(qualified) >= 0 ? 1 : 0;
+int aura_ext_image_of(const char* owner) {
+    int image;
+    ext_lock();
+    image = ext_image_of_locked(owner);
+    ext_unlock();
+    return image;
 }
 
-void aura_ext_note_cfunc(const char* name, const char* sig, void* fn) {
+int aura_ext_is_registered(const char* qualified) {
+    int registered;
+    ext_lock();
+    registered = find_name(qualified) >= 0 ? 1 : 0;
+    ext_unlock();
+    return registered;
+}
+
+static void ext_note_cfunc_locked(const char* name, const char* sig, void* fn) {
     char qualified[AURA_EXT_NAME_CAP];
     ExtPrim* row;
     if (name == 0 || name[0] == '\0' || fn == 0)
@@ -430,7 +503,13 @@ void aura_ext_note_cfunc(const char* name, const char* sig, void* fn) {
     g_prim_n += 1;
 }
 
-void aura_ext_set_host(const aura_host_api* host) {
+void aura_ext_note_cfunc(const char* name, const char* sig, void* fn) {
+    ext_lock();
+    ext_note_cfunc_locked(name, sig, fn);
+    ext_unlock();
+}
+
+static void ext_set_host_locked(const aura_host_api* host) {
     size_t bytes;
     memset(&g_host_copy, 0, sizeof g_host_copy);
     g_host_ready = 0;
@@ -444,8 +523,18 @@ void aura_ext_set_host(const aura_host_api* host) {
     g_host_ready = 1;
 }
 
+void aura_ext_set_host(const aura_host_api* host) {
+    ext_lock();
+    ext_set_host_locked(host);
+    ext_unlock();
+}
+
 const aura_host_api* aura_ext_host(void) {
-    return g_host_ready ? &g_host_copy : 0;
+    const aura_host_api* host;
+    ext_lock();
+    host = g_host_ready ? &g_host_copy : 0;
+    ext_unlock();
+    return host;
 }
 
 int aura_ext_wait_fd_poll(int fd, uint32_t events, int64_t timeout_ms) {

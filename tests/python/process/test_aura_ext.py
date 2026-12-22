@@ -75,6 +75,11 @@ CASES = (
         "make_string honors length for embedded NUL / non-NUL-terminated bytes",
         "AuraExt.test_make_string_honors_len",
     ),
+    (
+        6184,
+        "concurrent first ext load/function bind from fibers never calls a half-bound value",
+        "AuraExt.test_concurrent_first_ext_load_fibers",
+    ),
 )
 
 HELLO_ADLER = zlib.adler32(b"hello") & 0xFFFFFFFF
@@ -644,6 +649,32 @@ class AuraExt(unittest.TestCase):
                 proc = _run([*base, *extra, "zerolen.aura"], work)
                 self.assertEqual(proc.returncode, 0, f"{face}\n{proc.stderr[-800:]}")
                 self.assertEqual(proc.stdout, expected, f"{face}\n{proc.stdout!r}")
+
+    def test_concurrent_first_ext_load_fibers(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            so = work / "demo.so"
+            _cc(ROOT / "examples" / "aura-ext" / "demo.c", so)
+            src = (
+                '(require "std/ffi" all:)\n'
+                "(define (work k)\n"
+                '  (let* ((img (ext:load "' + str(so) + '" "demo"))\n'
+                '         (adler (ext:func img "adler32"))\n'
+                '         (ident (ext:func img "id")))\n'
+                f'    (if (and (= (adler "hello") {HELLO_ADLER}) (= (ident k) k)) 1 0)))\n'
+                "(define fs (map (lambda (k) (fiber:spawn (lambda () (work k)))) (iota 40 1)))\n"
+                "(define total (apply + (map fiber:join fs)))\n"
+                "(display total) (newline)\n"
+            )
+            (work / "concurrent_ext.aura").write_text(src)
+            args = ["--quiet", "--preset", "dev", "--grant", "ffi", "concurrent_ext.aura"]
+            env = {"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0"}
+            for run in range(5):
+                with self.subTest(run=run):
+                    proc = _run(args, work, env=env)
+                    self.assertEqual(proc.returncode, 0, proc.stderr[-1200:])
+                    lines = proc.stdout.strip().splitlines()
+                    self.assertEqual(lines[-1] if lines else "", "40", proc.stdout[-400:])
 
     def test_ungranted_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as td:
