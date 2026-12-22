@@ -2254,6 +2254,9 @@ void Fiber::resume() {
                      std::strerror(errno));
     }
 #endif
+    // Issue #6180: the fiber yielded back to the worker; clear the
+    // stale-park watchdog timestamp (a new Waiting park re-stamps it).
+    park_since_ns_.store(0, std::memory_order_release);
 
     // Issue #5950: do not leak the yielded fiber's ranks/root scope into the worker.
     ::aura::compiler::lock_order::clear_depth();

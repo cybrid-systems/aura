@@ -36,6 +36,7 @@
 #include "serve/fiber.h"
 #include "serve/scheduler.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -43,6 +44,9 @@
 #include <print>
 #include <string>
 #include <thread>
+#include <unistd.h>
+#include <vector>
+#include <sys/epoll.h>
 
 import std;
 import aura.compiler.service;
@@ -728,6 +732,258 @@ static void ac_park_deadline_survives_expiry_before_waiting() {
     delete sched;
 }
 
+// ── Issue #6180: scheduler timer / epoll wakeup regression ──
+// (a) A live expired deadline whose fiber has not committed its park yet
+// used to `break` the expiry scan and stall every later timer. The deferred
+// pass must still expire the later parked fiber.
+static void ac6180_timer_head_of_line_no_stall() {
+    std::println("\n--- #6180: deferred expired deadline does not stall later timers ---");
+    auto* sched = new aura::serve::Scheduler(2);
+    sched->set_idle_auto_stop(false);
+    std::atomic<bool> a_armed{false};
+    std::atomic<bool> a_done{false};
+    std::atomic<std::int64_t> b_ms{-1};
+    sched->spawn_with_affinity(
+        [&] {
+            auto* self = aura::serve::g_current_fiber;
+            if (!self)
+                return;
+            // Live expired deadline while still Running (head of the heap).
+            self->set_park_deadline_ms(1);
+            a_armed.store(true, std::memory_order_release);
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            self->clear_park_deadline();
+            a_done.store(true, std::memory_order_release);
+        },
+        0);
+    std::thread runner([&] { sched->run(); });
+    const auto wait_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!a_armed.load(std::memory_order_acquire) &&
+           std::chrono::steady_clock::now() < wait_deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(a_armed.load(std::memory_order_acquire), "#6180: blocker fiber armed its deadline");
+    const auto t0 = std::chrono::steady_clock::now();
+    sched->spawn_with_affinity(
+        [&] {
+            auto* self = aura::serve::g_current_fiber;
+            if (!self)
+                return;
+            self->set_state(aura::serve::FiberState::Waiting);
+            self->set_park_deadline_ms(10);
+            aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+            self->clear_park_deadline();
+            self->set_state(aura::serve::FiberState::Running);
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now() - t0)
+                                .count();
+            b_ms.store(ms, std::memory_order_release);
+        },
+        1);
+    const auto b_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (b_ms.load(std::memory_order_acquire) < 0 &&
+           std::chrono::steady_clock::now() < b_deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const auto b_result = b_ms.load(std::memory_order_acquire);
+    sched->stop();
+    runner.join();
+    CHECK(b_result >= 0 && b_result < 200,
+          "#6180: later timed park woke promptly despite earlier deferred deadline");
+    CHECK(a_done.load(std::memory_order_acquire), "#6180: blocker fiber eventually finished");
+    delete sched;
+}
+
+// (b) wait_fd ready-before-park, concurrent multi-worker wake, and
+// timer-vs-IO race: every waiter must observe readiness, never strand.
+static void ac6180_wait_fd_ready_and_stress() {
+    std::println("\n--- #6180: wait_fd ready-before-park and concurrent wake ---");
+    auto* sched = new aura::serve::Scheduler(4);
+    sched->set_idle_auto_stop(false);
+    std::thread runner([&] { sched->run(); });
+
+    // Ready before wait_fd registers: the probe must see it immediately.
+    {
+        int p[2] = {-1, -1};
+        CHECK(::pipe(p) == 0, "#6180: pipe created");
+        const char x = 'x';
+        CHECK(::write(p[1], &x, 1) == 1, "#6180: prewrite byte");
+        std::atomic<int> done{0};
+        std::atomic<std::int64_t> elapsed{-1};
+        std::atomic<int> status{-1};
+        std::atomic<std::uint32_t> rev{0};
+        sched->spawn([&] {
+            const auto t0 = std::chrono::steady_clock::now();
+            std::uint32_t out = 0;
+            const auto st = sched->wait_fd(p[0], EPOLLIN, 2000, nullptr, nullptr, &out);
+            elapsed.store(std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now() - t0)
+                              .count(),
+                          std::memory_order_release);
+            status.store(static_cast<int>(st), std::memory_order_release);
+            rev.store(out, std::memory_order_release);
+            done.store(1, std::memory_order_release);
+        });
+        const auto dl = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!done.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < dl)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(done.load(std::memory_order_acquire), "#6180: ready-before-park waiter finished");
+        CHECK(status.load(std::memory_order_acquire) ==
+                  static_cast<int>(aura::serve::FdWaitStatus::Ready),
+              "#6180: ready-before-park returns Ready");
+        CHECK((rev.load(std::memory_order_acquire) & EPOLLIN) != 0,
+              "#6180: ready-before-park reports EPOLLIN");
+        CHECK(elapsed.load(std::memory_order_acquire) < 500,
+              "#6180: ready-before-park returns promptly");
+        ::close(p[0]);
+        ::close(p[1]);
+    }
+
+    // Timeout still fires when the fd stays idle.
+    {
+        int p[2] = {-1, -1};
+        CHECK(::pipe(p) == 0, "#6180: idle pipe created");
+        std::atomic<int> done{0};
+        std::atomic<int> status{-1};
+        sched->spawn([&] {
+            const auto st = sched->wait_fd(p[0], EPOLLIN, 20, nullptr, nullptr, nullptr);
+            status.store(static_cast<int>(st), std::memory_order_release);
+            done.store(1, std::memory_order_release);
+        });
+        const auto dl = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!done.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < dl)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        CHECK(status.load(std::memory_order_acquire) ==
+                  static_cast<int>(aura::serve::FdWaitStatus::Timeout),
+              "#6180: idle wait_fd times out");
+        ::close(p[0]);
+        ::close(p[1]);
+    }
+
+    // 64 waiters across 4 workers; half ready before registration, half
+    // woken concurrently by a writer thread. Covers ready-before-park and
+    // multi-worker wake ordering.
+    constexpr int N = 64;
+    std::vector<std::array<int, 2>> pipes(static_cast<std::size_t>(N));
+    for (int i = 0; i < N; ++i)
+        CHECK(::pipe(pipes[static_cast<std::size_t>(i)].data()) == 0, "#6180: stress pipe created");
+    std::atomic<int> ready_count{0};
+    for (int i = 0; i < N; ++i) {
+        auto* pr = &pipes[static_cast<std::size_t>(i)];
+        const bool pre = (i % 2) == 0;
+        sched->spawn([pr, pre, &ready_count, sched] {
+            const char x = 'x';
+            if (pre) {
+                const ssize_t w = ::write((*pr)[1], &x, 1);
+                (void)w;
+            }
+            const auto st = sched->wait_fd((*pr)[0], EPOLLIN, 3000, nullptr, nullptr, nullptr);
+            if (st == aura::serve::FdWaitStatus::Ready)
+                ready_count.fetch_add(1, std::memory_order_relaxed);
+        });
+    }
+    std::thread writer([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        const char x = 'x';
+        for (int i = 1; i < N; i += 2) {
+            const ssize_t w = ::write(pipes[static_cast<std::size_t>(i)][1], &x, 1);
+            (void)w;
+        }
+    });
+    const auto dl = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+    while (ready_count.load(std::memory_order_acquire) < N && std::chrono::steady_clock::now() < dl)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    writer.join();
+    CHECK(ready_count.load(std::memory_order_acquire) == N,
+          "#6180: all 64 concurrent wait_fd waiters woke Ready");
+    for (auto& p : pipes) {
+        ::close(p[0]);
+        ::close(p[1]);
+    }
+    sched->stop();
+    runner.join();
+    delete sched;
+}
+
+// (c) Stale-park watchdog recovers a lost timer deadline entry and a lost
+// eventfd epoll registration (fallback self-check).
+static void ac6180_stale_park_watchdog() {
+    std::println("\n--- #6180: stale-park watchdog recovers lost timer / eventfd wakes ---");
+    auto* sched = new aura::serve::Scheduler(2);
+    sched->set_idle_auto_stop(false);
+    std::thread runner([&] { sched->run(); });
+
+    // Lost deadline heap entry: only the watchdog's deadline scan can wake.
+    std::atomic<int> deadline_stage{0};
+    sched->spawn([&] {
+        auto* self = aura::serve::g_current_fiber;
+        if (!self)
+            return;
+        self->set_state(aura::serve::FiberState::Waiting);
+        self->set_park_deadline_ms(20);
+        sched->forget_park_deadline_for_test(self);
+        deadline_stage.store(1, std::memory_order_release);
+        aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+        self->clear_park_deadline();
+        self->set_state(aura::serve::FiberState::Running);
+        deadline_stage.store(2, std::memory_order_release);
+    });
+    const auto dl1 = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    while (deadline_stage.load(std::memory_order_acquire) != 2 &&
+           std::chrono::steady_clock::now() < dl1)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(deadline_stage.load(std::memory_order_acquire) == 2,
+          "#6180: watchdog recovered a fiber whose deadline heap entry was lost");
+
+    // Lost eventfd epoll registration: the watchdog probes the eventfd
+    // directly after a pending wake was written.
+    const auto recovered_before = sched->stale_park_recovered_total();
+    std::atomic<int> ev_stage{0};
+    std::atomic<int> evfd{-1};
+    std::atomic<aura::serve::Fiber*> fibp{nullptr};
+    sched->spawn([&] {
+        auto* self = aura::serve::g_current_fiber;
+        if (!self)
+            return;
+        fibp.store(self, std::memory_order_release);
+        evfd.store(self->eventfd(), std::memory_order_release);
+        ev_stage.store(1, std::memory_order_release);
+        self->set_state(aura::serve::FiberState::Waiting);
+        aura::serve::Fiber::yield(aura::serve::YieldReason::BlockingIO);
+        self->set_state(aura::serve::FiberState::Running);
+        ev_stage.store(2, std::memory_order_release);
+    });
+    bool disarmed = false;
+    const auto dl2 = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!disarmed && std::chrono::steady_clock::now() < dl2) {
+        auto* f = fibp.load(std::memory_order_acquire);
+        if (f && ev_stage.load(std::memory_order_acquire) == 1 &&
+            f->state() == aura::serve::FiberState::Waiting && !f->is_queued() &&
+            f->parked_since_ns() != 0) {
+            disarmed = sched->disarm_event_fiber_for_test(f);
+        }
+        if (!disarmed)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(disarmed, "#6180: parked fiber eventfd deregistered from epoll");
+    const int fd = evfd.load(std::memory_order_acquire);
+    if (fd >= 0) {
+        const std::uint64_t one = 1;
+        const ssize_t w = ::write(fd, &one, sizeof(one));
+        (void)w;
+    }
+    const auto dl3 = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    while (ev_stage.load(std::memory_order_acquire) != 2 && std::chrono::steady_clock::now() < dl3)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    CHECK(ev_stage.load(std::memory_order_acquire) == 2,
+          "#6180: watchdog recovered a fiber with a pending eventfd wake");
+    CHECK(sched->stale_park_recovered_total() > recovered_before,
+          "#6180: watchdog recovery counter advanced");
+    CHECK(sched->stale_park_probe_total() > 0, "#6180: watchdog probes observed");
+
+    sched->stop();
+    runner.join();
+    delete sched;
+}
+
 } // namespace
 
 int run_test_channel_rendezvous() {
@@ -748,6 +1004,10 @@ int run_test_channel_rendezvous() {
     ac11_deep_copy_4763();
     // Timed park deadline race — expiry while the fiber is not yet Waiting.
     ac_park_deadline_survives_expiry_before_waiting();
+    // Issue #6180: fiber/epoll/timer wakeup regression.
+    ac6180_timer_head_of_line_no_stall();
+    ac6180_wait_fd_ready_and_stress();
+    ac6180_stale_park_watchdog();
     std::println("\n=== #2483 results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

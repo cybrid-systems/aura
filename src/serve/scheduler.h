@@ -178,6 +178,22 @@ public:
     // Issue #5538: park commit / the enqueue that resumes it.
     void note_fiber_waiting(Fiber* fiber) noexcept;
     void note_fiber_runnable(Fiber* fiber) noexcept;
+    // Issue #6180: stale-park watchdog observability. The IO loop
+    // periodically probes parked fibers whose deadline elapsed, whose fd
+    // is ready, or whose eventfd has a pending wake; this recovers any
+    // lost wake instead of stranding the fiber forever.
+    [[nodiscard]] std::uint64_t stale_park_recovered_total() const noexcept {
+        return stale_park_recovered_total_.load(std::memory_order_relaxed);
+    }
+    [[nodiscard]] std::uint64_t stale_park_probe_total() const noexcept {
+        return stale_park_probe_total_.load(std::memory_order_relaxed);
+    }
+    // Issue #6180 test doors: drop a fiber's deadline heap entry (keeping
+    // the fiber's own generation, so only the watchdog can wake it) and
+    // deregister a fiber eventfd from epoll (so only the watchdog probe
+    // can recover its pending wake).
+    void forget_park_deadline_for_test(Fiber* fiber) noexcept { forget_park_deadline(fiber); }
+    bool disarm_event_fiber_for_test(Fiber* fiber) noexcept;
     // EPOLLIN|EPOLLONESHOT. Re-armed on every Waiting park so a write that
     // arrived while the fiber was queued is delivered once, without the
     // level-triggered epoll spin.
@@ -450,6 +466,13 @@ private:
     std::atomic<std::uint32_t> fd_wait_gen_{1};
     void handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t ev) noexcept;
     void enqueue_fiber_from_io(Fiber* fiber) noexcept;
+    // Issue #6180: periodic lost-wake recovery on the IO thread.
+    void recover_stale_parks(std::uint64_t now_ns) noexcept;
+    static constexpr std::uint64_t kStaleParkWatchdogIntervalNs = 250'000'000ULL;
+    static constexpr std::uint64_t kStaleParkThresholdNs = 100'000'000ULL;
+    std::atomic<std::uint64_t> stale_park_recovered_total_{0};
+    std::atomic<std::uint64_t> stale_park_probe_total_{0};
+    std::uint64_t last_stale_park_log_ns_ = 0;
 
     // Issue #63723: helper to check if a Fiber* is still
     // owned by owned_fibers_ (source of truth for live

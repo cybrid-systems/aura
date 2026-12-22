@@ -580,6 +580,7 @@ bool Scheduler::next_park_deadline_ns(std::uint64_t& out) noexcept {
 
 std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns) {
     std::vector<Fiber*> expired;
+    std::vector<ParkDeadline> deferred;
     std::lock_guard<std::mutex> lock(park_deadlines_mutex_);
     for (;;) {
         if (park_deadlines_.empty())
@@ -595,6 +596,7 @@ std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns)
         }
         if (top.deadline_ns > now_ns)
             break;
+        park_deadlines_.pop();
         // A live deadline that has elapsed before the fiber is actually parked
         // (state Running/Ready) must stay in the heap: the fiber may be
         // preempted between arming the deadline and entering Waiting/yield.
@@ -603,15 +605,25 @@ std::vector<Fiber*> Scheduler::take_expired_park_deadlines(std::uint64_t now_ns)
         // fiber parks or clears/re-arms it (which bumps the generation).
         // Same rule for a waiter still inside yield: the worker clears
         // queued_ in the resume-return path, and the next IO turn fires.
-        if (fiber->state() != FiberState::Waiting || fiber->is_queued())
-            break;
-        park_deadlines_.pop();
+        //
+        // Issue #6180: do NOT break here. That entry is at the heap head
+        // (earliest deadline); breaking stalled every later expired timer
+        // behind a fiber that had not committed its park yet, so a single
+        // preempted/queued fiber froze all fiber:sleep/join/mailbox timeout
+        // wakes in the process. Defer it and keep scanning the remaining
+        // expired entries; reinsert it after the pass.
+        if (fiber->state() != FiberState::Waiting || fiber->is_queued()) {
+            deferred.push_back(top);
+            continue;
+        }
         // The mailbox recv re-runs its own deadline check after the resume;
         // only a fiber still parked Waiting needs this synthetic wake. A
         // fiber already queued (eventfd wake) must not be enqueued twice.
         if (fiber->state() == FiberState::Waiting && !fiber->is_queued())
             expired.push_back(fiber);
     }
+    for (const ParkDeadline& entry : deferred)
+        park_deadlines_.push(entry);
     return expired;
 }
 
@@ -678,14 +690,27 @@ void Scheduler::arm_waiting_fiber(Fiber* fiber) noexcept {
     struct epoll_event ee{};
     ee.events = EPOLLIN | EPOLLONESHOT;
     ee.data.ptr = fiber;
+    // Issue #6180: EPOLL_CTL_MOD fails with ENOENT when the fd was removed
+    // from the epoll set behind epoll_armed_ (e.g. a teardown/reset path);
+    // the old code returned silently and the parked fiber could never be
+    // woken again. Fall through to ADD on ENOENT and heal the wait map on
+    // every arm.
     if (fiber->epoll_armed()) {
-        (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
-        return;
+        if (::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee) == 0) {
+            ::aura::compiler::lock_order::AuditedMutexLock lock(
+                wait_map_mutex_, ::aura::compiler::lock_order::Level::WaitMap);
+            wait_map_[fd] = fiber;
+            return;
+        }
+        if (errno != ENOENT)
+            return;
+        fiber->set_epoll_armed(false);
     }
     if (::epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, fd, &ee) != 0) {
         if (errno != EEXIST)
             return;
-        (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+        if (::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee) != 0)
+            return;
     }
     {
         ::aura::compiler::lock_order::AuditedMutexLock lock(
@@ -695,6 +720,26 @@ void Scheduler::arm_waiting_fiber(Fiber* fiber) noexcept {
     fiber->set_epoll_armed(true);
 #else
     (void)fiber;
+#endif
+}
+
+// Issue #6180: test door — remove a fiber eventfd from epoll without
+// touching Fiber state, simulating a lost epoll registration so the
+// watchdog's direct eventfd probe is the only recovery path.
+bool Scheduler::disarm_event_fiber_for_test(Fiber* fiber) noexcept {
+#if AURA_HAVE_EPOLL
+    if (fiber == nullptr || epoll_fd_ < 0)
+        return false;
+    const int evfd = fiber->eventfd_raw();
+    if (evfd < 0)
+        return false;
+    if (::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, evfd, nullptr) != 0)
+        return false;
+    fiber->set_epoll_armed(false);
+    return true;
+#else
+    (void)fiber;
+    return false;
 #endif
 }
 
@@ -1575,6 +1620,13 @@ void Scheduler::run() {
 
 #if AURA_HAVE_EPOLL
     struct epoll_event events[256];
+    const auto steady_now_ns = []() noexcept -> std::uint64_t {
+        return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                              std::chrono::steady_clock::now().time_since_epoch())
+                                              .count());
+    };
+    // Issue #6180: stale-park watchdog cadence (IO thread only).
+    std::uint64_t last_watchdog_ns = steady_now_ns();
 
     while (running_.load(std::memory_order_acquire)) {
         // Block on epoll_wait for events
@@ -1592,6 +1644,15 @@ void Scheduler::run() {
         // the 2× SLO bound (no unlock; cooperative re-arm only).
         if (aura_hold_budget_cancel_armed() && wait_ms > 10)
             wait_ms = 10;
+        // Issue #6180: while any fiber is parked, wake the IO loop at least
+        // once per watchdog interval so recover_stale_parks() can re-probe
+        // lost wakes (and deferred deadline entries) without waiting for the
+        // 1 s idle tick.
+        if (waiting_count_.load(std::memory_order_acquire) > 0) {
+            const int watchdog_ms = static_cast<int>(kStaleParkWatchdogIntervalNs / 1'000'000ULL);
+            if (wait_ms > watchdog_ms)
+                wait_ms = watchdog_ms;
+        }
         // Issue #2554 / #4506 / #5449: a timed mailbox park is Waiting (so
         // the steal walk and #4506 AC4 observe it) but nothing else wakes it,
         // so the scheduler re-queues it at its own deadline. Deadlines are
@@ -1780,11 +1841,8 @@ void Scheduler::run() {
         // entries are popped from the min-heap; a parked fiber that is not
         // epoll-registered is still woken. Cost follows the expired count,
         // never the owned-fiber count.
+        const auto now_ns = steady_now_ns();
         {
-            const auto now_ns =
-                static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                               std::chrono::steady_clock::now().time_since_epoch())
-                                               .count());
             std::vector<Fiber*> expired = take_expired_park_deadlines(now_ns);
             for (auto* fiber : expired) {
                 if (fiber->is_done() || fiber->is_queued())
@@ -1794,6 +1852,14 @@ void Scheduler::run() {
                 if (metrics_on_)
                     metrics_.io_events_processed.fetch_add(1, std::memory_order_relaxed);
             }
+        }
+        // Issue #6180: periodic lost-wake recovery (stale fd/timer/eventfd
+        // parks). Runs only while fibers are parked and at most once per
+        // watchdog interval; zero work when no fiber is waiting.
+        if (now_ns >= last_watchdog_ns + kStaleParkWatchdogIntervalNs) {
+            last_watchdog_ns = now_ns;
+            if (waiting_count_.load(std::memory_order_acquire) > 0)
+                recover_stale_parks(now_ns);
         }
 
         // Check if all fibers are done
@@ -2009,6 +2075,180 @@ void Scheduler::enqueue_fiber_from_io(Fiber* fiber) noexcept {
         wid = next_worker_id();
     }
     workers_[wid]->enqueue(fiber);
+}
+
+// Issue #6180: scheduler-level lost-wake watchdog. Runs on the IO thread at
+// most once per kStaleParkWatchdogIntervalNs (and only while fibers are
+// parked). Ready state is re-probed from the kernel rather than replayed
+// from epoll, so it recovers:
+//   - an fd waiter whose EPOLLONESHOT delivery raced registration/re-arm;
+//   - a timed park whose deadline heap entry was lost or deferred;
+//   - an eventfd waiter whose ONE-SHOT wake was disarmed before delivery.
+// A recovered wake is a spurious wake from the fiber's point of view: the
+// park loop re-checks its predicate, so correctness never depends on the
+// watchdog; it only prevents a single lost wake from wedging the process.
+void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
+    std::vector<Fiber*> wake_fibers;
+#if AURA_HAVE_EPOLL
+    // 1) Non-blocking fd readiness probe for stale wait_fd entries.
+    {
+        std::unique_lock<std::mutex> lk(fd_wait_mutex_);
+        for (auto it = fd_wait_map_.begin(); it != fd_wait_map_.end();) {
+            const int fd = it->first;
+            auto& slot = it->second;
+            const auto stale_for = [&](const std::shared_ptr<FdWaitEntry>& e) noexcept -> bool {
+                if (!e || !e->fiber)
+                    return false;
+                Fiber* f = e->fiber;
+                if (f->is_done() || f->is_queued() || f->state() != FiberState::Waiting)
+                    return false;
+                const auto since = f->parked_since_ns();
+                return since != 0 && now_ns >= since && now_ns - since >= kStaleParkThresholdNs;
+            };
+            const bool r_stale = stale_for(slot.reader);
+            const bool w_stale = stale_for(slot.writer);
+            if (!r_stale && !w_stale) {
+                ++it;
+                continue;
+            }
+            struct pollfd pfd{};
+            pfd.fd = fd;
+            pfd.events = static_cast<short>((r_stale ? POLLIN : 0) | (w_stale ? POLLOUT : 0));
+            const int pr = ::poll(&pfd, 1, 0);
+            stale_park_probe_total_.fetch_add(1, std::memory_order_relaxed);
+            if (pr <= 0 || pfd.revents == 0) {
+                ++it;
+                continue;
+            }
+            std::uint32_t ev = 0;
+            if (pfd.revents & POLLIN)
+                ev |= EPOLLIN;
+            if (pfd.revents & POLLOUT)
+                ev |= EPOLLOUT;
+            if (pfd.revents & POLLHUP)
+                ev |= EPOLLHUP;
+            if ((pfd.revents & POLLERR) || (pfd.revents & POLLNVAL))
+                ev |= EPOLLERR;
+            const bool match_r =
+                r_stale && (ev & (EPOLLIN | EPOLLRDHUP | EPOLLHUP | EPOLLERR)) != 0;
+            const bool match_w = w_stale && (ev & (EPOLLOUT | EPOLLHUP | EPOLLERR)) != 0;
+            if (!match_r && !match_w) {
+                ++it;
+                continue;
+            }
+            Fiber* wr = nullptr;
+            Fiber* ww = nullptr;
+            if (match_r) {
+                slot.reader->revents.store(ev, std::memory_order_release);
+                slot.reader->active.store(false, std::memory_order_release);
+                wr = slot.reader->fiber;
+                slot.reader.reset();
+            }
+            if (match_w) {
+                slot.writer->revents.store(ev, std::memory_order_release);
+                slot.writer->active.store(false, std::memory_order_release);
+                if (slot.writer->fiber != wr)
+                    ww = slot.writer->fiber;
+                slot.writer.reset();
+            }
+            if (!slot.reader && !slot.writer) {
+                if (slot.in_epoll && epoll_fd_ >= 0)
+                    (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_DEL, fd, nullptr);
+                it = fd_wait_map_.erase(it);
+            } else {
+                const std::uint32_t next_gen =
+                    (fd_wait_gen_.fetch_add(1, std::memory_order_relaxed) & 0x7FFFFFFFu);
+                slot.gen = next_gen;
+                struct epoll_event ee{};
+                ee.events = EPOLLONESHOT | EPOLLRDHUP | EPOLLERR | EPOLLHUP;
+                if (slot.reader)
+                    ee.events |= EPOLLIN;
+                if (slot.writer)
+                    ee.events |= EPOLLOUT;
+                ee.data.u64 = kEpollFdTagBit | (static_cast<std::uint64_t>(next_gen) << 32) |
+                              static_cast<std::uint32_t>(fd);
+                if (epoll_fd_ >= 0)
+                    (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);
+                ++it;
+            }
+            if (wr)
+                wake_fibers.push_back(wr);
+            if (ww)
+                wake_fibers.push_back(ww);
+        }
+    }
+#else
+    (void)now_ns;
+#endif
+    // 2) Timed/eventfd parks: probe fibers committed to Waiting long enough
+    //    that a pending wake cannot be ordinary latency.
+    {
+        std::vector<Fiber*> candidates;
+        {
+            ::aura::compiler::lock_order::AuditedMutexLock lock(
+                owned_fibers_mutex_, ::aura::compiler::lock_order::Level::OwnedFibers);
+            for (auto& up : owned_fibers_) {
+                Fiber* f = up.get();
+                if (!f || f->is_done() || f->is_reclaimed())
+                    continue;
+                if (f->state() != FiberState::Waiting || f->is_queued())
+                    continue;
+                const auto since = f->parked_since_ns();
+                if (since == 0 || now_ns < since)
+                    continue;
+                if (now_ns - since < kStaleParkThresholdNs)
+                    continue;
+                candidates.push_back(f);
+            }
+        }
+        for (Fiber* f : candidates) {
+            const auto since = f->parked_since_ns();
+            const char* reason = nullptr;
+            const auto deadline = f->park_deadline_ns();
+            if (deadline != 0 && deadline <= now_ns) {
+                reason = "deadline";
+            } else if (const int evfd = f->eventfd_raw(); evfd >= 0) {
+                struct pollfd pfd{};
+                pfd.fd = evfd;
+                pfd.events = POLLIN;
+                const int pr = ::poll(&pfd, 1, 0);
+                stale_park_probe_total_.fetch_add(1, std::memory_order_relaxed);
+                if (pr > 0 && (pfd.revents & (POLLIN | POLLHUP | POLLERR)) != 0)
+                    reason = "eventfd";
+            }
+            if (reason == nullptr)
+                continue;
+            if (f->is_done() || f->is_queued())
+                continue;
+            enqueue_fiber_from_io(f);
+            if (!f->is_queued())
+                continue;
+            const auto total =
+                stale_park_recovered_total_.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (last_stale_park_log_ns_ == 0 ||
+                now_ns >= last_stale_park_log_ns_ + 1'000'000'000ULL) {
+                last_stale_park_log_ns_ = now_ns;
+                std::fprintf(
+                    stderr,
+                    "scheduler: stale-park watchdog recovered fiber=%llu reason=%s parked_ms=%llu "
+                    "total=%llu\n",
+                    static_cast<unsigned long long>(f->id()), reason,
+                    static_cast<unsigned long long>(
+                        since != 0 && now_ns >= since ? (now_ns - since) / 1'000'000ULL : 0ULL),
+                    static_cast<unsigned long long>(total));
+            }
+        }
+    }
+    for (Fiber* f : wake_fibers) {
+        if (!f || f->is_done())
+            continue;
+        if (f->note_io_park_ready())
+            enqueue_fiber_from_io(f);
+        // Owed (handoff=1) is requeued by the worker; Parked (handoff=2)
+        // enqueues here. Either way the recorded fd readiness was delivered.
+        if (f->is_queued() || f->state() == FiberState::Waiting)
+            stale_park_recovered_total_.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 void Scheduler::handle_fd_epoll_event(int fd, std::uint32_t gen, std::uint32_t ev) noexcept {
@@ -2252,6 +2492,7 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
         }
     };
 
+    bool resumed_from_park = false;
     for (;;) {
         if (cancel_check && cancel_check(cancel_ctx)) {
             disarm_fd();
@@ -2262,6 +2503,40 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
             if (out_revents)
                 *out_revents = rev;
             return FdWaitStatus::Ready;
+        }
+        // Issue #6180: after a park wake with no recorded revents, ask the
+        // kernel once (poll(0)) before re-parking or declaring timeout.
+        // This closes the ready-before-registration / epoll-delivery-window
+        // race: a readiness that raced arm_fd or was lost with a disarmed
+        // EPOLLONESHOT is still observed here instead of parking forever
+        // or reporting Timeout on a ready fd.
+        if (resumed_from_park) {
+            resumed_from_park = false;
+            struct pollfd pfd{};
+            pfd.fd = fd;
+            pfd.events = static_cast<short>((want_in ? POLLIN : 0) | (want_out ? POLLOUT : 0));
+            const int pr = ::poll(&pfd, 1, 0);
+            if (pr > 0 && pfd.revents != 0) {
+                std::uint32_t rev = 0;
+                if (pfd.revents & POLLIN)
+                    rev |= EPOLLIN;
+#ifdef POLLRDHUP
+                if (pfd.revents & POLLRDHUP)
+                    rev |= EPOLLRDHUP;
+#endif
+                if (pfd.revents & POLLOUT)
+                    rev |= EPOLLOUT;
+                if (pfd.revents & POLLHUP)
+                    rev |= EPOLLHUP;
+                if ((pfd.revents & POLLERR) || (pfd.revents & POLLNVAL))
+                    rev |= EPOLLERR;
+                if (rev != 0) {
+                    disarm_fd();
+                    if (out_revents)
+                        *out_revents = rev;
+                    return FdWaitStatus::Ready;
+                }
+            }
         }
         int remaining_ms = -1;
         if (has_deadline) {
@@ -2306,6 +2581,7 @@ FdWaitStatus Scheduler::wait_fd(int fd, std::uint32_t epoll_events, int timeout_
             fiber->clear_park_deadline();
         fiber->cancel_io_park_handoff();
         fiber->set_state(FiberState::Running);
+        resumed_from_park = true;
     }
 #else
     (void)fd;

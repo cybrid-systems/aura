@@ -1343,6 +1343,18 @@ public:
     }
     void set_queued() noexcept { queued_.store(true, std::memory_order_release); }
     void clear_queued() noexcept { queued_.store(false, std::memory_order_release); }
+    // Issue #6180: steady-clock ns stamped when the worker commits a
+    // Waiting park (after clear_queued, before arm_waiting_fiber). The
+    // scheduler IO watchdog reads it to find fibers parked abnormally
+    // long whose deadline/fd/eventfd is already ready (lost-wake fallback).
+    // Cleared on resume. Zero cost on the fiber execution hot path.
+    void note_parked_since(std::uint64_t ns) noexcept {
+        park_since_ns_.store(ns, std::memory_order_release);
+    }
+    void clear_parked_since() noexcept { park_since_ns_.store(0, std::memory_order_release); }
+    [[nodiscard]] std::uint64_t parked_since_ns() const noexcept {
+        return park_since_ns_.load(std::memory_order_acquire);
+    }
     // Issue #2227 / #2397: set reclaimed_ (idempotent). When the body
     // has not yet returned (state_!=Done), bumps process-wide
     // still-running gauge so operators can distinguish logical
@@ -1864,6 +1876,8 @@ private:
     std::atomic<bool> reclaimed_{false};
     // Issue #2468 residual: see is_queued() — worker-queue / worker-hands marker.
     std::atomic<bool> queued_{false};
+    // Issue #6180: park-commit timestamp for the scheduler stale-park watchdog.
+    std::atomic<std::uint64_t> park_since_ns_{0};
     // Issue #2533: cooperative force-safepoint after hard-reclaim.
     std::atomic<bool> force_safepoint_requested_{false};
     // Issue #2491 / #3525: fiber-local assigned tenant id. Stamped at

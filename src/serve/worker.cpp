@@ -302,7 +302,13 @@ void WorkerThread::enqueue(Fiber* fiber) {
         // join iteration 1, ok 0/200).
         std::scoped_lock<std::mutex> lock(inject_mutex_);
         inject_queue_.push_back(fiber);
-        inject_pending_.store(true, std::memory_order_release);
+        // Issue #6180: seq_cst paired with the parked_ store/load below
+        // (Dekker). release/acquire allowed both sides to miss each other
+        // on arm64 (store-buffering): producer saw parked_=false before
+        // the worker's store, worker saw inject_pending_=false before the
+        // producer's store -> the parked worker never woke until the
+        // 100 ms cv timeout (and the woken fiber sat unrunnable).
+        inject_pending_.store(true, std::memory_order_seq_cst);
     }
 
     if (auto* m = worker_metrics_.load(std::memory_order_acquire)) {
@@ -317,9 +323,9 @@ void WorkerThread::enqueue(Fiber* fiber) {
     // running, inject_pending_ is the hand-off and its next Phase-4
     // predicate re-check sees the staged fiber. This coalesces a batch of
     // remote enqueues into one wake.
-    if (g_worker_ctx != &ctx_ && parked_.load(std::memory_order_acquire)) {
+    if (g_worker_ctx != &ctx_ && parked_.load(std::memory_order_seq_cst)) {
         std::scoped_lock<std::mutex> lock(wake_mutex_);
-        if (parked_.exchange(false, std::memory_order_acq_rel)) {
+        if (parked_.exchange(false, std::memory_order_seq_cst)) {
             // Claim the wake before notifying: the rest of this batch sees
             // parked_ false and stages without another futex wake. The
             // woken worker drains every staged fiber before it next parks.
@@ -343,15 +349,16 @@ void WorkerThread::enqueue_fifo(Fiber* fiber) {
     } else {
         std::scoped_lock<std::mutex> lock(inject_mutex_);
         fifo_inject_.push_back(fiber);
-        inject_pending_.store(true, std::memory_order_release);
+        // Issue #6180: seq_cst Dekker pairing with the Phase-4 park.
+        inject_pending_.store(true, std::memory_order_seq_cst);
     }
     if (auto* m = worker_metrics_.load(std::memory_order_acquire)) {
         m->local_pushes.fetch_add(1, std::memory_order_relaxed);
     }
     // Issue #5728: coalesce, as in enqueue().
-    if (g_worker_ctx != &ctx_ && parked_.load(std::memory_order_acquire)) {
+    if (g_worker_ctx != &ctx_ && parked_.load(std::memory_order_seq_cst)) {
         std::scoped_lock<std::mutex> lock(wake_mutex_);
-        if (parked_.exchange(false, std::memory_order_acq_rel))
+        if (parked_.exchange(false, std::memory_order_seq_cst))
             wake_cv_.notify_one();
     }
 }
@@ -889,6 +896,14 @@ void WorkerThread::run() {
                         my_metrics->fibers_yielded.fetch_add(1, std::memory_order_relaxed);
                     }
                 } else {
+                    // Issue #6180: publish the park-commit timestamp before
+                    // arming; the scheduler stale-park watchdog only probes
+                    // fibers that are Waiting, not queued, and parked long
+                    // enough for a wake to be considered lost.
+                    fiber->note_parked_since(static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch())
+                            .count()));
                     if (scheduler_) {
                         scheduler_->note_fiber_waiting(fiber);
                         scheduler_->arm_waiting_fiber(fiber);
@@ -1048,13 +1063,16 @@ void WorkerThread::run() {
             // (inject_pending_ / pending owner push), so a remote enqueue
             // that skipped notify_one cannot be lost.
             std::unique_lock<std::mutex> lock(wake_mutex_);
-            parked_.store(true, std::memory_order_release);
+            // Issue #6180: seq_cst Dekker pairing with enqueue()'s
+            // inject_pending_ store + parked_ load. One side must observe
+            // the other on every architecture (arm64 store buffering).
+            parked_.store(true, std::memory_order_seq_cst);
             wake_cv_.wait_for(lock, park_ms, [this]() {
                 return !local_queue_.empty_approx() ||
-                       inject_pending_.load(std::memory_order_acquire) ||
+                       inject_pending_.load(std::memory_order_seq_cst) ||
                        !running_.load(std::memory_order_acquire);
             });
-            parked_.store(false, std::memory_order_release);
+            parked_.store(false, std::memory_order_seq_cst);
         } else {
             // Record busy time
             if (my_metrics && was_busy) {
