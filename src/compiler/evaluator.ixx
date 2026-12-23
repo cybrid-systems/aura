@@ -10137,6 +10137,9 @@ private:
     void publish_closure_locked(ClosureId cid, Closure closure) {
         // Issue #5700: stamp before the move. The move ctor copies the field.
         closure.package_frame = package_top(eval_ctx());
+        // Issue #6196: published live closures must carry an epoch stamp.
+        contract_assert(closure.flat == nullptr ||
+                        closure.workspace_epoch != Closure::kNoWorkspaceEpoch);
         auto& map = closures_shards_[closures_shard_index(cid)].map;
         const auto position = map.find(cid);
         if (position == map.end()) {
@@ -11140,6 +11143,36 @@ private:
     std::atomic<std::uint64_t> workspace_mutation_epoch_{0};
     std::atomic<std::uint64_t> workspace_mutation_writer_{0};
     static std::uint64_t workspace_eval_token() noexcept;
+    // Issue #6196: single zero-overhead Dekker handshake guard. Construction
+    // registers the body reader (when requested) and loads the live epoch with
+    // seq_cst; verification and retry paths share verify_closure_epoch().
+    class WorkspaceBodyReaderGuard {
+    public:
+        WorkspaceBodyReaderGuard() noexcept = default;
+        WorkspaceBodyReaderGuard(Evaluator* ev_, const ast::FlatAST* flat,
+                                 std::uint64_t closure_epoch, bool register_reader) noexcept;
+        ~WorkspaceBodyReaderGuard() noexcept;
+        WorkspaceBodyReaderGuard(const WorkspaceBodyReaderGuard&) = delete;
+        WorkspaceBodyReaderGuard& operator=(const WorkspaceBodyReaderGuard&) = delete;
+        void release() noexcept;
+        void disown() noexcept { owns_reader_ = false; }
+        [[nodiscard]] bool condition() const noexcept { return condition_ok_; }
+        [[nodiscard]] bool ok() const noexcept { return verified_ok_; }
+        [[nodiscard]] bool same_executor_flag() const noexcept { return same_executor_; }
+        [[nodiscard]] bool entered_here() const noexcept { return registered_here_; }
+        [[nodiscard]] std::uint64_t epoch() const noexcept { return live_epoch_; }
+
+    private:
+        Evaluator* ev_ = nullptr;
+        bool condition_ok_ = false;
+        bool verified_ok_ = true;
+        bool same_executor_ = false;
+        bool registered_here_ = false;
+        bool owns_reader_ = false;
+        std::uint64_t live_epoch_ = 0;
+    };
+    [[nodiscard]] bool verify_closure_epoch(const ast::FlatAST* flat, std::uint64_t closure_epoch,
+                                            std::uint64_t live_epoch) const noexcept;
     void note_workspace_mutation_begin() noexcept {
         workspace_mutation_writer_.store(workspace_eval_token(), std::memory_order_release);
         // seq_cst: paired with FlatAST::enter_body_reader/body_reader_count

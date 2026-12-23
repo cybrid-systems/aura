@@ -599,6 +599,39 @@ static void ac3867_shard_source_cite() {
           "3867: no docs/design/3867-* per #1655");
 }
 
+// Issue #6196: unified WorkspaceBodyReaderGuard + CellHeap acquire.
+static void ac6196_workspace_reader_guard_contract() {
+    std::println("\n--- #6196: WorkspaceBodyReaderGuard + CellHeap acquire ---");
+    auto read_repo = [](const char* rel) {
+        for (const char* prefix : {"", "../", "../../"}) {
+            std::ifstream in(std::string(prefix) + rel);
+            if (in)
+                return std::string((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+        }
+        return std::string{};
+    };
+    const auto eval_src = read_repo("src/compiler/evaluator_eval_flat.cpp");
+    const auto eval_hdr = read_repo("src/compiler/evaluator.ixx");
+    const auto heap_hdr = read_repo("src/compiler/cell_heap.hh");
+    CHECK(!eval_src.empty() && !eval_hdr.empty() && !heap_hdr.empty(),
+          "6196: evaluator and CellHeap sources readable");
+    CHECK(eval_hdr.find("struct WorkspaceBodyReaderGuard") != std::string::npos,
+          "6196: unified WorkspaceBodyReaderGuard declared");
+    CHECK(eval_src.find("WorkspaceBodyReaderGuard ws_guard") != std::string::npos,
+          "6196: apply_closure/inline paths route through guard");
+    CHECK(eval_src.find("just_registered") == std::string::npos,
+          "6196: inline path no longer skips epoch on already-registered reader");
+    CHECK(eval_src.find("verify_closure_epoch(") != std::string::npos,
+          "6196: retry path shares verify_closure_epoch contract");
+    CHECK(eval_src.find("workspace_mutation_epoch_.load(std::memory_order_seq_cst)") !=
+              std::string::npos,
+          "6196: reader epoch load is seq_cst");
+    CHECK(heap_hdr.find("b->v[i & kBlockMask].load(std::memory_order_acquire)") !=
+              std::string::npos,
+          "6196: CellHeap::get pairs store_slot release with acquire");
+}
+
 // Issue #4169: wired into test_ir_closure_jit_misc_batch — the wave-8
 // (#1978) rename dropped this file's target wiring (no add_executable
 // member line anywhere in CMakeLists.txt), so its #1660/#3832/#3867
@@ -622,6 +655,7 @@ int run_test_apply_closure_envframe_soa() {
     ac4169_seq_stable_survive();
     ac4169_source_cite();
     ac4328_dispatch_bind_rewrite();
+    ac6196_workspace_reader_guard_contract();
     std::println("\n=== Results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

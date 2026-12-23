@@ -80,7 +80,7 @@ public:
         }
         if (b->header.reclaimed.load(std::memory_order_acquire) != 0) [[unlikely]]
             return types::make_void();
-        return types::EvalValue(b->v[i & kBlockMask].load(std::memory_order_relaxed));
+        return types::EvalValue(b->v[i & kBlockMask].load(std::memory_order_acquire));
     }
     [[nodiscard]] types::EvalValue operator[](std::size_t i) const noexcept { return get(i); }
 

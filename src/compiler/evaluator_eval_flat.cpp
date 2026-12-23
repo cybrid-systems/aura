@@ -5398,6 +5398,52 @@ resolve_linear_cell_id(const Env& env, const aura::ast::StringPool* pool, aura::
     }
     return std::nullopt;
 }
+Evaluator::WorkspaceBodyReaderGuard::WorkspaceBodyReaderGuard(Evaluator* ev_,
+                                                              const ast::FlatAST* flat,
+                                                              std::uint64_t closure_epoch,
+                                                              bool register_reader) noexcept
+    : ev_(ev_) {
+    if (ev_ == nullptr || flat == nullptr || flat != ev_->workspace_flat_ ||
+        ev_->any_active_mutation_boundary() || Evaluator::eval_current_holds_shared_pin())
+        return;
+    condition_ok_ = true;
+    if (register_reader) {
+        ast::FlatAST::enter_body_reader();
+        owns_reader_ = true;
+        registered_here_ = true;
+    }
+    live_epoch_ = ev_->workspace_mutation_epoch_.load(std::memory_order_seq_cst);
+    if (closure_epoch == Closure::kNoWorkspaceEpoch) {
+        verified_ok_ = false;
+        return;
+    }
+    if (closure_epoch == live_epoch_) {
+        verified_ok_ = true;
+        return;
+    }
+    same_executor_ =
+        ev_->workspace_mutation_writer_.load(std::memory_order_acquire) == workspace_eval_token();
+    verified_ok_ = same_executor_;
+}
+Evaluator::WorkspaceBodyReaderGuard::~WorkspaceBodyReaderGuard() noexcept {
+    release();
+}
+void Evaluator::WorkspaceBodyReaderGuard::release() noexcept {
+    if (owns_reader_) {
+        ast::FlatAST::exit_body_reader();
+        owns_reader_ = false;
+    }
+}
+bool Evaluator::verify_closure_epoch(const ast::FlatAST* flat, std::uint64_t closure_epoch,
+                                     std::uint64_t live_epoch) const noexcept {
+    if (flat == nullptr || flat != workspace_flat_)
+        return true;
+    if (closure_epoch == Closure::kNoWorkspaceEpoch)
+        return false;
+    if (closure_epoch == live_epoch)
+        return true;
+    return workspace_mutation_writer_.load(std::memory_order_acquire) == workspace_eval_token();
+}
 std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
                                                             std::span<const EvalValue> args,
                                                             Closure& cl_copy,
@@ -5411,84 +5457,61 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
     // same-executor mutation keeps the closure callable; a sibling mutation
     // fails closed so the caller re-reads the live cell (tree-walker inline
     // retry / native deopt to IR) instead of running recycled nodes.
-    struct ApplyWsReader {
-        bool on = false;
-        ~ApplyWsReader() {
-            if (on)
-                aura::ast::FlatAST::exit_body_reader();
-        }
-    } apply_ws_reader;
-    if (cl_copy.flat != nullptr && cl_copy.flat == workspace_flat_ &&
-        !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
-        aura::ast::FlatAST::enter_body_reader();
-        apply_ws_reader.on = true;
-        if (cl_copy.workspace_epoch != Closure::kNoWorkspaceEpoch) {
-            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
-            if (cl_copy.workspace_epoch != live_ws_epoch) {
-                const bool same_executor = workspace_mutation_writer_.load(
-                                               std::memory_order_acquire) == workspace_eval_token();
-                if (same_executor)
-                    cl_copy.workspace_epoch = live_ws_epoch;
-                else {
-                    // Drop the reader before refreshing from the live cell. The
-                    // stale closure may already point at recycled nodes; resolve
-                    // the define's current publication by name and re-run this
-                    // closure call (native bridge and IR Call both land here).
-                    apply_ws_reader.on = false;
-                    aura::ast::FlatAST::exit_body_reader();
-                    static thread_local int t_apply_ws_retry = 0;
-                    if (!cl_copy.name.empty() && t_apply_ws_retry < 4) {
-                        struct RetryPop {
-                            int& depth;
-                            ~RetryPop() { --depth; }
-                        } retry_pop{t_apply_ws_retry};
-                        ++t_apply_ws_retry;
-                        for (int spin = 0; spin < ::aura::scale::kFiveHundred; ++spin) {
-                            yield_for_rebind_publish(spin);
-                            auto bound = top_env().lookup(cl_copy.name);
-                            if (!bound)
-                                continue;
-                            types::EvalValue v = *bound;
-                            if (types::is_cell(v)) {
-                                const auto ci = types::as_cell_id(v);
-                                const auto& cells = this->cells();
-                                if (ci >= cells.size())
-                                    continue;
-                                v = cells.get(ci);
-                            }
-                            if (!types::is_closure(v))
-                                continue;
-                            const auto fresh_cid = types::as_closure_id(v);
-                            bool fresh_ok = fresh_cid != cid;
-                            if (!fresh_ok) {
-                                // An unchanged sibling closure keeps its id
-                                // when set-code installs a fresh workspace
-                                // flat; retry only once its epoch/flat is no
-                                // longer stale.
-                                std::shared_lock<std::shared_mutex> rlock(
-                                    closures_shards_[closures_shard_index(fresh_cid)].mu);
-                                auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
-                                auto it = cmap.find(fresh_cid);
-                                if (it != cmap.end() && it->second.lifetime_valid_for_views()) {
-                                    const auto& fresh_cl = it->second;
-                                    const auto live_epoch =
-                                        workspace_mutation_epoch_.load(std::memory_order_seq_cst);
-                                    fresh_ok =
-                                        fresh_cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
-                                        fresh_cl.flat != workspace_flat_ ||
-                                        fresh_cl.workspace_epoch == live_epoch;
-                                }
-                            }
-                            if (!fresh_ok)
-                                continue;
-                            if (auto r = apply_closure(fresh_cid, args))
-                                return r;
+    WorkspaceBodyReaderGuard ws_guard(this, cl_copy.flat, cl_copy.workspace_epoch,
+                                      /*register_reader=*/true);
+    if (ws_guard.condition()) {
+        if (!ws_guard.ok()) {
+            // Drop the reader before refreshing from the live cell. The stale
+            // closure may already point at recycled nodes; resolve the define's
+            // current publication by name and re-run this closure call.
+            ws_guard.release();
+            static thread_local int t_apply_ws_retry = 0;
+            if (!cl_copy.name.empty() && t_apply_ws_retry < 4) {
+                struct RetryPop {
+                    int& depth;
+                    ~RetryPop() { --depth; }
+                } retry_pop{t_apply_ws_retry};
+                ++t_apply_ws_retry;
+                for (int spin = 0; spin < ::aura::scale::kFiveHundred; ++spin) {
+                    yield_for_rebind_publish(spin);
+                    auto bound = top_env().lookup(cl_copy.name);
+                    if (!bound)
+                        continue;
+                    types::EvalValue v = *bound;
+                    if (types::is_cell(v)) {
+                        const auto ci = types::as_cell_id(v);
+                        const auto& cells = this->cells();
+                        if (ci >= cells.size())
+                            continue;
+                        v = cells.get(ci);
+                    }
+                    if (!types::is_closure(v))
+                        continue;
+                    const auto fresh_cid = types::as_closure_id(v);
+                    bool fresh_ok = false;
+                    {
+                        std::shared_lock<std::shared_mutex> rlock(
+                            closures_shards_[closures_shard_index(fresh_cid)].mu);
+                        auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
+                        auto it = cmap.find(fresh_cid);
+                        if (it != cmap.end() && it->second.lifetime_valid_for_views()) {
+                            const auto& fresh_cl = it->second;
+                            const auto live_epoch =
+                                workspace_mutation_epoch_.load(std::memory_order_seq_cst);
+                            fresh_ok = verify_closure_epoch(fresh_cl.flat, fresh_cl.workspace_epoch,
+                                                            live_epoch);
                         }
                     }
-                    return std::nullopt;
+                    if (!fresh_ok)
+                        continue;
+                    if (auto r = apply_closure(fresh_cid, args))
+                        return r;
                 }
             }
+            return std::nullopt;
         }
+        if (ws_guard.same_executor_flag())
+            cl_copy.workspace_epoch = ws_guard.epoch();
     }
     // Issue #145 Phase 2.3 — materialize the call env from
     // the SoA arena (env_frames_[cl.env_id]) -- legacy cl.env pointer path removed in P0.
@@ -11504,21 +11527,15 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                             // zero readers, and recycles the slot under this
                             // tag/int read.
                             WorkspaceBodyReader5477 ws_hold;
-                            if (cl_ref.flat == workspace_flat_ &&
-                                cl_ref.workspace_epoch != Closure::kNoWorkspaceEpoch &&
-                                !any_active_mutation_boundary() &&
+                            if (cl_ref.flat == workspace_flat_ && !any_active_mutation_boundary() &&
                                 !eval_current_holds_shared_pin()) {
                                 aura::ast::FlatAST::enter_body_reader();
                                 ws_hold.on = true;
                                 const auto live_ws_epoch =
                                     workspace_mutation_epoch_.load(std::memory_order_seq_cst);
-                                if (cl_ref.workspace_epoch != live_ws_epoch) {
-                                    const bool same_executor =
-                                        workspace_mutation_writer_.load(
-                                            std::memory_order_acquire) == workspace_eval_token();
-                                    if (!same_executor)
-                                        return std::nullopt;
-                                }
+                                if (!verify_closure_epoch(cl_ref.flat, cl_ref.workspace_epoch,
+                                                          live_ws_epoch))
+                                    return std::nullopt;
                             }
                             const auto body_tag = cl_ref.flat->tag(cl_ref.body_id);
                             const bool tier_ok = mslot.tier_ineligible ||
@@ -11898,18 +11915,13 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
         // instead of interpreting a recycled slot. The tag read used to
         // happen first, so a recycled LiteralInt skipped this check.
         WorkspaceBodyReader5477 ws_hold;
-        if (cl_ref.flat == workspace_flat_ &&
-            cl_ref.workspace_epoch != Closure::kNoWorkspaceEpoch &&
-            !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
+        if (cl_ref.flat == workspace_flat_ && !any_active_mutation_boundary() &&
+            !eval_current_holds_shared_pin()) {
             aura::ast::FlatAST::enter_body_reader();
             ws_hold.on = true;
             const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
-            if (cl_ref.workspace_epoch != live_ws_epoch) {
-                const bool same_executor = workspace_mutation_writer_.load(
-                                               std::memory_order_acquire) == workspace_eval_token();
-                if (!same_executor)
-                    return std::nullopt;
-            }
+            if (!verify_closure_epoch(cl_ref.flat, cl_ref.workspace_epoch, live_ws_epoch))
+                return std::nullopt;
         }
         const auto cl_body_tag_check = cl_ref.flat->tag(cl_ref.body_id);
         if ((tw_tier_hook && tw_tier_ctx_a != nullptr) && !mslot->tier_ineligible &&
@@ -15240,35 +15252,20 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // before reusing; the pair orders so at least one side observes
         // the other (a reader that loses fails closed before any body
         // node is read).
-        if (cl.flat != nullptr && cl.flat == workspace_flat_ &&
-            cl.workspace_epoch != Closure::kNoWorkspaceEpoch && !any_active_mutation_boundary() &&
-            !eval_current_holds_shared_pin()) {
-            bool just_registered = false;
-            if (cur.ws_reader_flat != cl.flat) {
-                aura::ast::FlatAST::enter_body_reader();
-                cur.ws_reader_flat = cl.flat;
-                just_registered = true;
-            }
-            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
-            if (just_registered && cl.workspace_epoch != live_ws_epoch) {
-                const bool same_executor = workspace_mutation_writer_.load(
-                                               std::memory_order_acquire) == workspace_eval_token();
-                if (same_executor) {
-                    // A same-executor mutation (#5477) keeps existing
-                    // closures callable; a sibling mutation must retry the
-                    // live cell or fail closed.
-                    cl.workspace_epoch = live_ws_epoch;
-                } else {
-                    // Issue #5477 follow-up: the epoch moved before this reader
-                    // registered, so the writer may already have recycled the
-                    // body. Drop the reader before retrying. The previous retry
-                    // kept it, the nested inline saw ws_reader_flat already set,
-                    // skipped this check, and executed the recycled slots (dist
-                    // x86_64: `(rebinder N)` with no stale diagnostic). Wait
-                    // until the cell publishes a different closure, then
-                    // handshake that one. Arguments are not evaluated yet.
-                    aura::ast::FlatAST::exit_body_reader();
-                    cur.ws_reader_flat = nullptr;
+        {
+            const bool need_register = cur.ws_reader_flat != cl.flat;
+            WorkspaceBodyReaderGuard ws_guard(this, cl.flat, cl.workspace_epoch, need_register);
+            if (ws_guard.condition()) {
+                if (ws_guard.entered_here())
+                    cur.ws_reader_flat = cl.flat;
+                if (!ws_guard.ok()) {
+                    // Drop only the reader this frame registered; an outer
+                    // frame's registration stays held while the inner call
+                    // retries the newly published closure.
+                    if (ws_guard.entered_here()) {
+                        ws_guard.release();
+                        cur.ws_reader_flat = nullptr;
+                    }
                     static thread_local int t_ws_inline_retry = 0;
                     if (t_ws_inline_retry < 4) {
                         struct RetryPop {
@@ -15276,20 +15273,14 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                             ~RetryPop() { --depth; }
                         } retry_pop{t_ws_inline_retry};
                         ++t_ws_inline_retry;
-                        const auto stale_cid = cid;
                         for (int spin = 0; spin < ::aura::scale::kFiveHundred; ++spin) {
                             yield_for_rebind_publish(spin);
                             auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
                             if (!fresh_fn || !is_closure(*fresh_fn))
                                 break;
                             const auto fresh_cid = as_closure_id(*fresh_fn);
-                            bool retry = fresh_cid != stale_cid;
-                            if (!retry) {
-                                // Issue #4712: an unchanged sibling closure
-                                // keeps its id when set-code installs a fresh
-                                // workspace flat (the old flat stays alive).
-                                // Re-enter once its workspace epoch no longer
-                                // marks it as a recycled current-flat body.
+                            bool retry = false;
+                            {
                                 std::shared_lock<std::shared_mutex> rlock(
                                     closures_shards_[closures_shard_index(fresh_cid)].mu);
                                 auto& cmap = closures_shards_[closures_shard_index(fresh_cid)].map;
@@ -15298,15 +15289,8 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                                     const auto& fresh_cl = it->second;
                                     const auto live_epoch =
                                         workspace_mutation_epoch_.load(std::memory_order_seq_cst);
-                                    const bool same_executor =
-                                        workspace_mutation_writer_.load(
-                                            std::memory_order_acquire) == workspace_eval_token();
-                                    const bool on_current_flat = fresh_cl.flat != nullptr &&
-                                                                 fresh_cl.flat == workspace_flat_;
-                                    retry =
-                                        fresh_cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
-                                        !on_current_flat ||
-                                        fresh_cl.workspace_epoch == live_epoch || same_executor;
+                                    retry = verify_closure_epoch(
+                                        fresh_cl.flat, fresh_cl.workspace_epoch, live_epoch);
                                 }
                             }
                             if (!retry)
@@ -15323,6 +15307,10 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                         "stale workspace: the definition changed before the call — retry the form "
                         "(or re-run (eval-current))"}));
                 }
+                if (ws_guard.same_executor_flag())
+                    cl.workspace_epoch = ws_guard.epoch();
+                // The cursor owns the reader registration until frame pop.
+                ws_guard.disown();
             }
         }
         // Evaluate ALL args before overwriting tail_env.
@@ -18908,11 +18896,11 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
                     // restores the body in place. The old closure still
                     // names the same body node but its epoch is behind;
                     // calling it would fail closed as stale, so rebuild it.
+                    const auto live_ws_epoch =
+                        workspace_mutation_epoch_.load(std::memory_order_seq_cst);
                     const bool ws_epoch_fresh =
                         cl.flat != workspace_flat_ ||
-                        cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
-                        cl.workspace_epoch ==
-                            workspace_mutation_epoch_.load(std::memory_order_seq_cst);
+                        verify_closure_epoch(cl.flat, cl.workspace_epoch, live_ws_epoch);
                     reuse = cl.flat == f && cl.body_id == want_body &&
                             cl.lifetime_valid_for_views() && !cl.must_deopt_before_next_call &&
                             cl.linear_state == 0 && ws_epoch_fresh;

@@ -123,8 +123,10 @@ void Evaluator::stamp_closure_bridge_epoch(Closure& cl) const noexcept {
     }
     // #5477: workspace body epoch (kept after the bridge timestamp and the
     // env-frame sample; the #3267 source contract pins that ordering).
-    if (cl.workspace_epoch == Closure::kNoWorkspaceEpoch && cl.flat && cl.flat == workspace_flat_)
-        cl.workspace_epoch = workspace_mutation_epoch_.load();
+    if (cl.workspace_epoch == Closure::kNoWorkspaceEpoch && cl.flat != nullptr)
+        cl.workspace_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
+    // Issue #6196: no live closure may escape unstamped.
+    contract_assert(cl.flat == nullptr || cl.workspace_epoch != Closure::kNoWorkspaceEpoch);
     // Host-tracked fingerprint when frame has no linear yet but host does.
     if (max_lin == 0)
         max_lin = aura_get_aot_live_linear_state_fingerprint();
