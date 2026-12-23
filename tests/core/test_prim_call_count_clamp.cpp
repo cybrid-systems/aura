@@ -46,16 +46,22 @@ static int64_t test_dispatcher(int64_t /*slot*/, int64_t* args, int32_t argc) {
 int main() {
     aura_set_prim_dispatcher(test_dispatcher);
 
-    // ── AC1: count > 32 clamped ──
+    // ── AC1: count > 1024 clamped, and >32 (e.g. 64) preserved (#6200) ──
     {
-        std::println("\n--- AC1: count>32 clamped ---");
+        std::println("\n--- AC1: count>1024 clamped & 64 preserved ---");
         g_last_argc = -1;
-        int64_t buf[40];
-        for (int i = 0; i < 40; ++i)
+        int64_t buf[1040];
+        for (int i = 0; i < 1040; ++i)
             buf[i] = 100 + i;
-        auto r = aura_prim_call(/*slot=*/1, buf, /*count=*/99);
+        auto r64 = aura_prim_call(/*slot=*/1, buf, /*count=*/64);
+        CHECK(r64 == 42, "dispatcher returned 42 for 64 args");
+        CHECK(g_last_argc == 64, "argc=64 preserved without truncation");
+        CHECK(g_last_a0 == 100 && g_last_a1 == 101, "first args forwarded");
+
+        g_last_argc = -1;
+        auto r = aura_prim_call(/*slot=*/1, buf, /*count=*/2000);
         CHECK(r == 42, "dispatcher returned 42");
-        CHECK(g_last_argc == 32, "argc clamped to 32");
+        CHECK(g_last_argc == 1024, "argc clamped to 1024");
         CHECK(g_last_a0 == 100 && g_last_a1 == 101, "first args forwarded");
     }
 

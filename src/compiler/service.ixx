@@ -524,16 +524,16 @@ static constexpr const char* kPrimNameTable[] = {
     "string>=?",
     "string<=?",
 };
-static std::atomic<const aura::compiler::Primitives*> g_jit_prim_ctx{nullptr};
+inline std::atomic<const aura::compiler::Primitives*> g_jit_prim_ctx{nullptr};
 // Issue #3593: the Evaluator that owns the wired prim table — the same
 // owner the IR executor uses for invoke_prim_with_telemetry
 // (ir_executor_impl.cpp context_.evaluator). Null when the JIT link is
 // stubbed / unwired -> aura_jit_prim_dispatch fails closed (no silent
 // exec), same shape as the #3275 weak-abort rule.
-static std::atomic<aura::compiler::Evaluator*> g_jit_prim_owner{nullptr};
+inline std::atomic<aura::compiler::Evaluator*> g_jit_prim_owner{nullptr};
 // Issue #3593: resolve the owner Evaluator for the wired table. The ctx
 // must still point at prims (stale prims pointer -> no exec).
-static aura::compiler::Evaluator*
+inline aura::compiler::Evaluator*
 owner_evaluator(const aura::compiler::Primitives* prims) noexcept {
     if (prims != nullptr && g_jit_prim_ctx.load(std::memory_order_acquire) == prims)
         return g_jit_prim_owner.load(std::memory_order_acquire);
@@ -758,17 +758,26 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
         return val;
     const std::string_view content_sv(content, content_len);
     auto& eval_heap = const_cast<aura::compiler::Primitives*>(prims)->string_heap();
+    auto* owner = owner_evaluator(prims);
     auto& cache = jit_to_eval_cache(prims);
-    // Fast path: cached JIT idx still points at same content.
+    // Fast path: cached JIT idx still points at a live slot with the same text.
+    // Issue #6200: check !slot_is_free atomically and refresh the GC mark bit so
+    // an empty string cannot alias a freed slot and incremental Marking/Sweeping
+    // cannot reclaim a resurrected white slot.
     if (auto cit = cache.find(idx); cit != cache.end()) {
         auto eidx = cit->second;
-        if (eidx < eval_heap.size() && eval_heap.view_at(eidx) == content_sv)
+        if (eval_heap.matches_live_slot(eidx, content_sv)) {
+            if (owner != nullptr)
+                owner->inc_gc_note_string_mint(eidx);
             return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(eidx));
+        }
     }
     // Content intern: reuse an existing eval-heap slot with the same text.
     // Issue #5146: lookup, not a walk of the high-water mark. npos is
     // size_t(-1); this module does not name LockedStringHeap.
     if (const auto hit = eval_heap.find_content(content_sv); hit != static_cast<std::size_t>(-1)) {
+        if (owner != nullptr)
+            owner->inc_gc_note_string_mint(hit);
         if (cache.size() >= ::aura::scale::kFourK)
             cache.clear();
         cache[idx] = hit;
@@ -870,18 +879,27 @@ namespace {
         // the dispatch (a tight vector-ref loop allocated 2x per call).
         // The dispatcher already caps argc (kAuraPrimCallMaxArgs), so a
         // fixed stack buffer is enough.
-        // Issue #2575: convert string args JIT→eval; re-intern results eval→JIT.
-        constexpr std::int32_t kMaxJitPrimArgs = 32;
-        std::array<aura::compiler::types::EvalValue, kMaxJitPrimArgs> arg_buf;
+        // Issue #2575 / #6200: convert string args JIT→eval; re-intern results
+        // eval→JIT. Keep the zero-heap stack fast path for <= 32 arguments and
+        // spill to a vector only for wide variadic calls (up to kMaxJitPrimArgs).
+        constexpr std::int32_t kStackJitPrimArgs = 32;
+        constexpr std::int32_t kMaxJitPrimArgs = 1024;
+        std::array<aura::compiler::types::EvalValue, kStackJitPrimArgs> stack_buf;
+        std::vector<aura::compiler::types::EvalValue> heap_buf;
         const std::int32_t nargs = argc < 0 ? 0 : (argc > kMaxJitPrimArgs ? kMaxJitPrimArgs : argc);
+        aura::compiler::types::EvalValue* buf = stack_buf.data();
+        if (nargs > kStackJitPrimArgs) {
+            heap_buf.resize(static_cast<std::size_t>(nargs));
+            buf = heap_buf.data();
+        }
         for (std::int32_t i = 0; i < nargs; ++i) {
             std::int64_t a = args[i];
             if (is_str_val(a))
                 a = convert_str_for_eval(a, prims);
-            arg_buf[static_cast<std::size_t>(i)] = aura::compiler::types::EvalValue(a);
+            buf[static_cast<std::size_t>(i)] = aura::compiler::types::EvalValue(a);
         }
         const std::span<const aura::compiler::types::EvalValue> eval_args(
-            arg_buf.data(), static_cast<std::size_t>(nargs));
+            buf, static_cast<std::size_t>(nargs));
         // Issue #3593: route through the same Evaluator choke point the
         // interpreter + IR use (#2152/#2583 dispatch require_effect, #3235
         // heap-mutate Guard, #2490/#3526 isolation auto-gate). The JIT C ABI

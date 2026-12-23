@@ -7567,7 +7567,10 @@ void aura_set_prim_dispatcher(int64_t (*fn)(int64_t, int64_t*, int32_t)) {
 //
 // Max matches typical varargs prims (string-append, format-like).
 // Above the cap: clamp + still call (partial) — prefer over crash.
-static constexpr int32_t kAuraPrimCallMaxArgs = 32;
+// Issue #6200: variadic primitives such as string-append legitimately exceed
+// 32 arguments (e.g. 49-arg music-emit); raise safety clamp to 1024 so valid
+// calls are never silently truncated while corrupt counts remain bounded.
+static constexpr int32_t kAuraPrimCallMaxArgs = 1024;
 int64_t aura_prim_call(int64_t slot, int64_t* args, int64_t count) {
     // Issue #157 Phase 1: read lock — read of g_prim_dispatcher
     // races with aura_set_prim_dispatcher. The dispatcher function

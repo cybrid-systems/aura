@@ -2329,7 +2329,7 @@ Files listed as ``location/name`` with issue id and one-line summary.
 - `tests/core/test_panic_checkpoint_batch.cpp` (—) [batch_driver, domain_suite, theme_core] — tests/core/test_panic_checkpoint_batch.cpp
 - `tests/core/test_pcv_workspace_batch.cpp` (—) [batch_driver, domain_suite, theme_core] — test_pcv_workspace_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_pin_lock_evo_log.cpp` (—) [domain_suite, theme_compiler] — AC1: pin, generation check, shard move, and move-construction take the lock
-- `tests/core/test_prim_call_count_clamp.cpp` (—) [small, domain_suite, theme_core] — AC1: count > max clamped
+- `tests/core/test_prim_call_count_clamp.cpp` (—) [domain_suite, theme_core] — AC1: count > max clamped
 - `tests/compiler/test_primcall_str_intern.cpp` (—) [domain_suite, theme_compiler] — AC1: N× (string-append x "!") — eval heap growth ≪ N
 - `tests/compiler/test_production_hardening_batch.cpp` (—) [small, batch_driver, domain_suite, theme_compiler] — test_production_hardening_batch.cpp — thematic multi-TU batch
 - `tests/compiler/test_pure_init_snapshot.cpp` (—) [domain_suite, theme_compiler] — test_pure_init_snapshot.cpp - Issue #6102 (I4): Pure-Init value snapshot

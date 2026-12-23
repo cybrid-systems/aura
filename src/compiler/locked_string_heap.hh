@@ -1548,6 +1548,15 @@ public:
     [[nodiscard]] bool slot_is_free(size_type i) const noexcept {
         return i < slot_free_.size() && slot_free_[i] != 0;
     }
+    // Issue #6200: atomically verify a cached slot index is in-range, live
+    // (not on the freelist), and still holds the expected text under the heap
+    // lock before returning it from JIT->eval caches.
+    [[nodiscard]] bool matches_live_slot(size_type i, std::string_view expected) const {
+        if (mu_ == nullptr)
+            return i < v_.size() && !slot_is_free(i) && v_.view_at(i) == expected;
+        std::scoped_lock<std::recursive_mutex> lock(*mu_);
+        return i < v_.size() && !slot_is_free(i) && v_.view_at(i) == expected;
+    }
 
     // ── reads (vector surface) ─────────────────────────────────────
     [[nodiscard]] size_type size() const noexcept { return v_.size(); }

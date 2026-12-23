@@ -5105,11 +5105,14 @@ public:
                 // aura_prim_call is shared with AOT (lib/runtime.c).
                 // Same packing pattern as OpCall (locals are per-slot alloca).
                 {
-                    // Cap matches kAuraPrimCallMaxArgs in aura_jit_runtime.
-                    constexpr uint32_t kMax = 32;
-                    uint32_t n = arg_count;
-                    if (n > kMax)
-                        n = kMax;
+                    // Cap matches kAuraPrimCallMaxArgs in aura_jit_runtime (#6200).
+                    // Never silently drop trailing arguments: if a call exceeds
+                    // the stack-alloca safety bound, refuse JIT so the
+                    // interpreter/IR handles arbitrary arity losslessly.
+                    constexpr uint32_t kMax = 1024;
+                    if (arg_count > kMax)
+                        return false;
+                    const uint32_t n = arg_count;
                     auto* i64_ty = llvm::Type::getInt64Ty(ctx);
                     auto* ptr_ty = llvm::PointerType::getUnqual(ctx);
                     auto* alloca_ty = llvm::ArrayType::get(i64_ty, n > 0 ? n : 1);

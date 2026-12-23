@@ -1,0 +1,52 @@
+;; expect: 1 1
+;; Issue #6200: hot JIT-compiled >32-arg string-append must not silently truncate
+;; trailing arguments, and JIT->eval string conversion must preserve live strings
+;; across GC sweeps.
+
+(define (wide-emit id a b c d e)
+  (string-append
+    "(tune " id
+    " (a " a ")"
+    " (b " b ")"
+    " (c " c ")"
+    " (d " d ")"
+    " (e " e ")"
+    " (k1 " "v1" ")"
+    " (k2 " "v2" ")"
+    " (k3 " "v3" ")"
+    " (k4 " "v4" ")"
+    " (k5 " "v5" ")"
+    " (k6 " "v6" ")"
+    " (k7 " "v7" ")"
+    " (k8 " "v8" ")"
+    " (tail " id "))"))
+
+(define wide-ok #t)
+(let loop ((i 0))
+  (when (< i 120)
+    (let* ((id (string-append "id-" (number->string i)))
+           (out (wide-emit id "1" "2" "3" "4" "5"))
+           (want (string-append
+                   "(tune " id
+                   " (a 1) (b 2) (c 3) (d 4) (e 5)"
+                   " (k1 v1) (k2 v2) (k3 v3) (k4 v4) (k5 v5) (k6 v6) (k7 v7) (k8 v8)"
+                   " (tail " id "))")))
+      (when (not (equal? out want))
+        (set! wide-ok #f)))
+    (loop (+ i 1))))
+
+(define (jit-sub s)
+  (substring s 0 4))
+
+(define sub-ok #t)
+(let loop ((i 0))
+  (when (< i 200)
+    (let ((r (jit-sub (string-append "coin-" (number->string i)))))
+      (when (not (equal? r "coin"))
+        (set! sub-ok #f)))
+    (loop (+ i 1))))
+
+(display (if wide-ok 1 0))
+(display " ")
+(display (if sub-ok 1 0))
+(newline)
