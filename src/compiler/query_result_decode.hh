@@ -241,9 +241,10 @@ template <typename StringHeap, typename PairVec>
             mut = n;
         else if (s == "generation")
             gen = n;
-        else if (s == "query-result-tag" || s == "schema-2933")
+        else if (s == "query-result-tag" || s == "schema-query-result-tag-compat" ||
+                 s == "schema-2933")
             tag = n;
-        else if (s == "schema-3137")
+        else if (s == "schema-query-result-tag-compat-a" || s == "schema-3137")
             schema3137 = n;
         else if (s == "wrap-epoch")
             wrap = n;

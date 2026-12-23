@@ -10275,12 +10275,16 @@ template <typename Kv> void RegSplitParts::typed_audit_stats_hard_gate_fields(Kv
                       c.hard_gate_sampled_skip_total.load(std::memory_order_relaxed)));
         insert_kv("hard-gate-wired",
                   static_cast<std::int64_t>(c.hard_gate_wired.load(std::memory_order_relaxed)));
-        insert_kv("schema-2145", 2145);
-        insert_kv("issue-2145", 2145);
+        (insert_kv("schema-2145", 2145), insert_kv("schema-hard-gate-wired-compat", 2145));
+        (insert_kv("issue-2145", 2145), insert_kv("signature-hard-gate-wired-compat", 2145));
         // Issue #3217: deny-restore-then-stamp order (reuse hard-gate
         // counters; no new query:* name).
-        insert_kv("schema-3217", aura::compiler::typed_audit::kDenyRestoreThenStampIssue);
-        insert_kv("issue-3217", aura::compiler::typed_audit::kDenyRestoreThenStampIssue);
+        (insert_kv("schema-3217", aura::compiler::typed_audit::kDenyRestoreThenStampIssue),
+         insert_kv("schema-aura-compiler-typed-audit-k-deny-restore-then-stamp",
+                   aura::compiler::typed_audit::kDenyRestoreThenStampIssue));
+        (insert_kv("issue-3217", aura::compiler::typed_audit::kDenyRestoreThenStampIssue),
+         insert_kv("signature-aura-compiler-typed-audit-k-deny-restore-then-stamp",
+                   aura::compiler::typed_audit::kDenyRestoreThenStampIssue));
         insert_kv("deny-restore-then-stamp-wired", 1);
     }
 }
@@ -10329,8 +10333,10 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
                       c.composite_cross_batch_linear_escape_total.load(std::memory_order_relaxed)));
         insert_kv("composite-partial-recover-wired", 1);
         insert_kv("composite-nested-audit-wired", 1);
-        insert_kv("schema-2027", 2027);
-        insert_kv("issue-2027", 2027);
+        (insert_kv("schema-2027", 2027),
+         insert_kv("schema-composite-nested-audit-wired-compat", 2027));
+        (insert_kv("issue-2027", 2027),
+         insert_kv("signature-composite-nested-audit-wired-compat", 2027));
         // Issue #2029: Full-strategy per-category partial recovery (all boundaries)
         insert_kv("partial_recovery_success_total",
                   static_cast<std::int64_t>(
@@ -10370,14 +10376,18 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
         insert_kv("linear-synth-authority-unified",
                   static_cast<std::int64_t>(
                       c.linear_synth_authority_unified.load(std::memory_order_relaxed)));
-        insert_kv("schema-2514", 2514);
-        insert_kv("issue-2514", 2514);
+        (insert_kv("schema-2514", 2514),
+         insert_kv("schema-linear-synth-authority-unified-compat", 2514));
+        (insert_kv("issue-2514", 2514),
+         insert_kv("signature-linear-synth-authority-unified-compat", 2514));
         // Issue #2545: unified force_linear_rollback entry
         insert_kv("linear-force-unified", static_cast<std::int64_t>(c.linear_force_unified_a.load(
                                               std::memory_order_relaxed)));
         insert_kv("linear-force-rollback-wired", 1);
-        insert_kv("schema-2545", 2545);
-        insert_kv("issue-2545", 2545);
+        (insert_kv("schema-2545", 2545),
+         insert_kv("schema-linear-force-rollback-wired-compat", 2545));
+        (insert_kv("issue-2545", 2545),
+         insert_kv("signature-linear-force-rollback-wired-compat", 2545));
         insert_kv("adt-invariant-ok",
                   static_cast<std::int64_t>(c.adt_invariant_ok.load(std::memory_order_relaxed)));
         insert_kv("adt-invariant-fail",
@@ -10389,8 +10399,10 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
                   static_cast<std::int64_t>(
                       c.adt_non_exhaustive_sites_total.load(std::memory_order_relaxed)));
         insert_kv("adt-exhaustiveness-audit-wired", 1);
-        insert_kv("schema-2223", 2223);
-        insert_kv("issue-2223", 2223);
+        (insert_kv("schema-2223", 2223),
+         insert_kv("schema-adt-exhaustiveness-audit-wired-compat", 2223));
+        (insert_kv("issue-2223", 2223),
+         insert_kv("signature-adt-exhaustiveness-audit-wired-compat", 2223));
         // Issue #2264: hard-gate suite ADT exhaustiveness metrics
         insert_kv("adt-exhaustiveness-audit-total",
                   static_cast<std::int64_t>(
@@ -10401,13 +10413,17 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
         insert_kv("adt-exhaustiveness-hard-gate-wired",
                   static_cast<std::int64_t>(
                       c.adt_exhaustiveness_hard_gate_wired.load(std::memory_order_relaxed)));
-        insert_kv("schema-2264", 2264);
-        insert_kv("issue-2264", 2264);
+        (insert_kv("schema-2264", 2264),
+         insert_kv("schema-adt-exhaustiveness-hard-gate-wired-compat", 2264));
+        (insert_kv("issue-2264", 2264),
+         insert_kv("signature-adt-exhaustiveness-hard-gate-wired-compat", 2264));
         insert_kv("partial-recovery-wired", 1);
         insert_kv("full-partial-recover-wired", 1);
         insert_kv("provenance-restamp-recover-wired", 1);
-        insert_kv("schema-2029", 2029);
-        insert_kv("issue-2029", 2029);
+        (insert_kv("schema-2029", 2029),
+         insert_kv("schema-provenance-restamp-recover-wired-compat", 2029));
+        (insert_kv("issue-2029", 2029),
+         insert_kv("signature-provenance-restamp-recover-wired-compat", 2029));
         // Issue #2105: ordered composite commit barrier metrics.
         insert_kv("composite-commit-revalidate-total",
                   static_cast<std::int64_t>(
@@ -10441,8 +10457,10 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
         insert_kv("composite-empty-cs-hard-wired",
                   static_cast<std::int64_t>(
                       c.composite_empty_cs_hard_wired.load(std::memory_order_relaxed)));
-        insert_kv("schema-2345", 2345);
-        insert_kv("issue-2345", 2345);
+        (insert_kv("schema-2345", 2345),
+         insert_kv("schema-composite-empty-cs-hard-wired-compat", 2345));
+        (insert_kv("issue-2345", 2345),
+         insert_kv("signature-composite-empty-cs-hard-wired-compat", 2345));
         // Issue #2509: expected_partial ↔ has_work signature matrix.
         insert_kv("composite-commit-unexpected-cs-work-total",
                   static_cast<std::int64_t>(
@@ -10456,8 +10474,10 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
         insert_kv("composite-cs-signature-matrix-wired",
                   static_cast<std::int64_t>(
                       c.composite_cs_signature_matrix_wired.load(std::memory_order_relaxed)));
-        insert_kv("schema-2509", 2509);
-        insert_kv("issue-2509", 2509);
+        (insert_kv("schema-2509", 2509),
+         insert_kv("schema-composite-cs-signature-matrix-wired-compat", 2509));
+        (insert_kv("issue-2509", 2509),
+         insert_kv("signature-composite-cs-signature-matrix-wired-compat", 2509));
         // Issue #2610: auto-detect expected_partial from dirty cone.
         insert_kv("composite-commit-auto-partial-from-cone-total",
                   static_cast<std::int64_t>(c.composite_commit_auto_partial_from_cone_total.load(
@@ -10468,12 +10488,14 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
                 std::memory_order_relaxed)));
         insert_kv("composite-auto-partial-from-cone-wired", 1);
         insert_kv("commit-readiness-force-reason-auto-partial", 6);
-        insert_kv("schema-2610", 2610);
-        insert_kv("issue-2610", 2610);
+        (insert_kv("schema-2610", 2610), insert_kv("schema-partial-compat", 2610));
+        (insert_kv("issue-2610", 2610), insert_kv("signature-partial-compat", 2610));
         insert_kv("commit-cs-live", ev.commit_cs_live() ? 1 : 0);
         insert_kv("composite-commit-cs-reuse-wired", 1);
-        insert_kv("schema-2180", 2180);
-        insert_kv("issue-2180", 2180);
+        (insert_kv("schema-2180", 2180),
+         insert_kv("schema-composite-commit-cs-reuse-wired-compat", 2180));
+        (insert_kv("issue-2180", 2180),
+         insert_kv("signature-composite-commit-cs-reuse-wired-compat", 2180));
         // Issue #2262: partial CS import (all typed_mutate paths)
         insert_kv(
             "partial-cs-import-total",
@@ -10485,12 +10507,14 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
                   static_cast<std::int64_t>(aura::compiler::g_partial_cs_hard_empty_miss_total.load(
                       std::memory_order_relaxed)));
         insert_kv("partial-cs-single-source-wired", 1);
-        insert_kv("schema-2262", 2262);
-        insert_kv("issue-2262", 2262);
+        (insert_kv("schema-2262", 2262),
+         insert_kv("schema-partial-cs-single-source-wired-compat", 2262));
+        (insert_kv("issue-2262", 2262),
+         insert_kv("signature-partial-cs-single-source-wired-compat", 2262));
         insert_kv("composite-txn-commit-wired", 1);
         insert_kv("txn-dirty", ev.txn_dirty() ? 1 : 0);
-        insert_kv("schema-2105", 2105);
-        insert_kv("issue-2105", 2105);
+        (insert_kv("schema-2105", 2105), insert_kv("schema-txn-dirty-compat", 2105));
+        (insert_kv("issue-2105", 2105), insert_kv("signature-txn-dirty-compat", 2105));
         // Issue #2221: blame-complete hard gate on composite commit
         insert_kv("require-blame-complete-on-commit",
                   aura::compiler::require_blame_complete_on_commit() ? 1 : 0);
@@ -10504,8 +10528,10 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
             "blame-commit-check-total",
             static_cast<std::int64_t>(c.blame_commit_check_total.load(std::memory_order_relaxed)));
         insert_kv("blame-commit-require-wired", 1);
-        insert_kv("schema-2221", 2221);
-        insert_kv("issue-2221", 2221);
+        (insert_kv("schema-2221", 2221),
+         insert_kv("schema-blame-commit-require-wired-compat", 2221));
+        (insert_kv("issue-2221", 2221),
+         insert_kv("signature-blame-commit-require-wired-compat", 2221));
         // Issue #2108: hard-block composite cross-batch linear escape
         insert_kv("linear-escape-commit-blocked-total",
                   static_cast<std::int64_t>(
@@ -10514,8 +10540,10 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
                   static_cast<std::int64_t>(
                       c.linear_escape_commit_blocked_total.load(std::memory_order_relaxed)));
         insert_kv("linear-escape-commit-hard-block-wired", 1);
-        insert_kv("schema-2108", 2108);
-        insert_kv("issue-2108", 2108);
+        (insert_kv("schema-2108", 2108),
+         insert_kv("schema-linear-escape-commit-hard-block-wired-compat", 2108));
+        (insert_kv("issue-2108", 2108),
+         insert_kv("signature-linear-escape-commit-hard-block-wired-compat", 2108));
     }
 }
 
@@ -10778,8 +10806,9 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
                               m->env_gen_fence_reject_total.load(std::memory_order_relaxed))
                         : 0);
             insert_kv("env-gen-fence-wired", 1);
-            insert_kv("schema-2251", 2251);
-            insert_kv("issue-2251", 2251);
+            (insert_kv("schema-2251", 2251), insert_kv("schema-env-gen-fence-wired-compat", 2251));
+            (insert_kv("issue-2251", 2251),
+             insert_kv("signature-env-gen-fence-wired-compat", 2251));
             // Issue #2268: EnvFrameRef use-site fence. Pairs
             // env_frames_ index with env_gen_stamp at capture
             // time so bare EnvFrame* use across yield / steal
@@ -10799,8 +10828,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
                               std::memory_order_relaxed))
                         : 0);
             insert_kv("envframe-cache-cleared-on-steal-wired", 1);
-            insert_kv("schema-2268", 2268);
-            insert_kv("issue-2268", 2268);
+            (insert_kv("schema-2268", 2268),
+             insert_kv("schema-envframe-cache-cleared-on-steal-wired-compat", 2268));
+            (insert_kv("issue-2268", 2268),
+             insert_kv("signature-envframe-cache-cleared-on-steal-wired-compat", 2268));
             // Issue #2295: EnvFrame ownership transfer protocol (beyond gen fence).
             // transfer_to restamps dst + clears src; drop tombstones + scan.
             // Happy path keeps both totals at 0 (AC3).
@@ -10814,8 +10845,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
                         : 0);
             insert_kv("envframe-ownership-transfer-wired", 1);
             insert_kv("envframe-ownership-drop-wired", 1);
-            insert_kv("schema-2295", 2295);
-            insert_kv("issue-2295", 2295);
+            (insert_kv("schema-2295", 2295),
+             insert_kv("schema-envframe-ownership-drop-wired-compat", 2295));
+            (insert_kv("issue-2295", 2295),
+             insert_kv("signature-envframe-ownership-drop-wired-compat", 2295));
             // Issue #2360 / #2362: live EnvFrameRef set + densify/steal
             // ownership protocol (transfer_to restamp / drop). Soft /
             // empty set free; count is held slots with ownership.
@@ -10826,10 +10859,14 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
             insert_kv("live-env-frame-refs-wired", 1);
             insert_kv("envframe-ownership-protocol-steal-wired", 1);
             insert_kv("envframe-ownership-protocol-densify-wired", 1);
-            insert_kv("schema-2360", 2360);
-            insert_kv("issue-2360", 2360);
-            insert_kv("schema-2362", 2362);
-            insert_kv("issue-2362", 2362);
+            (insert_kv("schema-2360", 2360),
+             insert_kv("schema-envframe-ownership-protocol-densify-wired-compat", 2360));
+            (insert_kv("issue-2360", 2360),
+             insert_kv("signature-envframe-ownership-protocol-densify-wired-compat", 2360));
+            (insert_kv("schema-2362", 2362),
+             insert_kv("schema-envframe-ownership-protocol-densify-wired-compat-a", 2362));
+            (insert_kv("issue-2362", 2362),
+             insert_kv("signature-envframe-ownership-protocol-densify-wired-compat-a", 2362));
             // Issue #2340: post-densify ownership-exit scan counter.
             // Distinct from `scans_run` (Guard dtor mandatory scan) —
             // counts explicit per-call-site densify scans wired at the
@@ -10845,8 +10882,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
                     "envframe_densify_ownership_scan_total",
                     static_cast<std::int64_t>(envframe_lifetime_densify_ownership_scan_total()));
                 insert_kv("envframe-densify-ownership-scan-wired", 1);
-                insert_kv("schema-2340", 2340);
-                insert_kv("issue-2340", 2340);
+                (insert_kv("schema-2340", 2340),
+                 insert_kv("schema-envframe-densify-ownership-scan-wired-compat", 2340));
+                (insert_kv("issue-2340", 2340),
+                 insert_kv("signature-envframe-densify-ownership-scan-wired-compat", 2340));
             }
             // Issue #2360: production live-ref tracking — the evaluator
             // now maintains a live EnvFrameRef registry (hand-outs from
@@ -10902,12 +10941,20 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
             insert_kv("truncate-bumps-defuse-version", 1); // #1927 dual-epoch lockstep
             insert_kv("nested-guard-skip-wired", 1);       // #1927 panic-restore safe
             insert_kv("doomed-closure-restamp-wired", 1);  // bridge_epoch=0 on OOB env
-            insert_kv("schema-1927", 1927);
-            insert_kv("issue-1927", 1927);
-            insert_kv("schema-1955", 1955); // refine #1927 re-audit
-            insert_kv("issue-1955", 1955);
-            insert_kv("schema-1948", 1948); // Guard violation metrics lineage
-            insert_kv("schema-1739", 1739); // bridge bump on truncate lineage
+            (insert_kv("schema-1927", 1927),
+             insert_kv("schema-doomed-closure-restamp-wired-compat-a", 1927));
+            (insert_kv("issue-1927", 1927),
+             insert_kv("signature-doomed-closure-restamp-wired-compat", 1927));
+            (insert_kv("schema-1955", 1955),
+             insert_kv("schema-doomed-closure-restamp-wired-compat-c",
+                       1955)); // refine #1927 re-audit
+            (insert_kv("issue-1955", 1955),
+             insert_kv("signature-doomed-closure-restamp-wired-compat-a", 1955));
+            (insert_kv("schema-1948", 1948),
+             insert_kv("schema-doomed-closure-restamp-wired-compat-b",
+                       1948)); // Guard violation metrics lineage
+            (insert_kv("schema-1739", 1739), insert_kv("schema-doomed-closure-restamp-wired-compat",
+                                                       1739)); // bridge bump on truncate lineage
             return insert_kv.finish();
         });
 
@@ -10939,13 +10986,14 @@ template <typename Ctx> void RegSplitParts::register_mutate_envframe_stats_primi
             insert_kv("lifetime-guard", 1);
             insert_kv("snapshot-revalidate-wired", 1);
             insert_kv("dual-epoch-wired", 1);
-            insert_kv("schema-1926", 1926);
-            insert_kv("issue-1926", 1926);
+            (insert_kv("schema-1926", 1926), insert_kv("schema-dual-epoch-wired-compat", 1926));
+            (insert_kv("issue-1926", 1926), insert_kv("signature-dual-epoch-wired-compat", 1926));
             // Issue #1929 / #1954: unified Closure Bridge / hot-update safety surface.
-            insert_kv("schema-1929", 1929);
-            insert_kv("issue-1929", 1929);
-            insert_kv("schema-1954", 1954); // refine #1929 re-audit
-            insert_kv("issue-1954", 1954);
+            (insert_kv("schema-1929", 1929), insert_kv("schema-marker-compat-c", 1929));
+            (insert_kv("issue-1929", 1929), insert_kv("signature-marker-compat-a", 1929));
+            (insert_kv("schema-1954", 1954),
+             insert_kv("schema-marker-compat-h", 1954)); // refine #1929 re-audit
+            (insert_kv("issue-1954", 1954), insert_kv("signature-marker-compat-e", 1954));
             insert_kv("safe-accessors-wired", 1); // flat/pool/owner_arena null-on-invalid
             insert_kv("apply-snapshot-revalidate-wired", 1); // apply_closure revalidate
             insert_kv("walk-active-closures-wired", 1);      // #1895/#1928/#1954
@@ -10986,7 +11034,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_architecture_stats_p
             const auto& tm = aura::core::g_transaction_guard_metrics();
             insert_kv("schema", 1964);
             insert_kv("issue", 1964);
-            insert_kv("schema-1964", 1964);
+            (insert_kv("schema-1964", 1964), insert_kv("schema-marker-compat-j", 1964));
             insert_kv("active", 1);
             insert_kv("cycle-1-provenance-done", 1);
             insert_kv("cycle-2a-workspace-epoch-type", 1);
@@ -10995,8 +11043,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_architecture_stats_p
             insert_kv("cycle-2d-design-note", 1);
             insert_kv("cycle-3-transaction-guard-api", 1);
             insert_kv("cycle-4-mutate-dispatch-api", 1);
-            insert_kv("schema-3074", 3074);
-            insert_kv("issue-3074", 3074);
+            (insert_kv("schema-3074", 3074),
+             insert_kv("schema-cycle-4-mutate-dispatch-api-compat", 3074));
+            (insert_kv("issue-3074", 3074),
+             insert_kv("signature-cycle-4-mutate-dispatch-api-compat", 3074));
             insert_kv("mutate-dispatch-sole-guard-wired",
                       static_cast<std::int64_t>(
                           g_mutate_dispatch_sole_guard_wired.load(std::memory_order_relaxed)));
@@ -11029,8 +11079,8 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     (void)snap;
     insert_kv("schema", snap.schema);
     insert_kv("issue", snap.issue);
-    insert_kv("schema-1956", 1956);
-    insert_kv("issue-1956", 1956);
+    (insert_kv("schema-1956", 1956), insert_kv("schema-marker-compat-i", 1956));
+    (insert_kv("issue-1956", 1956), insert_kv("signature-marker-compat-f", 1956));
     insert_kv("active", snap.active);
     insert_kv("reemit-provider-wired", snap.reemit_provider_wired);
     insert_kv("define-dirty-provider-wired", snap.define_dirty_provider_wired);
@@ -11070,8 +11120,10 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("hard-deopt-storm-threshold", snap.hard_deopt_storm_threshold);
     insert_kv("critical-region-mask", snap.critical_region_mask);
     insert_kv("region-priority-throttle-wired", 1);
-    insert_kv("schema-2132", snap.schema_e != 0 ? snap.schema_e : 2132);
-    insert_kv("issue-2132", snap.case_c != 0 ? snap.case_c : 2132);
+    (insert_kv("schema-2132", snap.schema_e != 0 ? snap.schema_e : 2132),
+     insert_kv("schema-schema-e", snap.schema_e != 0 ? snap.schema_e : 2132));
+    (insert_kv("issue-2132", snap.case_c != 0 ? snap.case_c : 2132),
+     insert_kv("signature-case-c", snap.case_c != 0 ? snap.case_c : 2132));
     insert_kv("storm-listeners", snap.storm_listeners);
     // Issue #2016: adaptive region mask.
     insert_kv("region-mask-adapt-clears-total", snap.region_mask_adapt_clears_total);
@@ -11081,8 +11133,10 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("region-mask-from-dirty-total", snap.region_mask_from_dirty_total);
     insert_kv("cascade-reemit-trigger-total", snap.cascade_reemit_trigger_total);
     insert_kv("last-region-mask-from-dirty", snap.last_region_mask_from_dirty);
-    insert_kv("schema-2035", snap.schema_c != 0 ? snap.schema_c : 2035);
-    insert_kv("issue-2035", snap.case_a != 0 ? snap.case_a : 2035);
+    (insert_kv("schema-2035", snap.schema_c != 0 ? snap.schema_c : 2035),
+     insert_kv("schema-schema-c", snap.schema_c != 0 ? snap.schema_c : 2035));
+    (insert_kv("issue-2035", snap.case_a != 0 ? snap.case_a : 2035),
+     insert_kv("signature-case-a", snap.case_a != 0 ? snap.case_a : 2035));
     insert_kv("cascade-dirty-reemit-wired", 1);
     insert_kv("mvp-single-workspace", 1); // #1943
     insert_kv("registry-class-wired", 1);
@@ -11110,8 +11164,10 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
         insert_kv("boundary-reemit-throttled-total", 0);
         insert_kv("boundary-batch-deopt-unmatched-total", 0);
     }
-    insert_kv("schema-2090", 2090);
-    insert_kv("issue-2090", 2090);
+    (insert_kv("schema-2090", 2090),
+     insert_kv("schema-boundary-batch-deopt-unmatched-total-compat", 2090));
+    (insert_kv("issue-2090", 2090),
+     insert_kv("signature-boundary-batch-deopt-unmatched-total-compat", 2090));
     // Issue #2114: HotUpdate reemit ↔ MutationBoundary handshake.
     insert_kv("reemit-outside-boundary-total", snap.reemit_outside_boundary_total);
     insert_kv("reemit_outside_boundary_total", snap.reemit_outside_boundary_total);
@@ -11128,27 +11184,37 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
               static_cast<std::int64_t>(aura_hot_update_deferred_reemit_age_max_observed_ms()));
     insert_kv("reemit-deferred-deadline-hit-total",
               static_cast<std::int64_t>(aura_hot_update_deferred_reemit_deadline_hit_total()));
-    insert_kv("schema-2748", 2748);
-    insert_kv("issue-2748", 2748);
+    (insert_kv("schema-2748", 2748),
+     insert_kv("schema-reemit-deferred-deadline-hit-total-compat", 2748));
+    (insert_kv("issue-2748", 2748),
+     insert_kv("signature-reemit-deferred-deadline-hit-total-compat", 2748));
     // Issue #2273: steal-path observability fields (Agents
     // correlate "pending" with "stuck on a stolen fiber").
     insert_kv("reemit-deferred-seen-on-steal-total", snap.reemit_deferred_seen_on_steal_total);
     insert_kv("reemit-deferred-seen-on-steal-last-fiber-id",
               snap.reemit_deferred_seen_on_steal_last_fiber_id);
-    insert_kv("schema-2273", 2273);
-    insert_kv("issue-2273", 2273);
+    (insert_kv("schema-2273", 2273),
+     insert_kv("schema-reemit-deferred-seen-on-steal-last-fiber-id-compat", 2273));
+    (insert_kv("issue-2273", 2273),
+     insert_kv("signature-reemit-deferred-seen-on-steal-last-fiber-id-compat", 2273));
     // AC5 docs sentinels: SoftEnter=0, Defer=1, RequireReal=2
     insert_kv("reemit-handshake-policy-soft-enter", 0);
     insert_kv("reemit-handshake-policy-defer", 1);
     insert_kv("reemit-handshake-policy-require-real", 2);
     insert_kv("reemit-handshake-wired", 1);
-    insert_kv("schema-2114", snap.schema_d != 0 ? snap.schema_d : 2114);
-    insert_kv("issue-2114", snap.case_b != 0 ? snap.case_b : 2114);
+    (insert_kv("schema-2114", snap.schema_d != 0 ? snap.schema_d : 2114),
+     insert_kv("schema-schema-d", snap.schema_d != 0 ? snap.schema_d : 2114));
+    (insert_kv("issue-2114", snap.case_b != 0 ? snap.case_b : 2114),
+     insert_kv("signature-case-b", snap.case_b != 0 ? snap.case_b : 2114));
     // Issue #2205 / #2208: production default Defer + RequireRealBoundary.
-    insert_kv("schema-2205", snap.schema_f != 0 ? snap.schema_f : 2205);
-    insert_kv("issue-2205", snap.case_d != 0 ? snap.case_d : 2205);
-    insert_kv("schema-2208", snap.schema_g != 0 ? snap.schema_g : 2208);
-    insert_kv("issue-2208", snap.case_e != 0 ? snap.case_e : 2208);
+    (insert_kv("schema-2205", snap.schema_f != 0 ? snap.schema_f : 2205),
+     insert_kv("schema-schema-f", snap.schema_f != 0 ? snap.schema_f : 2205));
+    (insert_kv("issue-2205", snap.case_d != 0 ? snap.case_d : 2205),
+     insert_kv("signature-case-d", snap.case_d != 0 ? snap.case_d : 2205));
+    (insert_kv("schema-2208", snap.schema_g != 0 ? snap.schema_g : 2208),
+     insert_kv("schema-schema-g", snap.schema_g != 0 ? snap.schema_g : 2208));
+    (insert_kv("issue-2208", snap.case_e != 0 ? snap.case_e : 2208),
+     insert_kv("signature-case-e", snap.case_e != 0 ? snap.case_e : 2208));
     insert_kv("reemit-production-default-defer", 1);
     insert_kv("reemit-soft-enter-opt-in-only", 1);
     insert_kv("reemit-no-soft-enter-outside-boundary", 1);
@@ -11165,13 +11231,17 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("deopt-storm-region-detected-total", snap.deopt_storm_region_detected_total);
     insert_kv("deopt-storm-region-last-id", snap.deopt_storm_region_last_id);
     insert_kv("storm-isolation-wired", 1);
-    insert_kv("schema-2236", snap.schema_i != 0 ? snap.schema_i : 2236);
-    insert_kv("issue-2236", snap.case_f != 0 ? snap.case_f : 2236);
+    (insert_kv("schema-2236", snap.schema_i != 0 ? snap.schema_i : 2236),
+     insert_kv("schema-schema-i", snap.schema_i != 0 ? snap.schema_i : 2236));
+    (insert_kv("issue-2236", snap.case_f != 0 ? snap.case_f : 2236),
+     insert_kv("signature-case-f", snap.case_f != 0 ? snap.case_f : 2236));
     // Issue #2274: cap overflow counter + production-default PerRegion lineage.
     insert_kv("deopt-storm-region-overflow-total", snap.deopt_storm_region_overflow_total);
     insert_kv("storm-isolation-per-region-default-wired", 1);
-    insert_kv("schema-2274", 2274);
-    insert_kv("issue-2274", 2274);
+    (insert_kv("schema-2274", 2274),
+     insert_kv("schema-storm-isolation-per-region-default-wired-compat", 2274));
+    (insert_kv("issue-2274", 2274),
+     insert_kv("signature-storm-isolation-per-region-default-wired-compat", 2274));
     // Issue #2370: real PerEval storm isolation (SpecJIT epoch + TLS eval).
     insert_kv("storm-isolation-per-eval-wired", 1);
     insert_kv("specjit-storm-clear-total",
@@ -11180,14 +11250,18 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
               static_cast<std::int64_t>(aura_specjit_per_eval_storm_clear_total_v_read()));
     insert_kv("specjit-per-eval-storm-skip-foreign-total",
               static_cast<std::int64_t>(aura_specjit_per_eval_storm_skip_foreign_total_v_read()));
-    insert_kv("schema-2370", 2370);
-    insert_kv("issue-2370", 2370);
+    (insert_kv("schema-2370", 2370),
+     insert_kv("schema-specjit-per-eval-storm-skip-foreign-total-compat", 2370));
+    (insert_kv("issue-2370", 2370),
+     insert_kv("signature-specjit-per-eval-storm-skip-foreign-total-compat", 2370));
     // Issue #2504: e2e PerEval dual-eval storm isolation regression gate.
     // Production multi-eval hosts use PerRegion/PerEval heuristic (#2274).
     insert_kv("specjit-pereval-e2e-isolation-wired", 1);
     insert_kv("multi-eval-host-pereval-heuristic-wired", 1);
-    insert_kv("schema-2504", 2504);
-    insert_kv("issue-2504", 2504);
+    (insert_kv("schema-2504", 2504),
+     insert_kv("schema-multi-eval-host-pereval-heuristic-wired-compat", 2504));
+    (insert_kv("issue-2504", 2504),
+     insert_kv("signature-multi-eval-host-pereval-heuristic-wired-compat", 2504));
 }
 
 template <typename Kv>
@@ -11223,23 +11297,23 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
         insert_kv("residual-force-mask", rs.residual_force_mask);
         insert_kv("residual-force-stale-observe-total", rs.residual_force_stale_observe_total);
         insert_kv("residual-force-observe-wired", rs.residual_force_observe_wired);
-        insert_kv("schema-3026", rs.schema_u);
-        insert_kv("issue-3026", rs.case_p);
+        (insert_kv("schema-3026", rs.schema_u), insert_kv("schema-schema-u", rs.schema_u));
+        (insert_kv("issue-3026", rs.case_p), insert_kv("signature-case-p", rs.case_p));
         insert_kv("force-jit-repromote-only-covered-bits",
                   rs.force_jit_repromote_only_covered_bits);
         insert_kv("force-jit-repromote-partial-total", rs.force_jit_repromote_partial_total);
-        insert_kv("schema-2895", rs.schema_n);
-        insert_kv("issue-2895", rs.case_j);
+        (insert_kv("schema-2895", rs.schema_n), insert_kv("schema-schema-n", rs.schema_n));
+        (insert_kv("issue-2895", rs.case_j), insert_kv("signature-case-j", rs.case_j));
         // Issue #3541: per-eval force overlay residual (additive).
         insert_kv("force-mask-peer-residual-total", rs.force_mask_peer_residual_total);
         insert_kv("force-mask-peer-scope-wired", rs.force_mask_peer_scope_wired);
-        insert_kv("schema-3541", rs.schema_w);
-        insert_kv("issue-3541", rs.case_r);
+        (insert_kv("schema-3541", rs.schema_w), insert_kv("schema-schema-w", rs.schema_w));
+        (insert_kv("issue-3541", rs.case_r), insert_kv("signature-case-r", rs.case_r));
         // Issue #2949: production default only_covered resolve.
         insert_kv("force-jit-repromote-only-covered-default-wired",
                   rs.force_jit_repromote_only_covered_default_wired);
-        insert_kv("schema-2949", rs.schema_p);
-        insert_kv("issue-2949", rs.case_l);
+        (insert_kv("schema-2949", rs.schema_p), insert_kv("schema-schema-p", rs.schema_p));
+        (insert_kv("issue-2949", rs.case_l), insert_kv("signature-case-l", rs.case_l));
         // Issue #2952: coverage-verify min-dirty closed loop.
         insert_kv("coverage-verify-scheduled-total", rs.coverage_verify_scheduled_total);
         insert_kv("coverage-verify-success-total", rs.coverage_verify_success_total);
@@ -11247,13 +11321,13 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
                   rs.coverage_verify_residual_uncovered_total);
         insert_kv("coverage-verify-storm-skip-total", rs.coverage_verify_storm_skip_total);
         insert_kv("coverage-verify-min-dirty-wired", rs.coverage_verify_min_dirty_wired);
-        insert_kv("schema-2952", rs.schema_r);
-        insert_kv("issue-2952", rs.case_m);
+        (insert_kv("schema-2952", rs.schema_r), insert_kv("schema-schema-r", rs.schema_r));
+        (insert_kv("issue-2952", rs.case_m), insert_kv("signature-case-m", rs.case_m));
         // Issue #2927: reason→bit map cross-link on hot-update surface.
         insert_kv("last-mapped-bit", rs.last_force_jit_mapped_bit);
         insert_kv("force-jit-reason-bit-map-wired", rs.force_jit_reason_bit_map_wired);
-        insert_kv("schema-2927", rs.schema_o);
-        insert_kv("issue-2927", rs.case_k);
+        (insert_kv("schema-2927", rs.schema_o), insert_kv("schema-schema-o", rs.schema_o));
+        (insert_kv("issue-2927", rs.case_k), insert_kv("signature-case-k", rs.case_k));
         // Issue #2982: Staging/Dlopen ops surface (cross-link).
         insert_kv("last-ops-fail-kind", rs.last_ops_fail_kind);
         insert_kv("last-dlopen-path-hash", rs.last_dlopen_path_hash);
@@ -11262,22 +11336,27 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
         insert_kv("staging-retry-eligible", rs.staging_retry_eligible);
         insert_kv("staging-retry-scheduled-total", rs.staging_retry_scheduled_total);
         insert_kv("ops-fail-wired", rs.ops_fail_wired);
-        insert_kv("schema-2982", rs.schema_t);
-        insert_kv("issue-2982", rs.case_o);
+        (insert_kv("schema-2982", rs.schema_t), insert_kv("schema-schema-t", rs.schema_t));
+        (insert_kv("issue-2982", rs.case_o), insert_kv("signature-case-o", rs.case_o));
         insert_kv("recovery-active", rs.recovery_active);
         insert_kv("reload-recovery-wired", rs.reload_recovery_wired);
-        insert_kv("schema-2367", 2367);
-        insert_kv("issue-2367", 2367);
-        insert_kv("schema-2502", rs.schema_j);
-        insert_kv("issue-2502", 2502);
+        (insert_kv("schema-2367", 2367),
+         insert_kv("schema-orch-hot-update-health-throttle-wired-compat-b", 2367));
+        (insert_kv("issue-2367", 2367), insert_kv("signature-reload-recovery-wired-compat", 2367));
+        (insert_kv("schema-2502", rs.schema_j), insert_kv("schema-schema-j", rs.schema_j));
+        (insert_kv("issue-2502", 2502),
+         insert_kv("signature-reload-recovery-wired-compat-a", 2502));
         // Issue #2544: min-dirty reemit lineage on hot-update surface
         // (counters live on query:aot-stats; schema cross-link here).
-        insert_kv("schema-2544", 2544);
-        insert_kv("issue-2544", 2544);
+        (insert_kv("schema-2544", 2544),
+         insert_kv("schema-aot-exhausted-min-dirty-retry-wired-compat", 2544));
+        (insert_kv("issue-2544", 2544),
+         insert_kv("signature-aot-exhausted-min-dirty-retry-wired-compat", 2544));
         // Issue #2601: exhausted min-dirty retry closed loop
         // (schema cross-link to query:aot-stats counters).
-        insert_kv("schema-2601", 2601);
-        insert_kv("issue-2601", 2601);
+        (insert_kv("schema-2601", 2601), insert_kv("schema-schema-k", 2601));
+        (insert_kv("issue-2601", 2601),
+         insert_kv("signature-aot-exhausted-min-dirty-retry-wired-compat-a", 2601));
     }
     // Issue #3744: emit-region-mask is IR dirty (body often bit 1);
     // force-jit-regions-mask / last-reemit-success are reason-group
@@ -11288,8 +11367,10 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("force-reason-mask-wired", 1);
     insert_kv("last-reemit-success-is-reason-group", 1);
     insert_kv("storm-clear-dirty-ring-budget", 8); // kStormClearDirtyRingBudget
-    insert_kv("schema-3744", 3744);
-    insert_kv("issue-3744", 3744);
+    (insert_kv("schema-3744", 3744),
+     insert_kv("schema-storm-clear-dirty-ring-budget-compat", 3744));
+    (insert_kv("issue-3744", 3744),
+     insert_kv("signature-storm-clear-dirty-ring-budget-compat", 3744));
 }
 
 template <typename Ctx> void RegSplitParts::register_mutate_hot_update_stats_primitive(Ctx& cx) {
@@ -11332,7 +11413,7 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             // Issue #3339/#3846: live ~102 insert_kv (#3096 I4 heal keys
             // included); planned 112 (>= 102+8). Additive insert_kv must
             // raise planned_keys; Agent facade forbids hash-overflow.
-            constexpr std::size_t kReloadRecoveryStatePlannedKeys = 112;
+            constexpr std::size_t kReloadRecoveryStatePlannedKeys = 140;
             auto* ht =
                 FlatHashTable::create(query_hash_capacity_for(kReloadRecoveryStatePlannedKeys));
             if (!ht)
@@ -11344,18 +11425,26 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             };
             insert_kv("schema", rs.schema);
             insert_kv("issue", rs.issue);
-            insert_kv("schema-2367", 2367);
-            insert_kv("issue-2367", 2367);
-            insert_kv("schema-2302", 2302);
-            insert_kv("issue-2302", 2302);
-            insert_kv("schema-2502", rs.schema_j);
-            insert_kv("issue-2502", 2502);
+            (insert_kv("schema-2367", 2367),
+             insert_kv("schema-orch-hot-update-health-throttle-wired-compat-b", 2367));
+            (insert_kv("issue-2367", 2367),
+             insert_kv("signature-reload-recovery-wired-compat", 2367));
+            (insert_kv("schema-2302", 2302),
+             insert_kv("schema-orch-hot-update-health-throttle-wired-compat-a", 2302));
+            (insert_kv("issue-2302", 2302), insert_kv("signature-marker-compat-i", 2302));
+            (insert_kv("schema-2502", rs.schema_j), insert_kv("schema-schema-j", rs.schema_j));
+            (insert_kv("issue-2502", 2502),
+             insert_kv("signature-reload-recovery-wired-compat-a", 2502));
             // Issue #2544: exhausted min-dirty reemit lineage (additive).
-            insert_kv("schema-2544", 2544);
-            insert_kv("issue-2544", 2544);
+            (insert_kv("schema-2544", 2544),
+             insert_kv("schema-aot-exhausted-min-dirty-retry-wired-compat", 2544));
+            (insert_kv("issue-2544", 2544),
+             insert_kv("signature-aot-exhausted-min-dirty-retry-wired-compat", 2544));
             // Issue #2601: exhausted min-dirty retry closed loop (additive).
-            insert_kv("schema-2601", rs.schema_k != 0 ? rs.schema_k : 2601);
-            insert_kv("issue-2601", 2601);
+            (insert_kv("schema-2601", rs.schema_k != 0 ? rs.schema_k : 2601),
+             insert_kv("schema-schema-k", rs.schema_k != 0 ? rs.schema_k : 2601));
+            (insert_kv("issue-2601", 2601),
+             insert_kv("signature-aot-exhausted-min-dirty-retry-wired-compat-a", 2601));
             // Issue #2953: playbook action (additive; full surface on
             // query:reload-recovery-playbook).
             {
@@ -11363,12 +11452,12 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
                 aura_hot_update_reload_recovery_playbook_get(&pb);
                 insert_kv("playbook-action", static_cast<std::int64_t>(pb.action));
                 insert_kv("playbook-wired", pb.playbook_wired);
-                insert_kv("schema-2953", pb.schema_s);
-                insert_kv("issue-2953", pb.case_n);
+                (insert_kv("schema-2953", pb.schema_s), insert_kv("schema-schema-s", pb.schema_s));
+                (insert_kv("issue-2953", pb.case_n), insert_kv("signature-case-n", pb.case_n));
                 insert_kv("residual-force-mask", pb.residual_force_mask);
                 insert_kv("playbook-hint-min-dirty-reemit", pb.playbook_hint_min_dirty_reemit);
-                insert_kv("schema-3026", pb.schema_u);
-                insert_kv("issue-3026", pb.case_p);
+                (insert_kv("schema-3026", pb.schema_u), insert_kv("schema-schema-u", pb.schema_u));
+                (insert_kv("issue-3026", pb.case_p), insert_kv("signature-case-p", pb.case_p));
             }
             // ReloadRecoveryState 5-field core
             insert_kv("attempts-left", rs.attempts_left);
@@ -11406,29 +11495,31 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             insert_kv("residual-force-mask", rs.residual_force_mask);
             insert_kv("residual-force-stale-observe-total", rs.residual_force_stale_observe_total);
             insert_kv("residual-force-observe-wired", rs.residual_force_observe_wired);
-            insert_kv("schema-3026", rs.schema_u);
-            insert_kv("issue-3026", rs.case_p);
+            (insert_kv("schema-3026", rs.schema_u), insert_kv("schema-schema-u", rs.schema_u));
+            (insert_kv("issue-3026", rs.case_p), insert_kv("signature-case-p", rs.case_p));
             // Issue #3096 / #3846 / #3847: ResidualForceHeal auto-heal counters
             // (C ABI already stamped; Agent hash was blind). Additive only.
             insert_kv("residual-force-auto-heal-total", rs.residual_force_auto_heal_total);
             insert_kv("residual-force-auto-heal-wired", rs.residual_force_auto_heal_wired);
-            insert_kv("schema-3096", rs.schema_v != 0 ? rs.schema_v : 3096);
-            insert_kv("issue-3096", rs.case_q != 0 ? rs.case_q : 3096);
+            (insert_kv("schema-3096", rs.schema_v != 0 ? rs.schema_v : 3096),
+             insert_kv("schema-schema-v", rs.schema_v != 0 ? rs.schema_v : 3096));
+            (insert_kv("issue-3096", rs.case_q != 0 ? rs.case_q : 3096),
+             insert_kv("signature-case-q", rs.case_q != 0 ? rs.case_q : 3096));
             insert_kv("force-jit-repromote-only-covered-bits",
                       rs.force_jit_repromote_only_covered_bits);
             insert_kv("force-jit-repromote-partial-total", rs.force_jit_repromote_partial_total);
-            insert_kv("schema-2895", rs.schema_n);
-            insert_kv("issue-2895", rs.case_j);
+            (insert_kv("schema-2895", rs.schema_n), insert_kv("schema-schema-n", rs.schema_n));
+            (insert_kv("issue-2895", rs.case_j), insert_kv("signature-case-j", rs.case_j));
             // Issue #3541: per-eval force overlay residual (additive).
             insert_kv("force-mask-peer-residual-total", rs.force_mask_peer_residual_total);
             insert_kv("force-mask-peer-scope-wired", rs.force_mask_peer_scope_wired);
-            insert_kv("schema-3541", rs.schema_w);
-            insert_kv("issue-3541", rs.case_r);
+            (insert_kv("schema-3541", rs.schema_w), insert_kv("schema-schema-w", rs.schema_w));
+            (insert_kv("issue-3541", rs.case_r), insert_kv("signature-case-r", rs.case_r));
             // Issue #2949: production default only_covered resolve.
             insert_kv("force-jit-repromote-only-covered-default-wired",
                       rs.force_jit_repromote_only_covered_default_wired);
-            insert_kv("schema-2949", rs.schema_p);
-            insert_kv("issue-2949", rs.case_l);
+            (insert_kv("schema-2949", rs.schema_p), insert_kv("schema-schema-p", rs.schema_p));
+            (insert_kv("issue-2949", rs.case_l), insert_kv("signature-case-l", rs.case_l));
             // Issue #2952: coverage-verify min-dirty closed loop.
             insert_kv("coverage-verify-scheduled-total", rs.coverage_verify_scheduled_total);
             insert_kv("coverage-verify-success-total", rs.coverage_verify_success_total);
@@ -11436,13 +11527,13 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
                       rs.coverage_verify_residual_uncovered_total);
             insert_kv("coverage-verify-storm-skip-total", rs.coverage_verify_storm_skip_total);
             insert_kv("coverage-verify-min-dirty-wired", rs.coverage_verify_min_dirty_wired);
-            insert_kv("schema-2952", rs.schema_r);
-            insert_kv("issue-2952", rs.case_m);
+            (insert_kv("schema-2952", rs.schema_r), insert_kv("schema-schema-r", rs.schema_r));
+            (insert_kv("issue-2952", rs.case_m), insert_kv("signature-case-m", rs.case_m));
             // Issue #2927: reason→bit map SSOT (additive; preserve 2367/2845).
             insert_kv("last-mapped-bit", rs.last_force_jit_mapped_bit);
             insert_kv("force-jit-reason-bit-map-wired", rs.force_jit_reason_bit_map_wired);
-            insert_kv("schema-2927", rs.schema_o);
-            insert_kv("issue-2927", rs.case_k);
+            (insert_kv("schema-2927", rs.schema_o), insert_kv("schema-schema-o", rs.schema_o));
+            (insert_kv("issue-2927", rs.case_k), insert_kv("signature-case-k", rs.case_k));
             // Issue #2982: Staging/Dlopen ops recovery surface.
             insert_kv("last-ops-fail-kind", rs.last_ops_fail_kind);
             insert_kv("last-dlopen-path-hash", rs.last_dlopen_path_hash);
@@ -11451,8 +11542,8 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             insert_kv("staging-retry-eligible", rs.staging_retry_eligible);
             insert_kv("staging-retry-scheduled-total", rs.staging_retry_scheduled_total);
             insert_kv("ops-fail-wired", rs.ops_fail_wired);
-            insert_kv("schema-2982", rs.schema_t);
-            insert_kv("issue-2982", rs.case_o);
+            (insert_kv("schema-2982", rs.schema_t), insert_kv("schema-schema-t", rs.schema_t));
+            (insert_kv("issue-2982", rs.case_o), insert_kv("signature-case-o", rs.case_o));
             insert_kv("ops-fail-kind-none", 0);
             insert_kv("ops-fail-kind-staging", 1);
             insert_kv("ops-fail-kind-dlopen", 2);
@@ -11495,7 +11586,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
             // Issue #3339: live 35 (#3096 heal counters); planned 48 (>= 35+8).
             // Additive insert_kv must raise planned_keys; Agent facade forbids
             // hash-overflow. Issue #3882: CI fails when live + 8 > planned.
-            constexpr std::size_t kReloadRecoveryPlaybookPlannedKeys = 48;
+            constexpr std::size_t kReloadRecoveryPlaybookPlannedKeys = 56;
             auto* ht =
                 FlatHashTable::create(query_hash_capacity_for(kReloadRecoveryPlaybookPlannedKeys));
             if (!ht)
@@ -11507,8 +11598,8 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
             };
             insert_kv("schema", 2953);
             insert_kv("issue", 2953);
-            insert_kv("schema-2953", 2953);
-            insert_kv("issue-2953", 2953);
+            (insert_kv("schema-2953", 2953), insert_kv("schema-schema-s", 2953));
+            (insert_kv("issue-2953", 2953), insert_kv("signature-case-n", 2953));
             insert_kv("playbook-action", static_cast<std::int64_t>(pb.action));
             insert_kv("playbook-wired", pb.playbook_wired);
             // Decision-table sentinels (stable ABI for Agents).
@@ -11539,18 +11630,21 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
                 "residual-force-stale-observe-total",
                 static_cast<std::int64_t>(aura_hot_update_residual_force_stale_observe_total()));
             insert_kv("residual-force-observe-wired", 1);
-            insert_kv("schema-3026", pb.schema_u != 0 ? pb.schema_u : 3026);
-            insert_kv("issue-3026", 3026);
+            (insert_kv("schema-3026", pb.schema_u != 0 ? pb.schema_u : 3026),
+             insert_kv("schema-schema-u", pb.schema_u != 0 ? pb.schema_u : 3026));
+            (insert_kv("issue-3026", 3026), insert_kv("signature-case-p", 3026));
             // Issue #3096 / #3846 / #3847: expose auto-heal counters on playbook
             // Agent hash (advisory text stays observe-only; counters only).
             insert_kv("residual-force-auto-heal-total",
                       static_cast<std::int64_t>(aura_hot_update_residual_force_auto_heal_total()));
             insert_kv("residual-force-auto-heal-wired", 1);
-            insert_kv("schema-3096", 3096);
-            insert_kv("issue-3096", 3096);
+            (insert_kv("schema-3096", 3096), insert_kv("schema-schema-v", 3096));
+            (insert_kv("issue-3096", 3096), insert_kv("signature-case-q", 3096));
             // Lineage preserved (agents can still poll recovery-state).
-            insert_kv("schema-2367", 2367);
-            insert_kv("schema-2302", 2302);
+            (insert_kv("schema-2367", 2367),
+             insert_kv("schema-orch-hot-update-health-throttle-wired-compat-b", 2367));
+            (insert_kv("schema-2302", 2302),
+             insert_kv("schema-orch-hot-update-health-throttle-wired-compat-a", 2302));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 

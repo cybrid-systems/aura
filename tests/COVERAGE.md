@@ -105,3 +105,10 @@ No `build.py` self-wiring row. Gate discovers manifests by filename.
 `run_checks.py` already auto-discovers `check_*.py`. A 40-line `must("x" in f)`
 script is a slower, more fragile duplicate of a manifest row. Custom Python
 is reserved for contracts JSON cannot express.
+
+
+## Output key compatibility (#6150)
+
+`schema-NNNN` / `issue-NNNN` result keys are dual-written with semantic keys
+from `scripts/coverage/compat_output_keys.json`; see
+`docs/output-key-migration.md` and `tests/python/test_output_key_compat.py`.

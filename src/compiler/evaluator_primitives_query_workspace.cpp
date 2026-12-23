@@ -365,9 +365,12 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
         insert_kv("pinned", make_int(pinned ? 1 : 0));
         insert_kv("query-result-tag", make_int(1));
         insert_kv("query-result-wired", make_int(1));
-        insert_kv("schema-2933", make_int(2933));
-        insert_kv("issue-2933", make_int(2933));
-        insert_kv("schema-2192", make_int(2192)); // lineage: QueryEpoch
+        (insert_kv("schema-2933", make_int(2933)),
+         insert_kv("schema-query-result-tag-compat", make_int(2933)));
+        (insert_kv("issue-2933", make_int(2933)),
+         insert_kv("signature-query-result-wired-compat", make_int(2933)));
+        (insert_kv("schema-2192", make_int(2192)),
+         insert_kv("schema-query-result-wired-compat", make_int(2192))); // lineage: QueryEpoch
         // Issue #3137: schema-2 full provenance stamp under production
         // defaults. Build a transient QueryResult from the matches list
         // (NodeIds + gens), call stamp_query_result_full_provenance to
@@ -490,7 +493,8 @@ void build_workspace_query_result_hash_prims(WorkspaceQueryPrims& P) {
                     // lying 0 (uint32 field stays unused after #3660). The
                     // Agent-visible Mutation clock is mutation-epoch (uint64
                     // QueryEpoch). Operand resolve stays occupancy SSOT.
-                    insert_kv("schema-3137", make_int(3137));
+                    (insert_kv("schema-3137", make_int(3137)),
+                     insert_kv("schema-query-result-tag-compat-a", make_int(3137)));
                     insert_kv("query-result-wired-full", make_int(1));
                 }
             }
@@ -1824,12 +1828,18 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
                 insert_kv("gen", static_cast<std::int64_t>(gen));
                 insert_kv("refreshed", 0);
                 insert_kv("from-packed", from_packed ? 1 : 0);
-                insert_kv("schema-2404", 2404);
-                insert_kv("issue-2404", 2404);
+                (insert_kv("schema-2404", 2404),
+                 insert_kv("schema-edsl-query-consume-via-ensure-compat", 2404));
+                (insert_kv("issue-2404", 2404),
+                 insert_kv("signature-edsl-query-consume-via-ensure-compat", 2404));
                 insert_kv("stable-ref-export-wired", 1);
                 insert_kv("restamp-generation-torn", flat.restamp_generation_torn() ? 1 : 0);
-                insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
-                insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
+                (insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+                 insert_kv("schema-aura-ast-k-unified-restamp-query-visible",
+                           aura::ast::kUnifiedRestampQueryVisibleIssue));
+                (insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+                 insert_kv("signature-aura-ast-k-unified-restamp-query-visible",
+                           aura::ast::kUnifiedRestampQueryVisibleIssue));
                 std::size_t hidx = 0;
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -1979,12 +1989,18 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
                 insert_kv("gen", static_cast<std::int64_t>(held.gen));
                 insert_kv("refreshed", 0);
                 insert_kv("from-packed", from_packed ? 1 : 0);
-                insert_kv("schema-2404", 2404);
-                insert_kv("issue-2404", 2404);
+                (insert_kv("schema-2404", 2404),
+                 insert_kv("schema-edsl-query-consume-via-ensure-compat", 2404));
+                (insert_kv("issue-2404", 2404),
+                 insert_kv("signature-edsl-query-consume-via-ensure-compat", 2404));
                 insert_kv("stable-ref-export-wired", 1);
                 insert_kv("restamp-generation-torn", flat.restamp_generation_torn() ? 1 : 0);
-                insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
-                insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
+                (insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+                 insert_kv("schema-aura-ast-k-unified-restamp-query-visible",
+                           aura::ast::kUnifiedRestampQueryVisibleIssue));
+                (insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+                 insert_kv("signature-aura-ast-k-unified-restamp-query-visible",
+                           aura::ast::kUnifiedRestampQueryVisibleIssue));
                 std::size_t hidx = 0;
                 {
                     // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -2005,12 +2021,18 @@ void register_workspace_query_ensure_ref_parts(WorkspaceQueryPrims& P, PrimRegis
             insert_kv("fiber-id", static_cast<std::int64_t>(exported->fiber_id));
             insert_kv("tenant-id", static_cast<std::int64_t>(exported->tenant_id));
             insert_kv("wrap-epoch", static_cast<std::int64_t>(exported->wrap_epoch));
-            insert_kv("schema-2404", 2404);
-            insert_kv("issue-2404", 2404);
+            (insert_kv("schema-2404", 2404),
+             insert_kv("schema-edsl-query-consume-via-ensure-compat", 2404));
+            (insert_kv("issue-2404", 2404),
+             insert_kv("signature-edsl-query-consume-via-ensure-compat", 2404));
             insert_kv("stable-ref-export-wired", 1);
             insert_kv("restamp-generation-torn", flat.restamp_generation_torn() ? 1 : 0);
-            insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
-            insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
+            (insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+             insert_kv("schema-aura-ast-k-unified-restamp-query-visible",
+                       aura::ast::kUnifiedRestampQueryVisibleIssue));
+            (insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+             insert_kv("signature-aura-ast-k-unified-restamp-query-visible",
+                       aura::ast::kUnifiedRestampQueryVisibleIssue));
             std::size_t hidx = 0;
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish
@@ -5732,8 +5754,8 @@ void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegi
         insert_kv("strict", aura::core::query_epoch_strict() ? 1 : 0);
         insert_kv("query-epoch-strict", aura::core::query_epoch_strict() ? 1 : 0);
         insert_kv("query-epoch-wired", 1);
-        insert_kv("schema-2192", 2192);
-        insert_kv("issue-2192", 2192);
+        (insert_kv("schema-2192", 2192), insert_kv("schema-query-result-wired-compat", 2192));
+        (insert_kv("issue-2192", 2192), insert_kv("signature-query-epoch-wired-compat", 2192));
         insert_kv("schema", 2192);
         // Issue #2933: QueryResult metrics (additive on same surface).
         insert_kv("query-result-created-total",
@@ -5757,8 +5779,8 @@ void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegi
         insert_kv("query-result-wired",
                   static_cast<std::int64_t>(
                       aura::core::g_query_result_wired().load(std::memory_order_relaxed)));
-        insert_kv("schema-2933", 2933);
-        insert_kv("issue-2933", 2933);
+        (insert_kv("schema-2933", 2933), insert_kv("schema-query-result-tag-compat", 2933));
+        (insert_kv("issue-2933", 2933), insert_kv("signature-query-result-wired-compat", 2933));
         // Issue #3041: restamp-budget exceed → QueryEpoch stale (pollable).
         insert_kv("query-epoch-forced-stale",
                   aura::core::g_query_epoch_forced_stale().load(std::memory_order_relaxed) ? 1 : 0);
@@ -5767,13 +5789,17 @@ void register_workspace_query_epoch_stats_parts(WorkspaceQueryPrims& P, PrimRegi
             static_cast<std::int64_t>(aura::core::g_restamp_budget_query_epoch_stale_total().load(
                 std::memory_order_relaxed)));
         insert_kv("restamp-budget-query-epoch-stale-wired", 1);
-        insert_kv("schema-3041", 3041);
-        insert_kv("issue-3041", 3041);
+        (insert_kv("schema-3041", 3041),
+         insert_kv("schema-soft-observe-not-hard-guarantee-compat", 3041));
+        (insert_kv("issue-3041", 3041),
+         insert_kv("signature-query-epoch-forced-stale-compat", 3041));
         // Issue #3075: production_defaults arms QueryEpoch strict
         // (default-policy residual of #3041). Additive only.
         insert_kv("query-epoch-production-strict-wired", 1);
-        insert_kv("schema-3075", 3075);
-        insert_kv("issue-3075", 3075);
+        (insert_kv("schema-3075", 3075),
+         insert_kv("schema-query-epoch-production-strict-wired-compat", 3075));
+        (insert_kv("issue-3075", 3075),
+         insert_kv("signature-query-epoch-production-strict-wired-compat", 3075));
         std::size_t hidx = 0;
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish

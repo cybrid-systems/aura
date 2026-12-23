@@ -87,7 +87,7 @@ def main() -> int:
     if planned < actual + HEADROOM:
         fails.append(f"AC1: planned {planned} < actual {actual} + {HEADROOM} headroom")
     must("insert_kv_checked", "AC1 checked insert", block)
-    must("kReloadRecoveryStatePlannedKeys = 112", "AC1 planned 112", mut)
+    must("kReloadRecoveryStatePlannedKeys = 140", "AC1 planned 112", mut)
     must("query:reload-recovery-state", "AC1 in #3339 facades", c3339)
     must("kReloadRecoveryStatePlannedKeys", "AC1 #3339 PlannedKeys name", c3339)
     must("query:reload-recovery-state", "AC1 test kFacades", test)

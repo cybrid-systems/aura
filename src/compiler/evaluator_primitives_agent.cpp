@@ -3674,7 +3674,11 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
                 {"schema", make_int(1587)},
                 {"schema-3243",
                  make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
+                {"schema-aura-serve-parallel-orch-k-parallel-region-key-missing",
+                 make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
                 {"issue-3243",
+                 make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
+                {"signature-aura-serve-parallel-orch-k-parallel-region-key-missing",
                  make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
             };
             return build_hash(kv);
@@ -3944,14 +3948,24 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         {"region-key-missing-serialized", make_int(region_key_missing ? 1 : 0)},
         {"serialized-reason", make_string(reason_sidx)},
         {"schema-3243", make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
+        {"schema-aura-serve-parallel-orch-k-parallel-region-key-missing",
+         make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
         {"issue-3243", make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
+        {"signature-aura-serve-parallel-orch-k-parallel-region-key-missing",
+         make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
         {"schema", make_int(1587)},
         {"schema-2007", make_int(2007)},
+        {"schema-schema-compat-d", make_int(2007)},
         {"schema-2081", make_int(2081)},
+        {"schema-schema-compat-j", make_int(2081)},
         {"schema-2163", make_int(2163)},
+        {"schema-schema-compat-o", make_int(2163)},
         {"schema-2400", make_int(2400)},
+        {"schema-schema-compat-u", make_int(2400)},
         {"schema-2743", make_int(2743)},
+        {"schema-schema-compat-z", make_int(2743)},
         {"schema-2746", make_int(2746)},
+        {"schema-schema-compat-aa", make_int(2746)},
         // Issue #2886: region-concurrent surface promoted as recommended
         // multi-agent mutate path. `region-concurrent` is a 3rd
         // isolation-level value (alongside "serialized" /
@@ -3960,12 +3974,16 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         // region-concurrent-batches + region-concurrent-eligible keys
         // remain additive. Soft / Off regression green per AC5.
         {"schema-2886", make_int(2886)},
+        {"schema-best-effort-pure-compat", make_int(2886)},
         {"issue-2886", make_int(2886)},
+        {"signature-best-effort-pure-compat", make_int(2886)},
         {"parallel-intend-region-concurrent-wired", make_int(1)},
         // Issue #3840: RegionConcurrent apply unlocks eval_mu under
         // production + workspace region concurrency (spawn #3728 twin).
         {"schema-3840", make_int(3840)},
+        {"schema-parallel-intend-region-concurrent-wired-compat", make_int(3840)},
         {"issue-3840", make_int(3840)},
+        {"signature-parallel-intend-region-concurrent-wired-compat", make_int(3840)},
     };
     if (pure_engaged) {
         kv.push_back({"schema-pure-parallel", make_int(2163)});
@@ -4205,6 +4223,7 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 {"name", make_string(ridx)},
                 {"schema", make_int(1588)},
                 {"schema-2011", make_int(2011)},
+                {"schema-schema-compat-f", make_int(2011)},
                 {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
                 // #3272 key shape: host still owes the SSOT
@@ -4212,7 +4231,11 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 {"cleanup-pending", make_bool(true)},
                 {"cleanup-pending-wired", make_int(1)},
                 {"schema-3272", make_int(aura::orch::kHostForgetWindowCloseIssue)},
+                {"schema-aura-orch-k-host-forget-window-close",
+                 make_int(aura::orch::kHostForgetWindowCloseIssue)},
                 {"issue-3272", make_int(aura::orch::kHostForgetWindowCloseIssue)},
+                {"signature-aura-orch-k-host-forget-window-close",
+                 make_int(aura::orch::kHostForgetWindowCloseIssue)},
             };
             add_reclaimed_pending_lifecycle(rkv, /*pending=*/true);
             add_deny_class(rkv, aura::orch::AgentDenyClass::Other,
@@ -4236,10 +4259,15 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 ev.push_string_heap("orch:spawn-agent: name-reuse-while-live — join or stop "
                                     "the running body before reuse");
             std::vector<std::pair<std::string, EvalValue>> rkv = {
-                {"ok", make_bool(false)},        {"id", make_int(0)},
-                {"name", make_string(ridx)},     {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)}, {"quota-exceeded", make_bool(false)},
-                {"error", make_string(eidx)},    {"cleanup-pending", make_bool(false)},
+                {"ok", make_bool(false)},
+                {"id", make_int(0)},
+                {"name", make_string(ridx)},
+                {"schema", make_int(1588)},
+                {"schema-2011", make_int(2011)},
+                {"schema-schema-compat-f", make_int(2011)},
+                {"quota-exceeded", make_bool(false)},
+                {"error", make_string(eidx)},
+                {"cleanup-pending", make_bool(false)},
             };
             add_reclaimed_pending_lifecycle(rkv, /*pending=*/false);
             add_deny_class(rkv, aura::orch::AgentDenyClass::Other, "name-reuse-while-live", 0,
@@ -4273,10 +4301,15 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                     ev.push_string_heap("orch:spawn-agent: name live in AgentScope — join or stop "
                                         "before spawn-agent of the same name");
                 std::vector<std::pair<std::string, EvalValue>> rkv = {
-                    {"ok", make_bool(false)},        {"id", make_int(0)},
-                    {"name", make_string(ridx)},     {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)}, {"quota-exceeded", make_bool(false)},
-                    {"error", make_string(eidx)},    {"cleanup-pending", make_bool(false)},
+                    {"ok", make_bool(false)},
+                    {"id", make_int(0)},
+                    {"name", make_string(ridx)},
+                    {"schema", make_int(1588)},
+                    {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
+                    {"quota-exceeded", make_bool(false)},
+                    {"error", make_string(eidx)},
+                    {"cleanup-pending", make_bool(false)},
                 };
                 add_reclaimed_pending_lifecycle(rkv, /*pending=*/false);
                 add_deny_class(rkv, aura::orch::AgentDenyClass::Other,
@@ -4300,9 +4333,13 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
             auto nidx = ev.push_string_heap(name);
             auto eidx = ev.push_string_heap(err);
             std::vector<std::pair<std::string, EvalValue>> rkv = {
-                {"ok", make_bool(false)},        {"id", make_int(0)},
-                {"name", make_string(nidx)},     {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)}, {"quota-exceeded", make_bool(false)},
+                {"ok", make_bool(false)},
+                {"id", make_int(0)},
+                {"name", make_string(nidx)},
+                {"schema", make_int(1588)},
+                {"schema-2011", make_int(2011)},
+                {"schema-schema-compat-f", make_int(2011)},
+                {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
             };
             add_deny_class(rkv, aura::orch::AgentDenyClass::Other, "tenant-spoof", 0,
@@ -4339,9 +4376,13 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 auto eidx =
                     ev.push_string_heap("orch:spawn-agent: region-key-missing spawn deny (#4280)");
                 std::vector<std::pair<std::string, EvalValue>> rkv = {
-                    {"ok", make_bool(false)},        {"id", make_int(0)},
-                    {"name", make_string(nidx)},     {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)}, {"quota-exceeded", make_bool(false)},
+                    {"ok", make_bool(false)},
+                    {"id", make_int(0)},
+                    {"name", make_string(nidx)},
+                    {"schema", make_int(1588)},
+                    {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
+                    {"quota-exceeded", make_bool(false)},
                     {"error", make_string(eidx)},
                 };
                 add_deny_class(rkv, aura::orch::AgentDenyClass::Other,
@@ -4526,8 +4567,12 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
             {"quota-exceeded", make_bool(true)},
             {"schema", make_int(1588)},
             {"schema-2011", make_int(2011)},
+            {"schema-schema-compat-f", make_int(2011)},
             {"schema-2079", make_int(2079)},
+            {"schema-schema-compat-h", make_int(2079)},
             {"schema-2155", make_int(aura::orch::kSpawnQuotaNoLeakIssue)},
+            {"schema-aura-orch-k-spawn-quota-no-leak",
+             make_int(aura::orch::kSpawnQuotaNoLeakIssue)},
             {"spawn-quota-reject-no-leak",
              make_int(static_cast<std::int64_t>(
                  aura::orch::g_orch_module_stats.spawn_quota_reject_no_leak.load(
@@ -4563,6 +4608,7 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
         {"name", make_string(nidx)},
         {"schema", make_int(1588)},
         {"schema-2011", make_int(2011)},
+        {"schema-schema-compat-f", make_int(2011)},
         {"quota-exceeded", make_bool(quota_exceeded)},
         // Issue #4785: same-name respawn mailbox handover face.
         {"inherited-messages", make_int(inherited_messages)},
@@ -4698,7 +4744,10 @@ void RegSplitParts::register_agent_join_primitive(Evaluator& ev, AddFn& add) {
                     {"wait-us", make_int(0)},
                     {"schema", make_int(1588)},
                     {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
                     {"schema-2153", make_int(aura::orch::kJoinDrainTimeoutIssue)},
+                    {"schema-aura-orch-k-join-drain-timeout",
+                     make_int(aura::orch::kJoinDrainTimeoutIssue)},
                     {"drain-ms", make_int(static_cast<std::int64_t>(policy.drain_ms))},
                 };
                 // Issue #3216: name-table miss (production-only intern).
@@ -4770,9 +4819,13 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         {"wait-us", make_int(static_cast<std::int64_t>(jr.wait_us))},
         {"schema", make_int(1588)},
         {"schema-2011", make_int(2011)},
+        {"schema-schema-compat-f", make_int(2011)},
         {"schema-2153", make_int(aura::orch::kJoinDrainTimeoutIssue)},
+        {"schema-aura-orch-k-join-drain-timeout", make_int(aura::orch::kJoinDrainTimeoutIssue)},
         {"schema-2743", make_int(2743)},
+        {"schema-schema-compat-z", make_int(2743)},
         {"issue-2743", make_int(2743)},
+        {"signature-schema-compat-i", make_int(2743)},
         {"drain-ms", make_int(static_cast<std::int64_t>(policy.drain_ms))},
     };
     if (body_failed) {
@@ -4814,11 +4867,15 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         kv.emplace_back("deferred-cleanup", make_bool(true));
         kv.emplace_back("reservation-held", make_bool(reservation_held));
         kv.emplace_back("mailbox-held", make_bool(mailbox_held));
-        kv.emplace_back("schema-2885", make_int(2885));
-        kv.emplace_back("issue-2885", make_int(2885));
+        (kv.emplace_back("schema-2885", make_int(2885)),
+         kv.emplace_back("schema-mailbox-held-compat", make_int(2885)));
+        (kv.emplace_back("issue-2885", make_int(2885)),
+         kv.emplace_back("signature-mailbox-held-compat", make_int(2885)));
         kv.emplace_back("agent-join-still-running-wired", make_int(1));
-        kv.emplace_back("schema-2945", make_int(2945));
-        kv.emplace_back("issue-2945", make_int(2945));
+        (kv.emplace_back("schema-2945", make_int(2945)),
+         kv.emplace_back("schema-agent-join-still-running-wired-compat", make_int(2945)));
+        (kv.emplace_back("issue-2945", make_int(2945)),
+         kv.emplace_back("signature-agent-join-still-running-wired-compat", make_int(2945)));
         kv.emplace_back("agent-join-held-flags-wired", make_int(1));
         // Issue #2970: optional auto-wait surface — wait-reclaimed /
         // wait-timeout keys only on the Reclaimed path (parity #2885:
@@ -4828,19 +4885,25 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         kv.emplace_back("wait-reclaimed", make_bool(hp->wait_reclaimed_used));
         kv.emplace_back("wait-timeout", make_bool(hp->wait_reclaimed_timeout));
         kv.emplace_back("wait-reclaimed-timeout", make_bool(hp->wait_reclaimed_timeout));
-        kv.emplace_back("schema-2970", make_int(2970));
-        kv.emplace_back("issue-2970", make_int(2970));
+        (kv.emplace_back("schema-2970", make_int(2970)),
+         kv.emplace_back("schema-wait-reclaimed-timeout-compat", make_int(2970)));
+        (kv.emplace_back("issue-2970", make_int(2970)),
+         kv.emplace_back("signature-wait-reclaimed-timeout-compat", make_int(2970)));
         kv.emplace_back("join-wait-reclaimed-wired", make_int(1));
         // Issue #3012: production Reclaimed + unset wait → hosts
         // fail-closed on must-wait-reclaimed. Soft stays 0.
         kv.emplace_back("must-wait-reclaimed", make_bool(hp->must_wait_reclaimed));
-        kv.emplace_back("schema-3012", make_int(3012));
-        kv.emplace_back("issue-3012", make_int(3012));
+        (kv.emplace_back("schema-3012", make_int(3012)),
+         kv.emplace_back("schema-must-wait-reclaimed-compat", make_int(3012)));
+        (kv.emplace_back("issue-3012", make_int(3012)),
+         kv.emplace_back("signature-must-wait-reclaimed-compat", make_int(3012)));
         kv.emplace_back("must-wait-reclaimed-wired", make_int(1));
         // Issue #3051: after optional auto-wait, wait-reclaimed /
         // wait-timeout / held flags above are authoritative.
-        kv.emplace_back("schema-3051", make_int(3051));
-        kv.emplace_back("issue-3051", make_int(3051));
+        (kv.emplace_back("schema-3051", make_int(3051)),
+         kv.emplace_back("schema-must-wait-reclaimed-wired-compat", make_int(3051)));
+        (kv.emplace_back("issue-3051", make_int(3051)),
+         kv.emplace_back("signature-must-wait-reclaimed-wired-compat", make_int(3051)));
         kv.emplace_back("join-auto-wait-reclaimed-wired", make_int(1));
         // Issue #3220: Timeout after auto-wait still holds the
         // name; additive lifecycle so Agents do not reuse it.
@@ -4857,16 +4920,22 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         // non-Reclaimed keys per #2885).
         kv.emplace_back("cleanup-pending",
                         make_bool(hp->must_wait_reclaimed || hp->reclaimed_deferred_cleanup));
-        kv.emplace_back("schema-3272", make_int(aura::orch::kHostForgetWindowCloseIssue));
-        kv.emplace_back("issue-3272", make_int(aura::orch::kHostForgetWindowCloseIssue));
+        (kv.emplace_back("schema-3272", make_int(aura::orch::kHostForgetWindowCloseIssue)),
+         kv.emplace_back("schema-aura-orch-k-host-forget-window-close",
+                         make_int(aura::orch::kHostForgetWindowCloseIssue)));
+        (kv.emplace_back("issue-3272", make_int(aura::orch::kHostForgetWindowCloseIssue)),
+         kv.emplace_back("signature-aura-orch-k-host-forget-window-close",
+                         make_int(aura::orch::kHostForgetWindowCloseIssue)));
         kv.emplace_back("cleanup-pending-wired", make_int(1));
     }
     // Issue #3014: body try_acquire reject — keys only on reject
     // (zero extra hash keys on success / Soft ok path).
     if (hp->body_acquire_rejected()) {
         kv.emplace_back("body-acquire-rejected", make_bool(true));
-        kv.emplace_back("schema-3014", make_int(3014));
-        kv.emplace_back("issue-3014", make_int(3014));
+        (kv.emplace_back("schema-3014", make_int(3014)),
+         kv.emplace_back("schema-body-acquire-rejected-compat", make_int(3014)));
+        (kv.emplace_back("issue-3014", make_int(3014)),
+         kv.emplace_back("signature-body-acquire-rejected-compat", make_int(3014)));
         kv.emplace_back("body-acquire-rejected-wired", make_int(1));
         // Issue #3251: fiber alive / body did not run.
         if (aura::compiler::typed_audit::production_defaults_active()) {
@@ -4955,7 +5024,9 @@ void RegSplitParts::register_agent_wait_reclaimed_primitive(Evaluator& ev, AddFn
                     {"cleanup-completed", make_bool(false)},
                     {"schema", make_int(2924)},
                     {"schema-2924", make_int(2924)},
+                    {"schema-schema-compat-ac", make_int(2924)},
                     {"issue-2924", make_int(2924)},
+                    {"signature-schema-compat-k", make_int(2924)},
                 };
                 return build_orch_hash(kv);
             }
@@ -5007,13 +5078,19 @@ void RegSplitParts::register_agent_wait_reclaimed_primitive(Evaluator& ev, AddFn
                 {"cleanup-completed", make_bool(cleanup_completed)},
                 {"schema", make_int(2924)},
                 {"schema-2924", make_int(2924)},
+                {"schema-schema-compat-ac", make_int(2924)},
                 {"issue-2924", make_int(2924)},
+                {"signature-schema-compat-k", make_int(2924)},
                 {"agent-wait-reclaimed-wired", make_int(1)},
             };
             if (do_abandon) {
                 kv.emplace_back("abandoned", make_bool(abandoned));
-                kv.emplace_back("schema-3334", make_int(aura::orch::kReclaimedAbandonIssue));
-                kv.emplace_back("issue-3334", make_int(aura::orch::kReclaimedAbandonIssue));
+                (kv.emplace_back("schema-3334", make_int(aura::orch::kReclaimedAbandonIssue)),
+                 kv.emplace_back("schema-aura-orch-k-reclaimed-abandon",
+                                 make_int(aura::orch::kReclaimedAbandonIssue)));
+                (kv.emplace_back("issue-3334", make_int(aura::orch::kReclaimedAbandonIssue)),
+                 kv.emplace_back("signature-aura-orch-k-reclaimed-abandon",
+                                 make_int(aura::orch::kReclaimedAbandonIssue)));
             }
             return build_orch_hash(kv);
         });
@@ -5226,7 +5303,8 @@ std::optional<EvalValue> RegSplitParts::scope_spawn_target(
                 std::vector<std::pair<std::string, EvalValue>> rkv = {
                     {"ok", make_bool(false)},        {"id", make_int(0)},
                     {"name", make_string(ridx)},     {"schema", make_int(2588)},
-                    {"schema-2083", make_int(2083)}, {"schema-2161", make_int(2161)},
+                    {"schema-2083", make_int(2083)}, {"schema-schema-compat-k", make_int(2083)},
+                    {"schema-2161", make_int(2161)}, {"schema-schema-compat-n", make_int(2161)},
                     {"error", make_string(eidx)},    {"cleanup-pending", make_bool(pending)},
                 };
                 add_reclaimed_pending_lifecycle(rkv, pending);
@@ -5402,7 +5480,9 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
                 {"name", make_string(nidx)},
                 {"schema", make_int(2588)},
                 {"schema-2083", make_int(2083)},
+                {"schema-schema-compat-k", make_int(2083)},
                 {"schema-2161", make_int(2161)},
+                {"schema-schema-compat-n", make_int(2161)},
                 {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
             };
@@ -5443,7 +5523,9 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
                 {"quota-exceeded", make_bool(handle.quota_exceeded)},
                 {"schema", make_int(2588)},
                 {"schema-2083", make_int(2083)},
+                {"schema-schema-compat-k", make_int(2083)},
                 {"schema-2161", make_int(2161)},
+                {"schema-schema-compat-n", make_int(2161)},
                 {"status",
                  [&] {
                      auto s = ev.push_string_heap("spawn-failed");
@@ -5482,7 +5564,9 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
             {"name", make_string(sidx)},
             {"schema", make_int(2588)},
             {"schema-2083", make_int(2083)},
+            {"schema-schema-compat-k", make_int(2083)},
             {"schema-2161", make_int(2161)},
+            {"schema-schema-compat-n", make_int(2161)},
             {"status",
              [&] {
                  auto s = ev.push_string_heap("ok");
@@ -5496,6 +5580,8 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
             const auto pidx = ev.push_string_heap(echoed);
             kv.push_back({"scope-path", make_string(pidx)});
             kv.push_back({"schema-3444", make_int(aura::orch::kScopeChildAddressIssue)});
+            kv.push_back({"schema-aura-orch-k-scope-child-address",
+                          make_int(aura::orch::kScopeChildAddressIssue)});
         }
         return build_orch_hash(kv);
     } catch (...) {
@@ -5609,9 +5695,15 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
                     {"scope-path", make_string(pidx)},
                     {"schema", make_int(2631)},
                     {"schema-2588", make_int(2588)},
+                    {"schema-schema-compat-x", make_int(2588)},
                     {"schema-2537", make_int(2537)},
+                    {"schema-aura-orch-k-agent-scope-hierarchy", make_int(2537)},
                     {"schema-3444", make_int(aura::orch::kScopeChildAddressIssue)},
+                    {"schema-aura-orch-k-scope-child-address",
+                     make_int(aura::orch::kScopeChildAddressIssue)},
                     {"issue-3444", make_int(aura::orch::kScopeChildAddressIssue)},
+                    {"signature-aura-orch-k-scope-child-address",
+                     make_int(aura::orch::kScopeChildAddressIssue)},
                     {"status",
                      [&] {
                          auto s = ev.push_string_heap("ok");
@@ -5823,22 +5915,34 @@ void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
                  }()},
                 {"schema", make_int(2588)},
                 {"schema-2161", make_int(2161)},
+                {"schema-schema-compat-n", make_int(2161)},
                 {"schema-2229", make_int(2229)},
+                {"schema-schema-compat-s", make_int(2229)},
                 {"schema-2887", make_int(2887)},
+                {"schema-schema-compat-ab", make_int(2887)},
                 {"issue-2887", make_int(2887)},
+                {"signature-schema-compat-j", make_int(2887)},
                 // Issue #3250: RestartN fuel vs skip (additive; append).
                 {"restart-attempted", make_int(static_cast<std::int64_t>(wr.restart_attempted))},
                 {"restart-skipped-no-spec",
                  make_int(static_cast<std::int64_t>(wr.restart_skipped_no_spec))},
                 {"restart-ok", make_int(static_cast<std::int64_t>(wr.restart_ok))},
                 {"schema-3250", make_int(aura::orch::kRestartNSpecBoundaryIssue)},
+                {"schema-aura-orch-k-restart-n-spec-boundary",
+                 make_int(aura::orch::kRestartNSpecBoundaryIssue)},
                 {"issue-3250", make_int(aura::orch::kRestartNSpecBoundaryIssue)},
+                {"signature-aura-orch-k-restart-n-spec-boundary",
+                 make_int(aura::orch::kRestartNSpecBoundaryIssue)},
                 {"restart-deferred-body-live",
                  make_int(static_cast<std::int64_t>(wr.restart_deferred_body_live))},
                 {"restart-mailbox-dropped",
                  make_int(static_cast<std::int64_t>(wr.restart_mailbox_dropped))},
                 {"schema-4003", make_int(aura::orch::kRestartNDrainBeforeReplaceIssue)},
+                {"schema-aura-orch-k-restart-n-drain-before-replace",
+                 make_int(aura::orch::kRestartNDrainBeforeReplaceIssue)},
                 {"issue-4003", make_int(aura::orch::kRestartNDrainBeforeReplaceIssue)},
+                {"signature-aura-orch-k-restart-n-drain-before-replace",
+                 make_int(aura::orch::kRestartNDrainBeforeReplaceIssue)},
                 // Issue #4022: RestartN spawn-admit deny (additive; append).
                 {"restart-denied", make_int(static_cast<std::int64_t>(wr.restart_denied))},
                 {"restart-deny-class",
@@ -5849,7 +5953,11 @@ void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
                      return make_string(s);
                  }()},
                 {"schema-4022", make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
+                {"schema-aura-orch-k-restart-n-spawn-admit-deny",
+                 make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
                 {"issue-4022", make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
+                {"signature-aura-orch-k-restart-n-spawn-admit-deny",
+                 make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
             };
             return build_orch_hash(kv);
         });
@@ -6321,7 +6429,9 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         {"drain-ms", make_int(static_cast<std::int64_t>(policy.drain_ms))},
         {"schema", make_int(2588)},
         {"schema-2083", make_int(2083)},
+        {"schema-schema-compat-k", make_int(2083)},
         {"schema-2153", make_int(aura::orch::kJoinDrainTimeoutIssue)},
+        {"schema-aura-orch-k-join-drain-timeout", make_int(aura::orch::kJoinDrainTimeoutIssue)},
         // Issue #3050: aggregate status is not per-agent. Counts
         // tell supervisors how many handles actually deferred.
         {"reclaimed-count", make_int(reclaimed_n)},
@@ -6333,17 +6443,25 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         // next to must-wait-count; Soft / explicit wait stay 0.
         {"cleanup-pending-count", make_int(cleanup_pending_n)},
         {"schema-3272", make_int(aura::orch::kHostForgetWindowCloseIssue)},
+        {"schema-aura-orch-k-host-forget-window-close",
+         make_int(aura::orch::kHostForgetWindowCloseIssue)},
         {"issue-3272", make_int(aura::orch::kHostForgetWindowCloseIssue)},
+        {"signature-aura-orch-k-host-forget-window-close",
+         make_int(aura::orch::kHostForgetWindowCloseIssue)},
         {"cleanup-pending-count-wired", make_int(1)},
         {"schema-3050", make_int(3050)},
+        {"schema-cleanup-pending-count-wired-compat", make_int(3050)},
         {"issue-3050", make_int(3050)},
+        {"signature-cleanup-pending-count-wired-compat", make_int(3050)},
         {"scope-join-per-handle-wired", make_int(1)},
         // Issue #3051: per-handle auto-wait flags (authoritative
         // vs aggregate status). Soft / explicit wait stay 0.
         {"wait-reclaimed", make_bool(any_wait)},
         {"wait-timeout", make_bool(any_wait_timeout)},
         {"schema-3051", make_int(3051)},
+        {"schema-must-wait-reclaimed-wired-compat", make_int(3051)},
         {"issue-3051", make_int(3051)},
+        {"signature-must-wait-reclaimed-wired-compat", make_int(3051)},
         {"join-auto-wait-reclaimed-wired", make_int(1)},
         // Issue #3208: production default on_join_fail Cancel when
         // :on-join-fail omitted. Soft / explicit report-only stay
@@ -6351,7 +6469,11 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         {"on-join-fail-effective", make_string(fail_eff_idx)},
         {"join-fail-action-taken", make_int(static_cast<std::int64_t>(join_fail_taken))},
         {"schema-3208", make_int(aura::orch::kJoinFailProductionDefaultIssue)},
+        {"schema-aura-orch-k-join-fail-production-default",
+         make_int(aura::orch::kJoinFailProductionDefaultIssue)},
         {"issue-3208", make_int(aura::orch::kJoinFailProductionDefaultIssue)},
+        {"signature-aura-orch-k-join-fail-production-default",
+         make_int(aura::orch::kJoinFailProductionDefaultIssue)},
         {"join-fail-production-default-wired", make_int(1)},
         // Issue #3250: RestartN fuel vs skip (additive; append).
         {"restart-attempted", make_int(static_cast<std::int64_t>(restart_attempted))},
@@ -6364,11 +6486,17 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         // counted separately from the final failures in err-count.
         {"attempt-errors", make_int(static_cast<std::int64_t>(attempt_errors))},
         {"schema-3250", make_int(aura::orch::kRestartNSpecBoundaryIssue)},
+        {"schema-aura-orch-k-restart-n-spec-boundary",
+         make_int(aura::orch::kRestartNSpecBoundaryIssue)},
         {"issue-3250", make_int(aura::orch::kRestartNSpecBoundaryIssue)},
+        {"signature-aura-orch-k-restart-n-spec-boundary",
+         make_int(aura::orch::kRestartNSpecBoundaryIssue)},
         // Issue #3643: tree join flag + stamp (additive; append).
         {"tree", make_bool(tree_join)},
         {"schema-3643", make_int(aura::orch::kJoinAllTreeJoinIssue)},
+        {"schema-aura-orch-k-join-all-tree-join", make_int(aura::orch::kJoinAllTreeJoinIssue)},
         {"issue-3643", make_int(aura::orch::kJoinAllTreeJoinIssue)},
+        {"signature-aura-orch-k-join-all-tree-join", make_int(aura::orch::kJoinAllTreeJoinIssue)},
         // Issue #3671: blame fields for the local-join residual —
         // production + !tree + live descendants flips ok=#f with
         // deny-class=other / deny-detail=descendants-live (#3251).
@@ -6383,7 +6511,11 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
              return make_string(s);
          }()},
         {"schema-4022", make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
+        {"schema-aura-orch-k-restart-n-spawn-admit-deny",
+         make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
         {"issue-4022", make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
+        {"signature-aura-orch-k-restart-n-spawn-admit-deny",
+         make_int(aura::orch::kRestartNSpawnAdmitDenyIssue)},
         // Issue #4115: end-of-join sweep outcome (additive; Soft /
         // Off stay 0). Live Reclaimed bodies stay still-pending
         // (#2661) — observable without an explicit
@@ -6391,7 +6523,11 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         {"swept-cleaned", make_int(static_cast<std::int64_t>(join_sweep.cleaned))},
         {"swept-still-pending", make_int(static_cast<std::int64_t>(join_sweep.still_pending))},
         {"schema-4115", make_int(aura::orch::kJoinAllSweepReclaimedPendingIssue)},
+        {"schema-aura-orch-k-join-all-sweep-reclaimed-pending",
+         make_int(aura::orch::kJoinAllSweepReclaimedPendingIssue)},
         {"issue-4115", make_int(aura::orch::kJoinAllSweepReclaimedPendingIssue)},
+        {"signature-aura-orch-k-join-all-sweep-reclaimed-pending",
+         make_int(aura::orch::kJoinAllSweepReclaimedPendingIssue)},
         {"join-all-sweep-reclaimed-wired", make_int(1)},
     };
     // Issue #3803: additive isolation-level / region-key-missing
@@ -6408,7 +6544,11 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         kv.push_back({"distinct-region-keys", make_int(static_cast<std::int64_t>(
                                                   iso_obs.decision.distinct_nonzero_region_keys))});
         kv.push_back({"schema-3803", make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)});
+        kv.push_back({"schema-aura-orch-k-agent-scope-region-key-isolation",
+                      make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)});
         kv.push_back({"issue-3803", make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)});
+        kv.push_back({"signature-aura-orch-k-agent-scope-region-key-isolation",
+                      make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)});
     }
     // Issue #3671: production guard — see the kv fields above.
     if (join_guard_deny)
@@ -6461,7 +6601,9 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
             return;
         auto lidx = ev.push_string_heap("body-not-run");
         kv.emplace_back("lifecycle", make_string(lidx));
-        kv.emplace_back("schema-3251", make_int(aura::orch::kAgentDenyClassIssue));
+        (kv.emplace_back("schema-3251", make_int(aura::orch::kAgentDenyClassIssue)),
+         kv.emplace_back("schema-aura-orch-k-agent-deny-class",
+                         make_int(aura::orch::kAgentDenyClassIssue)));
     };
     // Issue #3924: Aura vector sweep of Scope-owned Reclaimed-pending
     // (C++ AgentScope::sweep_reclaimed_pending). No new query:* key.
@@ -6529,7 +6671,9 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
             {"cancelled-count", make_int(static_cast<std::int64_t>(before))},
             {"schema", make_int(2588)},
             {"schema-2083", make_int(2083)},
+            {"schema-schema-compat-k", make_int(2083)},
             {"schema-2161", make_int(2161)},
+            {"schema-schema-compat-n", make_int(2161)},
         };
         return build_orch_hash(kv);
     });
@@ -6589,9 +6733,14 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                     {"status", make_string(sidx)},
                     {"schema", make_int(2926)},
                     {"schema-2926", make_int(2926)},
+                    {"schema-schema-compat-ad", make_int(2926)},
                     {"schema-2751", make_int(aura::orch::kAgentDirectoryIssue)},
+                    {"schema-aura-orch-k-agent-directory",
+                     make_int(aura::orch::kAgentDirectoryIssue)},
                     {"schema-2588", make_int(2588)},
+                    {"schema-schema-compat-x", make_int(2588)},
                     {"issue-2926", make_int(2926)},
+                    {"signature-schema-compat-l", make_int(2926)},
                     {"scope-resolve-wired", make_int(1)},
                 };
                 // Issue #3216: scope-handle miss (production-only intern).
@@ -6626,9 +6775,13 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                 {"status", make_string(sidx)},
                 {"schema", make_int(2926)},
                 {"schema-2926", make_int(2926)},
+                {"schema-schema-compat-ad", make_int(2926)},
                 {"schema-2751", make_int(aura::orch::kAgentDirectoryIssue)},
+                {"schema-aura-orch-k-agent-directory", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"schema-2588", make_int(2588)},
+                {"schema-schema-compat-x", make_int(2588)},
                 {"issue-2926", make_int(2926)},
+                {"signature-schema-compat-l", make_int(2926)},
                 {"scope-resolve-wired", make_int(1)},
                 // Issue #3050: per-handle flags after mixed batch join
                 // (authoritative vs orch:scope-join-all aggregate status).
@@ -6639,7 +6792,9 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                 // three planes join on one key (no new query:*).
                 {"reclaimed-deferred", make_bool(hp->reclaimed_deferred_cleanup)},
                 {"schema-3050", make_int(3050)},
+                {"schema-cleanup-pending-count-wired-compat", make_int(3050)},
                 {"issue-3050", make_int(3050)},
+                {"signature-cleanup-pending-count-wired-compat", make_int(3050)},
             };
             // Issue #3220: additive lifecycle while reservation still held.
             // Issue #4300: else share the directory/join body-not-run string
@@ -6734,7 +6889,9 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
                     aura::compiler::typed_audit::production_defaults_active()) {
                     auto lidx = ev.push_string_heap("body-not-run");
                     ekv.emplace_back("lifecycle", make_string(lidx));
-                    ekv.emplace_back("schema-3251", make_int(aura::orch::kAgentDenyClassIssue));
+                    (ekv.emplace_back("schema-3251", make_int(aura::orch::kAgentDenyClassIssue)),
+                     ekv.emplace_back("schema-aura-orch-k-agent-deny-class",
+                                      make_int(aura::orch::kAgentDenyClassIssue)));
                 }
                 agent_elems.push_back(build_orch_hash(ekv));
             }
@@ -6751,10 +6908,17 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
                 {"scopes-visited", make_int(static_cast<std::int64_t>(snap.scopes_visited))},
                 {"schema", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"schema-2751", make_int(aura::orch::kAgentDirectoryIssue)},
+                {"schema-aura-orch-k-agent-directory", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"schema-2588", make_int(2588)},
+                {"schema-schema-compat-x", make_int(2588)},
                 {"schema-2537", make_int(aura::orch::kAgentScopeHierarchyIssue)},
+                {"schema-aura-orch-k-agent-scope-hierarchy",
+                 make_int(aura::orch::kAgentScopeHierarchyIssue)},
                 {"schema-2083", make_int(2083)},
+                {"schema-schema-compat-k", make_int(2083)},
                 {"issue-2751", make_int(aura::orch::kAgentDirectoryIssue)},
+                {"signature-aura-orch-k-agent-directory",
+                 make_int(aura::orch::kAgentDirectoryIssue)},
                 // Issue #3925: additive name-table occupancy (no new query:*).
                 {"name-table-count", make_int(static_cast<std::int64_t>(
                                          ev.agent_names_ ? ev.agent_names_->size() : 0))},
@@ -6834,7 +6998,10 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
                 {"correlation-id", make_string(corr_idx)},
                 {"schema", make_int(aura::orch::kAgentAskIssue)},
                 {"schema-2231", make_int(aura::orch::kAgentAskIssue)},
+                {"schema-aura-orch-k-agent-ask", make_int(aura::orch::kAgentAskIssue)},
                 {"schema-2538", make_int(aura::orch::kAgentAskTypedCorrIssue)},
+                {"schema-aura-orch-k-agent-ask-typed-corr",
+                 make_int(aura::orch::kAgentAskTypedCorrIssue)},
             };
             // Issue #3940: Guard-live ask typed deny reuses recv-under-boundary.
             if (r.status == "recv-under-boundary")
@@ -6917,8 +7084,12 @@ void RegSplitParts::register_agent_reply_primitive(Evaluator& ev, AddFn& add) {
                     {"status", make_string(sidx)},
                     {"schema", make_int(aura::orch::kAgentReplyIssue)},
                     {"schema-2401", make_int(aura::orch::kAgentReplyIssue)},
+                    {"schema-aura-orch-k-agent-reply", make_int(aura::orch::kAgentReplyIssue)},
                     {"schema-2231", make_int(aura::orch::kAgentAskIssue)},
+                    {"schema-aura-orch-k-agent-ask", make_int(aura::orch::kAgentAskIssue)},
                     {"schema-2538", make_int(aura::orch::kAgentAskTypedCorrIssue)},
+                    {"schema-aura-orch-k-agent-ask-typed-corr",
+                     make_int(aura::orch::kAgentAskTypedCorrIssue)},
                     {"agent-reply-auto-handoff-wired", make_int(1)},
                 };
                 return build_orch_hash(fkv);
@@ -6973,8 +7144,13 @@ void RegSplitParts::register_agent_reply_primitive(Evaluator& ev, AddFn& add) {
                             {"status", make_string(sidx)},
                             {"schema", make_int(aura::orch::kAgentReplyIssue)},
                             {"schema-2401", make_int(aura::orch::kAgentReplyIssue)},
+                            {"schema-aura-orch-k-agent-reply",
+                             make_int(aura::orch::kAgentReplyIssue)},
                             {"schema-2231", make_int(aura::orch::kAgentAskIssue)},
+                            {"schema-aura-orch-k-agent-ask", make_int(aura::orch::kAgentAskIssue)},
                             {"schema-2538", make_int(aura::orch::kAgentAskTypedCorrIssue)},
+                            {"schema-aura-orch-k-agent-ask-typed-corr",
+                             make_int(aura::orch::kAgentAskTypedCorrIssue)},
                             {"agent-reply-auto-handoff-wired", make_int(1)},
                         };
                         add_deny_class(fkv, aura::orch::AgentDenyClass::Handoff, fail_st, 0,
@@ -7021,8 +7197,12 @@ void RegSplitParts::register_agent_reply_primitive(Evaluator& ev, AddFn& add) {
                 {"status", make_string(st_idx)},
                 {"schema", make_int(aura::orch::kAgentReplyIssue)},
                 {"schema-2401", make_int(aura::orch::kAgentReplyIssue)},
+                {"schema-aura-orch-k-agent-reply", make_int(aura::orch::kAgentReplyIssue)},
                 {"schema-2231", make_int(aura::orch::kAgentAskIssue)},
+                {"schema-aura-orch-k-agent-ask", make_int(aura::orch::kAgentAskIssue)},
                 {"schema-2538", make_int(aura::orch::kAgentAskTypedCorrIssue)},
+                {"schema-aura-orch-k-agent-ask-typed-corr",
+                 make_int(aura::orch::kAgentAskTypedCorrIssue)},
                 {"agent-reply-auto-handoff-wired", make_int(1)},
             };
             return build_orch_hash(kv);
@@ -7087,7 +7267,10 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                     {"status", make_string(sidx)},
                     {"schema", make_int(1588)},
                     {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
                     {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
+                    {"schema-aura-orch-k-agent-send-auto-handoff",
+                     make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                     {"agent-send-auto-handoff-wired", make_int(1)},
                 };
                 return build_orch_hash(fkv);
@@ -7144,8 +7327,12 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                             {"status", make_string(sidx)},
                             {"schema", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                             {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
+                            {"schema-aura-orch-k-agent-send-auto-handoff",
+                             make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                             {"schema-2011", make_int(2011)},
+                            {"schema-schema-compat-f", make_int(2011)},
                             {"schema-2663", make_int(2663)},
+                            {"schema-schema-compat-y", make_int(2663)},
                             {"agent-send-auto-handoff-wired", make_int(1)},
                         };
                         add_deny_class(fkv, aura::orch::AgentDenyClass::Handoff, fail_st, 0,
@@ -7187,7 +7374,10 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                 {"status", make_string(sidx)},
                 {"schema", make_int(1588)},
                 {"schema-2011", make_int(2011)},
+                {"schema-schema-compat-f", make_int(2011)},
                 {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
+                {"schema-aura-orch-k-agent-send-auto-handoff",
+                 make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                 {"agent-send-auto-handoff-wired", make_int(1)},
             };
             if (auto_handoff_ok)
@@ -7271,8 +7461,13 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                     {"payload", make_string(pidx)},
                     {"schema", make_int(1588)},
                     {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
                     {"schema-4026", make_int(aura::orch::kRecvProxyDeniedIssue)},
+                    {"schema-aura-orch-k-recv-proxy-denied",
+                     make_int(aura::orch::kRecvProxyDeniedIssue)},
                     {"issue-4026", make_int(aura::orch::kRecvProxyDeniedIssue)},
+                    {"signature-aura-orch-k-recv-proxy-denied",
+                     make_int(aura::orch::kRecvProxyDeniedIssue)},
                 };
                 add_deny_class(kv, aura::orch::AgentDenyClass::Other, "recv-proxy-denied", 0,
                                /*emit_retry=*/false);
@@ -7302,9 +7497,16 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                     {"payload", make_string(pidx)},
                     {"schema", make_int(1588)},
                     {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
                     {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
+                    {"schema-aura-orch-k-agent-send-auto-handoff",
+                     make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                     {"schema-3565", make_int(aura::orch::kRecvHeldRefAfterStealIssue)},
+                    {"schema-aura-orch-k-recv-held-ref-after-steal",
+                     make_int(aura::orch::kRecvHeldRefAfterStealIssue)},
                     {"issue-3565", make_int(aura::orch::kRecvHeldRefAfterStealIssue)},
+                    {"signature-aura-orch-k-recv-held-ref-after-steal",
+                     make_int(aura::orch::kRecvHeldRefAfterStealIssue)},
                 };
                 add_deny_class(kv, aura::orch::AgentDenyClass::Handoff, "handoff-required", 0,
                                /*emit_retry=*/false);
@@ -7323,10 +7525,17 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                 auto sidx = ev.push_string_heap("recv-under-boundary");
                 auto pidx = ev.push_string_heap("");
                 std::vector<std::pair<std::string, EvalValue>> kv = {
-                    {"ok", make_bool(false)},        {"empty", make_bool(false)},
-                    {"status", make_string(sidx)},   {"payload", make_string(pidx)},
-                    {"schema", make_int(1588)},      {"schema-2011", make_int(2011)},
-                    {"schema-2188", make_int(2188)}, {"schema-2347", make_int(2347)},
+                    {"ok", make_bool(false)},
+                    {"empty", make_bool(false)},
+                    {"status", make_string(sidx)},
+                    {"payload", make_string(pidx)},
+                    {"schema", make_int(1588)},
+                    {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema-2188", make_int(2188)},
+                    {"schema-schema-compat-q", make_int(2188)},
+                    {"schema-2347", make_int(2347)},
+                    {"schema-schema-compat-t", make_int(2347)},
                 };
                 add_deny_class(kv, aura::orch::AgentDenyClass::Other, "recv-under-boundary", 0,
                                /*emit_retry=*/true);
@@ -7343,6 +7552,7 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                      }()},
                     {"schema", make_int(1588)},
                     {"schema-2011", make_int(2011)},
+                    {"schema-schema-compat-f", make_int(2011)},
                 };
                 return build_orch_hash(kv);
             }
@@ -7350,7 +7560,7 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"ok", make_bool(true)},         {"empty", make_bool(false)},
                 {"payload", make_string(pidx)},  {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)},
+                {"schema-2011", make_int(2011)}, {"schema-schema-compat-f", make_int(2011)},
             };
             // Issue #4722: the delivered request carried no usable correlation
             // handle — a responder had to parse the legacy "ask:<id>:<body>"
@@ -7399,8 +7609,11 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
             {"ok", make_bool(true)},
             {"schema", make_int(1588)},
             {"schema-2008", make_int(2008)},
+            {"schema-schema-compat-e", make_int(2008)},
             {"schema-2080", make_int(2080)},
+            {"schema-schema-compat-i", make_int(2080)},
             {"schema-2540", make_int(aura::orch::kAgentMaxNoYieldIssue)},
+            {"schema-aura-orch-k-agent-max-no-yield", make_int(aura::orch::kAgentMaxNoYieldIssue)},
         };
         return build_orch_hash(kv);
     });
@@ -7428,6 +7641,7 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
             {"yielded", make_bool(yielded)},
             {"schema", make_int(aura::orch::kAgentMaxNoYieldIssue)},
             {"schema-2540", make_int(aura::orch::kAgentMaxNoYieldIssue)},
+            {"schema-aura-orch-k-agent-max-no-yield", make_int(aura::orch::kAgentMaxNoYieldIssue)},
         };
         return build_orch_hash(kv);
     });
@@ -7597,15 +7811,29 @@ void RegSplitParts::register_orch_workflow_primitives(Evaluator& ev, AddFn& add)
                 {"residual-defer", make_bool(aura::orch::residual_prefers_defer(w))},
                 {"residual-join-drain", make_bool(aura::orch::residual_prefers_join_drain(w))},
                 {"schema-3206", make_int(aura::orch::kWorkflowResidualActionIssue)},
+                {"schema-aura-orch-k-workflow-residual-action",
+                 make_int(aura::orch::kWorkflowResidualActionIssue)},
                 {"issue-3206", make_int(aura::orch::kWorkflowResidualActionIssue)},
+                {"signature-aura-orch-k-workflow-residual-action",
+                 make_int(aura::orch::kWorkflowResidualActionIssue)},
                 {"parallel-intend-kwargs-ready", make_bool(true)},
                 {"scope-watch-kwargs-ready", make_bool(true)},
                 {"schema", make_int(aura::orch::kWorkflowComposeAuraIssue)},
                 {"schema-2756", make_int(aura::orch::kWorkflowFailurePolicyIssue)},
+                {"schema-aura-orch-k-workflow-failure-policy",
+                 make_int(aura::orch::kWorkflowFailurePolicyIssue)},
                 {"issue-2756", make_int(aura::orch::kWorkflowFailurePolicyIssue)},
+                {"signature-aura-orch-k-workflow-failure-policy",
+                 make_int(aura::orch::kWorkflowFailurePolicyIssue)},
                 {"schema-2843", make_int(aura::orch::kWorkflowComposeAuraIssue)},
+                {"schema-aura-orch-k-workflow-compose-aura",
+                 make_int(aura::orch::kWorkflowComposeAuraIssue)},
                 {"issue-2843", make_int(aura::orch::kWorkflowComposeAuraIssue)},
+                {"signature-aura-orch-k-workflow-compose-aura",
+                 make_int(aura::orch::kWorkflowComposeAuraIssue)},
                 {"schema-2539", make_int(aura::orch::kFailurePolicyBridgeIssue)},
+                {"schema-aura-orch-k-failure-policy-bridge",
+                 make_int(aura::orch::kFailurePolicyBridgeIssue)},
                 {"wired", make_int(1)},
             };
             return build_orch_hash(kv);
@@ -8171,9 +8399,16 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
          make_int(static_cast<std::int64_t>(batch == FP::RetryN ? max_retries : 0))},
         {"schema", make_int(aura::orch::kWorkflowApplySugarIssue)},
         {"schema-2852", make_int(aura::orch::kWorkflowApplySugarIssue)},
+        {"schema-aura-orch-k-workflow-apply-sugar", make_int(aura::orch::kWorkflowApplySugarIssue)},
         {"schema-3206", make_int(aura::orch::kWorkflowResidualActionIssue)},
+        {"schema-aura-orch-k-workflow-residual-action",
+         make_int(aura::orch::kWorkflowResidualActionIssue)},
         {"schema-3495", make_int(aura::orch::kSuperviseBatchApplyIssue)},
+        {"schema-aura-orch-k-supervise-batch-apply",
+         make_int(aura::orch::kSuperviseBatchApplyIssue)},
         {"issue-3495", make_int(aura::orch::kSuperviseBatchApplyIssue)},
+        {"signature-aura-orch-k-supervise-batch-apply",
+         make_int(aura::orch::kSuperviseBatchApplyIssue)},
         // Issue #3803: additive isolation-level / region-key-missing
         // on workflow hash (no new query key).
         {"isolation-level", push_str(iso_cstr)},
@@ -8184,9 +8419,17 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
         {"distinct-region-keys",
          make_int(static_cast<std::int64_t>(wf_iso.decision.distinct_nonzero_region_keys))},
         {"schema-3803", make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)},
+        {"schema-aura-orch-k-agent-scope-region-key-isolation",
+         make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)},
         {"issue-3803", make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)},
+        {"signature-aura-orch-k-agent-scope-region-key-isolation",
+         make_int(aura::orch::kAgentScopeRegionKeyIsolationIssue)},
         {"schema-4000", make_int(aura::orch::kSuperviseBatchRegionKeysIssue)},
+        {"schema-aura-orch-k-supervise-batch-region-keys",
+         make_int(aura::orch::kSuperviseBatchRegionKeysIssue)},
         {"issue-4000", make_int(aura::orch::kSuperviseBatchRegionKeysIssue)},
+        {"signature-aura-orch-k-supervise-batch-region-keys",
+         make_int(aura::orch::kSuperviseBatchRegionKeysIssue)},
         // Issue #4050: supervision outcome (additive keys, no new
         // query key). scope-stalled counts one-shot supervise slots
         // routed through the Closed arm with a live restartable spec;
@@ -8198,7 +8441,11 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
         {"restart-deferred-body-live",
          make_int(static_cast<std::int64_t>(r.restart_deferred_body_live))},
         {"schema-4050", make_int(aura::orch::kSuperviseBatchScopeJoinIssue)},
+        {"schema-aura-orch-k-supervise-batch-scope-join",
+         make_int(aura::orch::kSuperviseBatchScopeJoinIssue)},
         {"issue-4050", make_int(aura::orch::kSuperviseBatchScopeJoinIssue)},
+        {"signature-aura-orch-k-supervise-batch-scope-join",
+         make_int(aura::orch::kSuperviseBatchScopeJoinIssue)},
     };
     return build_orch_hash(kv);
 }
@@ -8498,6 +8745,7 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
             {"stop-on-fail", make_bool(stop_on_fail)},
             {"residual-observed", make_bool(stage_residual)},
             {"schema-2974", make_int(aura::orch::kWorkflowRunIssue)},
+            {"schema-aura-orch-k-workflow-run", make_int(aura::orch::kWorkflowRunIssue)},
         };
         stage_out.push_back(build_orch_hash(skv));
 
@@ -8527,9 +8775,14 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
         {"residual-action", residual_action_ev},
         {"schema", make_int(aura::orch::kWorkflowRunIssue)},
         {"schema-2974", make_int(aura::orch::kWorkflowRunIssue)},
+        {"schema-aura-orch-k-workflow-run", make_int(aura::orch::kWorkflowRunIssue)},
         {"issue-2974", make_int(aura::orch::kWorkflowRunIssue)},
+        {"signature-aura-orch-k-workflow-run", make_int(aura::orch::kWorkflowRunIssue)},
         {"schema-2852", make_int(aura::orch::kWorkflowApplySugarIssue)},
+        {"schema-aura-orch-k-workflow-apply-sugar", make_int(aura::orch::kWorkflowApplySugarIssue)},
         {"schema-2756", make_int(aura::orch::kWorkflowFailurePolicyIssue)},
+        {"schema-aura-orch-k-workflow-failure-policy",
+         make_int(aura::orch::kWorkflowFailurePolicyIssue)},
     };
     return build_orch_hash(kv);
 }
@@ -8561,7 +8814,7 @@ void RegSplitParts::register_orch_stats_primitives(Evaluator& ev, AddFn& add) {
             // planned=256 → cap 512 already dropped tail sentinels
             // (#3208/#3220/#3250); raise when appending. Soft/Off extra
             // cost is one force-cap load. No second metrics bus.
-            constexpr std::size_t kOrchModuleStatsPlannedKeys = 512;
+            constexpr std::size_t kOrchModuleStatsPlannedKeys = 576;
             auto* ht = FlatHashTable::create(query_hash_capacity_for(kOrchModuleStatsPlannedKeys));
             if (!ht)
                 return make_void();
@@ -8609,7 +8862,8 @@ void RegSplitParts::orch_module_stats_part1(
               static_cast<std::int64_t>(std::max(steal_prov, cm_steal)));
     insert_kv("linear-violation-prevented-total",
               static_cast<std::int64_t>(std::max(linear_prev, cm_lin)));
-    insert_kv("schema-1879", 1879);
+    (insert_kv("schema-1879", 1879),
+     insert_kv("schema-linear-violation-prevented-total-compat", 1879));
     insert_kv("provenance-mandate-wired", 1);
     // Issue #1880: ResourceQuota orch rejects (mirror process quota).
     insert_kv(
@@ -8621,14 +8875,15 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv("agent-body-try-acquire-ok",
               static_cast<std::int64_t>(
                   os.agent_body_try_acquire_ok_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-1880", 1880);
+    (insert_kv("schema-1880", 1880), insert_kv("schema-marker-compat-a", 1880));
     // Issue #3014: per-handle body try_acquire reject (join hash).
-    insert_kv("schema-3014", 3014);
-    insert_kv("issue-3014", 3014);
+    (insert_kv("schema-3014", 3014), insert_kv("schema-body-acquire-rejected-compat", 3014));
+    (insert_kv("issue-3014", 3014), insert_kv("signature-body-acquire-rejected-compat", 3014));
     insert_kv("body-acquire-rejected-wired", 1);
     // Issue #3015: production AgentScope bp_scope_id inherit.
-    insert_kv("schema-3015", 3015);
-    insert_kv("issue-3015", 3015);
+    (insert_kv("schema-3015", 3015), insert_kv("schema-body-acquire-rejected-wired-compat", 3015));
+    (insert_kv("issue-3015", 3015),
+     insert_kv("signature-body-acquire-rejected-wired-compat", 3015));
     insert_kv("bp-scope-inherit-wired", 1);
     insert_kv("spawn-bp-scope-inherited-total",
               static_cast<std::int64_t>(
@@ -8653,8 +8908,10 @@ void RegSplitParts::orch_module_stats_part1(
               static_cast<std::int64_t>(
                   os.orch_agent_boundary_skip_pure_total.load(std::memory_order_relaxed)));
     insert_kv("orch-agent-soft-boundary-wired", 1);
-    insert_kv("schema-2118", 2118);
-    insert_kv("issue-2118", 2118);
+    (insert_kv("schema-2118", 2118),
+     insert_kv("schema-orch-agent-soft-boundary-wired-compat", 2118));
+    (insert_kv("issue-2118", 2118),
+     insert_kv("signature-orch-agent-soft-boundary-wired-compat", 2118));
     // Issue #2163: parallel-intend :pure #t metrics.
     insert_kv(
         "pure-parallel-batches-total",
@@ -8668,8 +8925,8 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv(
         "pure-fallback-locked-total",
         static_cast<std::int64_t>(os.pure_fallback_locked_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2163", 2163);
-    insert_kv("issue-2163", 2163);
+    (insert_kv("schema-2163", 2163), insert_kv("schema-schema-compat-o", 2163));
+    (insert_kv("issue-2163", 2163), insert_kv("signature-pure-fallback-locked-total-compat", 2163));
     // Issue #2746: parallel-intend region concurrent (#2724 integration).
     insert_kv(
         "parallel-region-concurrent-batches-total",
@@ -8680,15 +8937,20 @@ void RegSplitParts::orch_module_stats_part1(
               static_cast<std::int64_t>(
                   aura::serve::parallel_orch::g_parallel_orch_stats.region_keys_supplied_total.load(
                       std::memory_order_relaxed)));
-    insert_kv("schema-2746", 2746);
-    insert_kv("issue-2746", 2746);
+    (insert_kv("schema-2746", 2746), insert_kv("schema-schema-compat-aa", 2746));
+    (insert_kv("issue-2746", 2746),
+     insert_kv("signature-parallel-region-keys-supplied-total-compat", 2746));
     // Issue #3243: production missing-keys Serialized observe.
     insert_kv("parallel-region-key-missing-serialized-total",
               static_cast<std::int64_t>(
                   aura::serve::parallel_orch::g_parallel_orch_stats
                       .region_key_missing_serialized_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3243", aura::serve::parallel_orch::kParallelRegionKeyMissingIssue);
-    insert_kv("issue-3243", aura::serve::parallel_orch::kParallelRegionKeyMissingIssue);
+    (insert_kv("schema-3243", aura::serve::parallel_orch::kParallelRegionKeyMissingIssue),
+     insert_kv("schema-aura-serve-parallel-orch-k-parallel-region-key-missing",
+               aura::serve::parallel_orch::kParallelRegionKeyMissingIssue));
+    (insert_kv("issue-3243", aura::serve::parallel_orch::kParallelRegionKeyMissingIssue),
+     insert_kv("signature-aura-serve-parallel-orch-k-parallel-region-key-missing",
+               aura::serve::parallel_orch::kParallelRegionKeyMissingIssue));
     // Issue #2589: unify parallel_intend residual/reclaim into the
     // orch-module-stats facade so agents/dashboards query one
     // surface for cancel-storm health. Source of truth stays
@@ -8714,8 +8976,8 @@ void RegSplitParts::orch_module_stats_part1(
     // (no mirror atomics on OrchModuleStats side).
     insert_kv("parallel-join-drain-source", static_cast<std::int64_t>(0));
     insert_kv("orch-obs-facade-unified-2589", 1);
-    insert_kv("schema-2589", 2589);
-    insert_kv("issue-2589", 2589);
+    (insert_kv("schema-2589", 2589), insert_kv("schema-parallel-join-drain-source-compat", 2589));
+    (insert_kv("issue-2589", 2589), insert_kv("signature-parallel-join-drain-source-compat", 2589));
     // Issue #1881: unified orch health (agent + mailbox + parallel mirrors).
     // New query:orch-*-stats names are frozen; fold into this hash instead.
     insert_kv("agents-active",
@@ -8732,8 +8994,10 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv("spawn-quota-reject-leak-detect-total",
               static_cast<std::int64_t>(
                   os.spawn_quota_reject_leak_detect_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2155", aura::orch::kSpawnQuotaNoLeakIssue);
-    insert_kv("issue-2155", aura::orch::kSpawnQuotaNoLeakIssue);
+    (insert_kv("schema-2155", aura::orch::kSpawnQuotaNoLeakIssue),
+     insert_kv("schema-aura-orch-k-spawn-quota-no-leak", aura::orch::kSpawnQuotaNoLeakIssue));
+    (insert_kv("issue-2155", aura::orch::kSpawnQuotaNoLeakIssue),
+     insert_kv("signature-aura-orch-k-spawn-quota-no-leak", aura::orch::kSpawnQuotaNoLeakIssue));
     insert_kv("spawn-quota-no-leak-wired", 1);
     insert_kv("send-backpressure", static_cast<std::int64_t>(
                                        os.send_backpressure_total.load(std::memory_order_relaxed)));
@@ -8759,18 +9023,29 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv("spawn-bp-scope-overflow-total",
               static_cast<std::int64_t>(
                   os.spawn_bp_scope_overflow_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2633", aura::orch::kMailboxBpScopeGaugeIssue);
-    insert_kv("issue-2633", aura::orch::kMailboxBpScopeGaugeIssue);
+    (insert_kv("schema-2633", aura::orch::kMailboxBpScopeGaugeIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-scope-gauge", aura::orch::kMailboxBpScopeGaugeIssue));
+    (insert_kv("issue-2633", aura::orch::kMailboxBpScopeGaugeIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-scope-gauge",
+               aura::orch::kMailboxBpScopeGaugeIssue));
     // Issue #2778: scope BP map lifecycle (erase/reset/LRU) — additive.
     insert_kv("scope-bp-map-size",
               static_cast<std::int64_t>(aura::orch::scope_bp_map_size_for_test()));
-    insert_kv("schema-2778", aura::orch::kMailboxBpScopeMapLifecycleIssue);
-    insert_kv("issue-2778", aura::orch::kMailboxBpScopeMapLifecycleIssue);
+    (insert_kv("schema-2778", aura::orch::kMailboxBpScopeMapLifecycleIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-scope-map-lifecycle",
+               aura::orch::kMailboxBpScopeMapLifecycleIssue));
+    (insert_kv("issue-2778", aura::orch::kMailboxBpScopeMapLifecycleIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-scope-map-lifecycle",
+               aura::orch::kMailboxBpScopeMapLifecycleIssue));
     insert_kv("scope-bp-map-lifecycle-wired", 1);
     // Issue #3337: production Scope dtor erase + no live-tenant
     // LRU-evict at cap. Additive; schema-2778/3127 keys unchanged.
-    insert_kv("schema-3337", aura::orch::kMailboxBpScopeOverflowTeardownIssue);
-    insert_kv("issue-3337", aura::orch::kMailboxBpScopeOverflowTeardownIssue);
+    (insert_kv("schema-3337", aura::orch::kMailboxBpScopeOverflowTeardownIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-scope-overflow-teardown",
+               aura::orch::kMailboxBpScopeOverflowTeardownIssue));
+    (insert_kv("issue-3337", aura::orch::kMailboxBpScopeOverflowTeardownIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-scope-overflow-teardown",
+               aura::orch::kMailboxBpScopeOverflowTeardownIssue));
     insert_kv("scope-bp-overflow-teardown-wired", 1);
     insert_kv("scope-bp-gauge-teardown-erase-total",
               static_cast<std::int64_t>(
@@ -8779,8 +9054,12 @@ void RegSplitParts::orch_module_stats_part1(
     // overflow.recent crosstalk). Keep spawn-bp-scope-overflow-*
     // keys; Agents distinguish via deny-detail
     // mailbox-bp-scope-overflow vs scope-local mailbox-bp.
-    insert_kv("schema-3804", aura::orch::kMailboxBpScopeOverflowCohortIssue);
-    insert_kv("issue-3804", aura::orch::kMailboxBpScopeOverflowCohortIssue);
+    (insert_kv("schema-3804", aura::orch::kMailboxBpScopeOverflowCohortIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-scope-overflow-cohort",
+               aura::orch::kMailboxBpScopeOverflowCohortIssue));
+    (insert_kv("issue-3804", aura::orch::kMailboxBpScopeOverflowCohortIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-scope-overflow-cohort",
+               aura::orch::kMailboxBpScopeOverflowCohortIssue));
     insert_kv("scope-bp-overflow-cohort-wired", 1);
     // Issue #3632: sender attribution sketch — additive bp-hot-sender
     // rows (top scopes by recent, each with its top sender slot).
@@ -8797,8 +9076,8 @@ void RegSplitParts::orch_module_stats_part1(
             insert_kv(("bp-hot-sender[" + std::to_string(i) + "-bp]").c_str(),
                       static_cast<std::int64_t>(row.top_sender_bp[0]));
         }
-        insert_kv("schema-3632", 3632);
-        insert_kv("issue-3632", 3632);
+        (insert_kv("schema-3632", 3632), insert_kv("schema-bp-hot-sender-scopes-compat", 3632));
+        (insert_kv("issue-3632", 3632), insert_kv("signature-bp-hot-sender-scopes-compat", 3632));
     }
     // Issue #2779: resume fence fail aggregate (#2677 triple fence)
     // facade on orch-module-stats so agents query one surface for
@@ -8813,16 +9092,26 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv("layout-stamp-resume-mismatch-total",
               static_cast<std::int64_t>(aura::serve::Fiber::layout_stamp_resume_mismatch_total()));
     insert_kv("resume-fence-fail-wired", 1);
-    insert_kv("schema-2779", aura::serve::kResumeFenceFailAggregateIssue);
-    insert_kv("issue-2779", aura::serve::kResumeFenceFailAggregateIssue);
+    (insert_kv("schema-2779", aura::serve::kResumeFenceFailAggregateIssue),
+     insert_kv("schema-aura-serve-k-resume-fence-fail-aggregate",
+               aura::serve::kResumeFenceFailAggregateIssue));
+    (insert_kv("issue-2779", aura::serve::kResumeFenceFailAggregateIssue),
+     insert_kv("signature-aura-serve-k-resume-fence-fail-aggregate",
+               aura::serve::kResumeFenceFailAggregateIssue));
     // Issue #2780: scope BP decay race fix wired sentinel (note +
     // decay serialize under g_scope_bp_map_mtx; skip active last_event).
-    insert_kv("schema-2780", aura::orch::kMailboxBpScopeDecayRaceIssue);
-    insert_kv("issue-2780", aura::orch::kMailboxBpScopeDecayRaceIssue);
+    (insert_kv("schema-2780", aura::orch::kMailboxBpScopeDecayRaceIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-scope-decay-race",
+               aura::orch::kMailboxBpScopeDecayRaceIssue));
+    (insert_kv("issue-2780", aura::orch::kMailboxBpScopeDecayRaceIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-scope-decay-race",
+               aura::orch::kMailboxBpScopeDecayRaceIssue));
     insert_kv("scope-bp-decay-race-wired", 1);
     // Issue #2228: schema lineage (preserved by #2398).
-    insert_kv("schema-2228", aura::orch::kMailboxBpAdmitIssue);
-    insert_kv("issue-2228", aura::orch::kMailboxBpAdmitIssue);
+    (insert_kv("schema-2228", aura::orch::kMailboxBpAdmitIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-admit", aura::orch::kMailboxBpAdmitIssue));
+    (insert_kv("issue-2228", aura::orch::kMailboxBpAdmitIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-admit", aura::orch::kMailboxBpAdmitIssue));
     // Issue #2398: quiet-period window for mailbox_bp_recent_total
 }
 
@@ -8844,52 +9133,83 @@ void RegSplitParts::orch_module_stats_part2(
     // so Agents can distinguish env override vs default-on mild gate.
     insert_kv("mailbox-bp-admit-threshold-default",
               static_cast<std::int64_t>(aura::orch::kMailboxBpAdmitThresholdDefault));
-    insert_kv("schema-2535", aura::orch::kMailboxBpAdmitDefaultOnIssue);
-    insert_kv("issue-2535", aura::orch::kMailboxBpAdmitDefaultOnIssue);
+    (insert_kv("schema-2535", aura::orch::kMailboxBpAdmitDefaultOnIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-admit-default-on",
+               aura::orch::kMailboxBpAdmitDefaultOnIssue));
+    (insert_kv("issue-2535", aura::orch::kMailboxBpAdmitDefaultOnIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-admit-default-on",
+               aura::orch::kMailboxBpAdmitDefaultOnIssue));
     insert_kv("mailbox-bp-admit-default-on-wired", 1);
-    insert_kv("schema-2398", aura::orch::kMailboxBpRecentWindowIssue);
-    insert_kv("issue-2398", aura::orch::kMailboxBpRecentWindowIssue);
+    (insert_kv("schema-2398", aura::orch::kMailboxBpRecentWindowIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-recent-window",
+               aura::orch::kMailboxBpRecentWindowIssue));
+    (insert_kv("issue-2398", aura::orch::kMailboxBpRecentWindowIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-recent-window",
+               aura::orch::kMailboxBpRecentWindowIssue));
     insert_kv("mailbox-bp-decay-wired", 1);
-    insert_kv("schema-3566", aura::orch::kMailboxBpScopeNoteDecayIssue);
-    insert_kv("issue-3566", aura::orch::kMailboxBpScopeNoteDecayIssue);
+    (insert_kv("schema-3566", aura::orch::kMailboxBpScopeNoteDecayIssue),
+     insert_kv("schema-aura-orch-k-mailbox-bp-scope-note-decay",
+               aura::orch::kMailboxBpScopeNoteDecayIssue));
+    (insert_kv("issue-3566", aura::orch::kMailboxBpScopeNoteDecayIssue),
+     insert_kv("signature-aura-orch-k-mailbox-bp-scope-note-decay",
+               aura::orch::kMailboxBpScopeNoteDecayIssue));
     // Issue #2399: AgentScope concurrent misuse detection (metric path;
     // optional AURA_AGENT_SCOPE_CONCURRENT_ABORT=1 hard abort). Additive.
     insert_kv("agent-scope-concurrent-misuse-total",
               static_cast<std::int64_t>(
                   os.agent_scope_concurrent_misuse_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2399", aura::orch::kAgentScopeConcurrentMisuseIssue);
-    insert_kv("issue-2399", aura::orch::kAgentScopeConcurrentMisuseIssue);
+    (insert_kv("schema-2399", aura::orch::kAgentScopeConcurrentMisuseIssue),
+     insert_kv("schema-aura-orch-k-agent-scope-concurrent-misuse",
+               aura::orch::kAgentScopeConcurrentMisuseIssue));
+    (insert_kv("issue-2399", aura::orch::kAgentScopeConcurrentMisuseIssue),
+     insert_kv("signature-aura-orch-k-agent-scope-concurrent-misuse",
+               aura::orch::kAgentScopeConcurrentMisuseIssue));
     insert_kv("agent-scope-concurrent-detect-wired", 1);
     // Issue #2976: opt-in MutexGuarded enter counter. Additive —
     // SingleOwner misuse keys above unchanged (AC1 / AC4).
     insert_kv("agent-scope-mutex-guarded-enter-total",
               static_cast<std::int64_t>(
                   os.agent_scope_mutex_guarded_enter_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2976", aura::orch::kAgentScopeConcurrencyIssue);
-    insert_kv("issue-2976", aura::orch::kAgentScopeConcurrencyIssue);
+    (insert_kv("schema-2976", aura::orch::kAgentScopeConcurrencyIssue),
+     insert_kv("schema-aura-orch-k-agent-scope-concurrency",
+               aura::orch::kAgentScopeConcurrencyIssue));
+    (insert_kv("issue-2976", aura::orch::kAgentScopeConcurrencyIssue),
+     insert_kv("signature-aura-orch-k-agent-scope-concurrency",
+               aura::orch::kAgentScopeConcurrencyIssue));
     insert_kv("agent-scope-concurrency-wired", 1);
     // Issue #2946: production concurrent hard deny face.
     insert_kv("agent-scope-concurrent-hard-deny-total",
               static_cast<std::int64_t>(
                   os.agent_scope_concurrent_hard_deny_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2946", aura::orch::kAgentScopeConcurrentHardDenyIssue);
-    insert_kv("issue-2946", aura::orch::kAgentScopeConcurrentHardDenyIssue);
+    (insert_kv("schema-2946", aura::orch::kAgentScopeConcurrentHardDenyIssue),
+     insert_kv("schema-aura-orch-k-agent-scope-concurrent-hard-deny",
+               aura::orch::kAgentScopeConcurrentHardDenyIssue));
+    (insert_kv("issue-2946", aura::orch::kAgentScopeConcurrentHardDenyIssue),
+     insert_kv("signature-aura-orch-k-agent-scope-concurrent-hard-deny",
+               aura::orch::kAgentScopeConcurrentHardDenyIssue));
     insert_kv("agent-scope-concurrent-hard-deny-wired", 1);
     // Issue #2777: directory_snapshot concurrent enter (read-path
     // residual of #2399). Additive; distinct from misuse_total.
     insert_kv("directory-snapshot-concurrent-total",
               static_cast<std::int64_t>(
                   os.directory_snapshot_concurrent_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2777", aura::orch::kAgentScopeReadGuardIssue);
-    insert_kv("issue-2777", aura::orch::kAgentScopeReadGuardIssue);
+    (insert_kv("schema-2777", aura::orch::kAgentScopeReadGuardIssue),
+     insert_kv("schema-aura-orch-k-agent-scope-read-guard", aura::orch::kAgentScopeReadGuardIssue));
+    (insert_kv("issue-2777", aura::orch::kAgentScopeReadGuardIssue),
+     insert_kv("signature-aura-orch-k-agent-scope-read-guard",
+               aura::orch::kAgentScopeReadGuardIssue));
     insert_kv("agent-scope-read-guard-wired", 1);
     // Issue #2781: hierarchy cancel_all unlocked child walk
     // (no per-child ScopeEnterGuard false-positive misuse).
     insert_kv("agent-scope-hierarchy-cancel-total",
               static_cast<std::int64_t>(
                   os.agent_scope_hierarchy_cancel_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2781", aura::orch::kAgentScopeHierarchyCancelIssue);
-    insert_kv("issue-2781", aura::orch::kAgentScopeHierarchyCancelIssue);
+    (insert_kv("schema-2781", aura::orch::kAgentScopeHierarchyCancelIssue),
+     insert_kv("schema-aura-orch-k-agent-scope-hierarchy-cancel",
+               aura::orch::kAgentScopeHierarchyCancelIssue));
+    (insert_kv("issue-2781", aura::orch::kAgentScopeHierarchyCancelIssue),
+     insert_kv("signature-aura-orch-k-agent-scope-hierarchy-cancel",
+               aura::orch::kAgentScopeHierarchyCancelIssue));
     insert_kv("agent-scope-hierarchy-cancel-wired", 1);
     // Issue #2782: AgentScope Scheduler lifetime (observer + fail-closed).
     insert_kv("agent-scope-scheduler-invalidated-total",
@@ -8898,8 +9218,12 @@ void RegSplitParts::orch_module_stats_part2(
     insert_kv("agent-scope-scheduler-dangling-total",
               static_cast<std::int64_t>(
                   os.agent_scope_scheduler_dangling_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2782", aura::orch::kAgentScopeSchedulerLifetimeIssue);
-    insert_kv("issue-2782", aura::orch::kAgentScopeSchedulerLifetimeIssue);
+    (insert_kv("schema-2782", aura::orch::kAgentScopeSchedulerLifetimeIssue),
+     insert_kv("schema-aura-orch-k-agent-scope-scheduler-lifetime",
+               aura::orch::kAgentScopeSchedulerLifetimeIssue));
+    (insert_kv("issue-2782", aura::orch::kAgentScopeSchedulerLifetimeIssue),
+     insert_kv("signature-aura-orch-k-agent-scope-scheduler-lifetime",
+               aura::orch::kAgentScopeSchedulerLifetimeIssue));
     insert_kv("agent-scope-scheduler-lifetime-wired", 1);
     // Issue #2231 / #2401 / #2538: agent-ask + agent-reply metrics (additive).
     insert_kv("agent-ask-total",
@@ -8916,12 +9240,18 @@ void RegSplitParts::orch_module_stats_part2(
         static_cast<std::int64_t>(os.agent_ask_typed_match_total.load(std::memory_order_relaxed)));
     insert_kv("agent-reply-typed-total", static_cast<std::int64_t>(os.agent_reply_typed_total.load(
                                              std::memory_order_relaxed)));
-    insert_kv("schema-2231", aura::orch::kAgentAskIssue);
-    insert_kv("issue-2231", aura::orch::kAgentAskIssue);
-    insert_kv("schema-2401", aura::orch::kAgentReplyIssue);
-    insert_kv("issue-2401", aura::orch::kAgentReplyIssue);
-    insert_kv("schema-2538", aura::orch::kAgentAskTypedCorrIssue);
-    insert_kv("issue-2538", aura::orch::kAgentAskTypedCorrIssue);
+    (insert_kv("schema-2231", aura::orch::kAgentAskIssue),
+     insert_kv("schema-aura-orch-k-agent-ask", aura::orch::kAgentAskIssue));
+    (insert_kv("issue-2231", aura::orch::kAgentAskIssue),
+     insert_kv("signature-aura-orch-k-agent-ask", aura::orch::kAgentAskIssue));
+    (insert_kv("schema-2401", aura::orch::kAgentReplyIssue),
+     insert_kv("schema-aura-orch-k-agent-reply", aura::orch::kAgentReplyIssue));
+    (insert_kv("issue-2401", aura::orch::kAgentReplyIssue),
+     insert_kv("signature-aura-orch-k-agent-reply", aura::orch::kAgentReplyIssue));
+    (insert_kv("schema-2538", aura::orch::kAgentAskTypedCorrIssue),
+     insert_kv("schema-aura-orch-k-agent-ask-typed-corr", aura::orch::kAgentAskTypedCorrIssue));
+    (insert_kv("issue-2538", aura::orch::kAgentAskTypedCorrIssue),
+     insert_kv("signature-aura-orch-k-agent-ask-typed-corr", aura::orch::kAgentAskTypedCorrIssue));
     insert_kv("agent-ask-typed-corr-wired", 1);
     insert_kv("agent-reply-wired", 1);
     insert_kv("send-closed",
@@ -8934,8 +9264,12 @@ void RegSplitParts::orch_module_stats_part2(
     insert_kv("agent-send-handoff-fail-total",
               static_cast<std::int64_t>(
                   os.agent_send_handoff_fail_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2848", aura::orch::kAgentSendAutoHandoffIssue);
-    insert_kv("issue-2848", aura::orch::kAgentSendAutoHandoffIssue);
+    (insert_kv("schema-2848", aura::orch::kAgentSendAutoHandoffIssue),
+     insert_kv("schema-aura-orch-k-agent-send-auto-handoff",
+               aura::orch::kAgentSendAutoHandoffIssue));
+    (insert_kv("issue-2848", aura::orch::kAgentSendAutoHandoffIssue),
+     insert_kv("signature-aura-orch-k-agent-send-auto-handoff",
+               aura::orch::kAgentSendAutoHandoffIssue));
     insert_kv("agent-send-auto-handoff-wired", 1);
     // Issue #2884: C++ helper agent_send_safe unifies the contract
     // split between (a) the Aura prim (orch:agent-send, #2848) and
@@ -8947,8 +9281,10 @@ void RegSplitParts::orch_module_stats_part2(
     // per AC5.
     {
         using aura::orch::kAgentSendAutoHandoffIssue;
-        insert_kv("schema-2884", 2884);
-        insert_kv("issue-2884", 2884);
+        (insert_kv("schema-2884", 2884),
+         insert_kv("schema-agent-send-auto-handoff-wired-compat", 2884));
+        (insert_kv("issue-2884", 2884),
+         insert_kv("signature-agent-send-auto-handoff-wired-compat", 2884));
         insert_kv("agent-send-safe-wired", 1);
         insert_kv("agent-send-safe-total", static_cast<std::int64_t>(os.agent_send_safe_total.load(
                                                std::memory_order_relaxed)));
@@ -8960,22 +9296,30 @@ void RegSplitParts::orch_module_stats_part2(
     // (same typed fail as agent_send_safe). Reuses existing
     // agent_send_safe_handoff_required_total / handoff_fail counters.
     {
-        insert_kv("schema-3013", 3013);
-        insert_kv("issue-3013", 3013);
+        (insert_kv("schema-3013", 3013),
+         insert_kv("schema-agent-send-safe-handoff-required-total-compat", 3013));
+        (insert_kv("issue-3013", 3013),
+         insert_kv("signature-agent-send-safe-handoff-required-total-compat", 3013));
         insert_kv("agent-send-handoff-required-wired", 1);
     }
     // Issue #3212: mailbox->push / broadcast_fanout unstamped
     // held_ref aligned to HandoffRequired (same typed fail).
     {
-        insert_kv("schema-3212", 3212);
-        insert_kv("issue-3212", 3212);
+        (insert_kv("schema-3212", 3212),
+         insert_kv("schema-agent-send-handoff-required-wired-compat", 3212));
+        (insert_kv("issue-3212", 3212),
+         insert_kv("signature-agent-send-handoff-required-wired-compat", 3212));
         insert_kv("mailbox-handoff-required-wired", 1);
     }
     // Issue #3336: production C++ send preference — agent_send_safe
     // or `// orch-raw-send-ok`. Additive; schema-3013/3212 unchanged.
     {
-        insert_kv("schema-3336", aura::orch::kAgentSendSafePreferenceIssue);
-        insert_kv("issue-3336", aura::orch::kAgentSendSafePreferenceIssue);
+        (insert_kv("schema-3336", aura::orch::kAgentSendSafePreferenceIssue),
+         insert_kv("schema-aura-orch-k-agent-send-safe-preference",
+                   aura::orch::kAgentSendSafePreferenceIssue));
+        (insert_kv("issue-3336", aura::orch::kAgentSendSafePreferenceIssue),
+         insert_kv("signature-aura-orch-k-agent-send-safe-preference",
+                   aura::orch::kAgentSendSafePreferenceIssue));
         insert_kv("agent-send-safe-preference-wired", 1);
         insert_kv("agent-send-raw-held-ref-total",
                   static_cast<std::int64_t>(
@@ -9008,7 +9352,7 @@ void RegSplitParts::orch_module_stats_part2(
     insert_kv("mailbox-priority-high", static_cast<std::int64_t>(mph));
     insert_kv("mailbox-recv-waits", static_cast<std::int64_t>(mw));
     insert_kv("mailbox-linear-violations", static_cast<std::int64_t>(mlv));
-    insert_kv("schema-2010", 2010);
+    (insert_kv("schema-2010", 2010), insert_kv("schema-mailbox-linear-violations-compat", 2010));
     // Parallel submodule (prefix parallel-*)
     using namespace aura::serve::parallel_orch;
     std::uint64_t pb = 0, ps = 0, pj = 0, pok = 0, perr = 0, pff = 0, pto = 0, pmb = 0, pqr = 0,
@@ -9039,7 +9383,7 @@ void RegSplitParts::orch_module_stats_part2(
             health = 0;
     }
     insert_kv("health-score", health);
-    insert_kv("schema-1881", 1881);
+    (insert_kv("schema-1881", 1881), insert_kv("schema-health-score-compat", 1881));
     insert_kv("agent-stats-wired", 1);    // alias for query:orch-agent-stats intent
     insert_kv("mailbox-stats-wired", 1);  // alias for query:orch-mailbox-stats intent
     insert_kv("parallel-stats-wired", 1); // alias for query:orch-parallel-stats intent
@@ -9064,14 +9408,18 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv(
         "keepalive-helpers-spawned",
         static_cast<std::int64_t>(os.keepalive_helpers_spawned.load(std::memory_order_relaxed)));
-    insert_kv("schema-2008", 2008);
+    (insert_kv("schema-2008", 2008), insert_kv("schema-schema-compat-e", 2008));
     insert_kv("keepalive-wired", 1);
     // Issue #2159: fiber-native keepalive helper (no detached host thread).
     insert_kv("keepalive-helpers-joined-total",
               static_cast<std::int64_t>(
                   os.keepalive_helpers_joined_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2159", aura::orch::kFiberNativeKeepaliveIssue);
-    insert_kv("issue-2159", aura::orch::kFiberNativeKeepaliveIssue);
+    (insert_kv("schema-2159", aura::orch::kFiberNativeKeepaliveIssue),
+     insert_kv("schema-aura-orch-k-fiber-native-keepalive",
+               aura::orch::kFiberNativeKeepaliveIssue));
+    (insert_kv("issue-2159", aura::orch::kFiberNativeKeepaliveIssue),
+     insert_kv("signature-aura-orch-k-fiber-native-keepalive",
+               aura::orch::kFiberNativeKeepaliveIssue));
     insert_kv("fiber-native-keepalive-wired", 1);
     // Issue #2783: keepalive helper vs body hard-reclaim.
     insert_kv("keepalive-helper-reclaim-exit-total",
@@ -9080,8 +9428,12 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("keepalive-helper-orphan-total",
               static_cast<std::int64_t>(
                   os.keepalive_helper_orphan_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2783", aura::orch::kKeepaliveHelperReclaimIssue);
-    insert_kv("issue-2783", aura::orch::kKeepaliveHelperReclaimIssue);
+    (insert_kv("schema-2783", aura::orch::kKeepaliveHelperReclaimIssue),
+     insert_kv("schema-aura-orch-k-keepalive-helper-reclaim",
+               aura::orch::kKeepaliveHelperReclaimIssue));
+    (insert_kv("issue-2783", aura::orch::kKeepaliveHelperReclaimIssue),
+     insert_kv("signature-aura-orch-k-keepalive-helper-reclaim",
+               aura::orch::kKeepaliveHelperReclaimIssue));
     insert_kv("keepalive-helper-reclaim-wired", 1);
     // Issue #2229: supervision policy metrics (RestartN path).
     // Bumped by AgentScope::watch_all(stall_timeout_ms,
@@ -9098,28 +9450,33 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("agent-consecutive-stall-total",
               static_cast<std::int64_t>(
                   os.agent_consecutive_stall_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2229", 2229);
-    insert_kv("issue-2229", 2229);
+    (insert_kv("schema-2229", 2229), insert_kv("schema-schema-compat-s", 2229));
+    (insert_kv("issue-2229", 2229),
+     insert_kv("signature-agent-consecutive-stall-total-compat", 2229));
     insert_kv("agent-failure-policy-wired", 1);
     // Issue #3052: join_all on_join_fail (Timeout/Cancelled).
     // Additive — #2229 restart keys preserved.
     insert_kv("agent-join-fail-total",
               static_cast<std::int64_t>(os.agent_join_fail_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3052", 3052);
-    insert_kv("issue-3052", 3052);
+    (insert_kv("schema-3052", 3052), insert_kv("schema-agent-join-fail-total-compat", 3052));
+    (insert_kv("issue-3052", 3052), insert_kv("signature-agent-join-fail-total-compat", 3052));
     insert_kv("join-fail-policy-wired", 1);
     // Issue #3208: production default Cancel (unset policy). Additive.
     insert_kv("agent-join-fail-action-cancel-total",
               static_cast<std::int64_t>(
                   os.agent_join_fail_action_cancel_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3208", aura::orch::kJoinFailProductionDefaultIssue);
-    insert_kv("issue-3208", aura::orch::kJoinFailProductionDefaultIssue);
+    (insert_kv("schema-3208", aura::orch::kJoinFailProductionDefaultIssue),
+     insert_kv("schema-aura-orch-k-join-fail-production-default",
+               aura::orch::kJoinFailProductionDefaultIssue));
+    (insert_kv("issue-3208", aura::orch::kJoinFailProductionDefaultIssue),
+     insert_kv("signature-aura-orch-k-join-fail-production-default",
+               aura::orch::kJoinFailProductionDefaultIssue));
     insert_kv("join-fail-production-default-wired", 1);
     // Issue #2887: BP-storm producer degrade under AgentScope::watch_all
     // (on_backpressure). Additive — #2228/#2535 admit reject keys
     // and #2229 restart keys preserved (AC5).
-    insert_kv("schema-2887", 2887);
-    insert_kv("issue-2887", 2887);
+    (insert_kv("schema-2887", 2887), insert_kv("schema-schema-compat-ab", 2887));
+    (insert_kv("issue-2887", 2887), insert_kv("signature-schema-compat-j", 2887));
     insert_kv("agent-bp-degrade-wired", 1);
     insert_kv("agent-bp-degrade-total",
               static_cast<std::int64_t>(os.agent_bp_degrade_total.load(std::memory_order_relaxed)));
@@ -9131,8 +9488,10 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv(
         "bp-threshold-resolve-total",
         static_cast<std::int64_t>(os.bp_threshold_resolve_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2948", aura::orch::kBpThresholdSsotIssue);
-    insert_kv("issue-2948", aura::orch::kBpThresholdSsotIssue);
+    (insert_kv("schema-2948", aura::orch::kBpThresholdSsotIssue),
+     insert_kv("schema-aura-orch-k-bp-threshold-ssot", aura::orch::kBpThresholdSsotIssue));
+    (insert_kv("issue-2948", aura::orch::kBpThresholdSsotIssue),
+     insert_kv("signature-aura-orch-k-bp-threshold-ssot", aura::orch::kBpThresholdSsotIssue));
     insert_kv("bp-threshold-ssot-wired", 1);
     // Issue #2925: producer self-throttle (consecutive BP budget).
     insert_kv("agent-producer-throttle-enter-total",
@@ -9141,8 +9500,10 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("agent-producer-throttle-clear-total",
               static_cast<std::int64_t>(
                   os.agent_producer_throttle_clear_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2925", 2925);
-    insert_kv("issue-2925", 2925);
+    (insert_kv("schema-2925", 2925),
+     insert_kv("schema-agent-producer-throttle-clear-total-compat", 2925));
+    (insert_kv("issue-2925", 2925),
+     insert_kv("signature-agent-producer-throttle-clear-total-compat", 2925));
     insert_kv("producer-bp-budget-wired", 1);
     // Issue #2972: per-mailbox inflight credit (complement BP-recent).
     insert_kv("mailbox-credit-bp-total",
@@ -9154,8 +9515,12 @@ void RegSplitParts::orch_module_stats_part3(
                   aura::serve::mf_mailbox::g_mf_mailbox_stats.mailbox_inflight_hwm.load(
                       std::memory_order_relaxed)));
     insert_kv("mailbox-credit-wired", 1);
-    insert_kv("schema-2972", aura::serve::mf_mailbox::kMailboxCreditInflightIssue);
-    insert_kv("issue-2972", aura::serve::mf_mailbox::kMailboxCreditInflightIssue);
+    (insert_kv("schema-2972", aura::serve::mf_mailbox::kMailboxCreditInflightIssue),
+     insert_kv("schema-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
+               aura::serve::mf_mailbox::kMailboxCreditInflightIssue));
+    (insert_kv("issue-2972", aura::serve::mf_mailbox::kMailboxCreditInflightIssue),
+     insert_kv("signature-aura-serve-mf-mailbox-k-mailbox-credit-inflight",
+               aura::serve::mf_mailbox::kMailboxCreditInflightIssue));
     // Issue #2756: workflow-level FailurePolicy composition
     // (batch + AgentScope + residual preference). Additive —
     // #2007/#2229/#2539 surfaces above preserved.
@@ -9172,16 +9537,17 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("workflow-failure-policy-wired",
               static_cast<std::int64_t>(
                   os.workflow_failure_policy_wired.load(std::memory_order_relaxed)));
-    insert_kv("schema-2756", 2756);
-    insert_kv("issue-2756", 2756);
+    (insert_kv("schema-2756", 2756), insert_kv("schema-aura-orch-k-workflow-failure-policy", 2756));
+    (insert_kv("issue-2756", 2756),
+     insert_kv("signature-aura-orch-k-workflow-failure-policy", 2756));
     // Issue #2843: Aura orch:compose-workflow prim surface.
     // Additive over #2756 C++ composition; Soft never hard-denies.
     insert_kv(
         "workflow-compose-aura-total",
         static_cast<std::int64_t>(os.workflow_compose_aura_total.load(std::memory_order_relaxed)));
     insert_kv("workflow-compose-aura-wired", 1);
-    insert_kv("schema-2843", 2843);
-    insert_kv("issue-2843", 2843);
+    (insert_kv("schema-2843", 2843), insert_kv("schema-aura-orch-k-workflow-compose-aura", 2843));
+    (insert_kv("issue-2843", 2843), insert_kv("signature-aura-orch-k-workflow-compose-aura", 2843));
     // Issue #2974: multi-stage workflow run (ordered stages).
     // Additive — compose / apply / compose-aura counters above
     // stay authoritative for unused callers (AC4 / AC5).
@@ -9191,8 +9557,10 @@ void RegSplitParts::orch_module_stats_part3(
         "workflow-stage-fail-total",
         static_cast<std::int64_t>(os.workflow_stage_fail_total.load(std::memory_order_relaxed)));
     insert_kv("workflow-run-wired", 1);
-    insert_kv("schema-2974", aura::orch::kWorkflowRunIssue);
-    insert_kv("issue-2974", aura::orch::kWorkflowRunIssue);
+    (insert_kv("schema-2974", aura::orch::kWorkflowRunIssue),
+     insert_kv("schema-aura-orch-k-workflow-run", aura::orch::kWorkflowRunIssue));
+    (insert_kv("issue-2974", aura::orch::kWorkflowRunIssue),
+     insert_kv("signature-aura-orch-k-workflow-run", aura::orch::kWorkflowRunIssue));
     // Issue #3206: residual cancel / join-drain action counters.
     insert_kv("workflow-residual-cancel-total",
               static_cast<std::int64_t>(
@@ -9200,8 +9568,12 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("workflow-residual-join-drain-total",
               static_cast<std::int64_t>(
                   os.workflow_residual_join_drain_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3206", aura::orch::kWorkflowResidualActionIssue);
-    insert_kv("issue-3206", aura::orch::kWorkflowResidualActionIssue);
+    (insert_kv("schema-3206", aura::orch::kWorkflowResidualActionIssue),
+     insert_kv("schema-aura-orch-k-workflow-residual-action",
+               aura::orch::kWorkflowResidualActionIssue));
+    (insert_kv("issue-3206", aura::orch::kWorkflowResidualActionIssue),
+     insert_kv("signature-aura-orch-k-workflow-residual-action",
+               aura::orch::kWorkflowResidualActionIssue));
     // Issue #2588: Aura language surface for AgentScope supervision
     // (orch:scope-spawn / orch:scope-watch / orch:scope-join-all /
     // orch:scope-cancel-all). Per-Evaluator scope map
@@ -9223,8 +9595,8 @@ void RegSplitParts::orch_module_stats_part3(
               static_cast<std::int64_t>(os.scope_cancel_all_total.load(std::memory_order_relaxed)));
     insert_kv("scope-dropped-total",
               static_cast<std::int64_t>(os.scope_dropped_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2588", 2588);
-    insert_kv("issue-2588", 2588);
+    (insert_kv("schema-2588", 2588), insert_kv("schema-schema-compat-x", 2588));
+    (insert_kv("issue-2588", 2588), insert_kv("signature-scope-dropped-total-compat", 2588));
     insert_kv("orch-scope-wired", 1);
     // Issue #2631: hierarchical AgentScope — orch:scope-child prim
     // (parent.spawn_child() on existing per-Evaluator scope). The
@@ -9233,8 +9605,8 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("scope-child-total",
               static_cast<std::int64_t>(os.scope_child_total.load(std::memory_order_relaxed)));
     insert_kv("scope-child-wired", 1);
-    insert_kv("schema-2631", 2631);
-    insert_kv("issue-2631", 2631);
+    (insert_kv("schema-2631", 2631), insert_kv("schema-scope-child-wired-compat", 2631));
+    (insert_kv("issue-2631", 2631), insert_kv("signature-scope-child-wired-compat", 2631));
     // Issue #2751: session-level Agent directory
     // (orch:agent-directory). Per-Evaluator AgentScope snapshot —
     // not a process-global registry (MVP linter stays green).
@@ -9244,16 +9616,18 @@ void RegSplitParts::orch_module_stats_part3(
               static_cast<std::int64_t>(
                   os.agent_directory_entries_total.load(std::memory_order_relaxed)));
     insert_kv("agent-directory-wired", 1);
-    insert_kv("schema-2751", aura::orch::kAgentDirectoryIssue);
-    insert_kv("issue-2751", aura::orch::kAgentDirectoryIssue);
+    (insert_kv("schema-2751", aura::orch::kAgentDirectoryIssue),
+     insert_kv("schema-aura-orch-k-agent-directory", aura::orch::kAgentDirectoryIssue));
+    (insert_kv("issue-2751", aura::orch::kAgentDirectoryIssue),
+     insert_kv("signature-aura-orch-k-agent-directory", aura::orch::kAgentDirectoryIssue));
     // Issue #2926: session-local scope-resolve metrics.
     insert_kv("scope-resolve-total",
               static_cast<std::int64_t>(os.scope_resolve_total.load(std::memory_order_relaxed)));
     insert_kv(
         "scope-resolve-miss-total",
         static_cast<std::int64_t>(os.scope_resolve_miss_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2926", 2926);
-    insert_kv("issue-2926", 2926);
+    (insert_kv("schema-2926", 2926), insert_kv("schema-schema-compat-ad", 2926));
+    (insert_kv("issue-2926", 2926), insert_kv("signature-schema-compat-l", 2926));
     insert_kv("scope-resolve-wired", 1);
     // Issue #3125: cross-scope directory merge (orch:cross-scope-directory).
     // C++ helper: aura::orch::cross_scope_directory(span<AgentScope* const>,
@@ -9274,8 +9648,11 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("cross-scope-directory-sources-total",
               static_cast<std::int64_t>(
                   os.cross_scope_directory_sources_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3125", aura::orch::kCrossScopeDirectoryIssue);
-    insert_kv("issue-3125", aura::orch::kCrossScopeDirectoryIssue);
+    (insert_kv("schema-3125", aura::orch::kCrossScopeDirectoryIssue),
+     insert_kv("schema-aura-orch-k-cross-scope-directory", aura::orch::kCrossScopeDirectoryIssue));
+    (insert_kv("issue-3125", aura::orch::kCrossScopeDirectoryIssue),
+     insert_kv("signature-aura-orch-k-cross-scope-directory",
+               aura::orch::kCrossScopeDirectoryIssue));
     insert_kv("cross-scope-directory-wired", 1);
     // Issue #2153: secondary drain residual / wait after non-Ok cancel.
     insert_kv(
@@ -9302,8 +9679,8 @@ void RegSplitParts::orch_module_stats_part4(
     std::uint64_t sends, std::uint64_t recvs, std::uint64_t failures, std::uint64_t batches,
     std::uint64_t stable_ref_refresh, std::uint64_t steal_prov, std::uint64_t linear_prev,
     std::uint64_t cm_stable, std::uint64_t cm_steal, std::uint64_t cm_lin) {
-    insert_kv("schema-2743", 2743);
-    insert_kv("issue-2743", 2743);
+    (insert_kv("schema-2743", 2743), insert_kv("schema-schema-compat-z", 2743));
+    (insert_kv("issue-2743", 2743), insert_kv("signature-schema-compat-i", 2743));
     // Issue #2924: wait_reclaimed_body counters (additive).
     insert_kv("wait-reclaimed-total",
               static_cast<std::int64_t>(os.wait_reclaimed_total.load(std::memory_order_relaxed)));
@@ -9313,21 +9690,21 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv(
         "wait-reclaimed-cleanup-total",
         static_cast<std::int64_t>(os.wait_reclaimed_cleanup_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2924", 2924);
-    insert_kv("issue-2924", 2924);
+    (insert_kv("schema-2924", 2924), insert_kv("schema-schema-compat-ac", 2924));
+    (insert_kv("issue-2924", 2924), insert_kv("signature-schema-compat-k", 2924));
     insert_kv("wait-reclaimed-wired", 1);
     // Issue #3012: production must-wait-reclaimed fail-closed +
     // dtor cleanup. Reuses wait_reclaimed_* counters (no new
     // process-global registry / no intermediate metric keys).
-    insert_kv("schema-3012", 3012);
-    insert_kv("issue-3012", 3012);
+    (insert_kv("schema-3012", 3012), insert_kv("schema-must-wait-reclaimed-compat", 3012));
+    (insert_kv("issue-3012", 3012), insert_kv("signature-must-wait-reclaimed-compat", 3012));
     insert_kv("must-wait-reclaimed-wired", 1);
     insert_kv("production-wait-reclaimed-ms-default",
               static_cast<std::int64_t>(aura::orch::kProductionWaitReclaimedMsDefault));
     // Issue #3051: Aura auto short-wait reuses wait_reclaimed_*
     // (no new process-global metric key).
-    insert_kv("schema-3051", 3051);
-    insert_kv("issue-3051", 3051);
+    (insert_kv("schema-3051", 3051), insert_kv("schema-must-wait-reclaimed-wired-compat", 3051));
+    (insert_kv("issue-3051", 3051), insert_kv("signature-must-wait-reclaimed-wired-compat", 3051));
     insert_kv("join-auto-wait-reclaimed-wired", 1);
     // Issue #2397: reclaimed vs body-still-running (additive; #2227 keys preserved).
     // Prefer Fiber process-truth gauges when available so serve-only and
@@ -9337,16 +9714,22 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv(
         "join-drain-residual-body-retired-total",
         static_cast<std::int64_t>(aura::serve::Fiber::join_drain_residual_body_retired_total()));
-    insert_kv("schema-2397", aura::orch::kJoinDrainReclaimStillRunningIssue);
-    insert_kv("issue-2397", aura::orch::kJoinDrainReclaimStillRunningIssue);
+    (insert_kv("schema-2397", aura::orch::kJoinDrainReclaimStillRunningIssue),
+     insert_kv("schema-aura-orch-k-join-drain-reclaim-still-running",
+               aura::orch::kJoinDrainReclaimStillRunningIssue));
+    (insert_kv("issue-2397", aura::orch::kJoinDrainReclaimStillRunningIssue),
+     insert_kv("signature-aura-orch-k-join-drain-reclaim-still-running",
+               aura::orch::kJoinDrainReclaimStillRunningIssue));
     insert_kv("join-drain-reclaim-still-running-wired", 1);
     // Issue #2533: residual force-safepoint / CPU budget (additive).
     insert_kv("residual-force-safepoint-total",
               static_cast<std::int64_t>(aura::serve::Fiber::residual_force_safepoint_total()));
     insert_kv("residual-cpu-budget-exceeded-total",
               static_cast<std::int64_t>(aura::serve::Fiber::residual_cpu_budget_exceeded_total()));
-    insert_kv("schema-2533", 2533);
-    insert_kv("issue-2533", 2533);
+    (insert_kv("schema-2533", 2533),
+     insert_kv("schema-residual-cpu-budget-exceeded-total-compat", 2533));
+    (insert_kv("issue-2533", 2533),
+     insert_kv("signature-residual-cpu-budget-exceeded-total-compat", 2533));
     insert_kv("residual-force-safepoint-wired", 1);
     // Issue #2636: residual reclaim observability — body-age tracking
     // (steady_clock ns at mark_reclaimed → body exit / Fiber dtor).
@@ -9367,16 +9750,20 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv(
         "force-safepoint-on-orphan-enabled",
         static_cast<std::int64_t>(aura::serve::Fiber::force_safepoint_on_orphan_enabled() ? 1 : 0));
-    insert_kv("schema-2636", 2636);
-    insert_kv("issue-2636", 2636);
+    (insert_kv("schema-2636", 2636),
+     insert_kv("schema-force-safepoint-on-orphan-enabled-compat", 2636));
+    (insert_kv("issue-2636", 2636),
+     insert_kv("signature-force-safepoint-on-orphan-enabled-compat", 2636));
     insert_kv("residual-body-age-wired", 1);
     insert_kv("force-safepoint-on-orphan-wired", 1);
     // Issue #2540: cooperative yield contract (max_no_yield_ms).
     insert_kv(
         "agent-forced-yield-total",
         static_cast<std::int64_t>(os.agent_forced_yield_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2540", aura::orch::kAgentMaxNoYieldIssue);
-    insert_kv("issue-2540", aura::orch::kAgentMaxNoYieldIssue);
+    (insert_kv("schema-2540", aura::orch::kAgentMaxNoYieldIssue),
+     insert_kv("schema-aura-orch-k-agent-max-no-yield", aura::orch::kAgentMaxNoYieldIssue));
+    (insert_kv("issue-2540", aura::orch::kAgentMaxNoYieldIssue),
+     insert_kv("signature-aura-orch-k-agent-max-no-yield", aura::orch::kAgentMaxNoYieldIssue));
     insert_kv("agent-max-no-yield-wired", 1);
     // Issue #2585: production default coop window — bumped once per
     // spawn that injects the 50ms default under !dev_off (opt-out via
@@ -9384,8 +9771,10 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("agent-no-yield-default-applied-total",
               static_cast<std::int64_t>(
                   os.agent_no_yield_default_applied_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2585", 2585);
-    insert_kv("issue-2585", 2585);
+    (insert_kv("schema-2585", 2585),
+     insert_kv("schema-agent-no-yield-default-applied-total-compat", 2585));
+    (insert_kv("issue-2585", 2585),
+     insert_kv("signature-agent-no-yield-default-applied-total-compat", 2585));
     insert_kv("agent-no-yield-default-applied-wired", 1);
     // Issue #2838: production default force-lock-on-violation for
     // parallel-intend pure path. Counter bumps when the production
@@ -9397,11 +9786,15 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("parallel-intend-force-lock-host-flag",
               os.parallel_intend_force_lock_on_violation.load(std::memory_order_relaxed) ? 1 : 0);
     insert_kv("parallel-intend-force-lock-prod-default-wired", 1);
-    insert_kv("schema-2838", 2838);
-    insert_kv("issue-2838", 2838);
+    (insert_kv("schema-2838", 2838),
+     insert_kv("schema-parallel-intend-force-lock-prod-default-wired-compat-a", 2838));
+    (insert_kv("issue-2838", 2838),
+     insert_kv("signature-parallel-intend-force-lock-prod-default-wired-compat-a", 2838));
     // Preserve #2662 lineage sentinel on the same surface.
-    insert_kv("schema-2662", 2662);
-    insert_kv("issue-2662", 2662);
+    (insert_kv("schema-2662", 2662),
+     insert_kv("schema-parallel-intend-force-lock-prod-default-wired-compat", 2662));
+    (insert_kv("issue-2662", 2662),
+     insert_kv("signature-parallel-intend-force-lock-prod-default-wired-compat", 2662));
     // Issue #2543: orch self-throttle over aot-hot-update-health.
     insert_kv("orch-hot-update-health-throttle-total",
               static_cast<std::int64_t>(
@@ -9411,14 +9804,20 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("orch-hot-update-health-checks-total",
               static_cast<std::int64_t>(aura::compiler::g_orch_hot_update_health_checks_total.load(
                   std::memory_order_relaxed)));
-    insert_kv("schema-2543", aura::compiler::kAotHotUpdateHealthThrottleIssue);
-    insert_kv("issue-2543", aura::compiler::kAotHotUpdateHealthThrottleIssue);
+    (insert_kv("schema-2543", aura::compiler::kAotHotUpdateHealthThrottleIssue),
+     insert_kv("schema-aura-compiler-k-aot-hot-update-health-throttle",
+               aura::compiler::kAotHotUpdateHealthThrottleIssue));
+    (insert_kv("issue-2543", aura::compiler::kAotHotUpdateHealthThrottleIssue),
+     insert_kv("signature-aura-compiler-k-aot-hot-update-health-throttle",
+               aura::compiler::kAotHotUpdateHealthThrottleIssue));
     insert_kv("orch-hot-update-health-throttle-wired", 1);
     insert_kv("join-drain-us-total",
               static_cast<std::int64_t>(os.join_drain_us_total.load(std::memory_order_relaxed)));
     insert_kv("join-drain-default-ms", static_cast<std::int64_t>(aura::orch::kDefaultJoinDrainMs));
-    insert_kv("schema-2153", aura::orch::kJoinDrainTimeoutIssue);
-    insert_kv("issue-2153", aura::orch::kJoinDrainTimeoutIssue);
+    (insert_kv("schema-2153", aura::orch::kJoinDrainTimeoutIssue),
+     insert_kv("schema-aura-orch-k-join-drain-timeout", aura::orch::kJoinDrainTimeoutIssue));
+    (insert_kv("issue-2153", aura::orch::kJoinDrainTimeoutIssue),
+     insert_kv("signature-aura-orch-k-join-drain-timeout", aura::orch::kJoinDrainTimeoutIssue));
     insert_kv("join-drain-wired", 1);
     // Issue #2158: per-Evaluator agent apply mutex (no process-static orch_eval_mu).
     insert_kv("agent-apply-lock-acquisitions-total",
@@ -9427,52 +9826,80 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("agent-apply-lock-wait-us-total",
               static_cast<std::int64_t>(
                   os.agent_apply_lock_wait_us_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-2158", aura::orch::kAgentApplyPerEvalMutexIssue);
-    insert_kv("issue-2158", aura::orch::kAgentApplyPerEvalMutexIssue);
+    (insert_kv("schema-2158", aura::orch::kAgentApplyPerEvalMutexIssue),
+     insert_kv("schema-aura-orch-k-agent-apply-per-eval-mutex",
+               aura::orch::kAgentApplyPerEvalMutexIssue));
+    (insert_kv("issue-2158", aura::orch::kAgentApplyPerEvalMutexIssue),
+     insert_kv("signature-aura-orch-k-agent-apply-per-eval-mutex",
+               aura::orch::kAgentApplyPerEvalMutexIssue));
     insert_kv("agent-apply-per-eval-mutex-wired", 1);
     // Issue #3216: identity-plane / handoff-token-present schema
     // sentinel. Additive keys only; no new query:* name (SlimSurface).
-    insert_kv("schema-3216", aura::orch::kIdentityPlaneHandoffBoundaryIssue);
-    insert_kv("issue-3216", aura::orch::kIdentityPlaneHandoffBoundaryIssue);
+    (insert_kv("schema-3216", aura::orch::kIdentityPlaneHandoffBoundaryIssue),
+     insert_kv("schema-aura-orch-k-identity-plane-handoff-boundary",
+               aura::orch::kIdentityPlaneHandoffBoundaryIssue));
+    (insert_kv("issue-3216", aura::orch::kIdentityPlaneHandoffBoundaryIssue),
+     insert_kv("signature-aura-orch-k-identity-plane-handoff-boundary",
+               aura::orch::kIdentityPlaneHandoffBoundaryIssue));
     insert_kv("identity-plane-wired", 1);
     // Issue #3220: host-forget risk after production auto-wait Timeout
     // (reuse query:orch-module-stats; no new query:*).
     insert_kv("host-forget-reclaimed-risk-total",
               static_cast<std::int64_t>(
                   os.host_forget_reclaimed_risk_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3220", aura::orch::kReclaimedPendingLifecycleIssue);
-    insert_kv("issue-3220", aura::orch::kReclaimedPendingLifecycleIssue);
+    (insert_kv("schema-3220", aura::orch::kReclaimedPendingLifecycleIssue),
+     insert_kv("schema-aura-orch-k-reclaimed-pending-lifecycle",
+               aura::orch::kReclaimedPendingLifecycleIssue));
+    (insert_kv("issue-3220", aura::orch::kReclaimedPendingLifecycleIssue),
+     insert_kv("signature-aura-orch-k-reclaimed-pending-lifecycle",
+               aura::orch::kReclaimedPendingLifecycleIssue));
     insert_kv("reclaimed-pending-lifecycle-wired", 1);
     // Issue #3250: RestartN no-spec skip (additive; append, no
     // insert in the middle of prior restart keys).
     insert_kv("agent-restart-skipped-no-spec-total",
               static_cast<std::int64_t>(
                   os.agent_restart_skipped_no_spec_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3250", aura::orch::kRestartNSpecBoundaryIssue);
-    insert_kv("issue-3250", aura::orch::kRestartNSpecBoundaryIssue);
+    (insert_kv("schema-3250", aura::orch::kRestartNSpecBoundaryIssue),
+     insert_kv("schema-aura-orch-k-restart-n-spec-boundary",
+               aura::orch::kRestartNSpecBoundaryIssue));
+    (insert_kv("issue-3250", aura::orch::kRestartNSpecBoundaryIssue),
+     insert_kv("signature-aura-orch-k-restart-n-spec-boundary",
+               aura::orch::kRestartNSpecBoundaryIssue));
     insert_kv("restart-n-spec-boundary-wired", 1);
     // Issue #3251: unified deny-class (additive; append).
-    insert_kv("schema-3251", aura::orch::kAgentDenyClassIssue);
-    insert_kv("issue-3251", aura::orch::kAgentDenyClassIssue);
+    (insert_kv("schema-3251", aura::orch::kAgentDenyClassIssue),
+     insert_kv("schema-aura-orch-k-agent-deny-class", aura::orch::kAgentDenyClassIssue));
+    (insert_kv("issue-3251", aura::orch::kAgentDenyClassIssue),
+     insert_kv("signature-aura-orch-k-agent-deny-class", aura::orch::kAgentDenyClassIssue));
     insert_kv("agent-deny-class-wired", 1);
     // Issue #3334: typed abandon after production Reclaimed Timeout
     // (reuse query:orch-module-stats; no new query:*).
     insert_kv("reclaimed-abandon-total", static_cast<std::int64_t>(os.reclaimed_abandon_total.load(
                                              std::memory_order_relaxed)));
-    insert_kv("schema-3334", aura::orch::kReclaimedAbandonIssue);
-    insert_kv("issue-3334", aura::orch::kReclaimedAbandonIssue);
+    (insert_kv("schema-3334", aura::orch::kReclaimedAbandonIssue),
+     insert_kv("schema-aura-orch-k-reclaimed-abandon", aura::orch::kReclaimedAbandonIssue));
+    (insert_kv("issue-3334", aura::orch::kReclaimedAbandonIssue),
+     insert_kv("signature-aura-orch-k-reclaimed-abandon", aura::orch::kReclaimedAbandonIssue));
     insert_kv("reclaimed-abandon-wired", 1);
     // Issue #3529: production reclaim-stuck quota recycle.
     // Additive on existing query:orch-module-stats (no new query:*).
     insert_kv("reclaimed-quota-force-released-total",
               static_cast<std::int64_t>(
                   os.reclaimed_quota_force_released_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3529", aura::orch::kReclaimedQuotaForceReleaseIssue);
-    insert_kv("issue-3529", aura::orch::kReclaimedQuotaForceReleaseIssue);
+    (insert_kv("schema-3529", aura::orch::kReclaimedQuotaForceReleaseIssue),
+     insert_kv("schema-aura-orch-k-reclaimed-quota-force-release",
+               aura::orch::kReclaimedQuotaForceReleaseIssue));
+    (insert_kv("issue-3529", aura::orch::kReclaimedQuotaForceReleaseIssue),
+     insert_kv("signature-aura-orch-k-reclaimed-quota-force-release",
+               aura::orch::kReclaimedQuotaForceReleaseIssue));
     insert_kv("reclaimed-quota-force-released-wired", 1);
     // Issue #3564: name-table / Scope find+put recycle (same counter).
-    insert_kv("schema-3564", aura::orch::kReclaimedNameTableQuotaRecycleIssue);
-    insert_kv("issue-3564", aura::orch::kReclaimedNameTableQuotaRecycleIssue);
+    (insert_kv("schema-3564", aura::orch::kReclaimedNameTableQuotaRecycleIssue),
+     insert_kv("schema-aura-orch-k-reclaimed-name-table-quota-recycle",
+               aura::orch::kReclaimedNameTableQuotaRecycleIssue));
+    (insert_kv("issue-3564", aura::orch::kReclaimedNameTableQuotaRecycleIssue),
+     insert_kv("signature-aura-orch-k-reclaimed-name-table-quota-recycle",
+               aura::orch::kReclaimedNameTableQuotaRecycleIssue));
     // Issue #3733: live OrchModuleStats atomics that C++ tests
     // already read but the Agent facade omitted. APPEND only;
     // do not insert in the middle of prior keys / the struct.
@@ -9496,23 +9923,29 @@ void RegSplitParts::orch_module_stats_part4(
                   os.reclaimed_dtor_under_account_total.load(std::memory_order_relaxed)));
     insert_kv("workflow-apply-total",
               static_cast<std::int64_t>(os.workflow_apply_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-3733", 3733);
-    insert_kv("issue-3733", 3733);
+    (insert_kv("schema-3733", 3733), insert_kv("schema-workflow-apply-total-compat", 3733));
+    (insert_kv("issue-3733", 3733), insert_kv("signature-workflow-apply-total-compat", 3733));
     insert_kv("orch-module-stats-overflow-wired", 1);
     // Issue #4022: RestartN spawn-admit deny (additive; append on
     // existing query:orch-module-stats — no new query:* key).
     insert_kv("agent-restart-spawn-denied-total",
               static_cast<std::int64_t>(
                   os.agent_restart_spawn_denied_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-4022", aura::orch::kRestartNSpawnAdmitDenyIssue);
-    insert_kv("issue-4022", aura::orch::kRestartNSpawnAdmitDenyIssue);
+    (insert_kv("schema-4022", aura::orch::kRestartNSpawnAdmitDenyIssue),
+     insert_kv("schema-aura-orch-k-restart-n-spawn-admit-deny",
+               aura::orch::kRestartNSpawnAdmitDenyIssue));
+    (insert_kv("issue-4022", aura::orch::kRestartNSpawnAdmitDenyIssue),
+     insert_kv("signature-aura-orch-k-restart-n-spawn-admit-deny",
+               aura::orch::kRestartNSpawnAdmitDenyIssue));
     insert_kv("restart-n-spawn-admit-deny-wired", 1);
     // Issue #4026: import_proxy recv deny (additive; append on
     // existing query:orch-module-stats — no new query:* key).
     insert_kv("recv-proxy-denied-total", static_cast<std::int64_t>(os.recv_proxy_denied_total.load(
                                              std::memory_order_relaxed)));
-    insert_kv("schema-4026", aura::orch::kRecvProxyDeniedIssue);
-    insert_kv("issue-4026", aura::orch::kRecvProxyDeniedIssue);
+    (insert_kv("schema-4026", aura::orch::kRecvProxyDeniedIssue),
+     insert_kv("schema-aura-orch-k-recv-proxy-denied", aura::orch::kRecvProxyDeniedIssue));
+    (insert_kv("issue-4026", aura::orch::kRecvProxyDeniedIssue),
+     insert_kv("signature-aura-orch-k-recv-proxy-denied", aura::orch::kRecvProxyDeniedIssue));
     insert_kv("recv-proxy-denied-wired", 1);
     // Issue #4139: observe-join source-pending counter (additive;
     // append on existing query:orch-module-stats — no key rename,
@@ -9520,8 +9953,12 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("handoff-join-via-token-source-pending-total",
               static_cast<std::int64_t>(
                   os.handoff_join_via_token_source_pending_total.load(std::memory_order_relaxed)));
-    insert_kv("schema-4139", aura::orch::kJoinTokenSourcePendingIssue);
-    insert_kv("issue-4139", aura::orch::kJoinTokenSourcePendingIssue);
+    (insert_kv("schema-4139", aura::orch::kJoinTokenSourcePendingIssue),
+     insert_kv("schema-aura-orch-k-join-token-source-pending",
+               aura::orch::kJoinTokenSourcePendingIssue));
+    (insert_kv("issue-4139", aura::orch::kJoinTokenSourcePendingIssue),
+     insert_kv("signature-aura-orch-k-join-token-source-pending",
+               aura::orch::kJoinTokenSourcePendingIssue));
     insert_kv("handoff-join-source-pending-wired", 1);
 }
 
@@ -9615,8 +10052,12 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
         if (!aura::compiler::typed_audit::production_defaults_active())
             return;
         kv.emplace_back("handoff-token-present", make_bool(present));
-        kv.emplace_back("schema-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue));
-        kv.emplace_back("issue-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue));
+        (kv.emplace_back("schema-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)),
+         kv.emplace_back("schema-aura-orch-k-identity-plane-handoff-boundary",
+                         make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)));
+        (kv.emplace_back("issue-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)),
+         kv.emplace_back("signature-aura-orch-k-identity-plane-handoff-boundary",
+                         make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)));
     };
     // Issue #3273: observation-only contract on the Aura hash. Stamped on
     // every orch:join-via-token result (valid + invalid paths) so Agents
@@ -9633,8 +10074,12 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
         kv.emplace_back("observation-only", make_bool(true));
         kv.emplace_back("ownership", make_string(oidx));
         kv.emplace_back("reservation-held-by-source", make_bool(true));
-        kv.emplace_back("schema-3273", make_int(aura::orch::kHandoffObservationOnlyIssue));
-        kv.emplace_back("issue-3273", make_int(aura::orch::kHandoffObservationOnlyIssue));
+        (kv.emplace_back("schema-3273", make_int(aura::orch::kHandoffObservationOnlyIssue)),
+         kv.emplace_back("schema-aura-orch-k-handoff-observation-only",
+                         make_int(aura::orch::kHandoffObservationOnlyIssue)));
+        (kv.emplace_back("issue-3273", make_int(aura::orch::kHandoffObservationOnlyIssue)),
+         kv.emplace_back("signature-aura-orch-k-handoff-observation-only",
+                         make_int(aura::orch::kHandoffObservationOnlyIssue)));
         kv.emplace_back("handoff-observation-only-wired", make_int(1));
     };
     // Issue #3148: cross-Evaluator lifecycle close — Aura surface.
@@ -9679,6 +10124,7 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
                     {"source-must-wait-reclaimed", make_bool(false)},
                     {"schema", make_int(1588)},
                     {"issue-3148", make_int(3148)},
+                    {"signature-schema-compat-m", make_int(3148)},
                 };
                 // Issue #3216: token not staged (production-only intern).
                 add_handoff_token_present(kv, false);
@@ -9741,10 +10187,15 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
                 {"source-must-wait-reclaimed", make_bool(res.source_must_wait_reclaimed)},
                 {"schema", make_int(1588)},
                 {"issue-3148", make_int(3148)},
+                {"signature-schema-compat-m", make_int(3148)},
                 {"handoff-join-via-token-wired", make_int(1)},
                 {"source-gone", make_bool(res.source_gone)},
                 {"schema-4004", make_int(aura::orch::kHandoffSourceLiveIssue)},
+                {"schema-aura-orch-k-handoff-source-live",
+                 make_int(aura::orch::kHandoffSourceLiveIssue)},
                 {"issue-4004", make_int(aura::orch::kHandoffSourceLiveIssue)},
+                {"signature-aura-orch-k-handoff-source-live",
+                 make_int(aura::orch::kHandoffSourceLiveIssue)},
             };
             // Issue #3216: token was staged (not a fourth identity plane).
             add_handoff_token_present(kv, true);
@@ -9925,8 +10376,12 @@ void RegSplitParts::add_deny_class(Evaluator& ev,
     }
     if (emit_retry)
         kv.emplace_back("retry-after-ms", make_int(static_cast<std::int64_t>(retry_ms)));
-    kv.emplace_back("schema-3251", make_int(aura::orch::kAgentDenyClassIssue));
-    kv.emplace_back("issue-3251", make_int(aura::orch::kAgentDenyClassIssue));
+    (kv.emplace_back("schema-3251", make_int(aura::orch::kAgentDenyClassIssue)),
+     kv.emplace_back("schema-aura-orch-k-agent-deny-class",
+                     make_int(aura::orch::kAgentDenyClassIssue)));
+    (kv.emplace_back("issue-3251", make_int(aura::orch::kAgentDenyClassIssue)),
+     kv.emplace_back("signature-aura-orch-k-agent-deny-class",
+                     make_int(aura::orch::kAgentDenyClassIssue)));
 }
 
 void RegSplitParts::add_identity_plane(Evaluator& ev,
@@ -9936,8 +10391,12 @@ void RegSplitParts::add_identity_plane(Evaluator& ev,
         return;
     auto pidx = ev.push_string_heap(plane);
     kv.emplace_back("identity-plane", make_string(pidx));
-    kv.emplace_back("schema-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue));
-    kv.emplace_back("issue-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue));
+    (kv.emplace_back("schema-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)),
+     kv.emplace_back("schema-aura-orch-k-identity-plane-handoff-boundary",
+                     make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)));
+    (kv.emplace_back("issue-3216", make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)),
+     kv.emplace_back("signature-aura-orch-k-identity-plane-handoff-boundary",
+                     make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)));
 }
 
 // Issue #3220: additive lifecycle=reclaimed-pending. Production-only
@@ -9950,8 +10409,12 @@ void RegSplitParts::add_reclaimed_pending_lifecycle(
         return;
     auto lidx = ev.push_string_heap("reclaimed-pending");
     kv.emplace_back("lifecycle", make_string(lidx));
-    kv.emplace_back("schema-3220", make_int(aura::orch::kReclaimedPendingLifecycleIssue));
-    kv.emplace_back("issue-3220", make_int(aura::orch::kReclaimedPendingLifecycleIssue));
+    (kv.emplace_back("schema-3220", make_int(aura::orch::kReclaimedPendingLifecycleIssue)),
+     kv.emplace_back("schema-aura-orch-k-reclaimed-pending-lifecycle",
+                     make_int(aura::orch::kReclaimedPendingLifecycleIssue)));
+    (kv.emplace_back("issue-3220", make_int(aura::orch::kReclaimedPendingLifecycleIssue)),
+     kv.emplace_back("signature-aura-orch-k-reclaimed-pending-lifecycle",
+                     make_int(aura::orch::kReclaimedPendingLifecycleIssue)));
 }
 
 // Issue #3444: optional :path / :child-index addressing. Omit →
@@ -9996,7 +10459,10 @@ EvalValue RegSplitParts::make_scope_addr_fail(Evaluator& ev, int schema, const c
         {"schema", make_int(schema)},
         {"status", make_string(sidx)},
         {"schema-3444", make_int(aura::orch::kScopeChildAddressIssue)},
+        {"schema-aura-orch-k-scope-child-address", make_int(aura::orch::kScopeChildAddressIssue)},
         {"issue-3444", make_int(aura::orch::kScopeChildAddressIssue)},
+        {"signature-aura-orch-k-scope-child-address",
+         make_int(aura::orch::kScopeChildAddressIssue)},
     };
     if (error && *error) {
         const auto eidx = ev.push_string_heap(error);

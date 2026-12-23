@@ -167,23 +167,41 @@ void RegSplitParts::register_stdlib_review_dashboard_primitives(Evaluator& ev, M
                  make_int(m ? load_u64(m, m->ffi_opaque_tracking_hardened) : 1)},
                 // Per-issue schema ids for Agent dashboards
                 {"issue-923", make_int(923)},
+                {"signature-ffi-opaque-tracking-compat", make_int(923)},
                 {"issue-924", make_int(924)},
+                {"signature-ffi-opaque-tracking-compat-a", make_int(924)},
                 {"issue-925", make_int(925)},
+                {"signature-ffi-opaque-tracking-compat-b", make_int(925)},
                 {"issue-926", make_int(926)},
+                {"signature-ffi-opaque-tracking-compat-c", make_int(926)},
                 {"issue-927", make_int(927)},
+                {"signature-ffi-opaque-tracking-compat-d", make_int(927)},
                 {"issue-928", make_int(928)},
+                {"signature-ffi-opaque-tracking-compat-e", make_int(928)},
                 {"issue-929", make_int(929)},
+                {"signature-ffi-opaque-tracking-compat-f", make_int(929)},
                 {"issue-930", make_int(930)},
+                {"signature-marker-compat-y", make_int(930)},
                 {"issue-931", make_int(931)},
+                {"signature-marker-compat-z", make_int(931)},
                 {"issue-932", make_int(932)},
+                {"signature-marker-compat-aa", make_int(932)},
                 {"issue-933", make_int(933)},
+                {"signature-marker-compat-ab", make_int(933)},
                 {"issue-934", make_int(934)},
+                {"signature-marker-compat-ac", make_int(934)},
                 {"issue-935", make_int(935)},
+                {"signature-marker-compat-ad", make_int(935)},
                 {"issue-936", make_int(936)},
+                {"signature-marker-compat-ae", make_int(936)},
                 {"issue-937", make_int(937)},
+                {"signature-marker-compat-af", make_int(937)},
                 {"issue-938", make_int(938)},
+                {"signature-marker-compat-ag", make_int(938)},
                 {"issue-939", make_int(939)},
+                {"signature-marker-compat-ah", make_int(939)},
                 {"issue-940", make_int(940)},
+                {"signature-marker-compat-ai", make_int(940)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -339,19 +357,33 @@ void RegSplitParts::register_self_evo_pipeline_primitives(Evaluator& ev, Metrics
                 {"tree-walker-fallback",
                  make_int(m ? load_u64(m, m->selfevo_tree_walker_fallback_total) : 0)},
                 {"issue-941", make_int(941)},
+                {"signature-tree-walker-fallback-compat", make_int(941)},
                 {"issue-942", make_int(942)},
+                {"signature-tree-walker-fallback-compat-a", make_int(942)},
                 {"issue-943", make_int(943)},
+                {"signature-tree-walker-fallback-compat-b", make_int(943)},
                 {"issue-944", make_int(944)},
+                {"signature-tree-walker-fallback-compat-c", make_int(944)},
                 {"issue-945", make_int(945)},
+                {"signature-tree-walker-fallback-compat-d", make_int(945)},
                 {"issue-946", make_int(946)},
+                {"signature-tree-walker-fallback-compat-e", make_int(946)},
                 {"issue-947", make_int(947)},
+                {"signature-tree-walker-fallback-compat-f", make_int(947)},
                 {"issue-948", make_int(948)},
+                {"signature-tree-walker-fallback-compat-g", make_int(948)},
                 {"issue-949", make_int(949)},
+                {"signature-marker-compat-aj", make_int(949)},
                 {"issue-950", make_int(950)},
+                {"signature-marker-compat-ak", make_int(950)},
                 {"issue-951", make_int(951)},
+                {"signature-marker-compat-al", make_int(951)},
                 {"issue-952", make_int(952)},
+                {"signature-marker-compat-am", make_int(952)},
                 {"issue-953", make_int(953)},
+                {"signature-marker-compat-an", make_int(953)},
                 {"issue-954", make_int(954)},
+                {"signature-marker-compat-ao", make_int(954)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -368,17 +400,29 @@ void RegSplitParts::register_self_evo_pipeline_primitives(Evaluator& ev, Metrics
                 {"session-unregisters",
                  make_int(m ? load_u64(m, m->session_registry_unregisters_total) : 0)},
                 {"issue-955", make_int(955)},
+                {"signature-session-unregisters-compat", make_int(955)},
                 {"issue-956", make_int(956)},
+                {"signature-session-unregisters-compat-a", make_int(956)},
                 {"issue-957", make_int(957)},
+                {"signature-session-unregisters-compat-b", make_int(957)},
                 {"issue-958", make_int(958)},
+                {"signature-session-unregisters-compat-c", make_int(958)},
                 {"issue-959", make_int(959)},
+                {"signature-session-unregisters-compat-d", make_int(959)},
                 {"issue-960", make_int(960)},
+                {"signature-session-unregisters-compat-e", make_int(960)},
                 {"issue-962", make_int(962)},
+                {"signature-session-unregisters-compat-f", make_int(962)},
                 {"issue-963", make_int(963)},
+                {"signature-session-unregisters-compat-g", make_int(963)},
                 {"issue-964", make_int(964)},
+                {"signature-marker-compat-ap", make_int(964)},
                 {"issue-965", make_int(965)},
+                {"signature-marker-compat-aq", make_int(965)},
                 {"issue-966", make_int(966)},
+                {"signature-marker-compat-ar", make_int(966)},
                 {"issue-967", make_int(967)},
+                {"signature-marker-compat-as", make_int(967)},
                 // Feature flags for Phase 1 fixes (1 = landed)
                 {"session-unregister-wired", make_int(1)},
                 {"http-async-unified", make_int(1)},
@@ -482,7 +526,9 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
                 {"feedback-metric-order-fixed", make_int(1)},
                 {"set-marker-dead-ok-removed", make_int(1)},
                 {"issue-985", make_int(985)},
+                {"signature-set-marker-dead-ok-removed-compat-a", make_int(985)},
                 {"issue-1013", make_int(1013)},
+                {"signature-set-marker-dead-ok-removed-compat", make_int(1013)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -521,7 +567,9 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
                 {"serve-health-slo-active",
                  make_int(m ? load_u64(m, m->serve_health_slo_active) : 1)},
                 {"issue-1014", make_int(1014)},
+                {"signature-serve-health-slo-active-compat", make_int(1014)},
                 {"issue-1046", make_int(1046)},
+                {"signature-serve-health-slo-active-compat-a", make_int(1046)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -564,7 +612,9 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
                 {"guard-fiber-phase1", make_int(m ? load_u64(m, m->guard_fiber_phase1_active) : 1)},
                 {"ir-marker-hash-active", make_int(1)}, // continues #1039
                 {"issue-1047", make_int(1047)},
+                {"signature-ir-marker-hash-active-compat", make_int(1047)},
                 {"issue-1071", make_int(1071)},
+                {"signature-ir-marker-hash-active-compat-a", make_int(1071)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -593,7 +643,9 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
                 {"eda-sv-success-zero-on-fail", make_int(1)}, // #1078
                 {"jit-fallback-status-defined", make_int(1)}, // #1096 (via #969)
                 {"issue-1072", make_int(1072)},
+                {"signature-jit-fallback-status-defined-compat", make_int(1072)},
                 {"issue-1096", make_int(1096)},
+                {"signature-jit-fallback-status-defined-compat-a", make_int(1096)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -618,7 +670,9 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
                 {"open-cache-ir-bounds", make_int(m ? load_u64(m, m->open_cache_ir_bounds) : 1)},
                 {"schema-unknown-is-object", make_int(1)}, // #1113
                 {"issue-1097", make_int(1097)},
+                {"signature-open-cache-ir-bounds-compat", make_int(1097)},
                 {"issue-1122", make_int(1122)},
+                {"signature-open-cache-ir-bounds-compat-a", make_int(1122)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -646,8 +700,11 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
                 {"env-parent-fallback-fixed",
                  make_int(m ? load_u64(m, m->env_parent_fallback_fixed) : 1)},
                 {"issue-1123", make_int(1123)},
+                {"signature-env-parent-fallback-fixed-compat", make_int(1123)},
                 {"issue-1140", make_int(1140)},
+                {"signature-env-parent-fallback-fixed-compat-a", make_int(1140)},
                 {"issue-1143", make_int(1143)},
+                {"signature-env-parent-fallback-fixed-compat-b", make_int(1143)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -669,6 +726,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
                 {"dead-bump-audit-script",
                  make_int(m ? load_u64(m, m->dead_bump_audit_script) : 1)},
                 {"issue-1148", make_int(1148)},
+                {"signature-dead-bump-audit-script-compat", make_int(1148)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -691,6 +749,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
                 {"renderer-module-scaffold",
                  make_int(m ? load_u64(m, m->renderer_module_scaffold) : 1)},
                 {"issue-1176", make_int(1176)},
+                {"signature-renderer-module-scaffold-compat", make_int(1176)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -742,6 +801,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
                 {"optimization-passes-registry",
                  make_int(m ? load_u64(m, m->optimization_passes_registry) : 1)},
                 {"issue-1201", make_int(1201)},
+                {"signature-optimization-passes-registry-compat", make_int(1201)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -819,7 +879,9 @@ void RegSplitParts::register_lifetime_pin_primitives(Evaluator& ev, MetricsFn me
                  make_int(static_cast<std::int64_t>(aura::core::lifetime::live_pin_count()))},
                 {"batch-ffi-present-wired", make_int(1)},
                 {"schema-2048", make_int(2048)},
+                {"schema-batch-ffi-present-wired-compat", make_int(2048)},
                 {"issue-2048", make_int(2048)},
+                {"signature-batch-ffi-present-wired-compat", make_int(2048)},
                 // Issue #2157: Force live_compact hard-mutex with pin / EnvFrame hold.
                 {"force-blocked-by-pin-total",
                  make_int(static_cast<std::int64_t>(aura::ast::g_force_compact_blocked_by_pin_total
@@ -832,7 +894,10 @@ void RegSplitParts::register_lifetime_pin_primitives(Evaluator& ev, MetricsFn me
                  make_int(static_cast<std::int64_t>(
                      aura::core::envframe_lifetime::active_guard_depth()))},
                 {"schema-2157", make_int(aura::ast::kForceCompactHardMutexIssue)},
+                {"schema-aura-ast-k-force-compact-hard-mutex",
+                 make_int(aura::ast::kForceCompactHardMutexIssue)},
                 {"issue-2157", make_int(2157)},
+                {"signature-aura-ast-k-force-compact-hard-mutex", make_int(2157)},
                 {"force-hard-mutex-wired", make_int(1)},
                 // Issue #2971: production-required create auto-wire +
                 // pre-move densify gate. Additive on lifetime-pin-stats.
@@ -854,7 +919,11 @@ void RegSplitParts::register_lifetime_pin_primitives(Evaluator& ev, MetricsFn me
                 {"general-object-pin-create-densify-wired", make_int(1)},
                 {"schema-2971",
                  make_int(aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue)},
+                {"schema-aura-core-lifetime-k-general-object-pin-create-densify",
+                 make_int(aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue)},
                 {"issue-2971", make_int(aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue)},
+                {"signature-aura-core-lifetime-k-general-object-pin-create-densify",
+                 make_int(aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -916,6 +985,7 @@ void RegSplitParts::register_lifetime_pin_primitives(Evaluator& ev, MetricsFn me
                 {"value-tag-consteval-contracts",
                  make_int(m ? load_u64(m, m->value_tag_consteval_contracts) : 1)},
                 {"issue-1240", make_int(1240)},
+                {"signature-value-tag-consteval-contracts-compat", make_int(1240)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -949,9 +1019,12 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                 {"macro-clone-concurrent-hygiene",
                  make_int(m ? load_u64(m, m->macro_clone_concurrent_hygiene) : 1)},
                 {"issue-1245", make_int(1245)},
+                {"signature-macro-clone-concurrent-hygiene-compat", make_int(1245)},
                 // Issue #1918 additive keys (keep schema=1241 for lineage tests).
                 {"schema-1918", make_int(1918)},
+                {"schema-hot-pass-dod-compliant-wired-compat", make_int(1918)},
                 {"issue-1918", make_int(1918)},
+                {"signature-hot-pass-dod-compliant-wired-compat", make_int(1918)},
                 {"enforcement-phase", make_int(phase)},
                 {"edsl-soa-column-access-bp", make_int(edsl_ratio)},
                 {"edsl-soa-column-access-pct", make_int(edsl_ratio / 100)},
@@ -965,7 +1038,9 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                 {"edsl-children-soa-wired", make_int(1)},
                 // Issue #2060: dirty-only SoA entry for HotPassDodCompliant
                 {"schema-2060", make_int(2060)},
+                {"schema-hot-pass-dod-compliant-wired-compat-a", make_int(2060)},
                 {"issue-2060", make_int(2060)},
+                {"signature-hot-pass-dod-compliant-wired-compat-a", make_int(2060)},
                 {"hot-pass-dirty-soa-wired", make_int(1)},
                 {"dirty-soa-entry-contract-wired", make_int(1)},
                 {"dirty-only-entry-hits",
@@ -976,7 +1051,9 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                                                         .load(std::memory_order_relaxed)))},
                 // Issue #2258: HotPass mandatory + pure Wrap
                 {"schema-2258", make_int(2258)},
+                {"schema-dirty-soa-entry-contract-wired-compat", make_int(2258)},
                 {"issue-2258", make_int(2258)},
+                {"signature-dirty-soa-entry-contract-wired-compat", make_int(2258)},
                 {"hot-pass-dod-mandatory-wired", make_int(1)},
                 {"pure-wrap-enforcement-wired", make_int(1)},
                 {"pass-pipeline-pure-wrap-total",
@@ -988,16 +1065,22 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                          std::memory_order_relaxed)))},
                 // Issue #2434: hard HotPass for all stages
                 {"schema-2434", make_int(2434)},
+                {"schema-pass-pipeline-concept-rejection-total-compat", make_int(2434)},
                 {"issue-2434", make_int(2434)},
+                {"signature-pass-pipeline-concept-rejection-total-compat", make_int(2434)},
                 {"pass-pipeline-hard-dod-wired", make_int(1)},
                 {"pass-pipeline-production-pack-inventory-wired", make_int(1)},
                 // Issue #3042: PureWrap dirty predicates — no std::function
                 {"schema-3042", make_int(3042)},
+                {"schema-pass-pipeline-production-pack-inventory-wired-compat", make_int(3042)},
                 {"issue-3042", make_int(3042)},
+                {"signature-pass-pipeline-production-pack-inventory-wired-compat", make_int(3042)},
                 {"pure-wrap-no-std-function-dirty-wired", make_int(1)},
                 // Issue #1919: intelligent auto-compact policy surface
                 {"schema-1919", make_int(1919)},
+                {"schema-jit-deopt-throttle-wired-compat", make_int(1919)},
                 {"issue-1919", make_int(1919)},
+                {"signature-jit-deopt-throttle-wired-compat", make_int(1919)},
                 {"arena-intelligent-auto-compact-wired", make_int(1)},
                 {"arena-auto-compact-mode",
                  make_int(static_cast<std::int64_t>(
@@ -1011,7 +1094,9 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                 {"arena-false-positive-target-bp", make_int(500)},
                 // Issue #2059: adaptive headroom + deopt closed loop
                 {"schema-2059", make_int(2059)},
+                {"schema-adaptive-policy-wired-compat", make_int(2059)},
                 {"issue-2059", make_int(2059)},
+                {"signature-adaptive-policy-wired-compat", make_int(2059)},
                 {"arena-adaptive-compact-wired", make_int(1)},
                 {"arena-adaptive-headroom-bp",
                  make_int(static_cast<std::int64_t>(aura::core::arena_policy::adaptive_headroom_bp
@@ -1067,6 +1152,7 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                 {"stable-ref-full-path-enforced",
                  make_int(m ? load_u64(m, m->stable_ref_full_path_enforced) : 1)},
                 {"issue-1250", make_int(1250)},
+                {"signature-stable-ref-full-path-enforced-compat", make_int(1250)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1099,6 +1185,7 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                 {"defuse-full-rebuild-fallbacks",
                  make_int(m ? load_u64(m, m->defuse_full_rebuild_fallbacks_total) : 0)},
                 {"issue-1255", make_int(1255)},
+                {"signature-defuse-full-rebuild-fallbacks-compat", make_int(1255)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1134,6 +1221,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 {"panic-checkpoint-steal-hardened",
                  make_int(m ? load_u64(m, m->panic_checkpoint_steal_hardened) : 1)},
                 {"issue-1260", make_int(1260)},
+                {"signature-panic-checkpoint-steal-hardened-compat", make_int(1260)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1166,7 +1254,9 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                  make_int(m ? load_u64(m, m->dep_graph_hybrid_cascade_hits) : 0)},
                 {"dep-graph-hybrid-cascade-wired", make_int(1)},
                 {"schema-2110", make_int(2110)},
+                {"schema-dep-graph-hybrid-cascade-wired-compat", make_int(2110)},
                 {"issue-2110", make_int(2110)},
+                {"signature-dep-graph-hybrid-cascade-wired-compat", make_int(2110)},
                 // Issue #2187: block-level DepGraph edges (schema-2110 lineage)
                 {"dep-graph-block-mirror-edges-total",
                  make_int(m ? load_u64(m, m->dep_graph_block_mirror_edges_total) : 0)},
@@ -1174,7 +1264,9 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                  make_int(m ? load_u64(m, m->dep_graph_node_cascade_block_hits) : 0)},
                 {"dep-graph-block-mirror-wired", make_int(1)},
                 {"schema-2187", make_int(2187)},
+                {"schema-dep-graph-block-mirror-wired-compat", make_int(2187)},
                 {"issue-2187", make_int(2187)},
+                {"signature-dep-graph-block-mirror-wired-compat", make_int(2187)},
                 // Issue #3067: stale-reject deferred hybrid cascade.
                 {"hybrid-deferred-cascade-total",
                  make_int(m ? load_u64(m, m->hybrid_deferred_cascade_total) : 0)},
@@ -1183,11 +1275,15 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                                   m->hybrid_deferred_cascade_wired.load(std::memory_order_relaxed))
                             : 1)},
                 {"schema-3067", make_int(3067)},
+                {"schema-hybrid-deferred-cascade-wired-compat", make_int(3067)},
                 {"issue-3067", make_int(3067)},
+                {"signature-hybrid-deferred-cascade-wired-compat", make_int(3067)},
                 // Issue #3255: Soft dual-graph parity fail fail-closed before
                 // partial peel (additive schema; no new query:*).
                 {"schema-3255", make_int(3255)},
+                {"schema-hybrid-deferred-cascade-wired-compat-a", make_int(3255)},
                 {"issue-3255", make_int(3255)},
+                {"signature-hybrid-deferred-cascade-wired-compat-a", make_int(3255)},
                 {"dep-graph-hygiene-propagate",
                  make_int(m ? load_u64(m, m->dep_graph_hygiene_propagate) : 0)},
                 {"hot-swap-versioned-mangle",
@@ -1205,6 +1301,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 {"query-and-replace-parse-abort",
                  make_int(m ? load_u64(m, m->query_and_replace_parse_abort) : 0)},
                 {"issue-1265", make_int(1265)},
+                {"signature-query-and-replace-parse-abort-compat", make_int(1265)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1230,6 +1327,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 {"steal-starvation-mitigation",
                  make_int(m ? load_u64(m, m->steal_starvation_mitigation) : 1)},
                 {"issue-1270", make_int(1270)},
+                {"signature-steal-starvation-mitigation-compat", make_int(1270)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1260,6 +1358,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 {"hygiene-edsl-awareness",
                  make_int(m ? load_u64(m, m->hygiene_edsl_awareness) : 1)},
                 {"issue-1275", make_int(1275)},
+                {"signature-hygiene-edsl-awareness-compat", make_int(1275)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1291,6 +1390,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 {"pattern-hygiene-default-exclude",
                  make_int(m ? load_u64(m, m->pattern_hygiene_default_exclude) : 0)},
                 {"issue-1280", make_int(1280)},
+                {"signature-pattern-hygiene-default-exclude-compat", make_int(1280)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1326,6 +1426,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 {"jit-exception-opcode-lowered",
                  make_int(m ? load_u64(m, m->jit_exception_opcode_lowered) : 0)},
                 {"issue-1285", make_int(1285)},
+                {"signature-jit-exception-opcode-lowered-compat", make_int(1285)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1389,8 +1490,10 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                     make_int(static_cast<std::int64_t>(ws->restamp_full_fallback_total())));
                 kv.emplace_back("restamp-lazy-align-total", make_int(static_cast<std::int64_t>(
                                                                 ws->restamp_lazy_align_total())));
-                kv.emplace_back("schema-2122", make_int(2122));
-                kv.emplace_back("issue-2122", make_int(2122));
+                (kv.emplace_back("schema-2122", make_int(2122)),
+                 kv.emplace_back("schema-restamp-lazy-align-total-compat", make_int(2122)));
+                (kv.emplace_back("issue-2122", make_int(2122)),
+                 kv.emplace_back("signature-restamp-lazy-align-total-compat", make_int(2122)));
                 // Issue #2402: production restamp policy + last-call cost.
                 // restamp-policy: 0=full 1=incremental 2=auto (process env /
                 // per-AST override). restamp-incremental-default=1 when Auto
@@ -1405,10 +1508,14 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                                     make_int(static_cast<std::int64_t>(ws->restamp_nodes_last())));
                     kv.emplace_back("restamp-us-last",
                                     make_int(static_cast<std::int64_t>(ws->restamp_us_last())));
-                    kv.emplace_back("schema-2402",
-                                    make_int(aura::ast::kRestampIncrementalDefaultIssue));
-                    kv.emplace_back("issue-2402",
-                                    make_int(aura::ast::kRestampIncrementalDefaultIssue));
+                    (kv.emplace_back("schema-2402",
+                                     make_int(aura::ast::kRestampIncrementalDefaultIssue)),
+                     kv.emplace_back("schema-aura-ast-k-restamp-incremental-default",
+                                     make_int(aura::ast::kRestampIncrementalDefaultIssue)));
+                    (kv.emplace_back("issue-2402",
+                                     make_int(aura::ast::kRestampIncrementalDefaultIssue)),
+                     kv.emplace_back("signature-aura-ast-k-restamp-incremental-default",
+                                     make_int(aura::ast::kRestampIncrementalDefaultIssue)));
                     kv.emplace_back("restamp-incremental-wired", make_int(1));
                     // Issue #2934: restamp budget (Guard exit latency control).
                     kv.emplace_back("restamp-budget", make_int(static_cast<std::int64_t>(
@@ -1421,8 +1528,12 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                         make_int(static_cast<std::int64_t>(ws->restamp_nodes_skipped_total())));
                     kv.emplace_back("restamp-last-budget-exceeded",
                                     make_int(ws->restamp_last_budget_exceeded() ? 1 : 0));
-                    kv.emplace_back("schema-2934", make_int(aura::ast::kRestampBudgetIssue));
-                    kv.emplace_back("issue-2934", make_int(aura::ast::kRestampBudgetIssue));
+                    (kv.emplace_back("schema-2934", make_int(aura::ast::kRestampBudgetIssue)),
+                     kv.emplace_back("schema-aura-ast-k-restamp-budget",
+                                     make_int(aura::ast::kRestampBudgetIssue)));
+                    (kv.emplace_back("issue-2934", make_int(aura::ast::kRestampBudgetIssue)),
+                     kv.emplace_back("signature-aura-ast-k-restamp-budget",
+                                     make_int(aura::ast::kRestampBudgetIssue)));
                     kv.emplace_back("restamp-budget-wired", make_int(1));
                     // Issue #3000: query:*-stable restamp-lag export face.
                     kv.emplace_back("query-stable-ref-restamp-lag-prevented-total",
@@ -1441,12 +1552,18 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                                         aura::core::provenance::
                                             g_query_stable_ref_restamp_lag_last_reason_atomic()
                                                 .load(std::memory_order_relaxed))));
-                    kv.emplace_back(
-                        "schema-3000",
-                        make_int(aura::core::provenance::kQueryStableRefRestampLagIssue));
-                    kv.emplace_back(
-                        "issue-3000",
-                        make_int(aura::core::provenance::kQueryStableRefRestampLagIssue));
+                    (kv.emplace_back(
+                         "schema-3000",
+                         make_int(aura::core::provenance::kQueryStableRefRestampLagIssue)),
+                     kv.emplace_back(
+                         "schema-aura-core-provenance-k-query-stable-ref-restamp-lag",
+                         make_int(aura::core::provenance::kQueryStableRefRestampLagIssue)));
+                    (kv.emplace_back(
+                         "issue-3000",
+                         make_int(aura::core::provenance::kQueryStableRefRestampLagIssue)),
+                     kv.emplace_back(
+                         "signature-aura-core-provenance-k-query-stable-ref-restamp-lag",
+                         make_int(aura::core::provenance::kQueryStableRefRestampLagIssue)));
                     kv.emplace_back("query-stable-ref-restamp-lag-wired", make_int(1));
                     // Issue #3037: over-budget generation-torn export face.
                     kv.emplace_back("query-stable-ref-restamp-torn-reject-total",
@@ -1462,17 +1579,27 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                                     .load(std::memory_order_relaxed))));
                     kv.emplace_back("restamp-generation-torn",
                                     make_int(ws->restamp_generation_torn() ? 1 : 0));
-                    kv.emplace_back(
-                        "schema-3037",
-                        make_int(aura::core::provenance::kQueryStableRefRestampTornIssue));
-                    kv.emplace_back(
-                        "issue-3037",
-                        make_int(aura::core::provenance::kQueryStableRefRestampTornIssue));
+                    (kv.emplace_back(
+                         "schema-3037",
+                         make_int(aura::core::provenance::kQueryStableRefRestampTornIssue)),
+                     kv.emplace_back(
+                         "schema-aura-core-provenance-k-query-stable-ref-restamp-torn",
+                         make_int(aura::core::provenance::kQueryStableRefRestampTornIssue)));
+                    (kv.emplace_back(
+                         "issue-3037",
+                         make_int(aura::core::provenance::kQueryStableRefRestampTornIssue)),
+                     kv.emplace_back(
+                         "signature-aura-core-provenance-k-query-stable-ref-restamp-torn",
+                         make_int(aura::core::provenance::kQueryStableRefRestampTornIssue)));
                     kv.emplace_back("query-stable-ref-restamp-torn-wired", make_int(1));
                     // Issue #3076: Soft-observe counters are not Hard guarantees.
                     kv.emplace_back("soft-observe-not-hard-guarantee", make_int(1));
-                    kv.emplace_back("schema-3076", make_int(3076));
-                    kv.emplace_back("issue-3076", make_int(3076));
+                    (kv.emplace_back("schema-3076", make_int(3076)),
+                     kv.emplace_back("schema-soft-observe-not-hard-guarantee-compat-a",
+                                     make_int(3076)));
+                    (kv.emplace_back("issue-3076", make_int(3076)),
+                     kv.emplace_back("signature-soft-observe-not-hard-guarantee-compat",
+                                     make_int(3076)));
                     // Issue #3019: unified restamp torn-visible (additive).
                     kv.emplace_back("unified-restamp-torn-visible-total",
                                     make_int(static_cast<std::int64_t>(
@@ -1480,14 +1607,22 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                     kv.emplace_back("unified-restamp-calls-total",
                                     make_int(static_cast<std::int64_t>(
                                         aura::ast::unified_restamp_calls_total_v_read())));
-                    kv.emplace_back("schema-3019", make_int(aura::ast::kUnifiedRestampIssue));
-                    kv.emplace_back("issue-3019", make_int(aura::ast::kUnifiedRestampIssue));
+                    (kv.emplace_back("schema-3019", make_int(aura::ast::kUnifiedRestampIssue)),
+                     kv.emplace_back("schema-aura-ast-k-unified-restamp",
+                                     make_int(aura::ast::kUnifiedRestampIssue)));
+                    (kv.emplace_back("issue-3019", make_int(aura::ast::kUnifiedRestampIssue)),
+                     kv.emplace_back("signature-aura-ast-k-unified-restamp",
+                                     make_int(aura::ast::kUnifiedRestampIssue)));
                     // Issue #3058: query:*-stable over-budget torn visible
                     // (as-stable-ref / ensure-ref gated). Additive.
-                    kv.emplace_back("schema-3058",
-                                    make_int(aura::ast::kUnifiedRestampQueryVisibleIssue));
-                    kv.emplace_back("issue-3058",
-                                    make_int(aura::ast::kUnifiedRestampQueryVisibleIssue));
+                    (kv.emplace_back("schema-3058",
+                                     make_int(aura::ast::kUnifiedRestampQueryVisibleIssue)),
+                     kv.emplace_back("schema-aura-ast-k-unified-restamp-query-visible",
+                                     make_int(aura::ast::kUnifiedRestampQueryVisibleIssue)));
+                    (kv.emplace_back("issue-3058",
+                                     make_int(aura::ast::kUnifiedRestampQueryVisibleIssue)),
+                     kv.emplace_back("signature-aura-ast-k-unified-restamp-query-visible",
+                                     make_int(aura::ast::kUnifiedRestampQueryVisibleIssue)));
                     kv.emplace_back("query-stable-ref-over-budget-visible-wired", make_int(1));
                     // Issue #3041: production restamp-budget QueryEpoch stale.
                     kv.emplace_back("restamp-budget-query-epoch-stale-total",
@@ -1499,8 +1634,11 @@ void RegSplitParts::register_dirty_provenance_primitives(Evaluator& ev, MetricsF
                                                  std::memory_order_relaxed)
                                                  ? 1
                                                  : 0));
-                    kv.emplace_back("schema-3041", make_int(3041));
-                    kv.emplace_back("issue-3041", make_int(3041));
+                    (kv.emplace_back("schema-3041", make_int(3041)),
+                     kv.emplace_back("schema-soft-observe-not-hard-guarantee-compat",
+                                     make_int(3041)));
+                    (kv.emplace_back("issue-3041", make_int(3041)),
+                     kv.emplace_back("signature-query-epoch-forced-stale-compat", make_int(3041)));
                     kv.emplace_back("unified-restamp-wired", make_int(1));
                 }
             }
@@ -1536,6 +1674,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"ownership-lambda-params-fixed",
                  make_int(m ? load_u64(m, m->ownership_lambda_params_fixed) : 1)},
                 {"issue-1290", make_int(1290)},
+                {"signature-ownership-lambda-params-fixed-compat", make_int(1290)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1563,6 +1702,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"capability-exception-control-denials",
                  make_int(m ? load_u64(m, m->capability_exception_control_denials) : 0)},
                 {"issue-1295", make_int(1295)},
+                {"signature-capability-exception-control-denials-compat", make_int(1295)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1582,6 +1722,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"ghost-orphan-free-on-rollback",
                  make_int(m ? load_u64(m, m->ghost_orphan_free_on_rollback) : 1)},
                 {"issue-1300", make_int(1300)},
+                {"signature-ghost-orphan-free-on-rollback-compat", make_int(1300)},
             };
             if (auto* ws = ev.workspace_flat()) {
                 kv.emplace_back("ghost-orphan-nodes-freed", make_int(static_cast<std::int64_t>(
@@ -1609,6 +1750,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"jit-closure-cache-write-lock",
                  make_int(m ? load_u64(m, m->jit_closure_cache_write_lock) : 1)},
                 {"issue-1305", make_int(1305)},
+                {"signature-jit-closure-cache-write-lock-compat", make_int(1305)},
             };
             if (auto* ws = ev.workspace_flat()) {
                 kv.emplace_back(
@@ -1637,6 +1779,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"jit-arena-env-free-on-reset",
                  make_int(m ? load_u64(m, m->jit_arena_env_free_on_reset) : 1)},
                 {"issue-1310", make_int(1310)},
+                {"signature-jit-arena-env-free-on-reset-compat", make_int(1310)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1665,6 +1808,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"render-frame-reset-total",
                  make_int(m ? load_u64(m, m->render_frame_reset_total) : 0)},
                 {"issue-1315", make_int(1315)},
+                {"signature-render-frame-reset-total-compat", make_int(1315)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1753,6 +1897,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
                 {"arena-defrag-now-calls",
                  make_int(m ? load_u64(m, m->arena_defrag_now_calls) : 0)},
                 {"issue-1320", make_int(1320)},
+                {"signature-arena-defrag-now-calls-compat", make_int(1320)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1821,7 +1966,9 @@ void RegSplitParts::register_stats_alias_primitives(Evaluator& ev, MetricsFn met
                 {"pipeline-epoch-base-floor",
                  make_int(static_cast<std::int64_t>(aura::compiler::kPipelineEpochBaseFloor))},
                 {"schema-2822", make_int(2822)},
+                {"schema-pipeline-epoch-base-floor-compat", make_int(2822)},
                 {"issue-2822", make_int(2822)},
+                {"signature-pipeline-epoch-base-floor-compat", make_int(2822)},
                 // Issue #2827: set-only / hint-only epoch API (AND was too strict).
                 {"pipeline-epoch-sync-partial-skipped-total",
                  make_int(static_cast<std::int64_t>(
@@ -1829,7 +1976,9 @@ void RegSplitParts::register_stats_alias_primitives(Evaluator& ev, MetricsFn met
                          std::memory_order_relaxed)))},
                 {"pipeline-epoch-sync-partial-wired", make_int(1)},
                 {"schema-2827", make_int(2827)},
+                {"schema-pipeline-epoch-sync-partial-wired-compat", make_int(2827)},
                 {"issue-2827", make_int(2827)},
+                {"signature-pipeline-epoch-sync-partial-wired-compat", make_int(2827)},
                 // #1323
                 {"jit-fn-unhandled-counts-query-locked",
                  make_int(m ? load_u64(m, m->jit_fn_unhandled_counts_query_locked) : 1)},
@@ -1837,6 +1986,7 @@ void RegSplitParts::register_stats_alias_primitives(Evaluator& ev, MetricsFn met
                 {"jit-invalidate-lock-before-erase",
                  make_int(m ? load_u64(m, m->jit_invalidate_lock_before_erase) : 1)},
                 {"issue-1324", make_int(1324)},
+                {"signature-jit-invalidate-lock-before-erase-compat", make_int(1324)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -1932,6 +2082,7 @@ void RegSplitParts::register_stats_alias_primitives(Evaluator& ev, MetricsFn met
                  make_int(m ? load_u64(m, m->cap_capability_constant_count) : 8)},
                 {"cap-denial-total", make_int(m ? load_u64(m, m->cap_denial_total) : 0)},
                 {"issue-1330", make_int(1330)},
+                {"signature-cap-denial-total-compat", make_int(1330)},
             };
             return build_kv_hash(ev, kv);
         });
@@ -2045,6 +2196,7 @@ void RegSplitParts::register_production_sweep_d_primitives(Evaluator& ev, Metric
                  make_int(m ? load_u64(m, m->ast_compaction_threshold) : 1024)},
                 {"ast-max-live-nodes", make_int(m ? load_u64(m, m->ast_max_live_nodes) : 1000000)},
                 {"issue-1348", make_int(1348)},
+                {"signature-ast-max-live-nodes-compat", make_int(1348)},
             };
             return build_kv_hash(ev, kv);
         });

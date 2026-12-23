@@ -13,7 +13,7 @@
 # (agent_decision_facade_headroom.py).
 #
 # AC1 — the capability-effect-stats handler sizes its table from
-#       kCapabilityEffectStatsPlannedKeys = 208 via
+#       kCapabilityEffectStatsPlannedKeys = 272 via
 #       query_hash_capacity_for (no magic 186), live insert_kv (179 incl.
 #       the schema-4141 / issue-4141 stamps) + 8 <= 208 holds, and the
 #       handler keeps the bounded-probe overflowed=true contract feeding
@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 HEADROOM = 8
-PLANNED = 208
+PLANNED = 272
 BUFFER = 16
 INSERT_RE = re.compile(r'insert_kv(?:_str)?\(\s*"([^"]+)"')
 
@@ -81,7 +81,7 @@ def main() -> int:
 
     # AC1: planned constant + capacity helper + headroom math.
     must(
-        "constexpr std::size_t kCapabilityEffectStatsPlannedKeys = 208",
+        "constexpr std::size_t kCapabilityEffectStatsPlannedKeys = 272",
         "AC1 planned constant",
         sec,
     )
@@ -178,7 +178,7 @@ def main() -> int:
 
     # Issue #4285: recount and keep the live+16 buffer. No new key.
     must("Issue #4141 / #4285", "4285: handler cites #4285 beside #4141", sec)
-    must("kCapabilityEffectStatsPlannedKeys = 208", "4285: planned is 208", sec)
+    must("kCapabilityEffectStatsPlannedKeys = 272", "4285: planned is 208", sec)
     if effect_live < 0:
         fails.append("4285: capability-effect live insert_kv was not counted")
     elif effect_live + BUFFER > PLANNED:

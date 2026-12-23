@@ -208,7 +208,9 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             {"tick", make_int(static_cast<std::int64_t>(st.tick))},
             {"enabled", make_int(st.enabled ? 1 : 0)},
             {"schema-6025", make_int(6025)},
+            {"schema-enabled-compat", make_int(6025)},
             {"schema-6026", make_int(6026)},
+            {"schema-enabled-compat-a", make_int(6026)},
             {"adaptive-units", make_int(static_cast<std::int64_t>(ad.units_total))},
             {"adaptive-live", make_int(static_cast<std::int64_t>(ad.units_live))},
             {"adaptive-tier1", make_int(static_cast<std::int64_t>(ad.units_tier1))},
@@ -621,8 +623,10 @@ void ObservabilityPrims::register_jit_p4(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(fiber_yield_calls));
             insert_kv("pipeline-fiber-yield-action-wired",
                       aura::compiler::pipeline_fiber_yield_action() ? 1 : 0);
-            insert_kv("schema-2823", 2823);
-            insert_kv("issue-2823", 2823);
+            (insert_kv("schema-2823", 2823),
+             insert_kv("schema-pipeline-fiber-yield-action-wired-compat", 2823));
+            (insert_kv("issue-2823", 2823),
+             insert_kv("signature-pipeline-fiber-yield-action-wired-compat", 2823));
             insert_kv("passes-skipped-dirty", static_cast<std::int64_t>(passes_skip_dirty));
             insert_kv("passes-skipped-type-dirty", static_cast<std::int64_t>(passes_skip_type));
             insert_kv("relower-skipped", static_cast<std::int64_t>(relower_skip));
@@ -735,6 +739,7 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
                 {"soa-dirty-aware-pass-wired",
                  make_int(static_cast<std::int64_t>(soa_dirty_wired))},
                 {"schema-2143", make_int(2143)},
+                {"schema-soa-dirty-aware-pass-wired-compat", make_int(2143)},
                 // Issue #2824: concurrent contamination of dirty pipeline counters.
                 {"pipeline-dirty-counter-concurrent-contamination-total",
                  make_int(static_cast<std::int64_t>(
@@ -742,7 +747,9 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
                          std::memory_order_relaxed)))},
                 {"dirty-pipeline-tls-attribution-wired", make_int(1)},
                 {"schema-2824", make_int(2824)},
+                {"schema-dirty-pipeline-tls-attribution-wired-compat", make_int(2824)},
                 {"issue-2824", make_int(2824)},
+                {"signature-dirty-pipeline-tls-attribution-wired-compat", make_int(2824)},
                 // Issue #2907: sunset SoAtoAoSBridgePass; production SoA dirty hot pack.
                 {"production-soa-dirty-hot-pack-wired",
                  make_int(static_cast<std::int64_t>(
@@ -764,7 +771,11 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
                      aura::compiler::pass_pipeline_concept_rejection_total.load(
                          std::memory_order_relaxed)))},
                 {"schema-2907", make_int(aura::compiler::kSoaBridgeSunsetIssue)},
+                {"schema-aura-compiler-k-soa-bridge-sunset",
+                 make_int(aura::compiler::kSoaBridgeSunsetIssue)},
                 {"issue-2907", make_int(aura::compiler::kSoaBridgeSunsetIssue)},
+                {"signature-aura-compiler-k-soa-bridge-sunset",
+                 make_int(aura::compiler::kSoaBridgeSunsetIssue)},
             };
             return build_hash(kv);
         });
@@ -800,13 +811,17 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
              make_int(L(&CompilerMetrics::instr_level_dirty_marks_total))},
             {"instr-level-impact-wired", make_int(1)},
             {"schema-2031", make_int(2031)},
+            {"schema-instr-level-impact-wired-compat", make_int(2031)},
             {"issue-2031", make_int(2031)},
+            {"signature-instr-level-impact-wired-compat", make_int(2031)},
             // Issue #2034: force instruction_dirty_ sync after cascade
             {"soa_dirty_sync_total", make_int(L(&CompilerMetrics::soa_dirty_sync_total))},
             {"soa-dirty-sync-total", make_int(L(&CompilerMetrics::soa_dirty_sync_total))},
             {"soa-cascade-instr-dirty-sync-wired", make_int(1)},
             {"schema-2034", make_int(2034)},
+            {"schema-soa-cascade-instr-dirty-sync-wired-compat", make_int(2034)},
             {"issue-2034", make_int(2034)},
+            {"signature-soa-cascade-instr-dirty-sync-wired-compat", make_int(2034)},
             // Issue #2139: single-entry finish_cascade_soa_dirty_sync_
             {"soa_dirty_finish_cascade_total",
              make_int(L(&CompilerMetrics::soa_dirty_finish_cascade_total))},
@@ -814,14 +829,20 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
              make_int(L(&CompilerMetrics::soa_dirty_finish_cascade_total))},
             {"soa-dirty-finish-wired", make_int(L(&CompilerMetrics::soa_dirty_finish_wired))},
             {"schema-2139", make_int(2139)},
+            {"schema-soa-dirty-finish-wired-compat", make_int(2139)},
             {"issue-2139", make_int(2139)},
+            {"signature-soa-dirty-finish-wired-compat", make_int(2139)},
             // Issue #2522: batch mark_blocks_dirty + single generation bump
             {"schema-2522", make_int(2522)},
+            {"schema-soa-dirty-finish-wired-compat-a", make_int(2522)},
             {"issue-2522", make_int(2522)},
+            {"signature-soa-dirty-finish-wired-compat-a", make_int(2522)},
             {"soa-batch-dirty-wired", make_int(1)},
             // Issue #2615: production multi-block cascade discipline + fence metric.
             {"schema-2615", make_int(2615)},
+            {"schema-soa-batch-dirty-wired-compat", make_int(2615)},
             {"issue-2615", make_int(2615)},
+            {"signature-soa-batch-dirty-wired-compat", make_int(2615)},
             {"soa-batch-dirty-cascades-total",
              make_int(static_cast<std::int64_t>(aura::compiler::g_ir_soa_batch_dirty_cascades_total
                                                     .load(std::memory_order_relaxed)))},
@@ -856,14 +877,18 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
                 }(),
             },
             {"schema-2681", make_int(2681)},
+            {"schema-soa-batch-blocks-per-cascade-bp-compat", make_int(2681)},
             {"issue-2681", make_int(2681)},
+            {"signature-soa-batch-blocks-per-cascade-bp-compat", make_int(2681)},
             {"soa-batch-dirty-discipline-hardened", make_int(1)},
             // Issue #2773: unified logical invalidation epoch (process-wide).
             // One tick per logical cascade; multi-block IR batch → 1 fence
             // + 1 logical advance. Single residual mark counted separately.
             // Does not force Shape version (#2617 preserved).
             {"schema-2773", make_int(2773)},
+            {"schema-soa-batch-dirty-discipline-hardened-compat", make_int(2773)},
             {"issue-2773", make_int(2773)},
+            {"signature-soa-batch-dirty-discipline-hardened-compat", make_int(2773)},
             {"unified-dirty-fence-advance-total",
              make_int(static_cast<std::int64_t>(aura::compiler::g_unified_dirty_fence_advance_total
                                                     .load(std::memory_order_relaxed)))},
@@ -880,7 +905,9 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             // Issue #2774: residual multi-block cascade via N× mark_block_dirty
             // (Soft production metric; CI smoke expects residual==0).
             {"schema-2774", make_int(2774)},
+            {"schema-unified-dirty-fence-wired-compat", make_int(2774)},
             {"issue-2774", make_int(2774)},
+            {"signature-unified-dirty-fence-wired-compat", make_int(2774)},
             {"soa-residual-multi-via-single-cascades-total",
              make_int(static_cast<std::int64_t>(
                  aura::compiler::g_ir_soa_residual_multi_via_single_cascades_total.load(
@@ -894,7 +921,11 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             // (hard-expect residual multi-via-single == 0 under production
             // packs; mirrors #2618 residual AoS smoke). Additive only.
             {"schema-2936", make_int(aura::compiler::kSchemaResidualMultiViaSingleProductionSmoke)},
+            {"schema-aura-compiler-k-schema-residual-multi-via-single-production-smoke",
+             make_int(aura::compiler::kSchemaResidualMultiViaSingleProductionSmoke)},
             {"issue-2936", make_int(aura::compiler::kSchemaResidualMultiViaSingleProductionSmoke)},
+            {"signature-aura-compiler-k-schema-residual-multi-via-single-production-smoke",
+             make_int(aura::compiler::kSchemaResidualMultiViaSingleProductionSmoke)},
             {"soa-residual-multi-via-single-production-smoke-wired",
              make_int(static_cast<std::int64_t>(
                  aura::compiler::ir_dirty_batch_only_production_smoke_wired()))},
@@ -908,7 +939,9 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             // (#2936 Soft smoke stays observe-only). Soft observe counters
             // and Production batch APIs are unchanged.
             {"schema-4168", make_int(4168)},
+            {"schema-ir-dirty-batch-only-production-smoke-wired-compat", make_int(4168)},
             {"issue-4168", make_int(4168)},
+            {"signature-ir-dirty-batch-only-production-smoke-wired-compat", make_int(4168)},
             {"ir-dirty-pretend-amortized",
              make_int(static_cast<std::int64_t>(
                  aura::compiler::ir_dirty_soft_pretend_amortized() ? 1 : 0))},
@@ -936,7 +969,9 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
              make_int(static_cast<std::int64_t>(
                  aura::ast::g_moving_unified_fail_total.load(std::memory_order_relaxed)))},
             {"schema-2682", make_int(2682)},
+            {"schema-moving-unified-fail-total-compat", make_int(2682)},
             {"issue-2682", make_int(2682)},
+            {"signature-moving-unified-fail-total-compat", make_int(2682)},
             {"moving-unified-success-gate-wired", make_int(1)},
             // Issue #2683: production default PerEval deopt-storm isolation.
             // shape-storm-per-eval-isolations-total bumps on every storm
@@ -953,7 +988,9 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
                  aura::compiler::shape::g_shape_storm_global_bump_total_atomic().load(
                      std::memory_order_relaxed)))},
             {"schema-2683", make_int(2683)},
+            {"schema-shape-storm-global-bump-total-compat", make_int(2683)},
             {"issue-2683", make_int(2683)},
+            {"signature-shape-storm-global-bump-total-compat", make_int(2683)},
             {"shape-storm-isolation-default-per-eval", make_int(1)},
             // Issue #2908: compact-only never advances process-global
             // shape_version under production PerEval (soft pressure).
@@ -969,7 +1006,11 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
                  aura::compiler::shape::g_shape_compact_global_version_bump_total_atomic().load(
                      std::memory_order_relaxed)))},
             {"schema-2908", make_int(aura::compiler::shape::kShapeCompactNoGlobalBumpIssue)},
+            {"schema-aura-compiler-shape-k-shape-compact-no-global-bump",
+             make_int(aura::compiler::shape::kShapeCompactNoGlobalBumpIssue)},
             {"issue-2908", make_int(aura::compiler::shape::kShapeCompactNoGlobalBumpIssue)},
+            {"signature-aura-compiler-shape-k-shape-compact-no-global-bump",
+             make_int(aura::compiler::shape::kShapeCompactNoGlobalBumpIssue)},
             // Issue #2687: per-Evaluator isolation capture tenant accounting.
             // Three counters distinguish the production multi-tenant path
             // (Evaluator::stamp_stable_ref uses capability_tenant_id_)
@@ -991,7 +1032,9 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
                  aura::core::provenance::g_isolation_capture_stamp_evaluator_miss_total_atomic()
                      .load(std::memory_order_relaxed)))},
             {"schema-2687", make_int(2687)},
+            {"schema-isolation-capture-stamp-evaluator-miss-total-compat", make_int(2687)},
             {"issue-2687", make_int(2687)},
+            {"signature-isolation-capture-stamp-evaluator-miss-total-compat", make_int(2687)},
             // Issue #2705: production hard-close of FlatAST global capture
             // fallback (refine #2687 residual). Armed under multi-tenant /
             // Strict / AURA_HARD_CAPTURE_TENANT; Soft stays permissive.
@@ -999,7 +1042,9 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
             {"isolation-capture-hard-close-armed",
              make_int(aura::core::provenance::hard_capture_tenant_active() ? 1 : 0)},
             {"schema-2705", make_int(2705)},
+            {"schema-isolation-capture-hard-close-armed-compat", make_int(2705)},
             {"issue-2705", make_int(2705)},
+            {"signature-isolation-capture-hard-close-armed-compat", make_int(2705)},
             // Issue #2759: Evaluator::stamp_stable_ref sole production
             // StableNodeRef isolation authority (refine #2705 residual).
             // global-write-suppressed advances when set_isolation_capture_tenant
@@ -1010,14 +1055,18 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
                  aura::core::provenance::g_isolation_capture_global_write_suppressed_total_atomic()
                      .load(std::memory_order_relaxed)))},
             {"schema-2759", make_int(2759)},
+            {"schema-isolation-capture-global-write-suppressed-total-compat", make_int(2759)},
             {"issue-2759", make_int(2759)},
+            {"signature-isolation-capture-global-write-suppressed-total-compat", make_int(2759)},
             // Issue #2706: sole public side-effect gate =
             // require_effect / require_effect_on_ref. Armed sentinel so
             // Agent dashboards verify check_and_record_effect is private
             // (production prims cannot bypass isolation).
             {"sole-require-effect-gate-armed", make_int(1)},
             {"schema-2706", make_int(2706)},
+            {"schema-sole-require-effect-gate-armed-compat", make_int(2706)},
             {"issue-2706", make_int(2706)},
+            {"signature-sole-require-effect-gate-armed-compat", make_int(2706)},
             // Issue #2688 / #2835 / #2943: production-default
             // hard_fiber_isolation + grant epoch retain window.
             // Multi-tenant OR Strict → hard=true + K=64 (#2943 Strict
@@ -1043,14 +1092,20 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
                  aura::core::capability::g_capability_effect_metrics()
                      .capability_fiber_hard_deny_total.load(std::memory_order_relaxed)))},
             {"schema-2688", make_int(2688)},
+            {"schema-capability-fiber-hard-deny-total-compat", make_int(2688)},
             {"issue-2688", make_int(2688)},
+            {"signature-capability-fiber-hard-deny-total-compat", make_int(2688)},
             {"capability-production-default-armed", make_int(1)},
             // Issue #2835: Restricted multi-tenant hard-fiber escalate.
             {"schema-2835", make_int(2835)},
+            {"schema-capability-production-default-armed-compat", make_int(2835)},
             {"issue-2835", make_int(2835)},
+            {"signature-capability-production-default-armed-compat", make_int(2835)},
             // Issue #2943: Strict alone also arms hard fiber default.
             {"schema-2943", make_int(2943)},
+            {"schema-capability-production-default-armed-compat-a", make_int(2943)},
             {"issue-2943", make_int(2943)},
+            {"signature-capability-production-default-armed-compat-a", make_int(2943)},
             {"production-hard-fiber-default-wired", make_int(1)},
             {"restricted-multi-tenant-hard-fiber-wired", make_int(1)},
         });
@@ -1083,7 +1138,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
                  ::g_pending_recovery_double_drain_prevented_total_atomic().load(
                      std::memory_order_relaxed)))},
             {"schema-2690", make_int(2690)},
+            {"schema-pending-recovery-double-drain-prevented-total-compat", make_int(2690)},
             {"issue-2690", make_int(2690)},
+            {"signature-pending-recovery-double-drain-prevented-total-compat", make_int(2690)},
             {"pending-recovery-drain-wired", make_int(1)},
             // Issue #2691: captured-only anon sync remount counters.
             // Distinct from the full-walk anon ok/fail counters so
@@ -1094,7 +1151,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"live-closure-sync-remount-anon-captured-fail-total",
              make_int(L(&CompilerMetrics::live_closure_sync_remount_anon_captured_fail_total))},
             {"schema-2691", make_int(2691)},
+            {"schema-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(2691)},
             {"issue-2691", make_int(2691)},
+            {"signature-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(2691)},
             {"closure-pending-recovery-drain-wired", make_int(1)},
             // Issue #2850: bounded pure-anon sync remount counters.
             {"live-closure-sync-remount-pure-anon-ok-total",
@@ -1103,7 +1162,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::live_closure_sync_remount_pure_anon_skip_budget_total))},
             {"live-closure-sync-remount-pure-anon-wired", make_int(1)},
             {"schema-2850", make_int(2850)},
+            {"schema-live-closure-sync-remount-pure-anon-wired-compat", make_int(2850)},
             {"issue-2850", make_int(2850)},
+            {"signature-live-closure-sync-remount-pure-anon-wired-compat", make_int(2850)},
             // Issue #2893: adaptive pure-anon budget + pressure signal
             // (refine #2850). budget-current is the last adaptive budget;
             // pressure-bp is the 0-10000 skip/deopt pressure signal.
@@ -1113,7 +1174,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(static_cast<std::int64_t>(aura_pure_anon_pressure_bp()))},
             {"live-closure-sync-remount-pure-anon-adaptive-wired", make_int(1)},
             {"schema-2893", make_int(2893)},
+            {"schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(2893)},
             {"issue-2893", make_int(2893)},
+            {"signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(2893)},
             // Issue #2950: pure-anon pressure-driven bg remount queue.
             {"pure-anon-bg-enqueue-total",
              make_int(L(&CompilerMetrics::pure_anon_bg_enqueue_total))},
@@ -1127,13 +1190,17 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(static_cast<std::int64_t>(aura_pure_anon_bg_pending()))},
             {"pure-anon-bg-remount-wired", make_int(1)},
             {"schema-2950", make_int(2950)},
+            {"schema-pure-anon-bg-remount-wired-compat", make_int(2950)},
             {"issue-2950", make_int(2950)},
+            {"signature-pure-anon-bg-remount-wired-compat", make_int(2950)},
             // Issue #3024: production overflow MustDeopt (additive).
             {"pure-anon-bg-overflow-must-deopt-total",
              make_int(L(&CompilerMetrics::pure_anon_bg_overflow_must_deopt_total))},
             {"pure-anon-bg-overflow-must-deopt-wired", make_int(1)},
             {"schema-3024", make_int(3024)},
+            {"schema-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(3024)},
             {"issue-3024", make_int(3024)},
+            {"signature-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(3024)},
             // Issue #2928: residual round-robin remount (outside reemit-success).
             {"residual-remount-ok-total", make_int(L(&CompilerMetrics::residual_remount_ok_total))},
             {"residual-remount-budget-skip-total",
@@ -1144,7 +1211,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(static_cast<std::int64_t>(aura_residual_remount_budget_default()))},
             {"residual-remount-wired", make_int(1)},
             {"schema-2928", make_int(2928)},
+            {"schema-residual-remount-wired-compat", make_int(2928)},
             {"issue-2928", make_int(2928)},
+            {"signature-residual-remount-wired-compat", make_int(2928)},
             // Issue #2977: residual remount prefer force_jit / last_success.
             {"residual-remount-prefer-force-jit-total",
              make_int(L(&CompilerMetrics::residual_remount_prefer_force_jit_total))},
@@ -1152,7 +1221,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::residual_remount_prefer_hit_total))},
             {"residual-remount-prefer-wired", make_int(1)},
             {"schema-2977", make_int(2977)},
+            {"schema-residual-remount-prefer-wired-compat", make_int(2977)},
             {"issue-2977", make_int(2977)},
+            {"signature-residual-remount-prefer-wired-compat", make_int(2977)},
             // Issue #2978: reemit-success sync covered-named remount.
             {"reemit-success-sync-covered-remount-ok-total",
              make_int(L(&CompilerMetrics::reemit_success_sync_covered_remount_ok_total))},
@@ -1162,13 +1233,17 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::reemit_success_sync_covered_remount_cap_hit_total))},
             {"reemit-success-sync-covered-remount-wired", make_int(1)},
             {"schema-2978", make_int(2978)},
+            {"schema-reemit-success-sync-covered-remount-wired-compat", make_int(2978)},
             {"issue-2978", make_int(2978)},
+            {"signature-reemit-success-sync-covered-remount-wired-compat", make_int(2978)},
             // Issue #2980: event-walk + residual remount merged heal.
             {"epoch-residual-merged-heal-total",
              make_int(static_cast<std::int64_t>(aura_epoch_residual_merged_heal_total_v_read()))},
             {"epoch-residual-merged-heal-wired", make_int(1)},
             {"schema-2980", make_int(2980)},
+            {"schema-epoch-residual-merged-heal-wired-compat", make_int(2980)},
             {"issue-2980", make_int(2980)},
+            {"signature-epoch-residual-merged-heal-wired-compat", make_int(2980)},
             // Issue #2692: cross-eval sid ↔ AOT slot owner consistency
             // assert. Soft single-eval / process-default (filter
             // eval = nullptr) keeps this at 0. Production hard
@@ -1179,7 +1254,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::cross_eval_sid_owner_mismatch_total))},
             {"cross-eval-sid-owner-mismatch-wired", make_int(1)},
             {"schema-2692", make_int(2692)},
+            {"schema-cross-eval-sid-owner-mismatch-wired-compat", make_int(2692)},
             {"issue-2692", make_int(2692)},
+            {"signature-cross-eval-sid-owner-mismatch-wired-compat", make_int(2692)},
             // Issue #2181: partial-entry desync hard gate
             {"soa_dirty_desync_detected_total",
              make_int(L(&CompilerMetrics::soa_dirty_desync_detected_total))},
@@ -1196,7 +1273,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"soa-dirty-desync-gate-wired",
              make_int(L(&CompilerMetrics::soa_dirty_desync_gate_wired))},
             {"schema-2181", make_int(2181)},
+            {"schema-soa-dirty-desync-gate-wired-compat", make_int(2181)},
             {"issue-2181", make_int(2181)},
+            {"signature-soa-dirty-desync-gate-wired-compat", make_int(2181)},
             // Issue #2045: source_to_ir_map rebuild / consistency after re-lower
             {"source_to_ir_map_rebuild_total",
              make_int(L(&CompilerMetrics::source_to_ir_map_rebuild_total))},
@@ -1214,7 +1293,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::source_to_ir_map_consistent_checks_total))},
             {"source-to-ir-map-consistency-wired", make_int(1)},
             {"schema-2045", make_int(2045)},
+            {"schema-source-to-ir-map-consistency-wired-compat", make_int(2045)},
             {"issue-2045", make_int(2045)},
+            {"signature-source-to-ir-map-consistency-wired-compat", make_int(2045)},
             // Issue #2206: aggressive source_to_ir_map desync recovery
             {"source_to_ir_desync_recovered_total",
              make_int(L(&CompilerMetrics::source_to_ir_desync_recovered_total))},
@@ -1226,7 +1307,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::source_to_ir_desync_funcs_patched))},
             {"source-to-ir-desync-recovery-wired", make_int(1)},
             {"schema-2206", make_int(2206)},
+            {"schema-source-to-ir-desync-recovery-wired-compat-a", make_int(2206)},
             {"issue-2206", make_int(2206)},
+            {"signature-source-to-ir-desync-recovery-wired-compat-a", make_int(2206)},
             // Issue #2109: instruction-level partial re-emit metrics
             {"relower_partial_insts_saved_total",
              make_int(L(&CompilerMetrics::relower_partial_insts_saved_total))},
@@ -1246,7 +1329,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::relower_partial_funcs_saved_total))},
             {"instr-level-partial-reemit-wired", make_int(1)},
             {"schema-2109", make_int(2109)},
+            {"schema-instr-level-partial-reemit-wired-compat", make_int(2109)},
             {"issue-2109", make_int(2109)},
+            {"signature-instr-level-partial-reemit-wired-compat", make_int(2109)},
             // Issue #2213: production tree-walker fallback gate
             {"tree_walker_fallback_total",
              make_int(L(&CompilerMetrics::tree_walker_fallback_total))},
@@ -1266,7 +1351,9 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(aura::compiler::production_pipeline_strict() ? 1 : 0)},
             {"tree-walker-fallback-gate-wired", make_int(1)},
             {"schema-2213", make_int(2213)},
+            {"schema-tree-walker-fallback-gate-wired-compat", make_int(2213)},
             {"issue-2213", make_int(2213)},
+            {"signature-tree-walker-fallback-gate-wired-compat", make_int(2213)},
         });
 }
 
@@ -2018,10 +2105,20 @@ template <class Range> static EvalValue build_engine_metrics_hash(Evaluator& ev,
         g_engine_metrics_hash_overflow_total.fetch_add(1, std::memory_order_relaxed);
         engine_metrics_hash_force_overflow_sentinel(ht, ev);
         (void)engine_metrics_hash_try_insert(ht, ev, "hash-overflow", make_int(1));
-        (void)engine_metrics_hash_try_insert(ht, ev, "schema-3018", make_int(3018));
-        (void)engine_metrics_hash_try_insert(ht, ev, "issue-3018", make_int(3018));
-        (void)engine_metrics_hash_try_insert(ht, ev, "schema-3244", make_int(3244));
-        (void)engine_metrics_hash_try_insert(ht, ev, "issue-3244", make_int(3244));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "schema-3018", make_int(3018)),
+               engine_metrics_hash_try_insert(ht, ev, "schema-hash-overflow-compat",
+                                              make_int(3018)));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "issue-3018", make_int(3018)),
+               engine_metrics_hash_try_insert(ht, ev, "signature-hash-overflow-compat",
+                                              make_int(3018)));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "schema-3244", make_int(3244)),
+               engine_metrics_hash_try_insert(
+                   ht, ev, "schema-aura-orch-k-security-schedule-metrics-hash-overflow",
+                   make_int(3244)));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "issue-3244", make_int(3244)),
+               engine_metrics_hash_try_insert(
+                   ht, ev, "signature-aura-orch-k-security-schedule-metrics-hash-overflow",
+                   make_int(3244)));
     }
     std::size_t hidx = 0;
     {
@@ -2702,6 +2799,7 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 {"status", make_string(st_idx)},
                 {"name", make_string(nm_idx)},
                 {"schema-3531", make_int(3531)},
+                {"schema-metrics-catalog-runtime", make_int(3531)},
             };
             return build_hash(miss_kv);
         }
@@ -3530,7 +3628,9 @@ void ObservabilityPrims::register_jit_p15(PrimRegistrar add, Evaluator& ev) {
                 {"cross-flat-violation-total", make_int(cross_flat_violation_total)},
                 {"cross-flat-restamp-after-total", make_int(cross_flat_restamp_total)},
                 {"schema-2235", make_int(2235)},
+                {"schema-cross-flat-restamp-after-total-compat", make_int(2235)},
                 {"issue-2235", make_int(2235)},
+                {"signature-cross-flat-restamp-after-total-compat", make_int(2235)},
                 {"schema", make_int(735)},
             };
             return build_hash(kv);
@@ -3697,7 +3797,9 @@ void ObservabilityPrims::register_jit_p16(PrimRegistrar add, Evaluator& ev) {
                 {"dual-path-desync-hard-default", make_int(1)},
                 {"dual-path-desync-hard-wired", make_int(1)},
                 {"schema-2116", make_int(2116)},
+                {"schema-dual-path-desync-hard-wired-compat", make_int(2116)},
                 {"issue-2116", make_int(2116)},
+                {"signature-dual-path-desync-hard-wired-compat", make_int(2116)},
                 {"schema", make_int(756)},
             };
             return build_hash(kv);
@@ -3875,7 +3977,9 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                 {"macro-hygiene-provenance-hits", make_int(provenance_hits)},
                 {"mutate-hotpath-hygiene-wired", make_int(1)},
                 {"schema-2037", make_int(2037)},
+                {"schema-mutate-hotpath-hygiene-wired-compat", make_int(2037)},
                 {"issue-2037", make_int(2037)},
+                {"signature-mutate-hotpath-hygiene-wired-compat", make_int(2037)},
                 // Issue #2961: rename-symbol / replace-pattern MacroIntroduced
                 // hygiene reject + Guard restamp contract (FlatAST counters).
                 {"rename-symbol-hygiene-reject-total",
@@ -3886,7 +3990,9 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                                                        : 0))},
                 {"rename-replace-hygiene-restamp-wired", make_int(1)},
                 {"schema-2961", make_int(2961)},
+                {"schema-rename-replace-hygiene-restamp-wired-compat", make_int(2961)},
                 {"issue-2961", make_int(2961)},
+                {"signature-rename-replace-hygiene-restamp-wired-compat", make_int(2961)},
                 // Issue #2762: post-mutate macro re-expand under Guard cascade
                 // (Agent closed-loop fidelity). Additive to #2037 surface.
                 {"post-mutate-macro-reexpand-total",
@@ -3899,7 +4005,9 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                             : 0)},
                 {"post-mutate-macro-reexpand-wired", make_int(1)},
                 {"schema-2762", make_int(2762)},
+                {"schema-post-mutate-macro-reexpand-wired-compat", make_int(2762)},
                 {"issue-2762", make_int(2762)},
+                {"signature-post-mutate-macro-reexpand-wired-compat", make_int(2762)},
             };
             return build_hash(kv);
         });
@@ -6345,8 +6453,10 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
             put("old-so-staged-total",
                 static_cast<std::int64_t>(aura_reload_old_so_staged_total_v_read()));
             put("old-so-staged-wired", 1);
-            put("schema-3539", kAotReloadOldSoStagedIssue);
-            put("issue-3539", kAotReloadOldSoStagedIssue);
+            (put("schema-3539", kAotReloadOldSoStagedIssue),
+             put("schema-aot-reload-old-so-staged", kAotReloadOldSoStagedIssue));
+            (put("issue-3539", kAotReloadOldSoStagedIssue),
+             put("signature-aot-reload-old-so-staged", kAotReloadOldSoStagedIssue));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
@@ -9482,8 +9592,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.audit_enforcement_gap_total.load(
                               std::memory_order_relaxed)));
-            insert_kv("schema-2814", 2814);
-            insert_kv("issue-2814", 2814);
+            (insert_kv("schema-2814", 2814),
+             insert_kv("schema-audit-enforcement-gap-total-compat", 2814));
+            (insert_kv("issue-2814", 2814),
+             insert_kv("signature-audit-enforcement-gap-total-compat", 2814));
             // Issue #2818: Sampled under-sample without apply_dev opt-in.
             insert_kv(
                 "audit-strategy-default-warnings-total",
@@ -9500,8 +9612,8 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                 "audits-considered",
                 static_cast<std::int64_t>(g_typed_mutation_audit_counters.audits_considered.load(
                     std::memory_order_relaxed)));
-            insert_kv("schema-2818", 2818);
-            insert_kv("issue-2818", 2818);
+            (insert_kv("schema-2818", 2818), insert_kv("schema-audits-considered-compat", 2818));
+            (insert_kv("issue-2818", 2818), insert_kv("signature-audits-considered-compat", 2818));
             // Issue #3530: production Sampled + ratio>1 setter refuse +
             // skip-path joinable SE. Additive keys on this query.
             insert_kv("production-sampled-ratio-deny-total",
@@ -9512,8 +9624,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.production_sampled_ratio_deny_wired.load(
                               std::memory_order_relaxed)));
-            insert_kv("schema-3530", 3530);
-            insert_kv("issue-3530", 3530);
+            (insert_kv("schema-3530", 3530),
+             insert_kv("schema-production-sampled-ratio-deny-wired-compat", 3530));
+            (insert_kv("issue-3530", 3530),
+             insert_kv("signature-production-sampled-ratio-deny-wired-compat", 3530));
             insert_kv("sampled-ratio-skip-se-wired", 1);
             // Issue #2819: lock-free audit trail publish.
             insert_kv("audit-trail-lockfree-total",
@@ -9528,24 +9642,28 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.audit_trail_lockfree_wired.load(
                               std::memory_order_relaxed)));
-            insert_kv("schema-2819", 2819);
-            insert_kv("issue-2819", 2819);
+            (insert_kv("schema-2819", 2819),
+             insert_kv("schema-audit-trail-lockfree-wired-compat", 2819));
+            (insert_kv("issue-2819", 2819),
+             insert_kv("signature-audit-trail-lockfree-wired-compat", 2819));
             // Issue #2053: production audit defaults
             insert_kv("production-defaults-active", production_defaults_active() ? 1 : 0);
             insert_kv("strategy",
                       static_cast<std::int64_t>(static_cast<std::uint32_t>(get_strategy())));
             insert_kv("sample-ratio", static_cast<std::int64_t>(get_sample_ratio()));
-            insert_kv("schema-2053", 2053);
-            insert_kv("issue-2053", 2053);
+            (insert_kv("schema-2053", 2053), insert_kv("schema-sample-ratio-compat", 2053));
+            (insert_kv("issue-2053", 2053), insert_kv("signature-sample-ratio-compat", 2053));
             // Issue #3016: boundary trail mid == resolve_audit_mutation_id.
-            insert_kv("schema-3016", 3016);
-            insert_kv("issue-3016", 3016);
+            (insert_kv("schema-3016", 3016), insert_kv("schema-sample-ratio-compat-a", 3016));
+            (insert_kv("issue-3016", 3016), insert_kv("signature-sample-ratio-compat-a", 3016));
             insert_kv("boundary-audit-mid-wired", 1);
             insert_kv("last-stamped-audit-mid",
                       static_cast<std::int64_t>(last_stamped_or_composite_audit_mid()));
             // Issue #3066: composite / lockless batch typed↔SE join mid.
-            insert_kv("schema-3066", 3066);
-            insert_kv("issue-3066", 3066);
+            (insert_kv("schema-3066", 3066),
+             insert_kv("schema-last-stamped-audit-mid-compat", 3066));
+            (insert_kv("issue-3066", 3066),
+             insert_kv("signature-last-stamped-audit-mid-compat", 3066));
             insert_kv("composite-audit-se-join-wired",
                       static_cast<std::int64_t>(
                           g_composite_audit_se_join_wired.load(std::memory_order_relaxed)));
@@ -9580,8 +9698,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                           g_typed_mutation_audit_counters.partial_recovery_adt_total.load(
                               std::memory_order_relaxed)));
             insert_kv("adt-exhaustiveness-audit-wired", 1);
-            insert_kv("schema-2223", 2223);
-            insert_kv("issue-2223", 2223);
+            (insert_kv("schema-2223", 2223),
+             insert_kv("schema-adt-exhaustiveness-audit-wired-compat", 2223));
+            (insert_kv("issue-2223", 2223),
+             insert_kv("signature-adt-exhaustiveness-audit-wired-compat", 2223));
             // Issue #2264: hard-gate suite ADT exhaustiveness metrics
             insert_kv("adt-exhaustiveness-audit-total",
                       static_cast<std::int64_t>(
@@ -9595,8 +9715,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.adt_exhaustiveness_hard_gate_wired.load(
                               std::memory_order_relaxed)));
-            insert_kv("schema-2264", 2264);
-            insert_kv("issue-2264", 2264);
+            (insert_kv("schema-2264", 2264),
+             insert_kv("schema-adt-exhaustiveness-hard-gate-wired-compat", 2264));
+            (insert_kv("issue-2264", 2264),
+             insert_kv("signature-adt-exhaustiveness-hard-gate-wired-compat", 2264));
             // Issue #2288: partial-infer selective ADT exhaustiveness counter
             // (infer_flat_partial main path — earlier signal than Full audit).
             // Reads from CompilerMetrics (per-Evaluator counter, not free
@@ -9606,8 +9728,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                         m->adt_partial_non_exhaustive_total.load(std::memory_order_relaxed))
                   : 0;
             insert_kv("adt-partial-non-exhaustive-total", partial_non_exh);
-            insert_kv("schema-2288", 2288);
-            insert_kv("issue-2288", 2288);
+            (insert_kv("schema-2288", 2288),
+             insert_kv("schema-adt-partial-non-exhaustive-total-compat", 2288));
+            (insert_kv("issue-2288", 2288),
+             insert_kv("signature-adt-partial-non-exhaustive-total-compat", 2288));
             // Issue #2288: bump hash table 16 → 32 — query was full at 16
             // (13 existing + 3 new = 16); open-addressing insert_kv silently
             // dropped late keys (issue-2288 in AC7).
@@ -10788,8 +10912,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                           g_linear_escape_move_gate_wired.load(std::memory_order_relaxed)));
             insert_kv("linear-move-elided-total",
                       static_cast<std::int64_t>(linear_move_elided_total()));
-            insert_kv("schema-2263", 2263);
-            insert_kv("issue-2263", 2263);
+            (insert_kv("schema-2263", 2263),
+             insert_kv("schema-linear-move-elided-total-compat", 2263));
+            (insert_kv("issue-2263", 2263),
+             insert_kv("signature-linear-move-elided-total-compat", 2263));
             // Issue #2899: proven Move/Drop IR fast-path after TypeLinear proof.
             // Additive to #2263/#2854; zero cost when no recent proof stamp.
             {
@@ -10805,8 +10931,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                 insert_kv("linear-ir-fastpath-wired",
                           static_cast<std::int64_t>(
                               g_linear_ir_fastpath_wired.load(std::memory_order_relaxed)));
-                insert_kv("schema-2899", 2899);
-                insert_kv("issue-2899", 2899);
+                (insert_kv("schema-2899", 2899),
+                 insert_kv("schema-linear-ir-fastpath-wired-compat", 2899));
+                (insert_kv("issue-2899", 2899),
+                 insert_kv("signature-linear-ir-fastpath-wired-compat", 2899));
                 // Issue #2964: unified linear fast-path gate + force revalidate.
                 // Additive to #2899; Soft observe / production force counters.
                 {
@@ -10825,8 +10953,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                     insert_kv("linear-fast-path-unified-wired",
                               static_cast<std::int64_t>(g_linear_fast_path_unified_wired.load(
                                   std::memory_order_relaxed)));
-                    insert_kv("schema-2964", 2964);
-                    insert_kv("issue-2964", 2964);
+                    (insert_kv("schema-2964", 2964),
+                     insert_kv("schema-linear-fast-path-unified-wired-compat", 2964));
+                    (insert_kv("issue-2964", 2964),
+                     insert_kv("signature-linear-fast-path-unified-wired-compat", 2964));
                     // Issue #3006: dirty-root revalidate + Production no-elide.
                     using aura::compiler::typed_audit::g_linear_fast_path_dirty_revalidate_total;
                     using aura::compiler::typed_audit::g_linear_fast_path_dirty_revalidate_wired;
@@ -10848,8 +10978,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                         "linear-fast-path-dirty-revalidate-wired",
                         static_cast<std::int64_t>(g_linear_fast_path_dirty_revalidate_wired.load(
                             std::memory_order_relaxed)));
-                    insert_kv("schema-3006", 3006);
-                    insert_kv("issue-3006", 3006);
+                    (insert_kv("schema-3006", 3006),
+                     insert_kv("schema-linear-fast-path-dirty-revalidate-wired-compat", 3006));
+                    (insert_kv("issue-3006", 3006),
+                     insert_kv("signature-linear-fast-path-dirty-revalidate-wired-compat", 3006));
                     // Issue #3030: abort clears proof face (additive).
                     using aura::compiler::typed_audit::g_type_linear_proof_cleared_on_abort_wired;
                     using aura::compiler::typed_audit::
@@ -10866,8 +10998,14 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                         "type-linear-proof-cleared-on-abort-wired",
                         static_cast<std::int64_t>(g_type_linear_proof_cleared_on_abort_wired.load(
                             std::memory_order_relaxed)));
-                    insert_kv("schema-3030", 3030);
-                    insert_kv("issue-3030", 3030);
+                    (insert_kv("schema-3030", 3030),
+                     insert_kv(
+                         "schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
+                         3030));
+                    (insert_kv("issue-3030", 3030),
+                     insert_kv(
+                         "signature-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
+                         3030));
                     // Issue #3031: pending_full_solve residual at commit.
                     using aura::compiler::typed_audit::g_pending_full_solve_residual_wired;
                     using aura::compiler::typed_audit::kPendingFullSolveResidualIssue;
@@ -10892,8 +11030,12 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                     insert_kv("pending-full-solve-residual-wired",
                               static_cast<std::int64_t>(g_pending_full_solve_residual_wired.load(
                                   std::memory_order_relaxed)));
-                    insert_kv("schema-3031", kPendingFullSolveResidualIssue);
-                    insert_kv("issue-3031", kPendingFullSolveResidualIssue);
+                    (insert_kv("schema-3031", kPendingFullSolveResidualIssue),
+                     insert_kv("schema-pending-full-solve-residual",
+                               kPendingFullSolveResidualIssue));
+                    (insert_kv("issue-3031", kPendingFullSolveResidualIssue),
+                     insert_kv("signature-pending-full-solve-residual",
+                               kPendingFullSolveResidualIssue));
                     // Issue #3032: rehydrate-miss invalidate + deopt.
                     using aura::compiler::typed_audit::g_rehydrate_miss_invalidate_wired;
                     using aura::compiler::typed_audit::kRehydrateMissInvalidateIssue;
@@ -10914,8 +11056,11 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                     insert_kv("rehydrate-miss-invalidate-wired",
                               static_cast<std::int64_t>(g_rehydrate_miss_invalidate_wired.load(
                                   std::memory_order_relaxed)));
-                    insert_kv("schema-3032", kRehydrateMissInvalidateIssue);
-                    insert_kv("issue-3032", kRehydrateMissInvalidateIssue);
+                    (insert_kv("schema-3032", kRehydrateMissInvalidateIssue),
+                     insert_kv("schema-rehydrate-miss-invalidate", kRehydrateMissInvalidateIssue));
+                    (insert_kv("issue-3032", kRehydrateMissInvalidateIssue),
+                     insert_kv("signature-rehydrate-miss-invalidate",
+                               kRehydrateMissInvalidateIssue));
                     // Issue #3063: steal/densify success invalidate-before-restamp.
                     using aura::compiler::typed_audit::g_steal_densify_success_invalidate_wired;
                     using aura::compiler::typed_audit::kStealDensifySuccessInvalidateIssue;
@@ -10928,8 +11073,12 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                         "steal-densify-success-invalidate-wired",
                         static_cast<std::int64_t>(g_steal_densify_success_invalidate_wired.load(
                             std::memory_order_relaxed)));
-                    insert_kv("schema-3063", kStealDensifySuccessInvalidateIssue);
-                    insert_kv("issue-3063", kStealDensifySuccessInvalidateIssue);
+                    (insert_kv("schema-3063", kStealDensifySuccessInvalidateIssue),
+                     insert_kv("schema-steal-densify-success-invalidate",
+                               kStealDensifySuccessInvalidateIssue));
+                    (insert_kv("issue-3063", kStealDensifySuccessInvalidateIssue),
+                     insert_kv("signature-steal-densify-success-invalidate",
+                               kStealDensifySuccessInvalidateIssue));
                     using aura::compiler::typed_audit::
                         g_linear_fast_path_rehydrate_gen_elision_wired;
                     using aura::compiler::typed_audit::kLinearFastPathRehydrateGenElisionIssue;
@@ -10937,8 +11086,12 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                               static_cast<std::int64_t>(
                                   g_linear_fast_path_rehydrate_gen_elision_wired.load(
                                       std::memory_order_relaxed)));
-                    insert_kv("schema-3085", kLinearFastPathRehydrateGenElisionIssue);
-                    insert_kv("issue-3085", kLinearFastPathRehydrateGenElisionIssue);
+                    (insert_kv("schema-3085", kLinearFastPathRehydrateGenElisionIssue),
+                     insert_kv("schema-linear-fast-path-rehydrate-gen-elision",
+                               kLinearFastPathRehydrateGenElisionIssue));
+                    (insert_kv("issue-3085", kLinearFastPathRehydrateGenElisionIssue),
+                     insert_kv("signature-linear-fast-path-rehydrate-gen-elision",
+                               kLinearFastPathRehydrateGenElisionIssue));
                     using aura::compiler::typed_audit::
                         g_linear_fast_path_steal_densify_clear_complete_wired;
                     using aura::compiler::typed_audit::
@@ -10947,13 +11100,17 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                               static_cast<std::int64_t>(
                                   g_linear_fast_path_steal_densify_clear_complete_wired.load(
                                       std::memory_order_relaxed)));
-                    insert_kv("schema-3171", kLinearFastPathStealDensifyClearCompleteIssue);
-                    insert_kv("issue-3171", kLinearFastPathStealDensifyClearCompleteIssue);
+                    (insert_kv("schema-3171", kLinearFastPathStealDensifyClearCompleteIssue),
+                     insert_kv("schema-linear-fast-path-steal-densify-clear-complete",
+                               kLinearFastPathStealDensifyClearCompleteIssue));
+                    (insert_kv("issue-3171", kLinearFastPathStealDensifyClearCompleteIssue),
+                     insert_kv("signature-linear-fast-path-steal-densify-clear-complete",
+                               kLinearFastPathStealDensifyClearCompleteIssue));
                 }
             }
             // Issue #2286: per-(eval, cow_gen) gate scoping.
-            insert_kv("schema-2286", 2286);
-            insert_kv("issue-2286", 2286);
+            (insert_kv("schema-2286", 2286), insert_kv("schema-marker-compat-l", 2286));
+            (insert_kv("issue-2286", 2286), insert_kv("signature-marker-compat-h", 2286));
             insert_kv("linear-escape-gate-cross-eval-miss-total",
                       static_cast<std::int64_t>(g_linear_escape_gate_cross_eval_miss_total.load(
                           std::memory_order_relaxed)));
@@ -10967,8 +11124,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
             insert_kv("linear-escape-gate-clear-on-rollback-total",
                       static_cast<std::int64_t>(g_linear_escape_gate_clear_on_rollback_total.load(
                           std::memory_order_relaxed)));
-            insert_kv("schema-2309", 2309);
-            insert_kv("issue-2309", 2309);
+            (insert_kv("schema-2309", 2309),
+             insert_kv("schema-linear-escape-gate-clear-on-rollback-total-compat", 2309));
+            (insert_kv("issue-2309", 2309),
+             insert_kv("signature-linear-escape-gate-clear-on-rollback-total-compat", 2309));
             // Wired sentinel — confirms the #2309 rollback-clear fix
             // landed at every reject / force-rollback site.
             insert_kv("escape-gate-rollback-clear-wired", 1);
@@ -10982,8 +11141,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
             insert_kv("escape-gate-key-contract-wired",
                       static_cast<std::int64_t>(
                           g_linear_escape_gate_key_contract_wired.load(std::memory_order_relaxed)));
-            insert_kv("schema-2344", 2344);
-            insert_kv("issue-2344", 2344);
+            (insert_kv("schema-2344", 2344),
+             insert_kv("schema-escape-gate-key-contract-wired-compat", 2344));
+            (insert_kv("issue-2344", 2344),
+             insert_kv("signature-escape-gate-key-contract-wired-compat", 2344));
             // Issue #2507: steal-complete / densify-success clear-by-eval.
             insert_kv("linear-escape-gate-steal-clear-total",
                       static_cast<std::int64_t>(
@@ -10999,8 +11160,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                 static_cast<std::int64_t>(g_linear_escape_gate_densify_clear_entries_total.load(
                     std::memory_order_relaxed)));
             insert_kv("linear-escape-gate-steal-densify-clear-wired", 1);
-            insert_kv("schema-2507", 2507);
-            insert_kv("issue-2507", 2507);
+            (insert_kv("schema-2507", 2507),
+             insert_kv("schema-linear-escape-gate-steal-densify-clear-wired-compat", 2507));
+            (insert_kv("issue-2507", 2507),
+             insert_kv("signature-linear-escape-gate-steal-densify-clear-wired-compat", 2507));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
@@ -11548,19 +11711,23 @@ void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& tem
                           pq.agent_arena_release_total.load(std::memory_order_relaxed)));
             insert_kv("orch_agent_body_try_acquire_wired", 1);
             insert_kv("orch_spawn_memory_preflight_wired", 1);
-            insert_kv("schema-1880", 1880);
+            (insert_kv("schema-1880", 1880), insert_kv("schema-marker-compat-a", 1880));
             // Issue #2155: storm-clean gauges (usage must restore after rejects).
             insert_kv("fibers_used", static_cast<std::int64_t>(
                                          pq.used(aura::core::resource_quota::Dimension::Fibers)));
             insert_kv("agent-arena-usage-bytes",
                       static_cast<std::int64_t>(
                           pq.agent_arena_usage_bytes.load(std::memory_order_relaxed)));
-            insert_kv("schema-2155", 2155);
-            insert_kv("issue-2155", 2155);
+            (insert_kv("schema-2155", 2155),
+             insert_kv("schema-aura-orch-k-spawn-quota-no-leak", 2155));
+            (insert_kv("issue-2155", 2155),
+             insert_kv("signature-aura-orch-k-spawn-quota-no-leak", 2155));
             insert_kv("spawn-quota-no-leak-wired", 1);
             // Issue #3049: per-tenant ResourceQuota (additive keys; schema stays 1634).
-            insert_kv("schema-3049", 3049);
-            insert_kv("issue-3049", 3049);
+            (insert_kv("schema-3049", 3049),
+             insert_kv("schema-spawn-quota-no-leak-wired-compat", 3049));
+            (insert_kv("issue-3049", 3049),
+             insert_kv("signature-spawn-quota-no-leak-wired-compat", 3049));
             insert_kv("quota-per-tenant-wired", 1);
             insert_kv("quota-per-tenant-enabled",
                       aura::core::resource_quota::quota_per_tenant_enabled() ? 1 : 0);
@@ -11865,8 +12032,8 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     const std::uint64_t arm_rejected_overflow_total =
         aura::gc_hooks::g_gc_defer_arm_rejected_overflow_total.load(std::memory_order_relaxed);
     insert_kv("schema", 2088);
-    insert_kv("schema-2088", 2088);
-    insert_kv("issue-2088", 2088);
+    (insert_kv("schema-2088", 2088), insert_kv("schema-schema-compat-l", 2088));
+    (insert_kv("issue-2088", 2088), insert_kv("signature-schema-compat-d", 2088));
     insert_kv("reasons", static_cast<std::int64_t>(reasons));
     insert_kv("panic-bit",
               static_cast<std::int64_t>(static_cast<bool>(
@@ -11892,13 +12059,15 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     insert_kv("render-pin-depth", static_cast<std::int64_t>(render_pin_depth));
     insert_kv("defer-because-render", static_cast<std::int64_t>(defer_because_render));
     insert_kv("request-deferred-render-total", static_cast<std::int64_t>(request_deferred_render));
-    insert_kv("schema-2160", 2160);
-    insert_kv("issue-2160", 2160);
+    (insert_kv("schema-2160", 2160),
+     insert_kv("schema-request-deferred-render-total-compat", 2160));
+    (insert_kv("issue-2160", 2160),
+     insert_kv("signature-request-deferred-render-total-compat", 2160));
     insert_kv("render-pin-wired", 1);
     insert_kv("unified-defer-wired", 1);
     // Issue #2204: MutationHold (outermost Guard) hard GC gate.
-    insert_kv("schema-2204", 2204);
-    insert_kv("issue-2204", 2204);
+    (insert_kv("schema-2204", 2204), insert_kv("schema-unified-defer-wired-compat", 2204));
+    (insert_kv("issue-2204", 2204), insert_kv("signature-unified-defer-wired-compat", 2204));
     insert_kv("mutation-hold-wired", 1);
     insert_kv("mutation-hold-depth",
               static_cast<std::int64_t>(aura::gc_hooks::mutation_hold_defer_depth()));
@@ -11915,8 +12084,9 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     // fallback). ProcessWide path bumps table-overflow-total;
     // HardFail path bumps arm-rejected-overflow-total without
     // touching process-wide depth (see gc_hooks.h).
-    insert_kv("schema-2173", 2173);
-    insert_kv("issue-2173", 2173);
+    (insert_kv("schema-2173", 2173), insert_kv("schema-defer-because-mutation-hold-compat", 2173));
+    (insert_kv("issue-2173", 2173),
+     insert_kv("signature-defer-because-mutation-hold-compat", 2173));
     insert_kv("max-armed-effective", static_cast<std::int64_t>(max_armed));
     insert_kv("overflow-policy", static_cast<std::int64_t>(static_cast<std::uint8_t>(policy)));
     insert_kv("overflow-policy-name", *policy_name == 'H' ? 1 : (*policy_name == 'E' ? 2 : 0));
@@ -11937,8 +12107,10 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     // can confirm the gate is engaged end-to-end.
     insert_kv("gc-defer-overflow-production-locked",
               aura::gc_hooks::gc_defer_production_locked() ? 1 : 0);
-    insert_kv("schema-2338", 2338);
-    insert_kv("issue-2338", 2338);
+    (insert_kv("schema-2338", 2338),
+     insert_kv("schema-gc-defer-overflow-production-locked-compat", 2338));
+    (insert_kv("issue-2338", 2338),
+     insert_kv("signature-gc-defer-overflow-production-locked-compat", 2338));
 }
 
 // Issue #5031: (query:gc-defer-reason-stats) steal-complete keys phase.
@@ -11949,8 +12121,9 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     // mirrors at on_steal_complete entry (#3779) and :group dump
     // overlays gc_hooks for steal_complete_total. #2377: entry-missing
     // counts light/sandbox weak-no-op or null ABI (production must stay 0).
-    insert_kv("schema-2203", 2203);
-    insert_kv("issue-2203", 2203);
+    (insert_kv("schema-2203", 2203), insert_kv("schema-gc-defer-production-locked-compat", 2203));
+    (insert_kv("issue-2203", 2203),
+     insert_kv("signature-gc-defer-reason-stats-steal-complete-kv-compat", 2203));
     insert_kv("steal-complete-wired", 1);
     insert_kv("steal-complete-total",
               static_cast<std::int64_t>(aura::gc_hooks::steal_complete_total()));
@@ -11965,8 +12138,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     insert_kv("steal_complete_entry_missing_total",
               static_cast<std::int64_t>(aura::gc_hooks::steal_complete_entry_missing_total()));
     insert_kv("steal-complete-strong-required-wired", 1);
-    insert_kv("schema-2377", 2377);
-    insert_kv("issue-2377", 2377);
+    (insert_kv("schema-2377", 2377),
+     insert_kv("schema-steal-complete-strong-required-wired-compat", 2377));
+    (insert_kv("issue-2377", 2377),
+     insert_kv("signature-steal-complete-strong-required-wired-compat", 2377));
     // Issue #2955: production ABI self-check (strong steal/mutation/GC hooks).
     insert_kv("production-abi-selfcheck-ok-total",
               static_cast<std::int64_t>(aura::serve::production_abi_selfcheck_ok_total_v_read()));
@@ -11977,8 +12152,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         static_cast<std::int64_t>(aura::serve::production_abi_selfcheck_last_fail_bits_v_read()));
     insert_kv("production-abi-selfcheck-wired",
               static_cast<std::int64_t>(aura::serve::production_abi_selfcheck_wired_v_read()));
-    insert_kv("schema-2955", 2955);
-    insert_kv("issue-2955", 2955);
+    (insert_kv("schema-2955", 2955),
+     insert_kv("schema-production-abi-selfcheck-wired-compat", 2955));
+    (insert_kv("issue-2955", 2955),
+     insert_kv("signature-production-abi-selfcheck-wired-compat", 2955));
     // Issue #2351: steal-complete LayoutStamp dual-check (lineage with #2203).
     {
         std::int64_t steal_mm = 0;
@@ -11990,8 +12167,9 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         insert_kv("layout-stamp-steal-mismatch-total", steal_mm);
         insert_kv("layout-stamp-steal-missing-total", steal_miss);
         insert_kv("layout-stamp-steal-wired", 1);
-        insert_kv("schema-2351", 2351);
-        insert_kv("issue-2351", 2351);
+        (insert_kv("schema-2351", 2351), insert_kv("schema-layout-stamp-steal-wired-compat", 2351));
+        (insert_kv("issue-2351", 2351),
+         insert_kv("signature-layout-stamp-steal-wired-compat", 2351));
     }
     // Issue #2510: transactional LayoutStamp + provenance restamp on
     // steal-complete (sole success-path restamp entry under strong ABI).
@@ -12008,8 +12186,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         insert_kv("steal-snapshot-hard-fail-total",
                   static_cast<std::int64_t>(aura::serve::Fiber::steal_snapshot_hard_fail_total()));
         insert_kv("steal-complete-restamp-wired", 1);
-        insert_kv("schema-2510", 2510);
-        insert_kv("issue-2510", 2510);
+        (insert_kv("schema-2510", 2510),
+         insert_kv("schema-steal-complete-restamp-wired-compat", 2510));
+        (insert_kv("issue-2510", 2510),
+         insert_kv("signature-steal-complete-restamp-wired-compat", 2510));
     }
     // Issue #2314: residual GcDeferReason clear invoked from the
     // steal-complete entry when defer_reasons_snapshot() != 0 post
@@ -12023,8 +12203,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     insert_kv("residual_defer_cleared_on_steal_total",
               static_cast<std::int64_t>(aura::gc_hooks::residual_defer_cleared_on_steal_total()));
     insert_kv("residual-defer-steal-interlock-wired", 1);
-    insert_kv("schema-2314", 2314);
-    insert_kv("issue-2314", 2314);
+    (insert_kv("schema-2314", 2314),
+     insert_kv("schema-residual-defer-steal-interlock-wired-compat", 2314));
+    (insert_kv("issue-2314", 2314),
+     insert_kv("signature-residual-defer-steal-interlock-wired-compat", 2314));
     // Issue #2546: hard-AND residual == 0 on steal-complete success.
     insert_kv("residual-defer-steal-hard-fail-total",
               static_cast<std::int64_t>(aura::gc_hooks::residual_defer_steal_hard_fail_total()));
@@ -12032,8 +12214,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         "residual-defer-steal-soft-leftover-total",
         static_cast<std::int64_t>(aura::gc_hooks::residual_defer_steal_soft_leftover_total()));
     insert_kv("residual-defer-steal-hard-and-wired", 1);
-    insert_kv("schema-2546", 2546);
-    insert_kv("issue-2546", 2546);
+    (insert_kv("schema-2546", 2546),
+     insert_kv("schema-residual-defer-steal-hard-and-wired-compat", 2546));
+    (insert_kv("issue-2546", 2546),
+     insert_kv("signature-residual-defer-steal-hard-and-wired-compat", 2546));
 }
 
 // Issue #5031: (query:gc-defer-reason-stats) steal-invariant keys phase.
@@ -12072,8 +12256,10 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
         insert_kv("steal-safety-residual-envframe-lag-total",
                   static_cast<std::int64_t>(
                       aura::serve::steal_safety_residual_envframe_lag_total_v_read()));
-        insert_kv("schema-2745", 2745);
-        insert_kv("issue-2745", 2745);
+        (insert_kv("schema-2745", 2745),
+         insert_kv("schema-steal-safety-residual-envframe-lag-total-compat", 2745));
+        (insert_kv("issue-2745", 2745),
+         insert_kv("signature-steal-safety-residual-envframe-lag-total-compat", 2745));
         insert_kv("steal-invariant-last-reject-bits",
                   static_cast<std::int64_t>(
                       aura::serve::steal_safety_last_reject_invariant_bits_v_read()));
@@ -12100,8 +12286,10 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
         insert_kv(
             "steal-invariant-table-wired",
             static_cast<std::int64_t>(aura::serve::steal_safety_invariant_table_wired_v_read()));
-        insert_kv("schema-2929", 2929);
-        insert_kv("issue-2929", 2929);
+        (insert_kv("schema-2929", 2929),
+         insert_kv("schema-steal-invariant-table-wired-compat", 2929));
+        (insert_kv("issue-2929", 2929),
+         insert_kv("signature-steal-invariant-table-wired-compat", 2929));
         // Issue #3072: static sole-enqueue proof. ok_total is
         // the authorized stolen-enqueue count; delta is 0 by
         // construction (no extra hot-path increment). Additive
@@ -12109,12 +12297,18 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
         insert_kv("steal-enqueue-sole-gate-wired",
                   static_cast<std::int64_t>(aura::serve::steal_enqueue_sole_gate_wired_v_read()));
         insert_kv("steal-enqueue-vs-ok-delta", 0);
-        insert_kv("schema-3072", 3072);
-        insert_kv("issue-3072", 3072);
-        insert_kv("schema-2721", 2721);
-        insert_kv("issue-2721", 2721);
-        insert_kv("schema-2699", 2699);
-        insert_kv("issue-2699", 2699);
+        (insert_kv("schema-3072", 3072),
+         insert_kv("schema-steal-enqueue-vs-ok-delta-compat-b", 3072));
+        (insert_kv("issue-3072", 3072),
+         insert_kv("signature-steal-enqueue-vs-ok-delta-compat-b", 3072));
+        (insert_kv("schema-2721", 2721),
+         insert_kv("schema-steal-enqueue-vs-ok-delta-compat-a", 2721));
+        (insert_kv("issue-2721", 2721),
+         insert_kv("signature-steal-enqueue-vs-ok-delta-compat-a", 2721));
+        (insert_kv("schema-2699", 2699),
+         insert_kv("schema-steal-enqueue-vs-ok-delta-compat", 2699));
+        (insert_kv("issue-2699", 2699),
+         insert_kv("signature-steal-enqueue-vs-ok-delta-compat", 2699));
         // Issue #2901 residual re-arm + #2954 per-Fiber decision.
         insert_kv("steal-safety-residual-rearm-race-total",
                   static_cast<std::int64_t>(
@@ -12123,19 +12317,29 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
                   static_cast<std::int64_t>(aura::serve::steal_decision_contention_total_v_read()));
         insert_kv("steal-decision-per-fiber-wired",
                   static_cast<std::int64_t>(aura::serve::steal_decision_per_fiber_wired_v_read()));
-        insert_kv("schema-2901", 2901);
-        insert_kv("issue-2901", 2901);
-        insert_kv("schema-2954", 2954);
-        insert_kv("issue-2954", 2954);
+        (insert_kv("schema-2901", 2901),
+         insert_kv("schema-steal-decision-per-fiber-wired-compat", 2901));
+        (insert_kv("issue-2901", 2901),
+         insert_kv("signature-steal-decision-per-fiber-wired-compat", 2901));
+        (insert_kv("schema-2954", 2954),
+         insert_kv("schema-steal-decision-per-fiber-wired-compat-a", 2954));
+        (insert_kv("issue-2954", 2954),
+         insert_kv("signature-steal-decision-per-fiber-wired-compat-a", 2954));
         // Issue #3038: post-clear re-sample under per-Fiber window.
         // residual_rearm_race_total remains SSOT (no new race counter).
-        insert_kv("schema-3038", 3038);
-        insert_kv("issue-3038", 3038);
+        (insert_kv("schema-3038", 3038),
+         insert_kv("schema-steal-decision-per-fiber-wired-compat-b", 3038));
+        (insert_kv("issue-3038", 3038),
+         insert_kv("signature-steal-decision-per-fiber-wired-compat-b", 3038));
         insert_kv("steal-safety-residual-rearm-resample-wired", 1);
         // Issue #2957: residual arm (f) last LifetimeConsistencyProof.
-        insert_kv("schema-2957", 2957);
-        insert_kv("issue-2957", 2957);
-        insert_kv("schema-2888", 2888); // #2888 surfaces non-regressing
+        (insert_kv("schema-2957", 2957),
+         insert_kv("schema-steal-safety-residual-rearm-resample-wired-compat-a", 2957));
+        (insert_kv("issue-2957", 2957),
+         insert_kv("signature-steal-safety-residual-rearm-resample-wired-compat", 2957));
+        (insert_kv("schema-2888", 2888),
+         insert_kv("schema-steal-safety-residual-rearm-resample-wired-compat",
+                   2888)); // #2888 surfaces non-regressing
     }
 }
 
@@ -12155,8 +12359,10 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
     insert_kv("panic_checkpoint_cleared_on_steal_total",
               static_cast<std::int64_t>(aura::gc_hooks::panic_checkpoint_cleared_on_steal_total()));
     insert_kv("panic-checkpoint-cleared-on-steal-wired", 1);
-    insert_kv("schema-2667", 2667);
-    insert_kv("issue-2667", 2667);
+    (insert_kv("schema-2667", 2667),
+     insert_kv("schema-panic-checkpoint-cleared-on-steal-wired-compat", 2667));
+    (insert_kv("issue-2667", 2667),
+     insert_kv("signature-panic-checkpoint-cleared-on-steal-wired-compat", 2667));
     // Issue #2710: production-hard panic checkpoint policy on
     // steal-complete (unify residual clear). Closes the
     // residual half-open loop where a stolen fiber with a
@@ -12178,8 +12384,8 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
         static_cast<std::int64_t>(aura::gc_hooks::panic_checkpoint_cleared_on_steal_ok_total()));
     insert_kv("panic-contract-hard-wired",
               aura::gc_hooks::panic_contract_hard_pref_v_read() > 0 ? 1 : 0);
-    insert_kv("schema-2710", 2710);
-    insert_kv("issue-2710", 2710);
+    (insert_kv("schema-2710", 2710), insert_kv("schema-panic-contract-hard-wired-compat", 2710));
+    (insert_kv("issue-2710", 2710), insert_kv("signature-panic-contract-hard-wired-compat", 2710));
     // Issue #2890: cross-fiber steal residual — previous-host
     // PanicCheckpoint force-clear (production) vs same-eval transfer
     // continuity. Closes the residual where the stolen fiber's
@@ -12201,8 +12407,11 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
               static_cast<std::int64_t>(
                   aura::gc_hooks::residual_defer_steal_checkpoint_transfer_total()));
     insert_kv("residual-defer-steal-checkpoint-wired", 1);
-    insert_kv("schema-2890", 2890);
-    insert_kv("issue-2890", aura::gc_hooks::kResidualDeferStealCheckpointIssue);
+    (insert_kv("schema-2890", 2890),
+     insert_kv("schema-residual-defer-steal-checkpoint-wired-compat", 2890));
+    (insert_kv("issue-2890", aura::gc_hooks::kResidualDeferStealCheckpointIssue),
+     insert_kv("signature-aura-gc-hooks-k-residual-defer-steal-checkpoint",
+               aura::gc_hooks::kResidualDeferStealCheckpointIssue));
     // Issue #2609: hard-AND residual + linear force + type fence.
     {
         auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
@@ -12234,8 +12443,10 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
                           std::memory_order_relaxed))
                     : 0);
         insert_kv("steal-densify-linear-type-hard-and-wired", 1);
-        insert_kv("schema-2609", 2609);
-        insert_kv("issue-2609", 2609);
+        (insert_kv("schema-2609", 2609),
+         insert_kv("schema-steal-densify-linear-type-hard-and-wired-compat", 2609));
+        (insert_kv("issue-2609", 2609),
+         insert_kv("signature-steal-densify-linear-type-hard-and-wired-compat", 2609));
     }
 }
 
@@ -12322,16 +12533,24 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
             // force-reason string → stable code already exposed; Agents map
             // 0=none 1=pin-miss 2=linear-miss 3=residual 4=defer-orphan.
             insert_kv("lifetime-contract-wired", 1);
-            insert_kv("schema-2300", 2300);
+            (insert_kv("schema-2300", 2300),
+             insert_kv("schema-lifetime-contract-wired-compat", 2300));
             // Issue #3023: leftover linear_roots unpin on abort/reclaim.
             insert_kv("linear-root-abort-release-total",
                       static_cast<std::int64_t>(
                           aura::core::lifetime::linear_root_abort_release_total_v_read()));
             insert_kv("linear-root-abort-release-wired", 1);
-            insert_kv("schema-3023", aura::core::lifetime::kLinearRootAbortReleaseIssue);
-            insert_kv("issue-3023", aura::core::lifetime::kLinearRootAbortReleaseIssue);
-            insert_kv("issue-2300", static_cast<std::int64_t>(
-                                        aura::core::lifetime_contract::kLifetimeContractIssue));
+            (insert_kv("schema-3023", aura::core::lifetime::kLinearRootAbortReleaseIssue),
+             insert_kv("schema-aura-core-lifetime-k-linear-root-abort-release",
+                       aura::core::lifetime::kLinearRootAbortReleaseIssue));
+            (insert_kv("issue-3023", aura::core::lifetime::kLinearRootAbortReleaseIssue),
+             insert_kv("signature-aura-core-lifetime-k-linear-root-abort-release",
+                       aura::core::lifetime::kLinearRootAbortReleaseIssue));
+            (insert_kv("issue-2300", static_cast<std::int64_t>(
+                                         aura::core::lifetime_contract::kLifetimeContractIssue)),
+             insert_kv(
+                 "signature-aura-core-lifetime-contract-k-lifetime-contract",
+                 static_cast<std::int64_t>(aura::core::lifetime_contract::kLifetimeContractIssue)));
             // Issue #2341: unified post-densify consistency probe.
             // Per-axis live reads (kebab + snake aliases); unified
             // overall_ok flag + force_reason_code (priority pin >
@@ -12398,8 +12617,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura::core::densify_consistency::densify_consistency_fail_total()));
             insert_kv("densify-consistency-wired", 1);
-            insert_kv("schema-2341", 2341);
-            insert_kv("issue-2341", 2341);
+            (insert_kv("schema-2341", 2341),
+             insert_kv("schema-densify-consistency-wired-compat", 2341));
+            (insert_kv("issue-2341", 2341),
+             insert_kv("signature-densify-consistency-wired-compat", 2341));
             // Issue #2361: densify ownership-scan fail counter + envframe
             // axis wired sentinel (real check, not force-true).
             insert_kv("densify-ownership-scan-fail-total",
@@ -12411,22 +12632,28 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                           aura::core::envframe_lifetime::
                               envframe_lifetime_densify_ownership_scan_fail_total()));
             insert_kv("densify-envframe-axis-wired", 1);
-            insert_kv("schema-2361", 2361);
-            insert_kv("issue-2361", 2361);
+            (insert_kv("schema-2361", 2361),
+             insert_kv("schema-densify-envframe-axis-wired-compat", 2361));
+            (insert_kv("issue-2361", 2361),
+             insert_kv("signature-densify-envframe-axis-wired-compat", 2361));
             // Issue #2497: densify ownership-scan fail delta gates Phase 5
             // success metrics the same way pin_contract_held does (no path
             // where scan fail is metrics-only). Sentinel surfaces gate wired.
             insert_kv("densify-ownership-scan-fail-gate-wired", 1);
             insert_kv("densify_ownership_scan_fail_gate_wired", 1);
-            insert_kv("schema-2497", 2497);
-            insert_kv("issue-2497", 2497);
+            (insert_kv("schema-2497", 2497),
+             insert_kv("schema-densify-ownership-scan-fail-gate-wired-compat", 2497));
+            (insert_kv("issue-2497", 2497),
+             insert_kv("signature-densify-ownership-scan-fail-gate-wired-compat", 2497));
             // Issue #2365: RootRemap + closure remount last-call closed-loop
             // (Soft vacuous; Moving uses last densify publish).
             insert_kv("densify-root-remap-axis-wired", 1);
             insert_kv("densify-closure-remount-axis-wired", 1);
             insert_kv("densify-dual-epoch-closed-loop-wired", 1);
-            insert_kv("schema-2365", 2365);
-            insert_kv("issue-2365", 2365);
+            (insert_kv("schema-2365", 2365),
+             insert_kv("schema-densify-dual-epoch-closed-loop-wired-compat", 2365));
+            (insert_kv("issue-2365", 2365),
+             insert_kv("signature-densify-dual-epoch-closed-loop-wired-compat", 2365));
             // Issue #2368: forced remap-context pairing (order never optional
             // on Moving success). Soft leaves pairing-forced=0 / dual-ok=1.
             insert_kv("densify-dual-epoch-ok",
@@ -12438,8 +12665,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
             insert_kv("densify_remap_pairing_forced",
                       aura::core::densify_consistency::last_densify_remap_pairing_forced() ? 1 : 0);
             insert_kv("densify-remap-pairing-forced-wired", 1);
-            insert_kv("schema-2368", 2368);
-            insert_kv("issue-2368", 2368);
+            (insert_kv("schema-2368", 2368),
+             insert_kv("schema-densify-remap-pairing-forced-wired-compat", 2368));
+            (insert_kv("issue-2368", 2368),
+             insert_kv("signature-densify-remap-pairing-forced-wired-compat", 2368));
             // Issue #2376: densify last-call contract sealed for envframe +
             // closure axes (not cumulative / not force-true under Moving).
             // call-seq + fail codes for Agent debug; Soft leaves seq advancing
@@ -12463,8 +12692,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura::core::densify_consistency::last_densify_closure_fail_code()));
             insert_kv("densify-last-call-axes-wired", 1);
-            insert_kv("schema-2376", 2376);
-            insert_kv("issue-2376", 2376);
+            (insert_kv("schema-2376", 2376),
+             insert_kv("schema-densify-last-call-axes-wired-compat", 2376));
+            (insert_kv("issue-2376", 2376),
+             insert_kv("signature-densify-last-call-axes-wired-compat", 2376));
             // Issue #2436: Arena × IR SoA × Shape × fiber post-compact lifecycle
             insert_kv("post-compact-lifecycle-ran-total",
                       static_cast<std::int64_t>(
@@ -12499,8 +12730,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura::core::post_compact_lifecycle::post_compact_lifecycle_wired.load(
                               std::memory_order_relaxed)));
-            insert_kv("schema-2436", 2436);
-            insert_kv("issue-2436", 2436);
+            (insert_kv("schema-2436", 2436),
+             insert_kv("schema-post-compact-lifecycle-wired-compat", 2436));
+            (insert_kv("issue-2436", 2436),
+             insert_kv("signature-post-compact-lifecycle-wired-compat", 2436));
             // Issue #2353: post-densify / post-steal Linear+Type revalidate counters.
             insert_kv("post-densify-linear-type-revalidate-total",
                       static_cast<std::int64_t>(post_densify_reval));
@@ -12511,8 +12744,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
             insert_kv("post_densify_linear_type_fail_total",
                       static_cast<std::int64_t>(post_densify_fail));
             insert_kv("post-densify-linear-type-wired", 1);
-            insert_kv("schema-2353", 2353);
-            insert_kv("issue-2353", 2353);
+            (insert_kv("schema-2353", 2353),
+             insert_kv("schema-post-densify-linear-type-wired-compat", 2353));
+            (insert_kv("issue-2353", 2353),
+             insert_kv("signature-post-densify-linear-type-wired-compat", 2353));
             // Issue #2342: sharded pin registry surface. Live reads
             // of shard count + max pin count + cumulative lock-wait
             // microseconds + wired sentinel + schema/issue cite.
@@ -12535,8 +12770,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                 "pin_registry_lock_wait_us_total",
                 static_cast<std::int64_t>(aura::core::lifetime::pin_registry_lock_wait_us_total()));
             insert_kv("pin-registry-shard-wired", 1);
-            insert_kv("schema-2342", 2342);
-            insert_kv("issue-2342", 2342);
+            (insert_kv("schema-2342", 2342),
+             insert_kv("schema-pin-registry-shard-wired-compat", 2342));
+            (insert_kv("issue-2342", 2342),
+             insert_kv("signature-pin-registry-shard-wired-compat", 2342));
             return insert_kv.finish();
         });
 }
@@ -12565,7 +12802,7 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             // 96, so planned stays 96 — no further bump, no appended
             // keys. Later batches still raise planned with the keys.
             // Densify stays on the #3339 pin list.
-            constexpr std::size_t kArenaMovingDensifyHealthPlannedKeys = 96;
+            constexpr std::size_t kArenaMovingDensifyHealthPlannedKeys = 128;
             auto* ht = FlatHashTable::create(
                 query_hash_capacity_for(kArenaMovingDensifyHealthPlannedKeys));
             if (!ht)
@@ -12617,8 +12854,12 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             // (#3739). Additive — would-allow-mutate and Soft counters
             // unchanged.
             insert_kv("moving-window-green", s.would_allow_mutate ? 1 : 0);
-            insert_kv("schema-4019", mdh::kSoftNotMovingWindowGreenIssue);
-            insert_kv("issue-4019", mdh::kSoftNotMovingWindowGreenIssue);
+            (insert_kv("schema-4019", mdh::kSoftNotMovingWindowGreenIssue),
+             insert_kv("schema-mdh-k-soft-not-moving-window-green",
+                       mdh::kSoftNotMovingWindowGreenIssue));
+            (insert_kv("issue-4019", mdh::kSoftNotMovingWindowGreenIssue),
+             insert_kv("signature-mdh-k-soft-not-moving-window-green",
+                       mdh::kSoftNotMovingWindowGreenIssue));
             insert_kv("force-reason-code", s.force_reason_code);
             insert_kv("agent-throttle", s.agent_throttle ? 1 : 0);
             insert_kv("agent-throttle-set-total",
@@ -12626,11 +12867,16 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                           std::memory_order_relaxed)));
             insert_kv("moving-densify-health-wired",
                       static_cast<std::int64_t>(mdh::moving_densify_health_wired()));
-            insert_kv("schema-2619", 2619);
-            insert_kv("issue-2619", 2619);
-            insert_kv("schema-2596", 2596);
-            insert_kv("issue-2596", 2596);
-            insert_kv("schema-2495", 2495);
+            (insert_kv("schema-2619", 2619),
+             insert_kv("schema-moving-densify-health-wired-compat-b", 2619));
+            (insert_kv("issue-2619", 2619),
+             insert_kv("signature-moving-densify-health-wired-compat-a", 2619));
+            (insert_kv("schema-2596", 2596),
+             insert_kv("schema-moving-densify-health-wired-compat-a", 2596));
+            (insert_kv("issue-2596", 2596),
+             insert_kv("signature-moving-densify-health-wired-compat", 2596));
+            (insert_kv("schema-2495", 2495),
+             insert_kv("schema-moving-densify-health-wired-compat", 2495));
             // Issue #2837 / #2905: external-root slot remap + sticky densify-off.
             // Agents chart "densify disabled because of prior incomplete remap"
             // via sticky flag + total (aliases + schema-2905 for AC2).
@@ -12650,10 +12896,14 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             insert_kv("moving-compact-enabled-now",
                       static_cast<std::int64_t>(aura::ast::moving_compact_enabled()));
             insert_kv("external-root-remap-wired", 1);
-            insert_kv("schema-2837", 2837);
-            insert_kv("issue-2837", 2837);
-            insert_kv("schema-2905", 2905);
-            insert_kv("issue-2905", 2905);
+            (insert_kv("schema-2837", 2837),
+             insert_kv("schema-external-root-remap-wired-compat", 2837));
+            (insert_kv("issue-2837", 2837),
+             insert_kv("signature-external-root-remap-wired-compat", 2837));
+            (insert_kv("schema-2905", 2905),
+             insert_kv("schema-external-root-remap-wired-compat-a", 2905));
+            (insert_kv("issue-2905", 2905),
+             insert_kv("signature-external-root-remap-wired-compat-a", 2905));
             insert_kv("moving-sticky-auto-clear-wired", 1);
             // Issue #2889: known intermediate + compiler external roots
             // auto-registered into the Moving densify window on densify
@@ -12674,9 +12924,12 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(aura::core::densify_consistency::
                                               moving_still_untracked_incomplete_total_v_read()));
             insert_kv("known-roots-auto-register-wired", 1);
-            insert_kv("schema-2889", 2889);
-            insert_kv("issue-2889",
-                      aura::core::densify_consistency::kMovingKnownRootsAutoRegisterIssue);
+            (insert_kv("schema-2889", 2889),
+             insert_kv("schema-known-roots-auto-register-wired-compat", 2889));
+            (insert_kv("issue-2889",
+                       aura::core::densify_consistency::kMovingKnownRootsAutoRegisterIssue),
+             insert_kv("signature-aura-core-densify-consistency-k-moving-known-roots-auto-register",
+                       aura::core::densify_consistency::kMovingKnownRootsAutoRegisterIssue));
             // Issue #2935: sticky densify-off Agent recovery metrics.
             // sticky-cleared-via-recovery-total / densify-retry-after-recovery-total
             // pair with sticky-densify-off so Agents can verify recovery ran
@@ -12690,9 +12943,12 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(aura::core::densify_consistency::
                                               moving_densify_retry_after_recovery_total_v_read()));
             insert_kv("sticky-recovery-wired", 1);
-            insert_kv("schema-2935", 2935);
-            insert_kv("issue-2935",
-                      aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue);
+            (insert_kv("schema-2935", 2935),
+             insert_kv("schema-sticky-recovery-wired-compat", 2935));
+            (insert_kv("issue-2935",
+                       aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue),
+             insert_kv("signature-aura-core-densify-consistency-k-moving-sticky-densify-recovery",
+                       aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue));
             // Issue #2971: production-required create auto-wire + pre-move
             // densify gate on densify-health. Additive — existing Soft
             // metrics / pin-contract-held stay the success signal.
@@ -12713,8 +12969,12 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                           aura::core::lifetime::
                               general_object_pin_pre_move_unpinned_block_total_v_read()));
             insert_kv("general-object-pin-create-densify-wired", 1);
-            insert_kv("schema-2971", aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue);
-            insert_kv("issue-2971", aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue);
+            (insert_kv("schema-2971", aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue),
+             insert_kv("schema-aura-core-lifetime-k-general-object-pin-create-densify",
+                       aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue));
+            (insert_kv("issue-2971", aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue),
+             insert_kv("signature-aura-core-lifetime-k-general-object-pin-create-densify",
+                       aura::core::lifetime::kGeneralObjectPinCreateDensifyIssue));
             // Issue #2973: production hard pre-densify external-root
             // completeness. Additive — post-move incomplete-remap counters
             // stay the Soft observe-only path.
@@ -12727,10 +12987,14 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(
                     aura::core::densify_consistency::moving_pre_densify_untracked_total_v_read()));
             insert_kv("pre-densify-completeness-wired", 1);
-            insert_kv("schema-2973",
-                      aura::core::densify_consistency::kMovingPreDensifyCompletenessIssue);
-            insert_kv("issue-2973",
-                      aura::core::densify_consistency::kMovingPreDensifyCompletenessIssue);
+            (insert_kv("schema-2973",
+                       aura::core::densify_consistency::kMovingPreDensifyCompletenessIssue),
+             insert_kv("schema-aura-core-densify-consistency-k-moving-pre-densify-completeness",
+                       aura::core::densify_consistency::kMovingPreDensifyCompletenessIssue));
+            (insert_kv("issue-2973",
+                       aura::core::densify_consistency::kMovingPreDensifyCompletenessIssue),
+             insert_kv("signature-aura-core-densify-consistency-k-moving-pre-densify-completeness",
+                       aura::core::densify_consistency::kMovingPreDensifyCompletenessIssue));
             // Issue #3017: value-only prep is not safe cover. Additive —
             // pre-densify-untracked / incomplete-remap stay the #2973
             // observe + hard-block signals. Soft never bumps this key.
@@ -12739,10 +13003,16 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(
                     aura::core::densify_consistency::moving_value_only_not_cover_total_v_read()));
             insert_kv("incomplete-remap-residual-wired", 1);
-            insert_kv("schema-3017",
-                      aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue);
-            insert_kv("issue-3017",
-                      aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue);
+            (insert_kv("schema-3017",
+                       aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue),
+             insert_kv(
+                 "schema-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017",
+                 aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue));
+            (insert_kv("issue-3017",
+                       aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue),
+             insert_kv(
+                 "signature-aura-core-densify-consistency-k-moving-incomplete-remap-residual3017",
+                 aura::core::densify_consistency::kMovingIncompleteRemapResidual3017Issue));
             // Issue #3055: post-Moving last_object_remap_ residual.
             // Additive — slot + pin + RootRemapPass stay the remap SSOT.
             insert_kv(
@@ -12750,8 +13020,12 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(
                     aura::core::densify_consistency::moving_post_moving_stale_total_v_read()));
             insert_kv("post-moving-stale-wired", 1);
-            insert_kv("schema-3055", aura::core::densify_consistency::kMovingPostMovingStaleIssue);
-            insert_kv("issue-3055", aura::core::densify_consistency::kMovingPostMovingStaleIssue);
+            (insert_kv("schema-3055", aura::core::densify_consistency::kMovingPostMovingStaleIssue),
+             insert_kv("schema-aura-core-densify-consistency-k-moving-post-moving-stale",
+                       aura::core::densify_consistency::kMovingPostMovingStaleIssue));
+            (insert_kv("issue-3055", aura::core::densify_consistency::kMovingPostMovingStaleIssue),
+             insert_kv("signature-aura-core-densify-consistency-k-moving-post-moving-stale",
+                       aura::core::densify_consistency::kMovingPostMovingStaleIssue));
             // Issue #3123: production auto-arm + last sticky-clear reason.
             // Additive keys on the existing densify-health query (no new
             // query:*). Agents refuse mutate while sticky-off is set and
@@ -12762,21 +13036,31 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             insert_kv("sticky-last-clear-reason",
                       static_cast<std::int64_t>(s.sticky_last_clear_reason));
             insert_kv("production-auto-arm-wired", 1);
-            insert_kv("schema-3123", mdh::kProductionAutoArmMovingIssue);
-            insert_kv("issue-3123", mdh::kProductionAutoArmMovingIssue);
+            (insert_kv("schema-3123", mdh::kProductionAutoArmMovingIssue),
+             insert_kv("schema-mdh-k-production-auto-arm-moving",
+                       mdh::kProductionAutoArmMovingIssue));
+            (insert_kv("issue-3123", mdh::kProductionAutoArmMovingIssue),
+             insert_kv("signature-mdh-k-production-auto-arm-moving",
+                       mdh::kProductionAutoArmMovingIssue));
             // Issue #3200: production pin/EnvFrame Soft-gate → sticky +
             // throttle. Additive on this health hash (no new query:*).
             insert_kv("pin-or-guard-soft-gate-total",
                       static_cast<std::int64_t>(s.production_pin_guard_soft_gate_total));
             insert_kv("last-pin-or-guard-soft-gate", s.last_pin_guard_soft_gate ? 1 : 0);
             insert_kv("pin-or-guard-soft-gate-wired", 1);
-            insert_kv("schema-3200", mdh::kMovingPinGuardSoftGateIssue);
-            insert_kv("issue-3200", mdh::kMovingPinGuardSoftGateIssue);
+            (insert_kv("schema-3200", mdh::kMovingPinGuardSoftGateIssue),
+             insert_kv("schema-mdh-k-moving-pin-guard-soft-gate",
+                       mdh::kMovingPinGuardSoftGateIssue));
+            (insert_kv("issue-3200", mdh::kMovingPinGuardSoftGateIssue),
+             insert_kv("signature-mdh-k-moving-pin-guard-soft-gate",
+                       mdh::kMovingPinGuardSoftGateIssue));
             // Issue #4140: planned headroom pin joins the #3339 CI
             // (agent_decision_facade_headroom.py). Additive
             // stamps at handler end only — no key renames.
-            insert_kv("schema-4140", 4140);
-            insert_kv("issue-4140", 4140);
+            (insert_kv("schema-4140", 4140),
+             insert_kv("schema-pin-or-guard-soft-gate-wired-compat", 4140));
+            (insert_kv("issue-4140", 4140),
+             insert_kv("signature-pin-or-guard-soft-gate-wired-compat", 4140));
             return query_hash_finish(ht, ev.string_heap_mut(), overflowed, ev);
         });
 }

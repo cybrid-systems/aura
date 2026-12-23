@@ -21105,7 +21105,7 @@
           "ac": "AC1",
           "path": "src/compiler/evaluator_primitives_mutate.cpp",
           "contains": [
-            "kReloadRecoveryStatePlannedKeys = 112",
+            "kReloadRecoveryStatePlannedKeys = 140",
             "insert_kv_checked",
             "query:reload-recovery-state"
           ]
@@ -21135,7 +21135,7 @@
             "query:reload-recovery-state",
             "schema-3096",
             "residual-force-auto-heal-wired",
-            "kReloadRecoveryStatePlannedKeys = 112"
+            "kReloadRecoveryStatePlannedKeys = 140"
           ]
         },
         {
@@ -21551,7 +21551,7 @@
           "ac": "AC1-facades",
           "path": "src/compiler/evaluator_primitives_security.cpp",
           "contains": [
-            "kSecurityPosturePlannedKeys = 128"
+            "kSecurityPosturePlannedKeys = 176"
           ]
         },
         {

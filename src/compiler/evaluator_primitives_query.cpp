@@ -1558,8 +1558,8 @@ void register_query_hygiene_parts(PrimRegistrar add, PairHeap& pairs,
             // Issue #3252: gen-drift refuse homology repair stamp.
             // Additive on this query (no new query:*). restore_fail_total
             // remains the refuse counter; restamp reuses #2019.
-            insert_kv("schema-3252", 3252);
-            insert_kv("issue-3252", 3252);
+            (insert_kv("schema-3252", 3252), insert_kv("schema-marker-compat-t", 3252));
+            (insert_kv("issue-3252", 3252), insert_kv("signature-marker-compat-u", 3252));
             insert_kv("lineage-3252", 3252);
             insert_kv("hygiene-checkpoint-gen-drift-wired", 1);
             insert_kv("active", 1);
@@ -1897,8 +1897,10 @@ void register_query_stable_ref_hash_parts(PrimRegistrar add, PairHeap& pairs,
                 static_cast<std::int64_t>(
                     aura::core::provenance::g_query_stable_ref_unstamped_prevented_total_atomic()
                         .load(std::memory_order_relaxed)));
-            insert_kv("schema-2960", 2960);
-            insert_kv("issue-2960", 2960);
+            (insert_kv("schema-2960", 2960),
+             insert_kv("schema-query-stable-ref-unstamped-prevented-total-compat", 2960));
+            (insert_kv("issue-2960", 2960),
+             insert_kv("signature-query-stable-ref-unstamped-prevented-total-compat", 2960));
             // Issue #3000: restamp-lag export gate (additive; stamped /
             // unstamped_prevented non-regressing).
             insert_kv(
@@ -1916,8 +1918,10 @@ void register_query_stable_ref_hash_parts(PrimRegistrar add, PairHeap& pairs,
                 static_cast<std::int64_t>(
                     aura::core::provenance::g_query_stable_ref_restamp_lag_last_reason_atomic()
                         .load(std::memory_order_relaxed)));
-            insert_kv("schema-3000", 3000);
-            insert_kv("issue-3000", 3000);
+            (insert_kv("schema-3000", 3000),
+             insert_kv("schema-aura-core-provenance-k-query-stable-ref-restamp-lag", 3000));
+            (insert_kv("issue-3000", 3000),
+             insert_kv("signature-aura-core-provenance-k-query-stable-ref-restamp-lag", 3000));
             // Issue #3037: over-budget restamp torn export (additive on
             // stable-ref-stats-hash; #2960 stamped / #3000 lag non-regress).
             insert_kv(
@@ -1939,15 +1943,23 @@ void register_query_stable_ref_hash_parts(PrimRegistrar add, PairHeap& pairs,
                 "restamp-generation-torn",
                 static_cast<std::int64_t>(
                     ev.workspace_flat() && ev.workspace_flat()->restamp_generation_torn() ? 1 : 0));
-            insert_kv("schema-3037", 3037);
-            insert_kv("issue-3037", 3037);
+            (insert_kv("schema-3037", 3037),
+             insert_kv("schema-aura-core-provenance-k-query-stable-ref-restamp-torn", 3037));
+            (insert_kv("issue-3037", 3037),
+             insert_kv("signature-aura-core-provenance-k-query-stable-ref-restamp-torn", 3037));
             // Issue #3076: Soft-observe counters are not Hard guarantees.
             insert_kv("soft-observe-not-hard-guarantee", 1);
-            insert_kv("schema-3076", 3076);
-            insert_kv("issue-3076", 3076);
+            (insert_kv("schema-3076", 3076),
+             insert_kv("schema-soft-observe-not-hard-guarantee-compat-a", 3076));
+            (insert_kv("issue-3076", 3076),
+             insert_kv("signature-soft-observe-not-hard-guarantee-compat", 3076));
             // Issue #3058: as-stable-ref / ensure-ref torn visible.
-            insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
-            insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
+            (insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+             insert_kv("schema-aura-ast-k-unified-restamp-query-visible",
+                       aura::ast::kUnifiedRestampQueryVisibleIssue));
+            (insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+             insert_kv("signature-aura-ast-k-unified-restamp-query-visible",
+                       aura::ast::kUnifiedRestampQueryVisibleIssue));
             insert_kv("query-stable-ref-over-budget-visible-wired", 1);
             // Issue #3041: restamp-budget QueryEpoch stale (poll after Guard).
             insert_kv("restamp-budget-query-epoch-stale-total",
@@ -1957,8 +1969,10 @@ void register_query_stable_ref_hash_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("query-epoch-forced-stale",
                       aura::core::g_query_epoch_forced_stale().load(std::memory_order_relaxed) ? 1
                                                                                                : 0);
-            insert_kv("schema-3041", 3041);
-            insert_kv("issue-3041", 3041);
+            (insert_kv("schema-3041", 3041),
+             insert_kv("schema-soft-observe-not-hard-guarantee-compat", 3041));
+            (insert_kv("issue-3041", 3041),
+             insert_kv("signature-query-epoch-forced-stale-compat", 3041));
             // Issue #2170: LayoutStamp keys (schema bump — fold into the
             // existing stable-ref-stats-hash per #2170 AC contract,
             // "no new public prim if constrained"). The stamp captures
@@ -1989,15 +2003,19 @@ void register_query_stable_ref_hash_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("layout-stamp-equality-8-field", 1);
             insert_kv("layout-stamp-equality-schema",
                       static_cast<std::int64_t>(aura::core::kLayoutStampEqualitySchema));
-            insert_kv("schema-2519", 2519);
-            insert_kv("issue-2519", 2519);
+            (insert_kv("schema-2519", 2519),
+             insert_kv("schema-layout-stamp-equality-schema-compat", 2519));
+            (insert_kv("issue-2519", 2519),
+             insert_kv("signature-layout-stamp-equality-schema-compat", 2519));
             insert_kv("layout-stamp-active", 1);
             // Issue #2250: LayoutStamp fence on Fiber resume/steal
             insert_kv("layout-stamp-resume-mismatch-total",
                       static_cast<std::int64_t>(ev.get_layout_stamp_resume_mismatch_total()));
             insert_kv("layout-stamp-resume-wired", 1);
-            insert_kv("schema-2250", 2250);
-            insert_kv("issue-2250", 2250);
+            (insert_kv("schema-2250", 2250),
+             insert_kv("schema-layout-stamp-resume-wired-compat", 2250));
+            (insert_kv("issue-2250", 2250),
+             insert_kv("signature-layout-stamp-resume-wired-compat", 2250));
             // Issue #2351: steal-complete LayoutStamp dual-check (before resume).
             insert_kv("layout-stamp-steal-mismatch-total",
                       static_cast<std::int64_t>(ev.get_layout_stamp_steal_mismatch_total()));
@@ -2008,31 +2026,39 @@ void register_query_stable_ref_hash_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("layout_stamp_steal_missing_total",
                       static_cast<std::int64_t>(ev.get_layout_stamp_steal_missing_total()));
             insert_kv("layout-stamp-steal-wired", 1);
-            insert_kv("schema-2351", 2351);
-            insert_kv("issue-2351", 2351);
+            (insert_kv("schema-2351", 2351),
+             insert_kv("schema-layout-stamp-steal-wired-compat", 2351));
+            (insert_kv("issue-2351", 2351),
+             insert_kv("signature-layout-stamp-steal-wired-compat", 2351));
             // Issue #2510: transactional restamp on steal-complete success.
             insert_kv("steal-complete-restamp-total",
                       static_cast<std::int64_t>(ev.get_steal_complete_restamp_total()));
             insert_kv("steal-complete-layout-hard-fail-total",
                       static_cast<std::int64_t>(ev.get_steal_complete_layout_hard_fail_total()));
             insert_kv("steal-complete-restamp-wired", 1);
-            insert_kv("schema-2510", 2510);
-            insert_kv("issue-2510", 2510);
+            (insert_kv("schema-2510", 2510),
+             insert_kv("schema-steal-complete-restamp-wired-compat", 2510));
+            (insert_kv("issue-2510", 2510),
+             insert_kv("signature-steal-complete-restamp-wired-compat", 2510));
             // Issue #2255: ShapeProfiler monotonic generation (7th
             // LayoutStamp field) hard-fence counter.
             insert_kv("shape-version-fence-reject-total",
                       static_cast<std::int64_t>(ev.get_shape_version_fence_reject_total()));
             insert_kv("shape-version-fence-wired", 1);
-            insert_kv("schema-2255", 2255);
-            insert_kv("issue-2255", 2255);
+            (insert_kv("schema-2255", 2255),
+             insert_kv("schema-shape-version-fence-wired-compat", 2255));
+            (insert_kv("issue-2255", 2255),
+             insert_kv("signature-shape-version-fence-wired-compat", 2255));
             // Issue #2432: IR SoA generation fence (8th LayoutStamp field).
             insert_kv("layout-stamp-ir-soa-generation",
                       static_cast<std::int64_t>(stamp.ir_soa_generation));
             insert_kv("ir-generation-fence-hit-total",
                       static_cast<std::int64_t>(ev.get_ir_generation_fence_hit_total()));
             insert_kv("ir-generation-fence-wired", 1);
-            insert_kv("schema-2432", 2432);
-            insert_kv("issue-2432", 2432);
+            (insert_kv("schema-2432", 2432),
+             insert_kv("schema-ir-generation-fence-wired-compat", 2432));
+            (insert_kv("issue-2432", 2432),
+             insert_kv("signature-ir-generation-fence-wired-compat", 2432));
             // Issue #738: cross-COW + boundary pinning observability.
             insert_kv("cross-cow-invalidations",
                       static_cast<std::int64_t>(ev.get_cross_cow_invalidations()));
@@ -2139,8 +2165,10 @@ void register_query_pin_provenance_parts(PrimRegistrar add, PairHeap& pairs,
                       static_cast<std::int64_t>(ev.agent_pin_restamp_total()));
             insert_kv("agent-pin-invalidate-total",
                       static_cast<std::int64_t>(ev.agent_pin_invalidate_total()));
-            insert_kv("schema-2189", 2189);
-            insert_kv("issue-2189", 2189);
+            (insert_kv("schema-2189", 2189),
+             insert_kv("schema-agent-pin-invalidate-total-compat", 2189));
+            (insert_kv("issue-2189", 2189),
+             insert_kv("signature-agent-pin-invalidate-total-compat", 2189));
             insert_kv("agent-pin-lifecycle-wired", 1);
             return insert_kv.finish();
         });
@@ -2296,7 +2324,7 @@ void register_query_pin_provenance_parts(PrimRegistrar add, PairHeap& pairs,
             // Issue #2056: tenant stamp on every Agent-facing capture.
             insert_kv("tenant-id", static_cast<std::int64_t>(ref.tenant_id));
             insert_kv("schema", 620);
-            insert_kv("schema-2056", 2056);
+            (insert_kv("schema-2056", 2056), insert_kv("schema-provenance-mismatch-compat", 2056));
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }

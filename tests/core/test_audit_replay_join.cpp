@@ -1271,7 +1271,7 @@ static void ac3970_source_cite() {
           "3970: evolution hash insert_kv wal-segments-scanned");
     CHECK(sec.find("insert_kv(\"schema-3970\"") != std::string::npos, "3970: schema-3970 sentinel");
     CHECK(sec.find("insert_kv(\"issue-3970\"") != std::string::npos, "3970: issue-3970 sentinel");
-    CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
+    CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
           "3970: planned keys stay 72");
     CHECK(read_file("tests/issues/test_issue_3970.cpp").empty(), "3970: no test_issue_3970.cpp");
     CHECK(read_file("docs/design/3970-wal-full-scan.md").empty(), "3970: no docs/design/3970-*");

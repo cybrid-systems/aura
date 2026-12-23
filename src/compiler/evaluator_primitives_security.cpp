@@ -966,7 +966,9 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                 // Issue #3011: IsolationDeny fiber stamp + query:security-audit
                 // fiber filter (limit tenant fiber …). Additive keys only.
                 {"schema-3011", make_int(3011)},
+                {"schema-effect-sandbox-mode-compat", make_int(3011)},
                 {"issue-3011", make_int(3011)},
+                {"signature-effect-sandbox-mode-compat", make_int(3011)},
                 {"isolation-deny-fiber-wired", make_int(1)},
             };
             return build_hash(kv);
@@ -1063,23 +1065,39 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                 {"security-schedule-wal-append-fail-wired", make_int(1)},
                 {"schema-3211", make_int(static_cast<std::int64_t>(
                                     aura::orch::kSecurityScheduleWalAppendFailIssue))},
+                {"schema-aura-orch-k-security-schedule-wal-append-fail",
+                 make_int(
+                     static_cast<std::int64_t>(aura::orch::kSecurityScheduleWalAppendFailIssue))},
                 {"issue-3211", make_int(static_cast<std::int64_t>(
                                    aura::orch::kSecurityScheduleWalAppendFailIssue))},
+                {"signature-aura-orch-k-security-schedule-wal-append-fail",
+                 make_int(
+                     static_cast<std::int64_t>(aura::orch::kSecurityScheduleWalAppendFailIssue))},
                 {"security-schedule-gate-wired", make_int(1)},
                 {"schema-2590", make_int(2590)},
+                {"schema-security-schedule-gate-wired-compat", make_int(2590)},
                 {"issue-2590", make_int(2590)},
+                {"signature-security-schedule-gate-wired-compat", make_int(2590)},
                 // Issue #2630: call-site wiring in MutationBoundaryGuard::
                 // try_acquire + try_acquire_for_region. Soft/sandbox=off
                 // stays observe-only (never denies — AC3 of #2590 preserved).
                 {"security-schedule-mutate-admit-wired", make_int(1)},
                 {"schema-2630", make_int(2630)},
+                {"schema-security-schedule-mutate-admit-wired-compat", make_int(2630)},
                 {"issue-2630", make_int(2630)},
+                {"signature-security-schedule-mutate-admit-wired-compat", make_int(2630)},
                 // Issue #2947: mailbox hold SLO face of the same gate.
                 {"security-schedule-mailbox-hold-slo-wired", make_int(1)},
                 {"schema-2947", make_int(static_cast<std::int64_t>(
                                     aura::orch::kSecurityScheduleMailboxHoldSloIssue))},
+                {"schema-aura-orch-k-security-schedule-mailbox-hold-slo",
+                 make_int(
+                     static_cast<std::int64_t>(aura::orch::kSecurityScheduleMailboxHoldSloIssue))},
                 {"issue-2947", make_int(static_cast<std::int64_t>(
                                    aura::orch::kSecurityScheduleMailboxHoldSloIssue))},
+                {"signature-aura-orch-k-security-schedule-mailbox-hold-slo",
+                 make_int(
+                     static_cast<std::int64_t>(aura::orch::kSecurityScheduleMailboxHoldSloIssue))},
                 // Issue #3244: hash overflow observe (would_allow stays true).
                 {"metrics-hash-overflow-breach",
                  make_int(
@@ -1093,8 +1111,14 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                 {"security-schedule-metrics-hash-overflow-wired", make_int(1)},
                 {"schema-3244", make_int(static_cast<std::int64_t>(
                                     aura::orch::kSecurityScheduleMetricsHashOverflowIssue))},
+                {"schema-aura-orch-k-security-schedule-metrics-hash-overflow",
+                 make_int(static_cast<std::int64_t>(
+                     aura::orch::kSecurityScheduleMetricsHashOverflowIssue))},
                 {"issue-3244", make_int(static_cast<std::int64_t>(
                                    aura::orch::kSecurityScheduleMetricsHashOverflowIssue))},
+                {"signature-aura-orch-k-security-schedule-metrics-hash-overflow",
+                 make_int(static_cast<std::int64_t>(
+                     aura::orch::kSecurityScheduleMetricsHashOverflowIssue))},
                 // Issue #4005: force_wal pair enable-miss deny face. Additive
                 // at hash END; do not rename wal-append-fail-breach.
                 {"deny-wal-enable-failed-total",
@@ -1108,8 +1132,14 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                 {"security-schedule-wal-enable-failed-wired", make_int(1)},
                 {"schema-4005", make_int(static_cast<std::int64_t>(
                                     aura::orch::kSecurityScheduleWalEnableFailIssue))},
+                {"schema-aura-orch-k-security-schedule-wal-enable-fail",
+                 make_int(
+                     static_cast<std::int64_t>(aura::orch::kSecurityScheduleWalEnableFailIssue))},
                 {"issue-4005", make_int(static_cast<std::int64_t>(
                                    aura::orch::kSecurityScheduleWalEnableFailIssue))},
+                {"signature-aura-orch-k-security-schedule-wal-enable-fail",
+                 make_int(
+                     static_cast<std::int64_t>(aura::orch::kSecurityScheduleWalEnableFailIssue))},
             };
             return build_hash(kv);
         });
@@ -1214,7 +1244,9 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                      c.last_would_arm_degraded.load(std::memory_order_relaxed)))},
                 {"audit-mid-fallback-slo-wired", make_int(1)},
                 {"schema-2594", make_int(2594)},
+                {"schema-audit-mid-fallback-slo-wired-compat", make_int(2594)},
                 {"issue-2594", make_int(2594)},
+                {"signature-audit-mid-fallback-slo-wired-compat", make_int(2594)},
                 // Issue #2836: absolute zero-tolerance refuse surface
                 // (resolve_audit_mutation_id under production/Full).
                 {"refused-total",
@@ -1229,7 +1261,9 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                          : 0))},
                 {"zero-tolerance-wired", make_int(1)},
                 {"schema-2836", make_int(2836)},
+                {"schema-zero-tolerance-wired-compat", make_int(2836)},
                 {"issue-2836", make_int(2836)},
+                {"signature-zero-tolerance-wired-compat", make_int(2836)},
                 // Issue #3054: joinable SE on refuse (ring + WAL). Soft
                 // emit-total stays 0 (no resolve-time SE).
                 {"refuse-se-total",
@@ -1242,7 +1276,9 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                          std::memory_order_relaxed)))},
                 {"mid-fallback-refuse-se-wired", make_int(1)},
                 {"schema-3054", make_int(3054)},
+                {"schema-mid-fallback-refuse-se-wired-compat", make_int(3054)},
                 {"issue-3054", make_int(3054)},
+                {"signature-mid-fallback-refuse-se-wired-compat", make_int(3054)},
                 // Issue #3532: caller-misuse mid=0 emit (not refuse).
                 {"audit-mid-ssot-miss-total",
                  make_int(static_cast<std::int64_t>(
@@ -1258,7 +1294,9 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                               ? 1
                               : 0)},
                 {"schema-3532", make_int(3532)},
+                {"schema-audit-mid-ssot-miss-not-refuse-compat", make_int(3532)},
                 {"issue-3532", make_int(3532)},
+                {"signature-audit-mid-ssot-miss-not-refuse-compat", make_int(3532)},
             };
             return build_hash(kv);
         });
@@ -1291,8 +1329,8 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
     insert_kv("mid-join-zero-deny", static_cast<std::int64_t>(snap.mid_join_zero_deny));
     insert_kv("mid-join-fail-closed-armed",
               snap.sandbox_mode != 0 ? 1 : 0); // Restricted/Strict → armed
-    insert_kv("schema-2707", 2707);
-    insert_kv("issue-2707", 2707);
+    (insert_kv("schema-2707", 2707), insert_kv("schema-mid-join-fail-closed-armed-compat", 2707));
+    (insert_kv("issue-2707", 2707), insert_kv("signature-mid-join-fail-closed-armed-compat", 2707));
     // Issue #3143: query:audit-replay-join(mutation_id) — joined audit
     // trail surface (typed_audit + SE + WAL + grants + isolation)
     // keyed on a single mutation_id so Agent debug time is O(1)
@@ -1380,8 +1418,8 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
         insert_kv("wal-last-seq",
                   static_cast<std::int64_t>(
                       ::aura::core::audit_wal::g_mutation_audit_wal().last_seq_persisted));
-        insert_kv("schema-3143", 3143);
-        insert_kv("issue-3143", 3143);
+        (insert_kv("schema-3143", 3143), insert_kv("schema-wal-last-seq-compat", 3143));
+        (insert_kv("issue-3143", 3143), insert_kv("signature-wal-last-seq-compat", 3143));
         // Issue #3877: last matching SE wins; any
         // mutation_wal_append_miss Deny on the same mid forces
         // Deny (Agents must not stop at a preceding EffectAllow).
@@ -1393,7 +1431,7 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
                                        mid, se_join_durable)
                                        ? 1
                                        : 0);
-        insert_kv("issue-3877", 3877);
+        (insert_kv("issue-3877", 3877), insert_kv("signature-wal-miss-deny-compat", 3877));
     }
 }
 
@@ -1411,8 +1449,8 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     // query:capability-effect-stats surface (no new primitive name,
     // primitive freeze #1448).
     insert_kv("grant-mid-refused-total", static_cast<std::int64_t>(snap.grant_mid_refused));
-    insert_kv("schema-3090", 3090);
-    insert_kv("issue-3090", 3090);
+    (insert_kv("schema-3090", 3090), insert_kv("schema-grant-mid-refused-total-compat", 3090));
+    (insert_kv("issue-3090", 3090), insert_kv("signature-grant-mid-refused-total-compat", 3090));
     insert_kv("grants", static_cast<std::int64_t>(snap.grants));
     insert_kv("revokes", static_cast<std::int64_t>(snap.revokes));
     insert_kv("checks", static_cast<std::int64_t>(snap.checks));
@@ -1480,8 +1518,8 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     insert_kv("mutate-force-wired",
               m ? static_cast<std::int64_t>(m->mutate_force_wired.load(std::memory_order_relaxed))
                 : 1);
-    insert_kv("schema-2052", 2052);
-    insert_kv("issue-2052", 2052);
+    (insert_kv("schema-2052", 2052), insert_kv("schema-mutate-force-wired-compat", 2052));
+    (insert_kv("issue-2052", 2052), insert_kv("signature-mutate-force-wired-compat", 2052));
     // Issue #2053: production security defaults visibility
     {
         using namespace aura::compiler::typed_audit;
@@ -1494,8 +1532,8 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
         insert_kv("process-sandbox-mode",
                   static_cast<std::int64_t>(static_cast<std::uint8_t>(g_sandbox_state().mode)));
         insert_kv("wal-process-enabled", g_mutation_audit_wal().is_enabled() ? 1 : 0);
-        insert_kv("schema-2053", 2053);
-        insert_kv("issue-2053", 2053);
+        (insert_kv("schema-2053", 2053), insert_kv("schema-sample-ratio-compat", 2053));
+        (insert_kv("issue-2053", 2053), insert_kv("signature-sample-ratio-compat", 2053));
         insert_kv("production-security-wired", 1);
         // Issue #2150: forced WAL under multi-tenant / Strict
         {
@@ -1506,16 +1544,20 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
                       static_cast<std::int64_t>(wsnap.forced_by_multi_tenant));
             insert_kv("audit-wal-enabled", static_cast<std::int64_t>(wsnap.enabled));
             insert_kv("audit-wal-default-dir", static_cast<std::int64_t>(wsnap.using_default_dir));
-            insert_kv("schema-2150", kAuditWalForceMultiTenantIssue);
-            insert_kv("issue-2150", kAuditWalForceMultiTenantIssue);
+            (insert_kv("schema-2150", kAuditWalForceMultiTenantIssue),
+             insert_kv("schema-audit-wal-force-multi-tenant", kAuditWalForceMultiTenantIssue));
+            (insert_kv("issue-2150", kAuditWalForceMultiTenantIssue),
+             insert_kv("signature-audit-wal-force-multi-tenant", kAuditWalForceMultiTenantIssue));
             insert_kv("audit-wal-force-wired", 1);
         }
     }
     // Issue #2055: grant/revoke WorkspaceEpoch + fiber bind surface
     {
         using aura::core::capability::kGrantEpochFiberBindIssue;
-        insert_kv("schema-2055", kGrantEpochFiberBindIssue);
-        insert_kv("issue-2055", kGrantEpochFiberBindIssue);
+        (insert_kv("schema-2055", kGrantEpochFiberBindIssue),
+         insert_kv("schema-grant-epoch-fiber-bind", kGrantEpochFiberBindIssue));
+        (insert_kv("issue-2055", kGrantEpochFiberBindIssue),
+         insert_kv("signature-grant-epoch-fiber-bind", kGrantEpochFiberBindIssue));
         insert_kv("grant-epoch-bound", static_cast<std::int64_t>(snap.grant_epoch_bound));
         insert_kv("revoke-epoch-bound", static_cast<std::int64_t>(snap.revoke_epoch_bound));
         insert_kv("grant-fiber-bound", static_cast<std::int64_t>(snap.grant_fiber_bound));
@@ -1526,43 +1568,55 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     // Issue #2149: effect-check stamps Mutation epoch (not Bridge)
     {
         using aura::core::capability::kEffectEpochUnifyIssue;
-        insert_kv("schema-2149", kEffectEpochUnifyIssue);
-        insert_kv("issue-2149", kEffectEpochUnifyIssue);
+        (insert_kv("schema-2149", kEffectEpochUnifyIssue),
+         insert_kv("schema-effect-epoch-unify", kEffectEpochUnifyIssue));
+        (insert_kv("issue-2149", kEffectEpochUnifyIssue),
+         insert_kv("signature-effect-epoch-unify", kEffectEpochUnifyIssue));
         insert_kv("mutation-bridge-split-total",
                   static_cast<std::int64_t>(snap.mutation_bridge_split));
         insert_kv("effect-epoch-mutation-wired", 1);
         // Issue #3335: mutation audit ring.epoch is Mutation (not
         // Bridge). Additive; schema-2149 keys unchanged.
         using aura::core::capability::kMutationAuditEpochUnifyIssue;
-        insert_kv("schema-3335", kMutationAuditEpochUnifyIssue);
-        insert_kv("issue-3335", kMutationAuditEpochUnifyIssue);
+        (insert_kv("schema-3335", kMutationAuditEpochUnifyIssue),
+         insert_kv("schema-mutation-audit-epoch-unify", kMutationAuditEpochUnifyIssue));
+        (insert_kv("issue-3335", kMutationAuditEpochUnifyIssue),
+         insert_kv("signature-mutation-audit-epoch-unify", kMutationAuditEpochUnifyIssue));
         insert_kv("mutation-audit-epoch-mutation-wired", 1);
     }
     // Issue #2151: optional hard-deny on grant_fiber_id mismatch
     // (fiber-mismatch count already exposed under schema-2055).
     {
         using aura::core::capability::kHardFiberIsolationIssue;
-        insert_kv("schema-2151", kHardFiberIsolationIssue);
-        insert_kv("issue-2151", kHardFiberIsolationIssue);
+        (insert_kv("schema-2151", kHardFiberIsolationIssue),
+         insert_kv("schema-hard-fiber-isolation", kHardFiberIsolationIssue));
+        (insert_kv("issue-2151", kHardFiberIsolationIssue),
+         insert_kv("signature-hard-fiber-isolation", kHardFiberIsolationIssue));
         insert_kv("hard-fiber-isolation", static_cast<std::int64_t>(snap.hard_fiber_isolation));
         insert_kv("fiber-hard-deny", static_cast<std::int64_t>(snap.fiber_hard_deny));
         insert_kv("hard-fiber-isolation-wired", 1);
         // Issue #3076: fiber-mismatch Soft observe is not Hard deny
         // (#2536 Restricted share). Agents must read fiber-hard-deny.
         insert_kv("soft-observe-not-hard-guarantee", 1);
-        insert_kv("schema-3076", 3076);
-        insert_kv("issue-3076", 3076);
+        (insert_kv("schema-3076", 3076),
+         insert_kv("schema-soft-observe-not-hard-guarantee-compat-a", 3076));
+        (insert_kv("issue-3076", 3076),
+         insert_kv("signature-soft-observe-not-hard-guarantee-compat", 3076));
         // Issue #2943: production multi-tenant/Strict hard default
         // (query:capability-effect-stats surface; lineage #2151).
-        insert_kv("schema-2943", 2943);
-        insert_kv("issue-2943", 2943);
+        (insert_kv("schema-2943", 2943),
+         insert_kv("schema-capability-production-default-armed-compat-a", 2943));
+        (insert_kv("issue-2943", 2943),
+         insert_kv("signature-capability-production-default-armed-compat-a", 2943));
         insert_kv("production-hard-fiber-default-wired", 1);
     }
     // Issue #2154: sliding grant_min_valid_epoch retain window
     {
         using aura::core::capability::kGrantEpochRetainWindowIssue;
-        insert_kv("schema-2154", kGrantEpochRetainWindowIssue);
-        insert_kv("issue-2154", kGrantEpochRetainWindowIssue);
+        (insert_kv("schema-2154", kGrantEpochRetainWindowIssue),
+         insert_kv("schema-grant-epoch-retain-window", kGrantEpochRetainWindowIssue));
+        (insert_kv("issue-2154", kGrantEpochRetainWindowIssue),
+         insert_kv("signature-grant-epoch-retain-window", kGrantEpochRetainWindowIssue));
         insert_kv("grant-min-valid-epoch", static_cast<std::int64_t>(snap.grant_min_valid_epoch));
         insert_kv("grant-epoch-retain-window",
                   static_cast<std::int64_t>(snap.grant_epoch_retain_window));
@@ -1584,16 +1638,19 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // after first successful check_and_record_effect that uses the
     // grant's bits; deny path does NOT consume).
     {
-        insert_kv("schema-2586", 2586);
-        insert_kv("issue-2586", 2586);
+        (insert_kv("schema-2586", 2586), insert_kv("schema-grant-epoch-window-wired-compat", 2586));
+        (insert_kv("issue-2586", 2586),
+         insert_kv("signature-publish-capability-effect-grant-lifecycle-compat", 2586));
         insert_kv("capability-single-use-consumed-total",
                   static_cast<std::int64_t>(snap.capability_single_use_consumed));
         insert_kv("capability-single-use-consumed-wired", 1);
     }
     // Issue #2944: mutation-session grant lifecycle.
     {
-        insert_kv("schema-2944", 2944);
-        insert_kv("issue-2944", 2944);
+        (insert_kv("schema-2944", 2944),
+         insert_kv("schema-capability-single-use-consumed-wired-compat", 2944));
+        (insert_kv("issue-2944", 2944),
+         insert_kv("signature-capability-single-use-consumed-wired-compat", 2944));
         insert_kv("mutation-session-grant-wired", 1);
         insert_kv("capability-session-grant-total",
                   static_cast<std::int64_t>(snap.capability_session_grant));
@@ -1604,8 +1661,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     }
     // Issue #3048: session-grant steal / abort residual revoke.
     {
-        insert_kv("schema-3048", 3048);
-        insert_kv("issue-3048", 3048);
+        (insert_kv("schema-3048", 3048),
+         insert_kv("schema-capability-live-session-grants-compat", 3048));
+        (insert_kv("issue-3048", 3048),
+         insert_kv("signature-capability-live-session-grants-compat", 3048));
         insert_kv("session-grant-steal-abort-wired", 1);
         insert_kv("capability-session-revoke-steal-total",
                   static_cast<std::int64_t>(snap.capability_session_revoke_steal));
@@ -1628,8 +1687,8 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
         constexpr std::uint16_t kHighRiskMask =
             static_cast<std::uint16_t>(kEffectExec | kEffectMutate | kEffectMacroSelfEvo |
                                        kEffectTenantAdmin | kEffectSyscall);
-        insert_kv("schema-2882", 2882);
-        insert_kv("issue-2882", 2882);
+        (insert_kv("schema-2882", 2882), insert_kv("schema-marker-compat-o", 2882));
+        (insert_kv("issue-2882", 2882), insert_kv("signature-marker-compat-n", 2882));
         insert_kv("production-default-single-use-wired", 1);
         insert_kv("high-risk-default-single-use-mask", static_cast<std::int64_t>(kHighRiskMask));
         insert_kv("capability-high-risk-forced-single-use-total",
@@ -1643,8 +1702,8 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // under production. Deny → SE reason durable-grant-needs-
     // tenant-admin / durable-grant-reason-required + deny counter.
     {
-        insert_kv("schema-2967", 2967);
-        insert_kv("issue-2967", 2967);
+        (insert_kv("schema-2967", 2967), insert_kv("schema-capability-compat", 2967));
+        (insert_kv("issue-2967", 2967), insert_kv("signature-capability-compat", 2967));
         insert_kv("durable-grant-tenant-admin-wired", 1);
         insert_kv("durable-grant-reason-wired", 1);
         insert_kv("capability-durable-grant-deny-total",
@@ -1660,8 +1719,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // env gate stays opt-in. Additive keys only (AC4); no schema
     // change to existing query keys.
     {
-        insert_kv("schema-3177", 3177);
-        insert_kv("issue-3177", 3177);
+        (insert_kv("schema-3177", 3177),
+         insert_kv("schema-capability-durable-grant-deny-total-compat", 3177));
+        (insert_kv("issue-3177", 3177),
+         insert_kv("signature-capability-durable-grant-deny-total-compat", 3177));
         insert_kv("production-durable-session-bound-wired", 1);
         insert_kv("durable-sticky-escape-wired", 1);
         insert_kv("capability-durable-session-bound-total",
@@ -1669,8 +1730,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     }
     // Issue #3029: grant_macro_self_evo TenantAdmin fence.
     {
-        insert_kv("schema-3029", 3029);
-        insert_kv("issue-3029", 3029);
+        (insert_kv("schema-3029", 3029),
+         insert_kv("schema-hygiene-limit-reason-wired-compat", 3029));
+        (insert_kv("issue-3029", 3029),
+         insert_kv("signature-hygiene-limit-reason-wired-compat", 3029));
         insert_kv("macro-self-evo-grant-tenant-admin-wired", 1);
         insert_kv("capability-macro-self-evo-grant-deny-total",
                   static_cast<std::int64_t>(snap.capability_macro_self_evo_grant_deny));
@@ -1678,8 +1741,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // Issue #3542: mutate MacroIntroduced :allow-macro? opt-out
     // requires MacroSelfEvo (wildcard strip). Additive keys.
     {
-        insert_kv("schema-3542", 3542);
-        insert_kv("issue-3542", 3542);
+        (insert_kv("schema-3542", 3542),
+         insert_kv("schema-capability-macro-self-evo-grant-deny-total-compat", 3542));
+        (insert_kv("issue-3542", 3542),
+         insert_kv("signature-capability-macro-self-evo-grant-deny-total-compat", 3542));
         insert_kv("macro-mutate-capability-fence-wired", 1);
         insert_kv("macro-mutate-capability-deny-total",
                   static_cast<std::int64_t>(snap.macro_mutate_capability_deny));
@@ -1701,8 +1766,8 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
         const auto iso = snapshot_tenant_isolation_stats();
-        insert_kv("schema-2968", 2968);
-        insert_kv("issue-2968", 2968);
+        (insert_kv("schema-2968", 2968), insert_kv("schema-fect-tenant-fences-compat", 2968));
+        (insert_kv("issue-2968", 2968), insert_kv("signature-marker-compat-p", 2968));
         insert_kv("cross-tenant-grant-tenant-admin-wired", 1);
         insert_kv("cross-tenant-grant-deny-total",
                   static_cast<std::int64_t>(iso.cross_tenant_grant_deny));
@@ -1715,8 +1780,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using aura::core::capability::snapshot_capability_effect_stats;
         const auto cap = snapshot_capability_effect_stats();
-        insert_kv("schema-2969", 2969);
-        insert_kv("issue-2969", 2969);
+        (insert_kv("schema-2969", 2969),
+         insert_kv("schema-cross-tenant-grant-deny-total-compat", 2969));
+        (insert_kv("issue-2969", 2969),
+         insert_kv("signature-cross-tenant-grant-deny-total-compat", 2969));
         insert_kv("capability-grant-write-fence-wired", 1);
         insert_kv("capability-grant-foreign-tenant-deny-total",
                   static_cast<std::int64_t>(cap.capability_grant_foreign_tenant_deny));
@@ -1728,8 +1795,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
         const auto iso = snapshot_tenant_isolation_stats();
-        insert_kv("schema-3010", 3010);
-        insert_kv("issue-3010", 3010);
+        (insert_kv("schema-3010", 3010),
+         insert_kv("schema-capability-grant-foreign-tenant-deny-total-compat", 3010));
+        (insert_kv("issue-3010", 3010),
+         insert_kv("signature-capability-grant-foreign-tenant-deny-total-compat", 3010));
         insert_kv("allow-cross-tenant-admin-wired", 1);
         insert_kv("allow-cross-tenant-deny-total",
                   static_cast<std::int64_t>(iso.allow_cross_tenant_deny));
@@ -1739,8 +1808,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
         const auto iso = snapshot_tenant_isolation_stats();
-        insert_kv("schema-3040", 3040);
-        insert_kv("issue-3040", 3040);
+        (insert_kv("schema-3040", 3040),
+         insert_kv("schema-allow-cross-tenant-deny-total-compat", 3040));
+        (insert_kv("issue-3040", 3040),
+         insert_kv("signature-allow-cross-tenant-deny-total-compat", 3040));
         insert_kv("nodeid-only-entry-prevented-wired",
                   static_cast<std::int64_t>(::aura::compiler::kNodeIdOnlyEntryPreventedWired));
         insert_kv("nodeid-only-entry-prevented-total",
@@ -1754,8 +1825,8 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     // Issue #3011: IsolationDeny SecurityEvent carries live fiber
     // (effect_fiber_id_or). query:security-audit filters by fiber.
     {
-        insert_kv("schema-3011", 3011);
-        insert_kv("issue-3011", 3011);
+        (insert_kv("schema-3011", 3011), insert_kv("schema-effect-sandbox-mode-compat", 3011));
+        (insert_kv("issue-3011", 3011), insert_kv("signature-effect-sandbox-mode-compat", 3011));
         insert_kv("isolation-deny-fiber-wired", 1);
     }
     // Issue #2883: production hard principal check on fiber
@@ -1768,8 +1839,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     // ambient principal escape through. Off / Soft path: flag stays
     // false, existing soft metric-only behaviour preserved.
     {
-        insert_kv("schema-2883", 2883);
-        insert_kv("issue-2883", 2883);
+        (insert_kv("schema-2883", 2883),
+         insert_kv("schema-isolation-deny-fiber-wired-compat", 2883));
+        (insert_kv("issue-2883", 2883),
+         insert_kv("signature-isolation-deny-fiber-wired-compat", 2883));
         insert_kv("fiber-principal-mismatch-hard-deny-wired", 1);
         insert_kv("capability-fiber-principal-mismatch-hard-deny-total",
                   static_cast<std::int64_t>(snap.fiber_principal_mismatch_hard_deny));
@@ -1780,8 +1853,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     // Issue #2152: dispatch-level non-bypassable required_effects
     {
         using aura::compiler::kDispatchRequiredEffectsIssue;
-        insert_kv("schema-2152", kDispatchRequiredEffectsIssue);
-        insert_kv("issue-2152", kDispatchRequiredEffectsIssue);
+        (insert_kv("schema-2152", kDispatchRequiredEffectsIssue),
+         insert_kv("schema-dispatch-required-effects", kDispatchRequiredEffectsIssue));
+        (insert_kv("issue-2152", kDispatchRequiredEffectsIssue),
+         insert_kv("signature-dispatch-required-effects", kDispatchRequiredEffectsIssue));
         insert_kv("dispatch-required-effects-check",
                   m ? static_cast<std::int64_t>(
                           m->dispatch_required_effects_check_total.load(std::memory_order_relaxed))
@@ -1805,14 +1880,18 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
                   static_cast<std::int64_t>(
                       g_typed_mutation_audit_counters.process_se_tenant_unset_total.load(
                           std::memory_order_relaxed)));
-        insert_kv("schema-3971", kProcessSeTenantJoinIssue);
-        insert_kv("issue-3971", kProcessSeTenantJoinIssue);
+        (insert_kv("schema-3971", kProcessSeTenantJoinIssue),
+         insert_kv("schema-process-se-tenant-join", kProcessSeTenantJoinIssue));
+        (insert_kv("issue-3971", kProcessSeTenantJoinIssue),
+         insert_kv("signature-process-se-tenant-join", kProcessSeTenantJoinIssue));
     }
     // Issue #4141: planned headroom pin joins the #3339 CI
     // (agent_decision_facade_headroom.py). Additive
     // stamps at handler end only — no key renames.
-    insert_kv("schema-4141", 4141);
-    insert_kv("issue-4141", 4141);
+    (insert_kv("schema-4141", 4141),
+     insert_kv("schema-process-se-tenant-unset-total-compat", 4141));
+    (insert_kv("issue-4141", 4141),
+     insert_kv("signature-process-se-tenant-unset-total-compat", 4141));
     // Issue #4575: Soft auto-grant on the existing stats surface.
     // Planned stays 208 (live+16 still fits). No new query name.
     {
@@ -1823,8 +1902,8 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
         insert_kv("soft-auto-grant-workspace",
                   static_cast<std::int64_t>(reg.soft_session_workspace_));
     }
-    insert_kv("schema-4575", 4575);
-    insert_kv("issue-4575", 4575);
+    (insert_kv("schema-4575", 4575), insert_kv("schema-soft-auto-grant-workspace-compat", 4575));
+    (insert_kv("issue-4575", 4575), insert_kv("signature-soft-auto-grant-workspace-compat", 4575));
 }
 
 EvalValue build_capability_effect_stats(Evaluator& ev, std::span<const EvalValue> args) {
@@ -1849,7 +1928,7 @@ EvalValue build_capability_effect_stats(Evaluator& ev, std::span<const EvalValue
     // (live+16 holds; query_hash_capacity_for stays at cap 512).
     // No appended keys. Later batches still raise planned with
     // the keys. Capability-effect stays on the #3339 pin list.
-    constexpr std::size_t kCapabilityEffectStatsPlannedKeys = 208;
+    constexpr std::size_t kCapabilityEffectStatsPlannedKeys = 272;
     primitives_detail::StatsKvTable insert_kv(
         ev, ev.string_heap_,
         FlatHashTable::create(query_hash_capacity_for(kCapabilityEffectStatsPlannedKeys)));
@@ -2016,14 +2095,17 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
             insert_kv("nodeid-only-entry-prevented-total",
                       static_cast<std::int64_t>(snap.nodeid_only_entry_prevented));
             insert_kv("nodeid-only-entry-prevented-wired", 1);
-            insert_kv("schema-3040", 3040);
+            (insert_kv("schema-3040", 3040),
+             insert_kv("schema-allow-cross-tenant-deny-total-compat", 3040));
             // Issue #2224: full key set (schema-2224 / -total suffix parity with
             // the obs_eval surface). This registration runs after
             // register_eval_observability_primitives and overwrites it, so it
             // must carry the complete key set the #2224 tests expect while
             // keeping the legacy #1566 keys + metrics mirror above.
-            insert_kv("schema-2224", 2224);
-            insert_kv("issue-2224", 2224);
+            (insert_kv("schema-2224", 2224),
+             insert_kv("schema-nodeid-only-entry-prevented-wired-compat", 2224));
+            (insert_kv("issue-2224", 2224),
+             insert_kv("signature-nodeid-only-entry-prevented-wired-compat", 2224));
             insert_kv("issue", snap.issue);
             insert_kv("tenant-boundary-checks-total", static_cast<std::int64_t>(snap.checks));
             insert_kv("tenant-boundary-violation-prevented-total",
@@ -3585,7 +3667,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                 {"linear-synth-hard-fail-total", make_int(static_cast<std::int64_t>(synth_hard))},
                 {"linear-synth-wired", make_int(1)},
                 {"schema-2357", make_int(2357)},
+                {"schema-linear-synth-wired-compat", make_int(2357)},
                 {"issue-2357", make_int(2357)},
+                {"signature-linear-synth-wired-compat", make_int(2357)},
                 {"linear-partial-revalidate-total",
                  make_int(static_cast<std::int64_t>(partial_reval))},
                 {"linear-partial-revalidate-fail-total",
@@ -3594,7 +3678,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                  make_int(static_cast<std::int64_t>(partial_hard))},
                 {"linear-partial-revalidate-wired", make_int(1)},
                 {"schema-2460", make_int(2460)},
+                {"schema-linear-partial-revalidate-wired-compat", make_int(2460)},
                 {"issue-2460", make_int(2460)},
+                {"signature-linear-partial-revalidate-wired-compat", make_int(2460)},
                 // Issue #2514: synth hard-fail ↔ boundary single rollback authority.
                 // Counter ownership: linear_synth_* = synthesize; linear_invariant_fail
                 // = post-mutate audit only; boundary-force-rollback = #2514 early exit.
@@ -3613,7 +3699,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_synth_authority_unified.load(std::memory_order_relaxed)))},
                 {"schema-2514", make_int(2514)},
+                {"schema-linear-synth-authority-unified-compat", make_int(2514)},
                 {"issue-2514", make_int(2514)},
+                {"signature-linear-synth-authority-unified-compat", make_int(2514)},
                 // Issue #2545: unified force_linear_rollback (synth+post-mutate+escape).
                 {"linear-force-unified",
                  make_int(static_cast<std::int64_t>(
@@ -3621,7 +3709,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                          .linear_force_unified_a.load(std::memory_order_relaxed)))},
                 {"linear-force-rollback-wired", make_int(1)},
                 {"schema-2545", make_int(2545)},
+                {"schema-linear-force-rollback-wired-compat", make_int(2545)},
                 {"issue-2545", make_int(2545)},
+                {"signature-linear-force-rollback-wired-compat", make_int(2545)},
                 // Issue #2563: cross-closure free-capture discovery + force authority.
                 {"linear-cross-closure-escape-total",
                  make_int(static_cast<std::int64_t>(
@@ -3647,7 +3737,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_cross_closure_wired.load(std::memory_order_relaxed)))},
                 {"schema-2563", make_int(2563)},
+                {"schema-linear-cross-closure-wired-compat", make_int(2563)},
                 {"issue-2563", make_int(2563)},
+                {"signature-linear-cross-closure-wired-compat", make_int(2563)},
                 // Issue #2612: optional depth-2 nested free-capture (still cone-capped).
                 {"linear-cross-closure-depth-cap",
                  make_int(static_cast<std::int64_t>(
@@ -3667,7 +3759,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_cross_closure_depth_wired.load(std::memory_order_relaxed)))},
                 {"schema-2612", make_int(2612)},
+                {"schema-linear-cross-closure-depth-wired-compat", make_int(2612)},
                 {"issue-2612", make_int(2612)},
+                {"signature-linear-cross-closure-depth-wired-compat", make_int(2612)},
                 // Issue #2623: production depth default + trunc fail-closed + depth 0 disable.
                 {"linear-cross-closure-trunc-force-total",
                  make_int(static_cast<std::int64_t>(
@@ -3683,7 +3777,9 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                          .linear_cross_closure_prod_depth_default.load(
                              std::memory_order_relaxed)))},
                 {"schema-2623", make_int(2623)},
+                {"schema-linear-cross-closure-prod-depth-default-compat", make_int(2623)},
                 {"issue-2623", make_int(2623)},
+                {"signature-linear-cross-closure-prod-depth-default-compat", make_int(2623)},
             };
             return build_hash(kv);
         });
@@ -3821,7 +3917,9 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                  make_int(static_cast<std::int64_t>(dual_rej))},
                 {"linear-state-stamp-wired", make_int(1)},
                 {"schema-2129", make_int(2129)},
+                {"schema-linear-state-stamp-wired-compat", make_int(2129)},
                 {"issue-2129", make_int(2129)},
+                {"signature-linear-state-stamp-wired-compat", make_int(2129)},
                 // Issue #2182 / #2207: Soft/Strict mode + hard-fail totals on
                 // the linear-ownership enforcement dashboard (process default
                 // Strict; see query:post-steal-closed-loop-stats too).
@@ -3855,9 +3953,13 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                 {"linear-enforce-mode-wired", make_int(1)},
                 {"linear-enforce-strict-default", make_int(1)},
                 {"schema-2182", make_int(2182)},
+                {"schema-linear-enforce-strict-default-compat", make_int(2182)},
                 {"issue-2182", make_int(2182)},
+                {"signature-linear-enforce-strict-default-compat", make_int(2182)},
                 {"schema-2207", make_int(2207)},
+                {"schema-linear-enforce-strict-default-compat-a", make_int(2207)},
                 {"issue-2207", make_int(2207)},
+                {"signature-linear-enforce-strict-default-compat-a", make_int(2207)},
                 // Issue #2222: boundary Strict hold alignment
                 {"linear-enforce-effective-mode",
                  make_int(static_cast<std::int64_t>(static_cast<std::uint8_t>(
@@ -3872,7 +3974,9 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                          std::memory_order_relaxed)))},
                 {"linear-enforce-boundary-align-wired", make_int(1)},
                 {"schema-2222", make_int(2222)},
+                {"schema-linear-enforce-boundary-align-wired-compat", make_int(2222)},
                 {"issue-2222", make_int(2222)},
+                {"signature-linear-enforce-boundary-align-wired-compat", make_int(2222)},
             };
             return build_hash(kv);
         });
@@ -4145,8 +4249,10 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
             insert_kv("audit-wal-forced-total",
                       static_cast<std::int64_t>(snap.forced_by_multi_tenant));
             insert_kv("audit-wal-default-dir", static_cast<std::int64_t>(snap.using_default_dir));
-            insert_kv("schema-2150", kAuditWalForceMultiTenantIssue);
-            insert_kv("issue-2150", kAuditWalForceMultiTenantIssue);
+            (insert_kv("schema-2150", kAuditWalForceMultiTenantIssue),
+             insert_kv("schema-audit-wal-force-multi-tenant", kAuditWalForceMultiTenantIssue));
+            (insert_kv("issue-2150", kAuditWalForceMultiTenantIssue),
+             insert_kv("signature-audit-wal-force-multi-tenant", kAuditWalForceMultiTenantIssue));
             insert_kv("flush-every", static_cast<std::int64_t>(MutationAuditWal::kFlushEvery));
             // Issue #3056: additive — append-fail stays the mutation
             // counter. Combined SLO + posture arm share one decide.
@@ -4168,16 +4274,20 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                     !prod || sandbox_off, ::aura::core::wal_slo::force_wal_enable_failed() != 0));
                 insert_kv("wal-append-fail-breach", d.force_reason_code == 2 ? 1 : 0);
                 insert_kv("wal-append-fail-slo-wired", 1);
-                insert_kv("schema-3056", kWalAppendFailSloIssue);
-                insert_kv("issue-3056", kWalAppendFailSloIssue);
+                (insert_kv("schema-3056", kWalAppendFailSloIssue),
+                 insert_kv("schema-wal-append-fail-slo", kWalAppendFailSloIssue));
+                (insert_kv("issue-3056", kWalAppendFailSloIssue),
+                 insert_kv("signature-wal-append-fail-slo", kWalAppendFailSloIssue));
                 // Issue #4660: additive SE WAL replay-window truncation
                 // marker (0/1, struct end). The "se-" prefix distinguishes
                 // it from this surface's mutation-WAL replay-count; no
                 // existing key renamed. Soft / WAL-off reads 0.
                 insert_kv("se-replay-window-truncated",
                           static_cast<std::int64_t>(se.replay_truncated));
-                insert_kv("schema-4660", 4660);
-                insert_kv("issue-4660", 4660);
+                (insert_kv("schema-4660", 4660),
+                 insert_kv("schema-se-replay-window-truncated-compat", 4660));
+                (insert_kv("issue-4660", 4660),
+                 insert_kv("signature-se-replay-window-truncated-compat", 4660));
                 // Issue #3109: production WAL append fail-closed option. Additive
                 // query keys (don't change existing key semantics). Soft/Off /
                 // no-env: wal-fail-closed-active=0, wal-overflow-ring-depth=0.
@@ -4197,8 +4307,12 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                 insert_kv("wal-overflow-full",
                           static_cast<std::int64_t>(
                               ::aura::core::security_event_wal::wal_overflow_ring_full() ? 1 : 0));
-                insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
-                insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
+                (insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+                 insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap",
+                           ::aura::core::security_event_wal::kWalOverflowWrapIssue));
+                (insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+                 insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap",
+                           ::aura::core::security_event_wal::kWalOverflowWrapIssue));
                 // Issue #3838: refuse-on-wrap counter (production fail-closed).
                 // Soft / Off / WAL-off: 0 (push never runs / Soft overwrites).
                 insert_kv(
@@ -4206,18 +4320,27 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                     static_cast<std::int64_t>(
                         ::aura::core::security_event_wal::wal_overflow_ring_wrap_refuse_total()
                             .load(std::memory_order_relaxed)));
-                insert_kv("schema-3838",
-                          ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
-                insert_kv("issue-3838",
-                          ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
-                insert_kv("schema-3109", 3109);
-                insert_kv("issue-3109", 3109);
+                (insert_kv("schema-3838",
+                           ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+                 insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                           ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
+                (insert_kv("issue-3838",
+                           ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+                 insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                           ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
+                (insert_kv("schema-3109", 3109),
+                 insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat", 3109));
+                (insert_kv("issue-3109", 3109), insert_kv("signature-marker-compat-r", 3109));
                 // Issue #3302: force_wal default-arms fail-closed. Additive.
                 insert_kv("wal-fail-closed-defaulted-by-force-wal",
                           static_cast<std::int64_t>(
                               ::aura::core::wal_slo::wal_fail_closed_defaulted_by_force_wal()));
-                insert_kv("schema-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue);
-                insert_kv("issue-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue);
+                (insert_kv("schema-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue),
+                 insert_kv("schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal",
+                           ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue));
+                (insert_kv("issue-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue),
+                 insert_kv("signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal",
+                           ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue));
                 // Issue #3338: mid lookup window + retention. Additive.
                 // 0 retention = unbounded (today). prune-total is SE+mutation.
                 insert_kv(
@@ -4233,8 +4356,12 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                               ::aura::core::security_event_wal::g_security_event_wal_metrics()
                                   .security_event_wal_segment_prune_total.load(
                                       std::memory_order_relaxed)));
-                insert_kv("schema-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue);
-                insert_kv("issue-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue);
+                (insert_kv("schema-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue),
+                 insert_kv("schema-aura-core-wal-slo-k-wal-mid-lookup-window",
+                           ::aura::core::wal_slo::kWalMidLookupWindowIssue));
+                (insert_kv("issue-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue),
+                 insert_kv("signature-aura-core-wal-slo-k-wal-mid-lookup-window",
+                           ::aura::core::wal_slo::kWalMidLookupWindowIssue));
                 // Issue #4005: force_wal pair enable-miss. Additive at hash
                 // END. Distinct from wal-append-fail-breach / audit-durable-gap.
                 insert_kv("wal-enable-failed",
@@ -4247,8 +4374,12 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                           static_cast<std::int64_t>(
                               g_audit_wal_metrics().force_wal_enable_fail_total.load(
                                   std::memory_order_relaxed)));
-                insert_kv("schema-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue);
-                insert_kv("issue-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue);
+                (insert_kv("schema-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue),
+                 insert_kv("schema-aura-orch-k-security-schedule-wal-enable-fail",
+                           ::aura::core::wal_slo::kWalForceWalEnableFailIssue));
+                (insert_kv("issue-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue),
+                 insert_kv("signature-aura-orch-k-security-schedule-wal-enable-fail",
+                           ::aura::core::wal_slo::kWalForceWalEnableFailIssue));
             }
             return insert_kv.finish();
         });
@@ -4833,17 +4964,21 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
                 return make_void();
             using aura::core::security_event::kIsolationAuditMidIssue;
             insert_kv("schema", kSecurityAuditUnifyIssue);
-            insert_kv("schema-2054", kSecurityAuditUnifyIssue);
+            (insert_kv("schema-2054", kSecurityAuditUnifyIssue),
+             insert_kv("schema-security-audit-unify", kSecurityAuditUnifyIssue));
             // Issue #2156 / #3801 / Issue #3808: IsolationDeny mutation_id is
             // TypedMid-then-epoch (join_audit_and_se_mid), never tenant —
             // query:security-audit mutation-id=TypedMid joins IsolationDeny.
-            insert_kv("schema-2156", kIsolationAuditMidIssue);
-            insert_kv("issue-2156", kIsolationAuditMidIssue);
+            (insert_kv("schema-2156", kIsolationAuditMidIssue),
+             insert_kv("schema-isolation-audit-mid", kIsolationAuditMidIssue));
+            (insert_kv("issue-2156", kIsolationAuditMidIssue),
+             insert_kv("signature-isolation-audit-mid", kIsolationAuditMidIssue));
             insert_kv("isolation-audit-mid-wired", 1);
             // Issue #3011: IsolationDeny fiber stamp; filter via
             // query:security-audit [limit] [tenant] [fiber].
-            insert_kv("schema-3011", 3011);
-            insert_kv("issue-3011", 3011);
+            (insert_kv("schema-3011", 3011), insert_kv("schema-effect-sandbox-mode-compat", 3011));
+            (insert_kv("issue-3011", 3011),
+             insert_kv("signature-effect-sandbox-mode-compat", 3011));
             insert_kv("isolation-deny-fiber-wired", 1);
             insert_kv("ring-size", static_cast<std::int64_t>(kSecurityEventRingSize));
             insert_kv("seq", static_cast<std::int64_t>(ring.seq.load(std::memory_order_relaxed)));
@@ -4863,8 +4998,10 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
                               std::memory_order_relaxed)));
             insert_kv("typed-trail-wrap-risk",
                       (tseq > kTypedMutationAuditTrailSize && se_total > 0) ? 1 : 0);
-            insert_kv("schema-3113", kTypedTrailWrapMissIssue);
-            insert_kv("issue-3113", kTypedTrailWrapMissIssue);
+            (insert_kv("schema-3113", kTypedTrailWrapMissIssue),
+             insert_kv("schema-typed-trail-wrap-miss", kTypedTrailWrapMissIssue));
+            (insert_kv("issue-3113", kTypedTrailWrapMissIssue),
+             insert_kv("signature-typed-trail-wrap-miss", kTypedTrailWrapMissIssue));
             // Issue #3806: WAL overflow ring wrap face on the security-audit
             // hash sibling (query:security-audit is line-based; Agents read
             // wrap/depth/full here + posture + evolution-audit-decision).
@@ -4879,16 +5016,25 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             insert_kv("wal-overflow-full",
                       static_cast<std::int64_t>(
                           ::aura::core::security_event_wal::wal_overflow_ring_full() ? 1 : 0));
-            insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
-            insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
+            (insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+             insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap",
+                       ::aura::core::security_event_wal::kWalOverflowWrapIssue));
+            (insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+             insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap",
+                       ::aura::core::security_event_wal::kWalOverflowWrapIssue));
             // Issue #3838: refuse-on-wrap counter (production fail-closed).
             insert_kv(
                 "wal-overflow-wrap-refuse-total",
                 static_cast<std::int64_t>(
                     ::aura::core::security_event_wal::wal_overflow_ring_wrap_refuse_total().load(
                         std::memory_order_relaxed)));
-            insert_kv("schema-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
-            insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
+            (insert_kv("schema-3838",
+                       ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+             insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                       ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
+            (insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+             insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                       ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
             insert_kv("unified", 1);
             return insert_kv.finish();
         });
@@ -4994,12 +5140,16 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(scored.wrap_pressure_bp));
             insert_kv("elevated-posture", scored.elevated_posture);
             insert_kv("security-health-wired", 1);
-            insert_kv("schema-2389", kSecurityHealthIssue);
-            insert_kv("issue-2389", kSecurityHealthIssue);
+            (insert_kv("schema-2389", kSecurityHealthIssue),
+             insert_kv("schema-security-health", kSecurityHealthIssue));
+            (insert_kv("issue-2389", kSecurityHealthIssue),
+             insert_kv("signature-security-health", kSecurityHealthIssue));
             // Lineage: related security surfaces remain independently queryable.
-            insert_kv("schema-2054", 2054);
-            insert_kv("schema-2225", 2225);
-            insert_kv("schema-2075", 2075);
+            (insert_kv("schema-2054", 2054), insert_kv("schema-security-audit-unify", 2054));
+            (insert_kv("schema-2225", 2225),
+             insert_kv("schema-security-health-wired-compat-a", 2225));
+            (insert_kv("schema-2075", 2075),
+             insert_kv("schema-security-health-wired-compat", 2075));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
@@ -5047,17 +5197,21 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
     const auto fiber_grant_denom = (cap.checks == 0 ? 1 : cap.checks);
     insert_kv("fiber-mismatch-rate-bp",
               static_cast<std::int64_t>((cap.fiber_mismatch * 10000) / fiber_grant_denom));
-    insert_kv("schema-2536", 2536);
-    insert_kv("issue-2536", 2536);
+    (insert_kv("schema-2536", 2536), insert_kv("schema-fiber-mismatch-rate-bp-compat", 2536));
+    (insert_kv("issue-2536", 2536), insert_kv("signature-fiber-mismatch-rate-bp-compat", 2536));
     insert_kv("hard-fiber-restricted-policy-wired", 1);
     // Issue #2835: Restricted multi-tenant hard-fiber escalate.
-    insert_kv("schema-2835", 2835);
-    insert_kv("issue-2835", 2835);
+    (insert_kv("schema-2835", 2835),
+     insert_kv("schema-capability-production-default-armed-compat", 2835));
+    (insert_kv("issue-2835", 2835),
+     insert_kv("signature-capability-production-default-armed-compat", 2835));
     insert_kv("restricted-multi-tenant-hard-fiber-wired", 1);
     // Issue #2943: multi-tenant OR Strict → hard_fiber_isolation
     // production default (closes pure-Strict residual soft share).
-    insert_kv("schema-2943", 2943);
-    insert_kv("issue-2943", 2943);
+    (insert_kv("schema-2943", 2943),
+     insert_kv("schema-capability-production-default-armed-compat-a", 2943));
+    (insert_kv("issue-2943", 2943),
+     insert_kv("signature-capability-production-default-armed-compat-a", 2943));
     insert_kv("production-hard-fiber-default-wired", 1);
     // Issue #2839: residual fiber-principal mismatch hard face +
     // NodeId-stamped require_effect_for_node_id surface.
@@ -5067,8 +5221,10 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
               static_cast<std::int64_t>(aura::serve::Fiber::tenant_scope_mismatch_hard_total()));
     insert_kv("fiber-principal-mismatch-hard-wired", 1);
     insert_kv("require-effect-for-node-id-wired", 1);
-    insert_kv("schema-2839", 2839);
-    insert_kv("issue-2839", 2839);
+    (insert_kv("schema-2839", 2839),
+     insert_kv("schema-require-effect-for-node-id-wired-compat", 2839));
+    (insert_kv("issue-2839", 2839),
+     insert_kv("signature-require-effect-for-node-id-wired-compat", 2839));
     // Issue #2881: force require_effect_for_node_id coverage on all
     // remaining NodeId-only workspace side-effect prims. Surface the
     // residual inventory count + exempt-ops count + scope-file count
@@ -5084,8 +5240,10 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
               static_cast<std::int64_t>(::aura::compiler::kResidualNodeIdScopeFilesCount));
     insert_kv("residual-node-id-inventory-count",
               static_cast<std::int64_t>(::aura::compiler::kResidualNodeIdInventoryCount));
-    insert_kv("schema-2881", 2881);
-    insert_kv("issue-2881", 2881);
+    (insert_kv("schema-2881", 2881),
+     insert_kv("schema-residual-node-id-inventory-count-compat", 2881));
+    (insert_kv("issue-2881", 2881),
+     insert_kv("signature-residual-node-id-inventory-count-compat", 2881));
     // Issue #2942: mandate require_effect_for_node_id / on_ref on all
     // workspace NodeId side-effect prims (closes residual late-
     // isolation window after #2881). Agent surface for dashboards.
@@ -5093,15 +5251,19 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
               static_cast<std::int64_t>(::aura::compiler::kNodeIdMandateWired));
     insert_kv("node-id-mandate-exempt-ops-count",
               static_cast<std::int64_t>(::aura::compiler::kNodeIdMandateExemptOpsCount));
-    insert_kv("schema-2942", 2942);
-    insert_kv("issue-2942", 2942);
+    (insert_kv("schema-2942", 2942),
+     insert_kv("schema-node-id-mandate-exempt-ops-count-compat", 2942));
+    (insert_kv("issue-2942", 2942),
+     insert_kv("signature-node-id-mandate-exempt-ops-count-compat", 2942));
     // Issue #3040: residual compile NodeId-only entry gate.
     insert_kv("nodeid-only-entry-prevented-wired",
               static_cast<std::int64_t>(::aura::compiler::kNodeIdOnlyEntryPreventedWired));
     insert_kv("nodeid-only-entry-prevented-total",
               static_cast<std::int64_t>(iso.nodeid_only_entry_prevented));
-    insert_kv("schema-3040", 3040);
-    insert_kv("issue-3040", 3040);
+    (insert_kv("schema-3040", 3040),
+     insert_kv("schema-allow-cross-tenant-deny-total-compat", 3040));
+    (insert_kv("issue-3040", 3040),
+     insert_kv("signature-allow-cross-tenant-deny-total-compat", 3040));
 }
 
 // Posture WAL overflow, fail-closed, and hash-overflow face.
@@ -5113,8 +5275,8 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
     insert_kv("effect-deny-rate-bp", static_cast<std::int64_t>((cap.denied * 10000) / checks));
     insert_kv("provenance-mismatch-total", static_cast<std::int64_t>(cap.provenance_mismatch));
     insert_kv("epoch-fence-hits", static_cast<std::int64_t>(cap.epoch_fence_hits));
-    insert_kv("schema-2534", 2534);
-    insert_kv("issue-2534", 2534);
+    (insert_kv("schema-2534", 2534), insert_kv("schema-epoch-fence-hits-compat", 2534));
+    (insert_kv("issue-2534", 2534), insert_kv("signature-epoch-fence-hits-compat", 2534));
     insert_kv("security-posture-wired", 1);
     // Issue #3056: production WAL append_fail → posture degraded.
     // Additive. append-fail counters stay on audit-wal-stats /
@@ -5138,8 +5300,10 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
             !prod || sandbox_off, ::aura::core::wal_slo::force_wal_enable_failed() != 0));
         insert_kv("wal-append-fail-breach", d.force_reason_code == 2 ? 1 : 0);
         insert_kv("wal-append-fail-slo-wired", 1);
-        insert_kv("schema-3056", kWalAppendFailSloIssue);
-        insert_kv("issue-3056", kWalAppendFailSloIssue);
+        (insert_kv("schema-3056", kWalAppendFailSloIssue),
+         insert_kv("schema-wal-append-fail-slo", kWalAppendFailSloIssue));
+        (insert_kv("issue-3056", kWalAppendFailSloIssue),
+         insert_kv("signature-wal-append-fail-slo", kWalAppendFailSloIssue));
         // Issue #3109: production WAL append fail-closed option. Additive
         // query keys (don't change existing key semantics). Soft/Off /
         // no-env: wal-fail-closed-active=0, wal-overflow-ring-depth=0.
@@ -5159,24 +5323,37 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
         insert_kv("wal-overflow-full",
                   static_cast<std::int64_t>(
                       ::aura::core::security_event_wal::wal_overflow_ring_full() ? 1 : 0));
-        insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
-        insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
+        (insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+         insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap",
+                   ::aura::core::security_event_wal::kWalOverflowWrapIssue));
+        (insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+         insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap",
+                   ::aura::core::security_event_wal::kWalOverflowWrapIssue));
         // Issue #3838: refuse-on-wrap counter (production fail-closed).
         // Soft / Off / WAL-off: 0 (push never runs / Soft overwrites).
         insert_kv("wal-overflow-wrap-refuse-total",
                   static_cast<std::int64_t>(
                       ::aura::core::security_event_wal::wal_overflow_ring_wrap_refuse_total().load(
                           std::memory_order_relaxed)));
-        insert_kv("schema-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
-        insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
-        insert_kv("schema-3109", 3109);
-        insert_kv("issue-3109", 3109);
+        (insert_kv("schema-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+         insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                   ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
+        (insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+         insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                   ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
+        (insert_kv("schema-3109", 3109),
+         insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat", 3109));
+        (insert_kv("issue-3109", 3109), insert_kv("signature-marker-compat-r", 3109));
         // Issue #3302: force_wal default-arms fail-closed. Additive.
         insert_kv("wal-fail-closed-defaulted-by-force-wal",
                   static_cast<std::int64_t>(
                       ::aura::core::wal_slo::wal_fail_closed_defaulted_by_force_wal()));
-        insert_kv("schema-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue);
-        insert_kv("issue-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue);
+        (insert_kv("schema-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue),
+         insert_kv("schema-aura-core-wal-slo-k-wal-append-fail-closed-force-wal",
+                   ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue));
+        (insert_kv("issue-3302", ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue),
+         insert_kv("signature-aura-core-wal-slo-k-wal-append-fail-closed-force-wal",
+                   ::aura::core::wal_slo::kWalAppendFailClosedForceWalIssue));
         // Issue #3338: mid lookup window + retention (same keys as
         // query:audit-wal-stats). Additive; 0 retention = unbounded.
         insert_kv("wal-mid-lookup-segments",
@@ -5190,8 +5367,12 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
                     std::memory_order_relaxed) +
                 ::aura::core::security_event_wal::g_security_event_wal_metrics()
                     .security_event_wal_segment_prune_total.load(std::memory_order_relaxed)));
-        insert_kv("schema-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue);
-        insert_kv("issue-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue);
+        (insert_kv("schema-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue),
+         insert_kv("schema-aura-core-wal-slo-k-wal-mid-lookup-window",
+                   ::aura::core::wal_slo::kWalMidLookupWindowIssue));
+        (insert_kv("issue-3338", ::aura::core::wal_slo::kWalMidLookupWindowIssue),
+         insert_kv("signature-aura-core-wal-slo-k-wal-mid-lookup-window",
+                   ::aura::core::wal_slo::kWalMidLookupWindowIssue));
     }
     // Issue #3113: typed trail 256 wrap vs SE 1024 — Agent wrap-risk
     // so a mid-join miss is not read as "no audit". Additive.
@@ -5208,8 +5389,10 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
             static_cast<std::int64_t>(g_typed_mutation_audit_counters.typed_trail_wrap_total.load(
                 std::memory_order_relaxed)));
         insert_kv("typed-trail-window", static_cast<std::int64_t>(kTypedMutationAuditTrailSize));
-        insert_kv("schema-3113", kTypedTrailWrapMissIssue);
-        insert_kv("issue-3113", kTypedTrailWrapMissIssue);
+        (insert_kv("schema-3113", kTypedTrailWrapMissIssue),
+         insert_kv("schema-typed-trail-wrap-miss", kTypedTrailWrapMissIssue));
+        (insert_kv("issue-3113", kTypedTrailWrapMissIssue),
+         insert_kv("signature-typed-trail-wrap-miss", kTypedTrailWrapMissIssue));
     }
     // Issue #3244: production hash overflow → posture degraded.
     // Additive. Overflow counters stay on the #3018/#3020 C ABI.
@@ -5225,8 +5408,12 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
         insert_kv("metrics-hash-overflow-breach", breach ? 1 : 0);
         insert_kv("metrics-hash-overflow-total", ov);
         insert_kv("metrics-hash-overflow-wired", 1);
-        insert_kv("schema-3244", kSecurityScheduleMetricsHashOverflowIssue);
-        insert_kv("issue-3244", kSecurityScheduleMetricsHashOverflowIssue);
+        (insert_kv("schema-3244", kSecurityScheduleMetricsHashOverflowIssue),
+         insert_kv("schema-aura-orch-k-security-schedule-metrics-hash-overflow",
+                   kSecurityScheduleMetricsHashOverflowIssue));
+        (insert_kv("issue-3244", kSecurityScheduleMetricsHashOverflowIssue),
+         insert_kv("signature-aura-orch-k-security-schedule-metrics-hash-overflow",
+                   kSecurityScheduleMetricsHashOverflowIssue));
     }
 }
 
@@ -5247,8 +5434,8 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
         using ::aura::core::security_event::kSecurityEventRingSize;
         using ::aura::core::security_event_wal::snapshot_security_event_wal_stats;
         const auto wal_snap = snapshot_security_event_wal_stats();
-        insert_kv("schema-2225", 2225);
-        insert_kv("issue-2225", 2225);
+        (insert_kv("schema-2225", 2225), insert_kv("schema-security-health-wired-compat-a", 2225));
+        (insert_kv("issue-2225", 2225), insert_kv("signature-marker-compat-g", 2225));
         insert_kv("ring-size", static_cast<std::int64_t>(kSecurityEventRingSize));
         insert_kv("ring-seq",
                   static_cast<std::int64_t>(se_ring.seq.load(std::memory_order_relaxed)));
@@ -5271,8 +5458,10 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
         // existing key keep their meaning). 0/1; Soft / WAL-off 0.
         insert_kv("wal-replay-window-truncated",
                   static_cast<std::int64_t>(wal_snap.replay_truncated));
-        insert_kv("schema-4660", 4660);
-        insert_kv("issue-4660", 4660);
+        (insert_kv("schema-4660", 4660),
+         insert_kv("schema-se-replay-window-truncated-compat", 4660));
+        (insert_kv("issue-4660", 4660),
+         insert_kv("signature-se-replay-window-truncated-compat", 4660));
         const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
         const bool sandbox_off = sb && sb[0] && (sb[0] == 'o' || sb[0] == 'O') &&
                                  (sb[1] == 'f' || sb[1] == 'F' || sb[1] == '\0');
@@ -5283,10 +5472,10 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
                                              !g_mutation_audit_wal().is_enabled())
                                                 ? 1
                                                 : 0));
-        insert_kv("schema-3375", 3375);
-        insert_kv("issue-3375", 3375);
-        insert_kv("schema-3499", 3499);
-        insert_kv("issue-3499", 3499);
+        (insert_kv("schema-3375", 3375), insert_kv("schema-audit-durable-gap-compat", 3375));
+        (insert_kv("issue-3375", 3375), insert_kv("signature-audit-durable-gap-compat", 3375));
+        (insert_kv("schema-3499", 3499), insert_kv("schema-audit-durable-gap-compat-a", 3499));
+        (insert_kv("issue-3499", 3499), insert_kv("signature-audit-durable-gap-compat-a", 3499));
         // Issue #4005: force_wal pair enable-miss. Additive at hash
         // END. Distinct from wal-append-fail-breach / audit-durable-gap.
         insert_kv("wal-enable-failed",
@@ -5301,8 +5490,12 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
             static_cast<std::int64_t>(
                 ::aura::core::audit_wal::g_audit_wal_metrics().force_wal_enable_fail_total.load(
                     std::memory_order_relaxed)));
-        insert_kv("schema-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue);
-        insert_kv("issue-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue);
+        (insert_kv("schema-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue),
+         insert_kv("schema-aura-orch-k-security-schedule-wal-enable-fail",
+                   ::aura::core::wal_slo::kWalForceWalEnableFailIssue));
+        (insert_kv("issue-4005", ::aura::core::wal_slo::kWalForceWalEnableFailIssue),
+         insert_kv("signature-aura-orch-k-security-schedule-wal-enable-fail",
+                   ::aura::core::wal_slo::kWalForceWalEnableFailIssue));
         // Issue #4016: production-defaults-active on posture (same
         // face as capability-effect-stats / evolution-audit-decision).
         // Soft/Off = 0; additive; do not rename wal-on keys.
@@ -5319,8 +5512,8 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
         insert_kv("soft-auto-grant-workspace",
                   static_cast<std::int64_t>(reg.soft_session_workspace_));
     }
-    insert_kv("schema-4575", 4575);
-    insert_kv("issue-4575", 4575);
+    (insert_kv("schema-4575", 4575), insert_kv("schema-soft-auto-grant-workspace-compat", 4575));
+    (insert_kv("issue-4575", 4575), insert_kv("signature-soft-auto-grant-workspace-compat", 4575));
 }
 
 EvalValue build_security_posture(Evaluator& ev) {
@@ -5354,7 +5547,7 @@ EvalValue build_security_posture(Evaluator& ev) {
     // Issue #3882: CI fails when live + 8 > planned.
     // Issue #4016: +1 production-defaults-active. Live ~105;
     // planned 128 still has headroom (no bump required).
-    constexpr std::size_t kSecurityPosturePlannedKeys = 128;
+    constexpr std::size_t kSecurityPosturePlannedKeys = 176;
     auto* ht = FlatHashTable::create(query_hash_capacity_for(kSecurityPosturePlannedKeys));
     if (!ht)
         return make_void();
@@ -5438,8 +5631,8 @@ void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) 
             insert_kv("capability-hits", cap_hits);
             insert_kv("isolation-hits", iso_hits);
             insert_kv("match-count", se_hits + typed_hits + cap_hits + iso_hits);
-            insert_kv("schema-2534", 2534);
-            insert_kv("issue-2534", 2534);
+            (insert_kv("schema-2534", 2534), insert_kv("schema-epoch-fence-hits-compat", 2534));
+            (insert_kv("issue-2534", 2534), insert_kv("signature-epoch-fence-hits-compat", 2534));
             insert_kv("security-correlated-trail-wired", 1);
             return insert_kv.finish();
         });
@@ -5480,7 +5673,7 @@ void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) 
             insert_kv("regex-errors", regex_errors);
             insert_kv("regex-timeouts", regex_timeouts);
             insert_kv("schema", 668);
-            insert_kv("schema-2479", 2479);
+            (insert_kv("schema-2479", 2479), insert_kv("schema-schema-compat-v", 2479));
             return insert_kv.finish();
         });
 }
@@ -5536,7 +5729,7 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             // slack. +20 dummy keys without a raise must still fail the
             // CI headroom gate. Additive insert_kv must raise planned_keys;
             // this Agent facade forbids hash-overflow.
-            constexpr std::size_t kEvolutionAuditDecisionPlannedKeys = 80;
+            constexpr std::size_t kEvolutionAuditDecisionPlannedKeys = 104;
             auto* ht =
                 FlatHashTable::create(query_hash_capacity_for(kEvolutionAuditDecisionPlannedKeys));
             if (!ht)
@@ -5617,16 +5810,25 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             insert_kv("wal-overflow-full",
                       static_cast<std::int64_t>(
                           ::aura::core::security_event_wal::wal_overflow_ring_full() ? 1 : 0));
-            insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
-            insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue);
+            (insert_kv("schema-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+             insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap",
+                       ::aura::core::security_event_wal::kWalOverflowWrapIssue));
+            (insert_kv("issue-3806", ::aura::core::security_event_wal::kWalOverflowWrapIssue),
+             insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap",
+                       ::aura::core::security_event_wal::kWalOverflowWrapIssue));
             // Issue #3838: refuse-on-wrap counter (production fail-closed).
             insert_kv(
                 "wal-overflow-wrap-refuse-total",
                 static_cast<std::int64_t>(
                     ::aura::core::security_event_wal::wal_overflow_ring_wrap_refuse_total().load(
                         std::memory_order_relaxed)));
-            insert_kv("schema-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
-            insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue);
+            (insert_kv("schema-3838",
+                       ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+             insert_kv("schema-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                       ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
+            (insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
+             insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
+                       ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
             insert_kv("commit-would-allow", proof_face.would_allow_commit ? 1 : 0);
             insert_kv("commit-force-reason-code", proof_face.force_reason_code);
             insert_kv("playbook-action", static_cast<std::int64_t>(pb.action));
@@ -5651,43 +5853,54 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             insert_kv("audit-strategy", static_cast<std::int64_t>(get_strategy()));
             insert_kv("schema", kEvolutionAuditDecisionIssue);
             insert_kv("issue", kEvolutionAuditDecisionIssue);
-            insert_kv("schema-3114", kEvolutionAuditDecisionIssue);
-            insert_kv("issue-3114", kEvolutionAuditDecisionIssue);
+            (insert_kv("schema-3114", kEvolutionAuditDecisionIssue),
+             insert_kv("schema-evolution-audit-decision", kEvolutionAuditDecisionIssue));
+            (insert_kv("issue-3114", kEvolutionAuditDecisionIssue),
+             insert_kv("signature-evolution-audit-decision", kEvolutionAuditDecisionIssue));
             insert_kv("evolution-audit-decision-wired", 1);
             insert_kv("observe-only", 1);
             insert_kv("typed-outcome-unknown", 0);
             insert_kv("typed-outcome-success", 1);
             insert_kv("typed-outcome-rollback", 2);
             insert_kv("typed-outcome-error", 3);
-            insert_kv("schema-3113", kTypedTrailWrapMissIssue);
-            insert_kv("issue-3113", kTypedTrailWrapMissIssue);
+            (insert_kv("schema-3113", kTypedTrailWrapMissIssue),
+             insert_kv("schema-typed-trail-wrap-miss", kTypedTrailWrapMissIssue));
+            (insert_kv("issue-3113", kTypedTrailWrapMissIssue),
+             insert_kv("signature-typed-trail-wrap-miss", kTypedTrailWrapMissIssue));
             // Issue #3149: additive schema/issue sentinels for the
             // residual key (last-se-reason). Existing schema-3113 /
             // issue-3113 preserved (typed-trail-miss lineage).
-            insert_kv("schema-3149", 3149);
-            insert_kv("issue-3149", 3149);
+            (insert_kv("schema-3149", 3149), insert_kv("schema-typed-outcome-error-compat", 3149));
+            (insert_kv("issue-3149", 3149),
+             insert_kv("signature-typed-outcome-error-compat", 3149));
             // Issue #3152: additive schema/issue sentinels for the
             // forensic-source enum + 3 enum sentinels (parallel
             // additive to #3149 last-se-reason — both inside the
             // same evolution-audit-decision handler, single PR).
-            insert_kv("schema-3152", 3152);
-            insert_kv("issue-3152", 3152);
+            (insert_kv("schema-3152", 3152), insert_kv("schema-marker-compat-r", 3152));
+            (insert_kv("issue-3152", 3152), insert_kv("signature-marker-compat-s", 3152));
             // Issue #3284: additive schema/issue sentinels for the
             // se-mid-miss discipline flag (typed Error with no same-mid
             // SE row → explicit miss, never cross-mid SE bleed).
-            insert_kv("schema-3284", 3284);
-            insert_kv("issue-3284", 3284);
+            (insert_kv("schema-3284", 3284), insert_kv("schema-marker-compat-u", 3284));
+            (insert_kv("issue-3284", 3284), insert_kv("signature-marker-compat-w", 3284));
             // Issue #3205: additive durable-hit + schema/issue sentinels.
             // Default path durable-hit=0 (no scan). overflow still 0.
             insert_kv("durable-hit", durable_hit);
-            insert_kv("schema-3205", kEvolutionAuditDecisionDurableIssue);
-            insert_kv("issue-3205", kEvolutionAuditDecisionDurableIssue);
+            (insert_kv("schema-3205", kEvolutionAuditDecisionDurableIssue),
+             insert_kv("schema-evolution-audit-decision-durable",
+                       kEvolutionAuditDecisionDurableIssue));
+            (insert_kv("issue-3205", kEvolutionAuditDecisionDurableIssue),
+             insert_kv("signature-evolution-audit-decision-durable",
+                       kEvolutionAuditDecisionDurableIssue));
             // Issue #3242: additive typed-summary-from-wal / typed-kind.
             // Default path stays 0 (no sidecar scan). :durable fills on miss.
             insert_kv("typed-summary-from-wal", typed_summary_from_wal);
             insert_kv("typed-kind", typed_kind);
-            insert_kv("schema-3242", kTypedSummaryWalIssue);
-            insert_kv("issue-3242", kTypedSummaryWalIssue);
+            (insert_kv("schema-3242", kTypedSummaryWalIssue),
+             insert_kv("schema-typed-summary-wal", kTypedSummaryWalIssue));
+            (insert_kv("issue-3242", kTypedSummaryWalIssue),
+             insert_kv("signature-typed-summary-wal", kTypedSummaryWalIssue));
             // Issue #3246: additive suggested-next. Pure fold of already
             // loaded commit / posture / densify / playbook / schedule.
             // Does not execute playbook / reemit / drain / reload.
@@ -5757,16 +5970,24 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
                 const auto next = decide_evolution_suggested_next(nin);
                 insert_kv_str("suggested-next", evolution_suggested_next_cstr(next));
                 insert_kv("suggested-next-code", static_cast<std::int64_t>(next));
-                insert_kv("schema-3246", kEvolutionAuditSuggestedNextIssue);
-                insert_kv("issue-3246", kEvolutionAuditSuggestedNextIssue);
+                (insert_kv("schema-3246", kEvolutionAuditSuggestedNextIssue),
+                 insert_kv("schema-evolution-audit-suggested-next",
+                           kEvolutionAuditSuggestedNextIssue));
+                (insert_kv("issue-3246", kEvolutionAuditSuggestedNextIssue),
+                 insert_kv("signature-evolution-audit-suggested-next",
+                           kEvolutionAuditSuggestedNextIssue));
             }
             // Issue #3970: additive full-scan face (END only). Cheap-path
             // hit / Soft / no durable scan stay 0. Do not rewrite
             // typed_kind / typed_outcome.
             insert_kv("wal-full-scan-hit", wal_full_scan_hit);
             insert_kv("wal-segments-scanned", wal_segments_scanned);
-            insert_kv("schema-3970", ::aura::core::wal_slo::kWalFullScanMidIssue);
-            insert_kv("issue-3970", ::aura::core::wal_slo::kWalFullScanMidIssue);
+            (insert_kv("schema-3970", ::aura::core::wal_slo::kWalFullScanMidIssue),
+             insert_kv("schema-aura-core-wal-slo-k-wal-full-scan-mid",
+                       ::aura::core::wal_slo::kWalFullScanMidIssue));
+            (insert_kv("issue-3970", ::aura::core::wal_slo::kWalFullScanMidIssue),
+             insert_kv("signature-aura-core-wal-slo-k-wal-full-scan-mid",
+                       ::aura::core::wal_slo::kWalFullScanMidIssue));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }

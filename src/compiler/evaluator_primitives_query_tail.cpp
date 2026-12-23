@@ -1020,17 +1020,23 @@ void register_query_tail_hot_update_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("cross-workspace-last-reject-reason-symbol",
                       make_string(static_cast<std::uint64_t>(reason_kidx)));
             insert_kv("cross-workspace-reject-wired", make_int(1));
-            insert_kv("schema-2178", make_int(2178));
-            insert_kv("issue-2178", make_int(2178));
-            insert_kv("schema-2240", make_int(2240));
-            insert_kv("issue-2240", make_int(2240));
+            (insert_kv("schema-2178", make_int(2178)),
+             insert_kv("schema-cross-workspace-reject-wired-compat", make_int(2178)));
+            (insert_kv("issue-2178", make_int(2178)),
+             insert_kv("signature-cross-workspace-reject-wired-compat", make_int(2178)));
+            (insert_kv("schema-2240", make_int(2240)),
+             insert_kv("schema-cross-workspace-reject-wired-compat-a", make_int(2240)));
+            (insert_kv("issue-2240", make_int(2240)),
+             insert_kv("signature-cross-workspace-reject-wired-compat-a", make_int(2240)));
             // Issue #2275: CowGenMismatch wire (fail-closed). Keys live
             // here — query:cross-workspace-reject-stats / hash mode —
             // not on the overwritten query:aot-stats surface.
             insert_kv("cow-gen-mismatch-wired", make_int(1));
             insert_kv("cross-workspace-cow-gen-mismatch-wired", make_int(1));
-            insert_kv("schema-2275", make_int(2275));
-            insert_kv("issue-2275", make_int(2275));
+            (insert_kv("schema-2275", make_int(2275)),
+             insert_kv("schema-cross-workspace-cow-gen-mismatch-wired-compat", make_int(2275)));
+            (insert_kv("issue-2275", make_int(2275)),
+             insert_kv("signature-cross-workspace-cow-gen-mismatch-wired-compat", make_int(2275)));
             std::size_t hidx = 0;
             {
                 // Issue #4860: unlocked size()+push_back raced a concurrent publish

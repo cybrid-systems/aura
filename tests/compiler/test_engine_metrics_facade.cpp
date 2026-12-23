@@ -237,24 +237,24 @@ int main() {
                        "residual-force-auto-heal-total") >= 0,
               "3846/#3847 AC: residual-force-auto-heal-total");
         CHECK(read_file("src/compiler/evaluator_primitives_mutate.cpp")
-                      .find("kReloadRecoveryStatePlannedKeys = 112") != std::string::npos,
-              "3846 AC1: kReloadRecoveryStatePlannedKeys = 112");
+                      .find("kReloadRecoveryStatePlannedKeys = 140") != std::string::npos,
+              "3846 AC1: kReloadRecoveryStatePlannedKeys = 140");
         CHECK(hash_int(cs, "(engine:metrics \"query:orch-module-stats\")", "schema") == 1588,
               "3807 AC2: orch-module-stats schema present");
         CHECK(hash_int(cs, "(engine:metrics \"query:orch-module-stats\")",
                        "orch-module-stats-overflow-wired") == 1,
               "3807 AC2: orch-module-stats-overflow-wired");
         CHECK(read_file("src/compiler/evaluator_primitives_agent.cpp")
-                      .find("kOrchModuleStatsPlannedKeys = 512") != std::string::npos,
-              "3807 AC1: kOrchModuleStatsPlannedKeys = 512");
+                      .find("kOrchModuleStatsPlannedKeys = 576") != std::string::npos,
+              "3807 AC1: kOrchModuleStatsPlannedKeys = 576");
 
         const auto evix = read_file("src/compiler/evaluator.ixx");
         CHECK(evix.find("kAgentDecisionFacadeHeadroom = 8") != std::string::npos,
               "3339 AC1: headroom constant 8");
         const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 80") != std::string::npos,
+        CHECK(sec.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
               "ac3339_3_plus20: planned 80 so +20 dummy keys without raise fails CI");
-        CHECK(sec.find("kSecurityPosturePlannedKeys = 128") != std::string::npos,
+        CHECK(sec.find("kSecurityPosturePlannedKeys = 176") != std::string::npos,
               "3339 AC1 / #3499: posture planned 128 (2225 merge headroom)");
 
         reset_for_test();
@@ -300,8 +300,8 @@ int main() {
               "4140 AC1: moving-window-green preserved (no rename)");
 
         const auto obsjit = read_file("src/compiler/evaluator_primitives_obs_jit.cpp");
-        CHECK(obsjit.find("kArenaMovingDensifyHealthPlannedKeys = 96") != std::string::npos,
-              "ac4140_1_headroom: kArenaMovingDensifyHealthPlannedKeys = 96");
+        CHECK(obsjit.find("kArenaMovingDensifyHealthPlannedKeys = 128") != std::string::npos,
+              "ac4140_1_headroom: kArenaMovingDensifyHealthPlannedKeys = 128");
         CHECK(obsjit.find("query_hash_capacity_for(kArenaMovingDensifyHealthPlannedKeys)") !=
                   std::string::npos,
               "ac4140_1_headroom: capacity helper consumes the planned constant");
@@ -362,8 +362,8 @@ int main() {
         CHECK(hash_int(cs, cexpr, "issue-4141") == 4141, "4141 AC1: issue-4141 additive stamp");
 
         const auto sec = read_file("src/compiler/evaluator_primitives_security.cpp");
-        CHECK(sec.find("kCapabilityEffectStatsPlannedKeys = 208") != std::string::npos,
-              "ac4141_1_headroom: kCapabilityEffectStatsPlannedKeys = 208");
+        CHECK(sec.find("kCapabilityEffectStatsPlannedKeys = 272") != std::string::npos,
+              "ac4141_1_headroom: kCapabilityEffectStatsPlannedKeys = 272");
         CHECK(sec.find("Issue #4141 / #4285") != std::string::npos,
               "ac4285_recount: handler cites #4285; planned is 208");
         CHECK(read_file("tests/compiler/test_issue_4285.cpp").empty(),

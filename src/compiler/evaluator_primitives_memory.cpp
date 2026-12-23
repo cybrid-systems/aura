@@ -1045,8 +1045,11 @@ void RegSplitParts::register_memory_densify_mutation_primitives(PrimRegistrar ad
             static_cast<std::int64_t>(aura::core::densify_consistency::
                                           moving_densify_retry_after_recovery_total_v_read()));
         insert_kv("sticky-recovery-wired", 1);
-        insert_kv("schema-2935", 2935);
-        insert_kv("issue-2935", aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue);
+        (insert_kv("schema-2935", 2935), insert_kv("schema-sticky-recovery-wired-compat", 2935));
+        (insert_kv("issue-2935",
+                   aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue),
+         insert_kv("signature-aura-core-densify-consistency-k-moving-sticky-densify-recovery",
+                   aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue));
         std::size_t hidx = 0;
         {
             // Issue #4860: unlocked size()+push_back raced a concurrent publish

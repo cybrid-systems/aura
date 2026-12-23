@@ -324,8 +324,10 @@ void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, PairHeap& pai
                           static_cast<std::int64_t>(threshold_full));
                 insert_kv("query-pattern-delta-rebuild-wired", 1);
             }
-            insert_kv("schema-2763", 2763);
-            insert_kv("issue-2763", 2763);
+            (insert_kv("schema-2763", 2763),
+             insert_kv("schema-query-pattern-delta-rebuild-wired-compat", 2763));
+            (insert_kv("issue-2763", 2763),
+             insert_kv("signature-query-pattern-delta-rebuild-wired-compat", 2763));
             return insert_kv.finish();
         });
 
@@ -410,8 +412,10 @@ void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, PairHeap& pai
             insert_kv("query-shared-lock-us-max",
                       static_cast<std::int64_t>(ev->get_query_shared_lock_us_max()));
             insert_kv("query-index-composite-wired", 1);
-            insert_kv("schema-2403", 2403);
-            insert_kv("issue-2403", 2403);
+            (insert_kv("schema-2403", 2403),
+             insert_kv("schema-query-index-composite-wired-compat", 2403));
+            (insert_kv("issue-2403", 2403),
+             insert_kv("signature-query-index-composite-wired-compat", 2403));
             return insert_kv.finish();
         });
 }
@@ -482,16 +486,18 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& p
             insert_kv("typed-mutation-audit-skip-wired", 1); // #1892
             insert_kv("self-evo-query-hygiene-mandate", 1);  // #1892
             // Primary schema stays 2123 for back-compat; #2525 is additive.
-            insert_kv("issue", 2123);       // #2123 production default-filter contract
-            insert_kv("schema", 2123);      // lineage 1892 / 1636 / 1609 / 1501 / 547
-            insert_kv("schema-1892", 1892); // #1892 / #1636 lineage retained
-            insert_kv("issue-1892", 1892);
-            insert_kv("schema-1636", 1636);
-            insert_kv("issue-1636", 1636);
-            insert_kv("schema-2123", 2123);
-            insert_kv("issue-2123", 2123);
-            insert_kv("schema-2525", 2525); // #2525 residual filter/unconstrained
-            insert_kv("issue-2525", 2525);
+            insert_kv("issue", 2123);  // #2123 production default-filter contract
+            insert_kv("schema", 2123); // lineage 1892 / 1636 / 1609 / 1501 / 547
+            (insert_kv("schema-1892", 1892),
+             insert_kv("schema-schema-compat-b", 1892)); // #1892 / #1636 lineage retained
+            (insert_kv("issue-1892", 1892), insert_kv("signature-schema-compat-a", 1892));
+            (insert_kv("schema-1636", 1636), insert_kv("schema-schema-compat-a", 1636));
+            (insert_kv("issue-1636", 1636), insert_kv("signature-schema-compat", 1636));
+            (insert_kv("schema-2123", 2123), insert_kv("schema-schema-compat-m", 2123));
+            (insert_kv("issue-2123", 2123), insert_kv("signature-schema-compat-e", 2123));
+            (insert_kv("schema-2525", 2525),
+             insert_kv("schema-schema-compat-w", 2525)); // #2525 residual filter/unconstrained
+            (insert_kv("issue-2525", 2525), insert_kv("signature-schema-compat-h", 2525));
             insert_kv("default-hygiene-filter-wired", 1);    // #2123 AC1 sentinel
             insert_kv("filter-default-skip-macro-wired", 1); // #2525 query:filter default
             insert_kv("unconstrained-walk-metric-wired", 1); // #2525
@@ -518,8 +524,10 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& p
                 insert_kv("query-pattern-full-rebuild-total",
                           static_cast<std::int64_t>(
                               m->query_pattern_full_rebuild_total.load(std::memory_order_relaxed)));
-                insert_kv("schema-2763", 2763);
-                insert_kv("issue-2763", 2763);
+                (insert_kv("schema-2763", 2763),
+                 insert_kv("schema-query-pattern-delta-rebuild-wired-compat", 2763));
+                (insert_kv("issue-2763", 2763),
+                 insert_kv("signature-query-pattern-delta-rebuild-wired-compat", 2763));
                 // Issue #2525 Agent-facing names (AC3)
                 insert_kv("hygiene_skip_total", skip_tot > 0 ? skip_tot : filt + pattern_skips);
                 insert_kv("hygiene-skip-total", skip_tot > 0 ? skip_tot : filt + pattern_skips);
@@ -560,8 +568,10 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& p
                 insert_kv("query-safe-span-default-wired", 1);
                 insert_kv("query-epoch-retry-total",
                           static_cast<std::int64_t>(ev->get_query_epoch_retry_total()));
-                insert_kv("schema-2989", 2989);
-                insert_kv("issue-2989", 2989);
+                (insert_kv("schema-2989", 2989),
+                 insert_kv("schema-query-epoch-retry-total-compat", 2989));
+                (insert_kv("issue-2989", 2989),
+                 insert_kv("signature-query-epoch-retry-total-compat", 2989));
             } else {
                 insert_kv("pattern_hygiene_filter_hits", pattern_skips);
                 insert_kv("pattern_hygiene_filtered_total", pattern_skips);
@@ -569,8 +579,10 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& p
                 insert_kv("query-pattern-hygiene-filtered-total", pattern_skips); // #2763
                 insert_kv("query-pattern-delta-rebuild-total", 0);
                 insert_kv("query-pattern-full-rebuild-total", 0);
-                insert_kv("schema-2763", 2763);
-                insert_kv("issue-2763", 2763);
+                (insert_kv("schema-2763", 2763),
+                 insert_kv("schema-query-pattern-delta-rebuild-wired-compat", 2763));
+                (insert_kv("issue-2763", 2763),
+                 insert_kv("signature-query-pattern-delta-rebuild-wired-compat", 2763));
                 insert_kv("hygiene_skip_total", pattern_skips);
                 insert_kv("hygiene-skip-total", pattern_skips);
                 insert_kv("hygiene_include_total", 0);
@@ -584,8 +596,10 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& p
                 insert_kv("safe-span-pin-count", 0);
                 insert_kv("query-safe-span-default-wired", 1);
                 insert_kv("query-epoch-retry-total", 0);
-                insert_kv("schema-2989", 2989);
-                insert_kv("issue-2989", 2989);
+                (insert_kv("schema-2989", 2989),
+                 insert_kv("schema-query-epoch-retry-total-compat", 2989));
+                (insert_kv("issue-2989", 2989),
+                 insert_kv("signature-query-epoch-retry-total-compat", 2989));
             }
             return insert_kv.finish();
         });
@@ -973,8 +987,8 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
             insert_kv("rollback-strict-mode-flag",
                       static_cast<std::int64_t>(aura_macro_expand_sandbox_strict_v_read()));
             insert_kv("rollback-wired", 1);
-            insert_kv("schema-2237", 2237);
-            insert_kv("issue-2237", 2237);
+            (insert_kv("schema-2237", 2237), insert_kv("schema-rollback-wired-compat", 2237));
+            (insert_kv("issue-2237", 2237), insert_kv("signature-rollback-wired-compat", 2237));
             // Issue #2018 / #2019 / #2021: mirror live atomics → CompilerMetrics,
             // then publish depth + concurrent peak on this Agent surface.
             if (m)
@@ -992,8 +1006,10 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
                 insert_kv("macro-rest-param-hygiene-incomplete-total", rest_incomplete);
                 insert_kv("rest-param-hygiene-incomplete-total", rest_incomplete);
                 insert_kv("rest-param-gensym-serial", rest_serial);
-                insert_kv("schema-2169", 2169);
-                insert_kv("issue-2169", 2169);
+                (insert_kv("schema-2169", 2169),
+                 insert_kv("schema-rest-param-gensym-serial-compat", 2169));
+                (insert_kv("issue-2169", 2169),
+                 insert_kv("signature-rest-param-gensym-serial-compat", 2169));
                 insert_kv("rest-param-hygiene-complete-wired", 1);
                 const std::int64_t restamp_f =
                     static_cast<std::int64_t>(aura_macro_restamp_after_flat_total_v_read());
@@ -1038,8 +1054,9 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
                 insert_kv("runtime-pass-cap",
                           static_cast<std::int64_t>(
                               aura::compiler::macro_exp::runtime_hygiene_pass_cap()));
-                insert_kv("schema-2101", 2101);
-                insert_kv("issue-2101", 2101);
+                (insert_kv("schema-2101", 2101), insert_kv("schema-runtime-pass-cap-compat", 2101));
+                (insert_kv("issue-2101", 2101),
+                 insert_kv("signature-runtime-pass-cap-compat", 2101));
                 insert_kv("hygiene-limits-runtime-wired", 1);
                 insert_kv("process-wide", 1); // AC5: caps are process-wide atomics
                 insert_kv("capability-tightens-only", 1);
@@ -1056,8 +1073,10 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
                           static_cast<std::int64_t>(aura_macro_clone_last_reject_reason_v_read()));
                 insert_kv("same-flat-reject-wired", 1);
                 insert_kv("explicit-depth-authority-wired", 1);
-                insert_kv("schema-3028", 3028);
-                insert_kv("issue-3028", 3028);
+                (insert_kv("schema-3028", 3028),
+                 insert_kv("schema-explicit-depth-authority-wired-compat", 3028));
+                (insert_kv("issue-3028", 3028),
+                 insert_kv("signature-explicit-depth-authority-wired-compat", 3028));
                 // Issue #3029: Agent-stable ceiling/depth/pass reasons.
                 insert_kv("last-hygiene-limit-reason",
                           static_cast<std::int64_t>(aura_macro_hygiene_last_limit_reason_v_read()));
@@ -1069,20 +1088,28 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
                 insert_kv("hygiene-limit-reason-macro-introduced", 4);
                 insert_kv("hygiene-limit-reason-rest-unmarked", 5);
                 insert_kv("hygiene-limit-reason-wired", 1);
-                insert_kv("schema-3029", 3029);
-                insert_kv("issue-3029", 3029);
-                insert_kv("schema-3215", 3215);
-                insert_kv("issue-3215", 3215);
+                (insert_kv("schema-3029", 3029),
+                 insert_kv("schema-hygiene-limit-reason-wired-compat", 3029));
+                (insert_kv("issue-3029", 3029),
+                 insert_kv("signature-hygiene-limit-reason-wired-compat", 3029));
+                (insert_kv("schema-3215", 3215),
+                 insert_kv("schema-hygiene-limit-reason-wired-compat-a", 3215));
+                (insert_kv("issue-3215", 3215),
+                 insert_kv("signature-hygiene-limit-reason-wired-compat-a", 3215));
                 // Issue #3543: typed SE on hygiene fail (additive keys).
                 // Existing last-hygiene-limit-reason / schema-3029 stay.
-                insert_kv("schema-3543", 3543);
-                insert_kv("issue-3543", 3543);
+                (insert_kv("schema-3543", 3543),
+                 insert_kv("schema-hygiene-limit-reason-wired-compat-b", 3543));
+                (insert_kv("issue-3543", 3543),
+                 insert_kv("signature-hygiene-limit-reason-wired-compat-b", 3543));
                 insert_kv("hygiene-violation-se-wired", 1);
                 insert_kv("hygiene-violation-se-emit-total",
                           static_cast<std::int64_t>(aura_hygiene_violation_se_emit_total_v_read()));
                 // Issue #3544: production concurrent top-level clone refuse.
-                insert_kv("schema-3544", 3544);
-                insert_kv("issue-3544", 3544);
+                (insert_kv("schema-3544", 3544),
+                 insert_kv("schema-hygiene-violation-se-emit-total-compat", 3544));
+                (insert_kv("issue-3544", 3544),
+                 insert_kv("signature-hygiene-violation-se-emit-total-compat", 3544));
                 insert_kv("concurrent-top-level-refuse-wired", 1);
                 insert_kv("clone-macro-body-concurrent-refused-total",
                           static_cast<std::int64_t>(
@@ -1240,8 +1267,9 @@ void register_query_obs_mid_checkpoint_parts(PrimRegistrar add, PairHeap& pairs,
             // Issue #5462: retained snapshot entry table (bounded window).
             insert_kv("ast-snapshot-entries",
                       static_cast<std::int64_t>(ev->ast_snapshot_entry_count()));
-            insert_kv("schema-2966", 2966);
-            insert_kv("issue-2966", 2966);
+            (insert_kv("schema-2966", 2966), insert_kv("schema-ast-snapshot-entries-compat", 2966));
+            (insert_kv("issue-2966", 2966),
+             insert_kv("signature-ast-snapshot-entries-compat", 2966));
             return insert_kv.finish();
         });
 }
@@ -1989,8 +2017,10 @@ void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, PairHeap& p
             // AC: critical lower success ≥80 when static table complete (unhandled=0).
             insert_kv("critical-hit-rate-gate-pct",
                       static_cast<std::int64_t>(critical_coverage_pct));
-            insert_kv("schema-1917", 1917);
-            insert_kv("issue-1917", 1917);
+            (insert_kv("schema-1917", 1917),
+             insert_kv("schema-critical-hit-rate-gate-pct-compat", 1917));
+            (insert_kv("issue-1917", 1917),
+             insert_kv("signature-critical-hit-rate-gate-pct-compat", 1917));
             insert_kv("issue", 1658);
             insert_kv("schema", 1658); // lineage 532 / 1512 / 1289 / 427 → 1658 + #1917
             return insert_kv.finish();
@@ -2117,8 +2147,10 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pair
                 insert_kv("children-pcv-migration-complete",
                           ws ? ws->children_pcv_migration_complete() : 1);
                 insert_kv("children-default-safe-pcv-wired", 1);
-                insert_kv("schema-2036", 2036);
-                insert_kv("issue-2036", 2036);
+                (insert_kv("schema-2036", 2036),
+                 insert_kv("schema-children-default-safe-pcv-wired-compat", 2036));
+                (insert_kv("issue-2036", 2036),
+                 insert_kv("signature-children-default-safe-pcv-wired-compat", 2036));
             }
             insert_kv("mark-dirty-upward-calls", static_cast<std::int64_t>(dirty_up));
             insert_kv("mark-dirty-total-nodes", static_cast<std::int64_t>(dirty_nodes));
@@ -2267,8 +2299,10 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pair
             }
             insert_kv("children-pcv-migration-complete", 1);
             insert_kv("children-default-safe-pcv-wired", 1);
-            insert_kv("schema-2036", 2036);
-            insert_kv("issue-2036", 2036);
+            (insert_kv("schema-2036", 2036),
+             insert_kv("schema-children-default-safe-pcv-wired-compat", 2036));
+            (insert_kv("issue-2036", 2036),
+             insert_kv("signature-children-default-safe-pcv-wired-compat", 2036));
             return query_hash_finish(ht, string_heap, overflowed, ev);
         });
 }
@@ -2348,8 +2382,10 @@ void register_query_obs_mid_children_parts(PrimRegistrar add, PairHeap& pairs,
                 static_cast<std::int64_t>(
                     aura::core::provenance::g_query_stable_ref_unstamped_prevented_total_atomic()
                         .load(std::memory_order_relaxed)));
-            insert_kv("schema-2960", 2960);
-            insert_kv("issue-2960", 2960);
+            (insert_kv("schema-2960", 2960),
+             insert_kv("schema-query-stable-ref-unstamped-prevented-total-compat", 2960));
+            (insert_kv("issue-2960", 2960),
+             insert_kv("signature-query-stable-ref-unstamped-prevented-total-compat", 2960));
             // Issue #3000: restamp-lag export gate (additive on children-stable-stats).
             insert_kv(
                 "query-stable-ref-restamp-lag-prevented-total",
@@ -2361,23 +2397,34 @@ void register_query_obs_mid_children_parts(PrimRegistrar add, PairHeap& pairs,
                           aura::core::provenance::
                               g_query_stable_ref_restamp_lag_soft_observe_total_atomic()
                                   .load(std::memory_order_relaxed)));
-            insert_kv("schema-3000", 3000);
-            insert_kv("issue-3000", 3000);
+            (insert_kv("schema-3000", 3000),
+             insert_kv("schema-aura-core-provenance-k-query-stable-ref-restamp-lag", 3000));
+            (insert_kv("issue-3000", 3000),
+             insert_kv("signature-aura-core-provenance-k-query-stable-ref-restamp-lag", 3000));
             // Issue #3037: over-budget torn export (additive).
             insert_kv(
                 "query-stable-ref-restamp-torn-reject-total",
                 static_cast<std::int64_t>(
                     aura::core::provenance::g_query_stable_ref_restamp_torn_reject_total_atomic()
                         .load(std::memory_order_relaxed)));
-            insert_kv("schema-3037", 3037);
-            insert_kv("issue-3037", 3037);
+            (insert_kv("schema-3037", 3037),
+             insert_kv("schema-aura-core-provenance-k-query-stable-ref-restamp-torn", 3037));
+            (insert_kv("issue-3037", 3037),
+             insert_kv("signature-aura-core-provenance-k-query-stable-ref-restamp-torn", 3037));
             // Issue #3076: Soft-observe counters are not Hard guarantees.
             insert_kv("soft-observe-not-hard-guarantee", 1);
-            insert_kv("schema-3076", 3076);
-            insert_kv("issue-3076", 3076);
-            insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
-            insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue);
-            insert_kv("schema-3041", 3041);
+            (insert_kv("schema-3076", 3076),
+             insert_kv("schema-soft-observe-not-hard-guarantee-compat-a", 3076));
+            (insert_kv("issue-3076", 3076),
+             insert_kv("signature-soft-observe-not-hard-guarantee-compat", 3076));
+            (insert_kv("schema-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+             insert_kv("schema-aura-ast-k-unified-restamp-query-visible",
+                       aura::ast::kUnifiedRestampQueryVisibleIssue));
+            (insert_kv("issue-3058", aura::ast::kUnifiedRestampQueryVisibleIssue),
+             insert_kv("signature-aura-ast-k-unified-restamp-query-visible",
+                       aura::ast::kUnifiedRestampQueryVisibleIssue));
+            (insert_kv("schema-3041", 3041),
+             insert_kv("schema-soft-observe-not-hard-guarantee-compat", 3041));
             insert_kv("restamp-budget-query-epoch-stale-total",
                       static_cast<std::int64_t>(
                           aura::core::g_restamp_budget_query_epoch_stale_total().load(
@@ -2578,10 +2625,14 @@ void register_query_obs_mid_edit_scope_parts(PrimRegistrar add, PairHeap& pairs,
             insert_kv("impact-scope-unresolved-callee-total",
                       static_cast<std::int64_t>(
                           m->impact_scope_unresolved_callee_total.load(std::memory_order_relaxed)));
-            insert_kv("schema-2246", 2246);
-            insert_kv("issue-2246", 2246);
-            insert_kv("schema-2179", 2179);
-            insert_kv("issue-2179", 2179);
+            (insert_kv("schema-2246", 2246),
+             insert_kv("schema-impact-scope-unresolved-callee-total-compat-a", 2246));
+            (insert_kv("issue-2246", 2246),
+             insert_kv("signature-impact-scope-unresolved-callee-total-compat-a", 2246));
+            (insert_kv("schema-2179", 2179),
+             insert_kv("schema-impact-scope-unresolved-callee-total-compat", 2179));
+            (insert_kv("issue-2179", 2179),
+             insert_kv("signature-impact-scope-unresolved-callee-total-compat", 2179));
             insert_kv("impact-scope-cross-fn-wired", 1);
             insert_kv("impact-scope-cross-fn-blocks-total",
                       static_cast<std::int64_t>(

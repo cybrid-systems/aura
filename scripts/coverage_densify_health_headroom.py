@@ -12,7 +12,7 @@
 # the #3339 pin list (agent_decision_facade_headroom.py).
 #
 # AC1 — the densify-health handler sizes its table from
-#       kArenaMovingDensifyHealthPlannedKeys = 96 via
+#       kArenaMovingDensifyHealthPlannedKeys = 128 via
 #       query_hash_capacity_for (no magic 84), live insert_kv (81 incl.
 #       the schema-4140 / issue-4140 stamps) + 8 <= 96 holds, and the
 #       handler keeps the bounded-probe overflowed=true contract feeding
@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "coverage" / "checks"))
 from _wiring import WIRED_TEXT as wired_text  # noqa: E402  (sibling helper)
 
 HEADROOM = 8
-PLANNED = 96
+PLANNED = 128
 INSERT_RE = re.compile(r'insert_kv(?:_str)?\(\s*"([^"]+)"')
 
 
@@ -79,7 +79,7 @@ def main() -> int:
     densify_live = -1
 
     # AC1: planned constant + capacity helper + headroom math.
-    must("constexpr std::size_t kArenaMovingDensifyHealthPlannedKeys = 96", "AC1 planned constant", obsjit)
+    must("constexpr std::size_t kArenaMovingDensifyHealthPlannedKeys = 128", "AC1 planned constant", obsjit)
     must("query_hash_capacity_for(kArenaMovingDensifyHealthPlannedKeys)", "AC1 capacity helper", obsjit)
     if "query_hash_capacity_for(84)" in obsjit:
         fails.append("AC1: magic capacity_for(84) still present")
@@ -144,7 +144,7 @@ def main() -> int:
     # Issue #4284: pin the existing #4140 close. Recount live insert_kv;
     # do not require a planned bump past 96 or a new key.
     must("Issue #4140 / #4284", "4284: handler cites #4284 beside #4140", obsjit)
-    must("kArenaMovingDensifyHealthPlannedKeys = 96", "4284: planned stays 96", obsjit)
+    must("kArenaMovingDensifyHealthPlannedKeys = 128", "4284: planned stays 96", obsjit)
     if densify_live < 0:
         fails.append("4284: densify live insert_kv was not counted")
     elif densify_live + HEADROOM > PLANNED:
