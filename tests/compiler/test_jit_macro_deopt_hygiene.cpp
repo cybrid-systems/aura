@@ -573,7 +573,7 @@ static void ac3263_5_source_and_linter() {
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/quote_lambda_marker_once.py");
     CHECK(t.find("ac3263_1_marker_sampled_once") != std::string::npos, "3263 AC5: AC1");
-    CHECK(!lint.empty() && lint.find("\"issue\": 3263") != std::string::npos, "3263 AC5: linter");
+    CHECK(!lint.empty() && lint.find("Issue #3263") != std::string::npos, "3263 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3263 AC5: build.py");
     {
         std::ifstream f("tests/compiler/test_issue_3263.cpp");

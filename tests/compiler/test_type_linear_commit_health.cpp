@@ -767,8 +767,7 @@ static void ac2842_5_source_and_linter() {
           "AC5: #2758 tests preserved");
     CHECK(build.find("check_type_linear_commit_proof_goal_truth_2842") != std::string::npos,
           "AC5: build.py wires linter");
-    CHECK(!lint.empty() && (lint.find("Issue #2842") != std::string::npos ||
-                            lint.find("#2842") != std::string::npos),
+    CHECK(!lint.empty() && lint.find("\"issue\": 2842") != std::string::npos,
           "AC5: linter present");
     CHECK(read_file("docs/design/2842-type-linear-commit-proof-goal-truth.md").empty(),
           "AC6: no docs/design/2842-* per #1655");

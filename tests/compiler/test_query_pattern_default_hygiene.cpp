@@ -711,9 +711,9 @@ static void ac3354_5_source_and_linter() {
     CHECK(build.find("check_domain_observability") != std::string::npos,
           "AC5: build.py wires linter");
     CHECK(!lint.empty(), "AC5: linter present");
-    const auto p3344 = build.find("check_domain_compiler");
-    const auto p3354 = build.find("check_domain_observability");
-    CHECK(p3344 != std::string::npos && p3354 != std::string::npos && p3354 >= p3344,
+    const auto p3344 = build.find("check_mutate_hygiene_continuous_gate_3344");
+    const auto p3354 = build.find("check_query_pattern_find_hygiene_align_3354");
+    CHECK(p3344 != std::string::npos && p3354 != std::string::npos && p3354 > p3344,
           "AC5: linter AFTER #3344");
     CHECK(qws.find("schema-3354") == std::string::npos, "AC5: no schema-3354");
     CHECK(qws.find("g_3354_") == std::string::npos, "AC5: no g_3354_*");

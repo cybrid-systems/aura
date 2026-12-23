@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,10 +32,19 @@ def main() -> int:
     env["PYTHONPATH"] = (
         str(compat_site) + os.pathsep + str(cov_dir) + os.pathsep + str(checks) + os.pathsep + env.get("PYTHONPATH", "")
     )
-    failed = []
-    for item in items:
+
+    def run_item(item):
         cmd = [sys.executable, str(ROOT / item["module"]), *item.get("args", [])]
-        r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+        return item, subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
+
+    # Subprocess startup dominated the serial aggregate; run modules
+    # concurrently but keep failure reporting in registry order.
+    jobs = max(1, int(os.environ.get("AURA_COVERAGE_DOMAIN_JOBS", "4")))
+    workers = min(len(items), jobs) if items else 1
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(run_item, items))
+    failed = []
+    for item, r in results:
         if r.returncode != 0:
             tail = (r.stderr or r.stdout or "").strip()[-600:]
             failed.append((item["module"], r.returncode, tail))

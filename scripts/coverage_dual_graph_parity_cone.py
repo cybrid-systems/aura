@@ -151,10 +151,10 @@ def main() -> int:
         ok_fails = _rows(
             sample_svc,
             sample_health,
-            "coverage_dual_graph_parity_cone",
+            "check_domain_misc",
             "clean",
             "clean",
-            "coverage_dual_graph_parity_cone.py",
+            "check_domain_misc.py",
         )
         if ok_fails:
             for f in ok_fails:

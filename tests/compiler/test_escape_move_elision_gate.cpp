@@ -973,7 +973,7 @@ static void ac3006_6_linter_no_design() {
     CHECK(t.find("ac3006_3_late_reeval_and_render_fast") != std::string::npos, "3006 AC6: AC3");
     CHECK(t.find("ac3006_4_soft_observe") != std::string::npos, "3006 AC6: AC4");
     CHECK(t.find("ac3006_5_schema_lineage") != std::string::npos, "3006 AC6: AC5");
-    CHECK(!lint.empty() && lint.find("#3006") != std::string::npos, "3006 AC6: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3006") != std::string::npos, "3006 AC6: linter");
     CHECK(build.find("check_linear_fast_path_dirty_revalidate_3006") != std::string::npos,
           "3006 AC6: build.py gate");
     CHECK(build.find("cmd_linear_fast_path_dirty_revalidate_3006_coverage") != std::string::npos,
@@ -2075,8 +2075,8 @@ static void ac3663_5_suite_linter_no_invent() {
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3663 AC5: build.py wires linter");
-    const auto p3662 = build.find("check_domain_misc");
-    const auto p3663 = build.find("check_domain_compiler");
+    const auto p3662 = build.find("check_is_coercible_dynamic_prod_3662");
+    const auto p3663 = build.find("check_linear_move_elision_abort_live_3663");
     CHECK(p3662 != std::string::npos && p3663 != std::string::npos && p3662 < p3663,
           "3663 AC5: linter AFTER #3662");
     CHECK(read_file("tests/compiler/test_issue_3663.cpp").empty() &&

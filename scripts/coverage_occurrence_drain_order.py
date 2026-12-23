@@ -147,9 +147,9 @@ def main() -> int:
         good_fails = _rows(
             good_mb,
             REH_AC1 + "maybe_persist_occurrence_snapshot in the helper\n",
-            "coverage_occurrence_drain_order",
+            "check_domain_misc",
             "clean-obs",
-            "coverage_occurrence_drain_order.py\n",
+            "check_domain_misc.py\n",
         )
         if good_fails:
             for f in good_fails:

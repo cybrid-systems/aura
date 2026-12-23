@@ -197,7 +197,7 @@ def _self_test() -> int:
     obs_ok = 'insert_kv("undeclared-multi-tenant-detected-total", 0); insert_kv("undeclared-mt-autodetect-armed", 0);'
     secp_ok = obs_ok
     test_ok = "// Issue #3630\nstatic void ac3630_1_detection_arms_idempotent() {}"
-    build_ok = 'ROOT / "scripts" / "coverage_undeclared_mt_autodetect.py"'
+    build_ok = LINTER
 
     good = _rows(sec_ok, prov_ok, iso_ok, quota_ok, se_ok, obs_ok, secp_ok, test_ok, build_ok)
     if good:

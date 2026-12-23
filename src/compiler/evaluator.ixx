@@ -25171,6 +25171,15 @@ namespace primitives_detail {
     stats_hash_from_pairs(Evaluator& evaluator_in, Heap& heap, std::size_t capacity_hint,
                           std::span<const std::pair<std::string, types::EvalValue>> pairs,
                           StatsHashOverflow on_overflow = StatsHashOverflow::kStamp) {
+        // Issue #6150: dual-write adds keys at emission time; size the table
+        // from the actual pair count (planned*2 then next power-of-two) so
+        // additive semantic keys never silently drop old keys on overflow.
+        // Forced-cap tests still override through g_query_hash_force_cap.
+        if (g_query_hash_force_cap.load(std::memory_order_relaxed) == 0) {
+            const auto actual_capacity = query_hash_capacity_for(pairs.size());
+            if (capacity_hint < actual_capacity)
+                capacity_hint = static_cast<std::size_t>(actual_capacity);
+        }
         auto* table = FlatHashTable::create(capacity_hint);
         if (table == nullptr)
             return types::make_void();

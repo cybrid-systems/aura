@@ -1875,7 +1875,7 @@ static void ac3463_1_source_cite_routes_through_resolve_aura_agent() {
         std::size_t depth = 0;
         std::size_t end = start;
         bool saw_open = false;
-        for (std::size_t i = start; i < std::min(start + 6000, prim.size()); ++i) {
+        for (std::size_t i = start; i < prim.size(); ++i) {
             if (prim[i] == '{') {
                 ++depth;
                 saw_open = true;

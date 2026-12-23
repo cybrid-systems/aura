@@ -211,7 +211,15 @@ def _cmd_affected(args: argparse.Namespace) -> int:
     return main_affected(list(args.paths), plan_only=args.plan)
 
 
-_PROCESS_FIELDS = ("PROCESS_THEME", "PROCESS_TIMEOUT", "PROCESS_TIER", "CASES", "PARTS", "PROCESS_GATE")
+_PROCESS_FIELDS = (
+    "PROCESS_THEME",
+    "PROCESS_TIMEOUT",
+    "PROCESS_TIER",
+    "CASES",
+    "PARTS",
+    "PROCESS_GATE",
+    "PROCESS_SOLO",
+)
 # Issue #5760: optional PROCESS_GATE marks a fast theme that `build.py gate`
 # runs as a runtime step. "memory" = a live-heap / RSS regression probe; a
 # green static gate used to hide those (the #5662 evo-trial window regressed
@@ -263,10 +271,10 @@ def _test_methods(path: Path) -> list[tuple[str, str]]:
     return found
 
 
-def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str, str]]]:
-    """Return (errors, [(theme path, timeout seconds, tier, gate)]). Does not import."""
+def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str, str, bool]]]:
+    """Return (errors, [(theme path, timeout seconds, tier, gate, solo)]). Does not import."""
     errors: list[str] = []
-    themes: list[tuple[Path, int, str, str]] = []
+    themes: list[tuple[Path, int, str, str, bool]] = []
     referenced: set[str] = set()
     for path in sorted(proc.glob("test_*.py")):
         try:
@@ -280,6 +288,10 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str,
         cases = meta.get("CASES")
         parts = meta.get("PARTS", ())
         gate = meta.get("PROCESS_GATE", "")
+        solo = meta.get("PROCESS_SOLO", False)
+        if not isinstance(solo, bool):
+            errors.append(f"{path.name}: PROCESS_SOLO must be a boolean")
+            continue
         if not isinstance(theme, str) or not theme:
             errors.append(f"{path.name}: missing PROCESS_THEME")
             continue
@@ -360,7 +372,7 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str,
             for cls, method in listed_part.get(part, set()):
                 if (cls, method) not in methods:
                     errors.append(f"{path.name}: CASES lists missing {part}.{cls}.{method}")
-        themes.append((path, timeout, tier, gate))
+        themes.append((path, timeout, tier, gate, solo))
     for part in sorted(proc.glob("*.py")):
         if part.name.startswith("test_"):
             continue
@@ -460,22 +472,29 @@ def _cmd_process(args: argparse.Namespace) -> int:
         return 1
     gate = getattr(args, "gate", None)
     if gate:
-        selected = [(path, timeout) for path, timeout, _tier, theme_gate in themes if theme_gate == gate]
+        selected = [(path, timeout, solo) for path, timeout, _tier, theme_gate, solo in themes if theme_gate == gate]
         if not selected:
             print(f"process --gate {gate}: no theme carries PROCESS_GATE = {gate!r}", file=sys.stderr)
             return 1
     else:
-        selected = [(path, timeout) for path, timeout, tier, _gate in themes if tier == args.tier]
+        selected = [(path, timeout, solo) for path, timeout, tier, _gate, solo in themes if tier == args.tier]
     lock = threading.Lock()
     jobs = _process_jobs()
     results: dict[str, int] = {}
+    parallel = [(path, timeout) for path, timeout, solo in selected if not solo]
+    solo_themes = [(path, timeout) for path, timeout, solo in selected if solo]
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(_run_theme, path, timeout, lock) for path, timeout in selected]
+        futures = [pool.submit(_run_theme, path, timeout, lock) for path, timeout in parallel]
         for fut in as_completed(futures):
             rel, rc = fut.result()
             results[rel] = rc
+    # Timing-sensitive themes (PROCESS_SOLO) run after the parallel pool
+    # drains, one at a time, so host CPU contention cannot add wake latency.
+    for path, timeout in solo_themes:
+        rel, rc = _run_theme(path, timeout, lock)
+        results[rel] = rc
     failed: list[tuple[str, int]] = []
-    for path, _timeout in selected:
+    for path, _timeout, _solo in selected:
         rel = path.relative_to(ROOT).as_posix()
         rc = results[rel]
         if rc != 0:

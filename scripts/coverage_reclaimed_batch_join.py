@@ -181,7 +181,7 @@ def _self_test() -> int:
         "}"
     )
     test_ok = "// Issue #3631\nstatic void ac3631_1_batch_shared_budget() {}"
-    build_ok = 'ROOT / "scripts" / "coverage_reclaimed_batch_join.py"'
+    build_ok = LINTER
 
     good = _rows(asrc_ok, test_ok, build_ok)
     if good:

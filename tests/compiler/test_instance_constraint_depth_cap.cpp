@@ -462,7 +462,8 @@ static void ac2643_source_cite() {
     CHECK(q.find("schema-2643") != std::string::npos, "#2643 AC5: query schema-2643");
     CHECK(q.find("instance-depth-cap-repair-hint") != std::string::npos,
           "#2643 AC5: bounded sample keys exposed");
-    CHECK(linter.find("#2643") != std::string::npos, "#2643 AC5: linter exists and cites #2643");
+    CHECK(linter.find("\"issue\": 2643") != std::string::npos,
+          "#2643 AC5: linter exists and cites #2643");
     const auto manifest = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(linter.find("2643") != std::string::npos || manifest.find("2643") != std::string::npos,

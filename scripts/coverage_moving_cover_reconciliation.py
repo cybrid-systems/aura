@@ -174,7 +174,7 @@ def _self_test() -> int:
     )
     good_remap = "record_covered_old(it->first);\naura::core::moving_cover_probe::clear();\n"
     good_probe = "thread_local\nIssue #3633\n"
-    good_build = "coverage_moving_cover_reconciliation\n"
+    good_build = "check_domain_gc\n"
     good_core = "ac3633_2_unregistered_alias_fail_closed\nac3633_6_hard_face_sticky_block\nIssue #3633\n"
     good_health = "ac3633_health_probe_and_publish\n"
 

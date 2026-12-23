@@ -977,8 +977,8 @@ static void ac3346_4_soft_zero_extra_and_linter() {
     CHECK(!lint.empty() && lint.find("Issue #3346") != std::string::npos, "3346 AC4: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3346 AC4: build.py");
     const auto pos3225 = build.find("check_occurrence_persist_seq_3225");
-    const auto pos3346 = build.find("check_domain_gc");
-    CHECK(pos3225 != std::string::npos && pos3346 != std::string::npos && pos3346 >= pos3225,
+    const auto pos3346 = build.find("check_stamp_last_look_densify_steal_abort_3346");
+    CHECK(pos3225 != std::string::npos && pos3346 != std::string::npos && pos3346 > pos3225,
           "3346 AC4: linter after #3225");
     CHECK(read_file("docs/design/3346-stamp-last-look.md").empty(), "3346 AC4: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3346.cpp").empty(), "3346 AC4: no invent");
@@ -1882,7 +1882,9 @@ static void ac4564_epoch_axis_is_mutation_epoch() {
           "4564: #3778 densify join-mid ternary stays");
     CHECK(mb.find("densify_epoch") != std::string::npos,
           "4564: densify proof epoch is the Mutation epoch");
-    CHECK(efm.find("steal_hard ? typed_audit::join_audit_and_se_mid(0)") != std::string::npos,
+    CHECK(efm.find("const bool steal_hard") != std::string::npos &&
+              efm.find("typed_audit::join_audit_and_se_mid(0)") != std::string::npos &&
+              efm.find("defuse_version_.load(std::memory_order_acquire)") != std::string::npos,
           "4564: #3778 steal join-mid ternary stays");
     CHECK(efm.find("steal_epoch") != std::string::npos,
           "4564: steal proof epoch is the Mutation epoch");

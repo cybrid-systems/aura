@@ -2213,7 +2213,7 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             snapshot_global_ext(batches, spawned, joined, ok, err, ff, to, mb, qr, inv, bok, bpart,
                                 jwait, elapsed, &retries, &circuit);
             // Capacity 48: pre-#2153 keys + join-drain residual/us/schema (#2153).
-            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFortyEight));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();

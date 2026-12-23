@@ -390,7 +390,7 @@ static void ac3007_4_linter_no_design() {
     CHECK(t.find("ac3007_1_production_sweeps_cone_external") != std::string::npos, "3007 AC4: AC1");
     CHECK(t.find("ac3007_2_soft_keeps_cone_skip") != std::string::npos, "3007 AC4: AC2");
     CHECK(t.find("ac3007_3_schema_and_source") != std::string::npos, "3007 AC4: AC3");
-    CHECK(!lint.empty() && lint.find("#3007") != std::string::npos, "3007 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3007") != std::string::npos, "3007 AC4: linter");
     CHECK(build.find("check_dead_coercion_hot_residual_3007") != std::string::npos,
           "3007 AC4: build.py gate");
     CHECK(build.find("cmd_dead_coercion_hot_residual_3007_coverage") != std::string::npos,
@@ -629,7 +629,7 @@ static void ac3065_4_residual_and_linter() {
     CHECK(t.find("ac3065_1_production_elim_reenters_cone") != std::string::npos, "3065 AC4: AC1");
     CHECK(t.find("ac3065_2_soft_no_permanent_bits") != std::string::npos, "3065 AC4: AC2");
     CHECK(t.find("ac3065_3_schema_and_union_metrics") != std::string::npos, "3065 AC4: AC3");
-    CHECK(!lint.empty() && lint.find("Issue #3065") != std::string::npos, "3065 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3065") != std::string::npos, "3065 AC4: linter");
     CHECK(build.find("check_dead_coercion_elim_cone_3065") != std::string::npos,
           "3065 AC4: build.py gate");
     CHECK(build.find("cmd_dead_coercion_elim_cone_3065") != std::string::npos,
@@ -761,7 +761,7 @@ static void ac3120_4_linter_no_invent() {
           "3120 AC4: AC1");
     CHECK(t.find("ac3120_2_soft_zero_cost") != std::string::npos, "3120 AC4: AC2");
     CHECK(t.find("ac3120_3_no_new_query_keys") != std::string::npos, "3120 AC4: AC3");
-    CHECK(!lint.empty() && lint.find("Issue #3120") != std::string::npos, "3120 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3120") != std::string::npos, "3120 AC4: linter");
     CHECK(build.find("check_residual_castop_type_txn_3120") != std::string::npos,
           "3120 AC4: build.py gate");
     CHECK(read_file("tests/compiler/test_issue_3120.cpp").empty(),

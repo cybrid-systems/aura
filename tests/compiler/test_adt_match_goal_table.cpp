@@ -733,7 +733,7 @@ static void ac3358_4_source_linter() {
     const auto lint = read_file("scripts/coverage/modules/adt_exhaust_replace_type_cone.py");
     CHECK(ixx.find("kAdtExhaustReplaceTypeConeIssue = 3358") != std::string::npos,
           "ac3358_4_source_linter: stamp");
-    CHECK(!lint.empty() && lint.find("\"issue\": 3358") != std::string::npos, "3358 AC4: linter");
+    CHECK(!lint.empty() && lint.find("Issue #3358") != std::string::npos, "3358 AC4: linter");
     CHECK(build.find("check_domain_serve") != std::string::npos, "3358 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3358.cpp").empty(), "3358 AC4: no invent");
     CHECK(read_file("docs/design/3358-adt-exhaust-replace-type.md").empty(),

@@ -1028,7 +1028,7 @@ static void ac2675_query_surface_keys() {
     // Linter self-coverage.
     auto lint = read_file("scripts/coverage/manifests/core.json");
     CHECK(!lint.empty(), "AC6 #2675: linter script present");
-    CHECK(lint.find("#2675") != std::string::npos, "AC6 #2675: linter cites #2675");
+    CHECK(lint.find("\"issue\": 2675") != std::string::npos, "AC6 #2675: linter cites #2675");
     CHECK(lint.find("effective_linear_enforce") != std::string::npos,
           "AC6 #2675: linter covers pure API");
     auto build = read_file("build.py");

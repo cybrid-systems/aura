@@ -647,9 +647,9 @@ int run_test_hot_contract_placement() {
         auto build = read_file("build.py");
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(build.find("check_domain_misc") != std::string::npos, "3490 AC5: build.py");
-        const auto p3313 = build.find("check_domain_misc");
-        const auto p3490 = build.find("check_domain_misc");
-        CHECK(p3313 != std::string::npos && p3490 != std::string::npos && p3490 >= p3313,
+        const auto p3313 = build.find("check_hot_contract_production_harden_3313");
+        const auto p3490 = build.find("check_hot_contract_harden_cache_3490");
+        CHECK(p3313 != std::string::npos && p3490 != std::string::npos && p3490 > p3313,
               "3490 AC5: linter AFTER #3313");
         CHECK(q.find("schema-3490") == std::string::npos, "3490 AC5: no schema-3490");
         CHECK(hh.find("g_3490_") == std::string::npos && soa.find("g_3490_") == std::string::npos,
@@ -743,8 +743,8 @@ int run_test_hot_contract_placement() {
         auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
         CHECK(build.find("check_domain_misc") != std::string::npos,
               "3666 AC5: build.py wires linter");
-        const auto p3665 = build.find("check_domain_misc");
-        const auto p3666 = build.find("check_domain_misc");
+        const auto p3665 = build.find("check_insert_remove_child_locked_dense_splice_3665");
+        const auto p3666 = build.find("check_hot_contract_production_pack_3666");
         CHECK(p3665 != std::string::npos && p3666 != std::string::npos && p3665 < p3666,
               "3666 AC5: linter AFTER #3665");
         CHECK(q.find("schema-3666") == std::string::npos, "3666 AC5: no new query key");

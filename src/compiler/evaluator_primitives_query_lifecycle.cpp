@@ -284,7 +284,7 @@ void register_query_lifecycle_macro_provenance_parts(
                 cur_prov = next;
             }
 
-            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFortyEight));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1114,7 +1114,7 @@ void register_query_lifecycle_self_evo_loop_parts(PrimRegistrar add, PairHeap& p
                 static_cast<std::int64_t>(Evaluator::mutation_boundary_depth());
 
             auto& string_heap = ev->string_heap_mut();
-            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFortyEight));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1613,7 +1613,7 @@ void register_query_lifecycle_stable_ref_batch_parts(
                 m->stable_refs_batch_health_queries_total.fetch_add(1, std::memory_order_relaxed);
 
             auto& string_heap = ev->string_heap_mut();
-            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFortyEight));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3265,7 +3265,7 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pai
                 health_bp = 0;
             // Issue #2526 / #2617 / #2908: capacity 48 for adaptive + compact-
             // isolation + PerEval no-global-bump keys.
-            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFortyEight));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();

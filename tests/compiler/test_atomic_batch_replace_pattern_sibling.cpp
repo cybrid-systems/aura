@@ -255,8 +255,8 @@ int run_test_atomic_batch_replace_pattern_sibling() {
         const auto build = read_file("build.py");
         CHECK(build.find("check_domain_serve") != std::string::npos,
               "3664 AC4: build.py wires linter");
-        const auto p3663 = build.find("check_domain_compiler");
-        const auto p3664 = build.find("check_domain_serve");
+        const auto p3663 = build.find("check_linear_move_elision_abort_live_3663");
+        const auto p3664 = build.find("check_replace_pattern_match_sub_no_std_function_3664");
         CHECK(p3663 != std::string::npos && p3664 != std::string::npos && p3663 < p3664,
               "3664 AC4: linter AFTER #3663");
     }

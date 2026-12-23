@@ -510,9 +510,9 @@ static void ac3352_4_run_all_once_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/transform_engine_guard.py");
     CHECK(!lint.empty() && lint.find("3352") != std::string::npos, "AC4: linter present");
     CHECK(build.find("check_domain_misc") != std::string::npos, "AC4: build.py wires linter");
-    const auto i3074 = build.find("check_domain_compiler.py");
-    const auto i3352 = build.find("check_domain_misc.py");
-    CHECK(i3074 != std::string::npos && i3352 != std::string::npos && i3352 >= i3074,
+    const auto i3074 = build.find("check_mutate_dispatch_sole_guard_3074.py");
+    const auto i3352 = build.find("check_transform_engine_guard_3352.py");
+    CHECK(i3074 != std::string::npos && i3352 != std::string::npos && i3352 > i3074,
           "AC4: #3352 linter after #3074");
     CHECK(read_file("docs/design/3352-transform-engine-guard.md").empty(), "AC4: no docs/design/");
     CHECK(read_file("tests/compiler/test_issue_3352.cpp").empty(), "AC4: no invent");
@@ -701,9 +701,9 @@ static void ac3423_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/add_mutate_acquire_before_body.py");
     CHECK(!lint.empty() && lint.find("3423") != std::string::npos, "AC5 linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5 build.py");
-    const auto i3352 = build.find("check_domain_misc");
-    const auto i3423 = build.find("check_domain_compiler");
-    CHECK(i3352 != std::string::npos && i3423 != std::string::npos && i3423 >= i3352,
+    const auto i3352 = build.find("check_transform_engine_guard_3352");
+    const auto i3423 = build.find("check_add_mutate_acquire_before_body_3423");
+    CHECK(i3352 != std::string::npos && i3423 != std::string::npos && i3423 > i3352,
           "AC5 linter after #3352");
     CHECK(read_file("docs/design/3423-add-mutate-acquire-before-body.md").empty(),
           "AC5 no docs/design");
@@ -784,9 +784,9 @@ static void ac3452_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/mutate_reg_kind.py");
     CHECK(!lint.empty() && lint.find("3452") != std::string::npos, "3452 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3452 AC5: build.py");
-    const auto i3074 = build.find("check_domain_compiler");
-    const auto i3452 = build.find("check_domain_compiler");
-    CHECK(i3074 != std::string::npos && i3452 != std::string::npos && i3452 >= i3074,
+    const auto i3074 = build.find("check_mutate_dispatch_sole_guard_3074");
+    const auto i3452 = build.find("check_mutate_reg_kind_3452");
+    CHECK(i3074 != std::string::npos && i3452 != std::string::npos && i3452 > i3074,
           "3452 AC5: linter after #3074");
     CHECK(read_file("docs/design/3452-mutate-reg-kind.md").empty(), "3452 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3452.cpp").empty(), "3452 AC5: no invent");

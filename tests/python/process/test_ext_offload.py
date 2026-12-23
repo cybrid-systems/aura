@@ -25,6 +25,9 @@ from _aura_harness import AURA_BIN  # noqa: E402
 PROCESS_THEME = "aura ext"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 240
+# wait_fd measures end-to-end wake latency against a 5 ms budget; run this
+# theme after the parallel pool drains so host scheduling jitter cannot mask it.
+PROCESS_SOLO = True
 CASES = (
     (
         5702,

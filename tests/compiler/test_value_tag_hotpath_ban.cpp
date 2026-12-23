@@ -100,7 +100,7 @@ static void ac1_hot_files_clean() {
     }
     const auto tags = read_file("src/compiler/value_tags.h");
     CHECK(tags.find("HOT-PATH BAN") != std::string::npos, "AC1: HOT-PATH BAN comment on classify");
-    CHECK(tags.find("check_domain_misc") != std::string::npos, "AC1: gate cited");
+    CHECK(tags.find("value_tag_hotpath_ban.py") != std::string::npos, "AC1: gate cited");
 }
 
 // ── AC2: pure is_* / as_* ──

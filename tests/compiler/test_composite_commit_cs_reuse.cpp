@@ -322,7 +322,7 @@ static void ac2644_source_cite() {
     // Linter registration in build.py
     CHECK(!read_file("scripts/coverage/manifests/compiler.json").empty(),
           "#2644 AC5: build.py wires linter (manifest SSOT)");
-    CHECK(linter.find("#2644") != std::string::npos, "#2644 AC5: linter cites #2644");
+    CHECK(linter.find("\"issue\": 2644") != std::string::npos, "#2644 AC5: linter cites #2644");
     CHECK(linter.find("check_occurrence_refined_consistency") != std::string::npos,
           "#2644 AC5: linter scans helper symbol");
 }

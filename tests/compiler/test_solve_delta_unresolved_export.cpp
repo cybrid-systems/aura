@@ -2916,7 +2916,7 @@ static void ac3081_5_source_and_linter() {
     CHECK(prim.find("not-authoritative") != std::string::npos, "3081 AC5: query surface");
     CHECK(prim.find("Issue #3081") != std::string::npos, "3081 AC5: typecheck copies flag");
     CHECK(t.find("ac3081_1_soft_timeout_clears_authority") != std::string::npos, "3081 AC5: AC1");
-    CHECK(!lint.empty() && lint.find("Issue #3081") != std::string::npos, "3081 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3081") != std::string::npos, "3081 AC5: linter");
     CHECK(build.find("check_soft_timeout_export_non_authoritative_3081") != std::string::npos,
           "3081 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3081.cpp").empty(), "3081 AC5: no invent");

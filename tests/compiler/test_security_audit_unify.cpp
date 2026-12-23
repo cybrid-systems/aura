@@ -1108,7 +1108,7 @@ int run_test_security_audit_unify() {
         CHECK(boundary.find("record_boundary_deny_after_restore") != std::string::npos,
               "3280 AC5: boundary deny sites present");
         const auto lint = read_file("scripts/coverage/modules/invariant_deny_se_dual_write.py");
-        CHECK(!lint.empty() && lint.find("\"issue\": 3280") != std::string::npos,
+        CHECK(!lint.empty() && lint.find("Issue #3280") != std::string::npos,
               "3280 AC5: linter present");
         const auto build = read_file("build.py");
         CHECK(build.find("check_domain_misc.py") != std::string::npos,

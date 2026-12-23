@@ -187,10 +187,10 @@ def main() -> int:
             sample_mb,
             sample_health,
             sample_reh,
-            "coverage_outermost_persist_order",
+            "check_domain_misc",
             "clean",
             "clean",
-            "coverage_outermost_persist_order.py",
+            "check_domain_misc.py",
         )
         if ok_fails:
             for f in ok_fails:

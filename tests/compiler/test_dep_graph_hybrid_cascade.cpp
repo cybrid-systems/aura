@@ -419,7 +419,7 @@ static void ac3067_4_soak_and_linter() {
     CHECK(t.find("ac3067_1_fork_restored_after_drain") != std::string::npos, "3067 AC4: AC1");
     CHECK(t.find("ac3067_2_production_consistent") != std::string::npos, "3067 AC4: AC2");
     CHECK(t.find("ac3067_3_clean_path_zero_extra") != std::string::npos, "3067 AC4: AC3");
-    CHECK(!lint.empty() && lint.find("Issue #3067") != std::string::npos, "3067 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3067") != std::string::npos, "3067 AC4: linter");
     CHECK(build.find("check_hybrid_deferred_cascade_3067") != std::string::npos,
           "3067 AC4: build.py gate");
     CHECK(build.find("cmd_hybrid_deferred_cascade_3067") != std::string::npos,

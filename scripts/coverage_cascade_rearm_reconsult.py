@@ -136,7 +136,7 @@ def main() -> int:
         ok_fails = _rows(
             sample + pad,
             "ac3611_1_peer_enters_peel_set ac3611_4_peer_soak_lookup_stays_hot Issue #3611",
-            "coverage_cascade_rearm_reconsult",
+            "check_domain_misc",
             "clean",
             "clean",
         )

@@ -182,7 +182,7 @@ def _self_test() -> int:
             start=1,
         )
     )
-    build_ok = 'ROOT / "scripts" / "coverage_type_export_face.py"'
+    build_ok = LINTER
 
     good = _rows(ixx_ok, impl_ok, test_ok, build_ok)
     if good:

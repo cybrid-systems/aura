@@ -11,7 +11,8 @@
 // Issue #3452 (I4 compile-time): this header is AuditStrategy / trail /
 // commit-readiness / mid-abort SSOT. It does not reject a mutate:*
 // registered without Guard. That gate lives in mutate_dispatch.hh
-// MutateRegKind + mutate_dispatch_sole_guard.py (raw
+// MutateRegKind + scripts/coverage/modules/mutate_dispatch_sole_guard.py
+// (gated by check_domain_compiler.py) (raw
 // add("mutate: must be MetadataGuardExempt). Do not add a
 // requires_mutation_guard concept here (include-order cascade). A
 // Success trail is not a Guard.

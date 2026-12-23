@@ -819,9 +819,9 @@ static void ac3345_production_hybrid_depth1_fanout() {
           "3345 AC4: #3188 IR/shape preserved");
 
     CHECK(build.find("check_domain_misc") != std::string::npos, "3345 AC5: build.py");
-    const auto p3219 = build.find("check_domain_core");
-    const auto p3345 = build.find("check_domain_misc");
-    CHECK(p3219 != std::string::npos && p3345 != std::string::npos && p3345 >= p3219,
+    const auto p3219 = build.find("check_eval_core_joint_after_production_facade_3219");
+    const auto p3345 = build.find("check_production_hybrid_depth1_fanout_3345");
+    CHECK(p3219 != std::string::npos && p3345 != std::string::npos && p3345 > p3219,
           "3345 AC5: wired after #3219");
     CHECK(read_file("docs/design/3345-hybrid-depth1-fanout.md").empty(),
           "3345 AC5: no docs/design");
@@ -962,9 +962,9 @@ static void ac3474_production_called_by_cone() {
           "3474 AC6: no g_3474_*");
     CHECK(ixx.find("schema-3474") == std::string::npos, "3474 AC6: no schema-3474");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3474 AC5: build.py");
-    const auto p3345 = build.find("check_domain_misc");
-    const auto p3474 = build.find("check_domain_misc");
-    CHECK(p3345 != std::string::npos && p3474 != std::string::npos && p3474 >= p3345,
+    const auto p3345 = build.find("check_production_hybrid_depth1_fanout_3345");
+    const auto p3474 = build.find("check_production_called_by_cone_bfs_3474");
+    CHECK(p3345 != std::string::npos && p3474 != std::string::npos && p3474 > p3345,
           "3474 AC5: wired after #3345");
     CHECK(read_file("docs/design/3474-called-by-cone.md").empty(), "3474 AC5: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3474.cpp").empty(), "3474 AC5: no invent");

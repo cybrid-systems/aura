@@ -199,7 +199,7 @@ def _self_test() -> int:
         "add_executable(test_pack_pipeline_strict tests/compiler/test_pack_pipeline_strict.cpp)\n"
         "target_compile_definitions(test_pack_pipeline_strict PRIVATE AURA_PRODUCTION_PACK=1)\n"
     )
-    build_ok = 'ROOT / "scripts" / "coverage_pack_pipeline_strict.py"'
+    build_ok = LINTER
     obs_ok = "struct CompilerMetrics {\n    std::atomic<std::uint64_t> tree_walker_fallback_total{0};\n};"
 
     good = _rows(src_ok, soft_ok, pack_ok, cmake_ok, build_ok, obs_ok)

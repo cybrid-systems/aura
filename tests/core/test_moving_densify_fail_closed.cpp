@@ -3236,9 +3236,9 @@ static void ac3356_5_source_and_linter() {
     CHECK(t.find("ac3356_1_cone_limited_rewrite") != std::string::npos, "3356 AC5: AC1 test");
     CHECK(!lint.empty() && lint.find("Issue #3356") != std::string::npos, "3356 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3356 AC5: build.py wires linter");
-    const auto p3350 = build.find("check_domain_gc");
-    const auto p3356 = build.find("check_domain_gc");
-    CHECK(p3350 != std::string::npos && p3356 != std::string::npos && p3356 >= p3350,
+    const auto p3350 = build.find("check_linear_root_moving_remap_3350");
+    const auto p3356 = build.find("check_densify_cone_rewrite_3356");
+    CHECK(p3350 != std::string::npos && p3356 != std::string::npos && p3356 > p3350,
           "3356 AC5: linter AFTER #3350");
     CHECK(hh.find("schema-3356") == std::string::npos, "3356 AC5: no schema-3356");
     CHECK(hh.find("g_3356_") == std::string::npos, "3356 AC5: no g_3356_*");

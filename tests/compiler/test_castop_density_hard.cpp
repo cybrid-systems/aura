@@ -298,7 +298,7 @@ static void ac3084_5_schema_and_linter() {
     CHECK(t.find("ac3084_2_production_relower_unchanged") != std::string::npos, "3084 AC5: AC2");
     CHECK(t.find("ac3084_3_quiet_zero") != std::string::npos, "3084 AC5: AC3");
     CHECK(t.find("ac3084_4_blame_default_unchanged") != std::string::npos, "3084 AC5: AC4");
-    CHECK(!lint.empty() && lint.find("Issue #3084") != std::string::npos, "3084 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3084") != std::string::npos, "3084 AC5: linter");
     CHECK(build.find("check_hot_residual_soft_must_deopt_3084") != std::string::npos,
           "3084 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3084.cpp").empty(),

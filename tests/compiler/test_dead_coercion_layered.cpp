@@ -873,7 +873,7 @@ static void ac2912_6_soft_prod_table_linter() {
           "AC6: production force-Full documented");
     auto lint = read_file("scripts/coverage/manifests/compiler.json");
     CHECK(!lint.empty(), "AC6: linter script present");
-    CHECK(lint.find("#2912") != std::string::npos, "AC6: linter cites #2912");
+    CHECK(lint.find("\"issue\": 2912") != std::string::npos, "AC6: linter cites #2912");
     auto build = read_file("build.py");
     CHECK(build.find("check_layered_evidence_force_full_2912") != std::string::npos,
           "AC6: build.py wires linter");

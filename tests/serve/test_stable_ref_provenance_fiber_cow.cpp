@@ -599,13 +599,17 @@ static void ac3398_1_production_v2_spine_packer() {
     CHECK(mut.find("ref.cow_epoch_at_capture") != std::string::npos,
           "3398 AC1: pack writes ref.cow_epoch_at_capture");
     // The four cdr wirings must be present in order (id ← gen ← wrap ← tenant).
-    CHECK(mut.find("ev.pairs_[p_tenant].cdr = make_pair(p_cow)") != std::string::npos,
+    CHECK(mut.find("ev.pairs_.store_cdr(PairSlotId::from_size(p_tenant), make_pair(p_cow))") !=
+              std::string::npos,
           "3398 AC1: wire (tenant . (cow . ...))");
-    CHECK(mut.find("ev.pairs_[p_wrap].cdr = make_pair(p_tenant)") != std::string::npos,
+    CHECK(mut.find("ev.pairs_.store_cdr(PairSlotId::from_size(p_wrap), make_pair(p_tenant))") !=
+              std::string::npos,
           "3398 AC1: wire (wrap . (tenant . (cow . ...)))");
-    CHECK(mut.find("ev.pairs_[p_gen].cdr = make_pair(p_wrap)") != std::string::npos,
+    CHECK(mut.find("ev.pairs_.store_cdr(PairSlotId::from_size(p_gen), make_pair(p_wrap))") !=
+              std::string::npos,
           "3398 AC1: wire (gen . (wrap . (tenant . (cow . ...)))");
-    CHECK(mut.find("ev.pairs_[p_id].cdr = make_pair(p_gen)") != std::string::npos,
+    CHECK(mut.find("ev.pairs_.store_cdr(PairSlotId::from_size(p_id), make_pair(p_gen))") !=
+              std::string::npos,
           "3398 AC1: wire (id . (gen . (wrap . (tenant . (cow . ...)))");
 }
 
@@ -730,7 +734,7 @@ static void ac3425_1_source_cite() {
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
     CHECK(!mut.empty(), "3425 AC1: mutate.cpp readable");
-    const auto start = mut.find("add(\"query:as-stable-ref\"");
+    const auto start = mut.find("\"query:as-stable-ref\"");
     CHECK(start != std::string::npos, "3425 AC1: as-stable-ref present");
     const auto win = start == std::string::npos ? std::string{} : mut.substr(start, 9000);
     CHECK(win.find("Issue #3425") != std::string::npos, "3425 AC1: Issue #3425 cite");
@@ -823,9 +827,9 @@ static void ac3425_5_no_docs_linter_after() {
     std::string build((std::istreambuf_iterator<char>(f_build)), std::istreambuf_iterator<char>());
     CHECK(build.find("check_domain_misc") != std::string::npos,
           "3425 AC5: linter wired into build.py");
-    const auto prev = build.find("check_domain_misc");
-    const auto ours = build.find("check_domain_misc");
-    CHECK(prev != std::string::npos && ours != std::string::npos && ours >= prev,
+    const auto prev = build.find("check_as_stable_ref_v2_3398");
+    const auto ours = build.find("check_as_stable_ref_prod_int_reject_3425");
+    CHECK(prev != std::string::npos && ours != std::string::npos && ours > prev,
           "3425 AC5: linter after #3398");
 }
 
@@ -1083,7 +1087,7 @@ static void test_ac3661_4_strict_not_bypassed() {
     std::println("\n=== #3661 AC4: Strict policy on ensure-fail, not after refresh success ===");
     std::ifstream f_mut("src/compiler/evaluator_primitives_mutate.cpp");
     std::string mut((std::istreambuf_iterator<char>(f_mut)), std::istreambuf_iterator<char>());
-    const auto r = mut.find("auto resolve_mutate_node_arg");
+    const auto r = mut.find("RegSplitParts::mutate_resolve_node_arg(");
     CHECK(r != std::string::npos, "3661 AC4: resolve helper");
     const auto win = r == std::string::npos ? std::string{} : mut.substr(r, 6000);
     CHECK(win.find("Issue #3661") != std::string::npos, "3661 AC4: cite");

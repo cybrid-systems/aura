@@ -2113,30 +2113,12 @@ void register_query_gc_root_audit_parts(PrimRegistrar add, PairHeap& pairs,
                 log_list = make_pair(pid);
             }
 
-            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
-            if (!ht)
-                return make_void();
-            auto meta = ht->metadata();
-            auto keys = ht->keys();
-            auto vals = ht->values();
-            auto hcap = ht->capacity;
-            auto insert_kv = [&](const std::string& k_str, EvalValue v) {
-                std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
-                for (char c : k_str)
-                    h = (h ^ static_cast<std::uint8_t>(c)) * ::aura::compiler::stats::kFnvPrime;
-                const auto fp = ::aura::compiler::hash::fingerprint(h);
-                auto kidx = string_heap.mint(k_str);
-                EvalValue key_ev = make_string(kidx);
-                for (std::size_t at = 0; at < hcap; ++at) {
-                    auto slot = ((h >> 1) + at) & (hcap - 1);
-                    if (meta[slot] == ::aura::compiler::hash::kEmptySlot) {
-                        meta[slot] = fp;
-                        keys[slot] = key_ev.val;
-                        vals[slot] = v.val;
-                        ht->size++;
-                        return;
-                    }
-                }
+            // Issue #6150: dual-write grows this surface to ~40 keys; build
+            // from the actual kv count instead of a fixed create(16).
+            std::vector<std::pair<std::string, EvalValue>> kv;
+            kv.reserve(static_cast<std::size_t>(::aura::scale::kFortyEight));
+            auto insert_kv = [&kv](const std::string& k_str, EvalValue v) {
+                kv.emplace_back(k_str, v);
             };
             insert_kv("audit-checks-total", make_int(checks));
             insert_kv("log-size", make_int(static_cast<std::int64_t>(total)));
@@ -2213,17 +2195,8 @@ void register_query_gc_root_audit_parts(PrimRegistrar add, PairHeap& pairs,
             (insert_kv("issue-2984", make_int(::aura::scale::kLiteralXAA)),
              insert_kv("signature-linear-compact-root-mismatch-wired-compat",
                        make_int(::aura::scale::kLiteralXAA)));
-            std::size_t hidx = 0;
-            {
-                // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                // (double free). Index read, push and stamp are one critical section.
-                std::scoped_lock hlock(ev.hash_tables_mutex());
-                std::scoped_lock slock(ev.alloc_storage_lock_);
-                hidx = g_hash_tables.size();
-                g_hash_tables.push_back(ht);
-                aura_hash_stamp_new_table_owner();
-            }
-            return make_hash(hidx);
+            return primitives_detail::stats_hash_from_pairs(ev, string_heap,
+                                                            query_hash_capacity_for(kv.size()), kv);
         });
 }
 
@@ -2627,7 +2600,7 @@ void register_query_selfmod_parts(PrimRegistrar add, PairHeap& pairs,
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
                 return make_void();
-            auto* ht = FlatHashTable::create(::aura::scale::kTwentyFour);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();

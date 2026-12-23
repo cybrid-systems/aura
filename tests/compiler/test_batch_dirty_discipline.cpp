@@ -982,9 +982,9 @@ static void ac3355_5_source_and_linter() {
     CHECK(t.find("ac3355_3_fixture_retained") != std::string::npos, "3355 AC5: AC3 test");
     CHECK(!lint.empty() && lint.find("Issue #3355") != std::string::npos, "3355 AC5: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3355 AC5: build.py wires linter");
-    const auto p3293 = build.find("check_domain_compiler");
-    const auto p3355 = build.find("check_domain_gc");
-    CHECK(p3293 != std::string::npos && p3355 != std::string::npos && p3355 >= p3293,
+    const auto p3293 = build.find("check_ir_dirty_batch_only_production_default_3293");
+    const auto p3355 = build.find("check_ir_soa_single_mark_production_ban_3355");
+    CHECK(p3293 != std::string::npos && p3355 != std::string::npos && p3355 > p3293,
           "3355 AC5: linter AFTER #3293");
     CHECK(soa.find("schema-3355") == std::string::npos, "3355 AC5: no schema-3355");
     CHECK(soa.find("g_3355_") == std::string::npos, "3355 AC5: no g_3355_*");
@@ -1066,9 +1066,9 @@ static void ac3489_5_source_and_linter() {
     CHECK(soa.find("schema-3489") == std::string::npos, "3489 AC5: no schema-3489");
     CHECK(!lint.empty() && lint.find("3489") != std::string::npos, "3489 AC4: linter");
     CHECK(build.find("check_domain_gc") != std::string::npos, "3489 AC4: build.py");
-    const auto p3355 = build.find("check_domain_gc");
-    const auto p3489 = build.find("check_domain_gc");
-    CHECK(p3355 != std::string::npos && p3489 != std::string::npos && p3489 >= p3355,
+    const auto p3355 = build.find("check_ir_soa_single_mark_production_ban_3355");
+    const auto p3489 = build.find("check_ir_soa_single_mark_deleted_3489");
+    CHECK(p3355 != std::string::npos && p3489 != std::string::npos && p3489 > p3355,
           "3489 AC4: linter AFTER #3355");
     CHECK(t.find("ac3489_1_production_symbol_deleted") != std::string::npos, "3489 AC4: AC1 test");
     CHECK(read_file("docs/design/3489-ir-soa-single-mark-deleted.md").empty(),

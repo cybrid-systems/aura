@@ -1127,8 +1127,8 @@ static void ac3665_insert_remove_dense_splice() {
 
     const auto build = read_file("build.py");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3665 AC5: build.py wires linter");
-    const auto p3664 = build.find("check_domain_serve");
-    const auto p3665 = build.find("check_domain_misc");
+    const auto p3664 = build.find("check_replace_pattern_match_sub_no_std_function_3664");
+    const auto p3665 = build.find("check_insert_remove_child_locked_dense_splice_3665");
     CHECK(p3664 != std::string::npos && p3665 != std::string::npos && p3664 < p3665,
           "3665 AC5: linter AFTER #3664");
     CHECK(read_file("tests/core/test_issue_3665.cpp").empty() &&

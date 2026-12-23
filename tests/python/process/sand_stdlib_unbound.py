@@ -25,12 +25,12 @@ import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
-sys.path.insert(0, str(ROOT / "scripts" / "coverage" / "checks"))
+sys.path.insert(0, str(ROOT / "scripts" / "coverage" / "modules"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
-from check_domain_misc import engine_names, unbound_qualified_calls  # noqa: E402
+from stdlib_unbound import engine_names, unbound_qualified_calls  # noqa: E402
 
-CHECK = ROOT / "scripts" / "coverage" / "checks" / "check_domain_misc.py"
+CHECK = ROOT / "scripts" / "coverage" / "modules" / "stdlib_unbound.py"
 DEV_CAPS = "aura: preset=dev sandbox=restricted caps=mutate,read,write (tenant=0, ws=0)"
 
 

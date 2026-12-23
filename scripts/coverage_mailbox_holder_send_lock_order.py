@@ -139,7 +139,7 @@ def main() -> int:
             sample_mb,
             "ac3613_1_holder_send_bp_before_lock ac3613_4_source_and_linter Issue #3613",
             "ac3613_canary_holder_send_no_inversion",
-            "coverage_mailbox_holder_send_lock_order",
+            "check_domain_serve",
             "clean",
             "clean",
         )

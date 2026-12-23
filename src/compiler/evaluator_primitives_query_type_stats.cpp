@@ -3702,7 +3702,7 @@ void register_query_type_stats_lifetime_proof_parts(PrimRegistrar add, PairHeap&
             (void)a;
             auto* ev = Evaluator::get_query_evaluator();
             // Capacity 96: 16 component keys + 5 axis flags + unified + poll + sentinels.
-            auto* ht = FlatHashTable::create(kLiteralEGA);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kLiteralEGA));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3848,30 +3848,12 @@ void register_query_type_stats_dep_partial_merge_parts(
             if (!ev)
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
-            // Capacity 64: #2283 + #2320 + #2355 + #2516 keys.
-            auto* ht = FlatHashTable::create(kBits64);
-            if (!ht)
-                return make_void();
-            auto meta = ht->metadata();
-            auto keys = ht->keys();
-            auto vals = ht->values();
-            auto hcap = ht->capacity;
-            auto insert_kv = [&](const char* k_str, std::int64_t v) {
-                std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
-                for (const char* p = k_str; *p; ++p)
-                    h = (h ^ static_cast<std::uint8_t>(*p)) * ::aura::compiler::stats::kFnvPrime;
-                const auto fp = ::aura::compiler::hash::fingerprint(h);
-                for (std::size_t at = 0; at < hcap; ++at) {
-                    auto idx = ((h >> 1) + at) & (hcap - 1);
-                    if (meta[idx] == ::aura::compiler::hash::kEmptySlot) {
-                        meta[idx] = fp;
-                        auto kidx = string_heap.mint(k_str);
-                        keys[idx] = make_string(static_cast<std::uint64_t>(kidx)).val;
-                        vals[idx] = make_int(saturate_query_fixnum(v)).val;
-                        ht->size++;
-                        return;
-                    }
-                }
+            // Issue #6150: dual-write grows this surface past the old 64
+            // planned keys (#2283 + #2320 + #2355 + #2516 + compat keys).
+            std::vector<std::pair<std::string, EvalValue>> kv;
+            kv.reserve(static_cast<std::size_t>(kLiteralEGA));
+            auto insert_kv = [&kv](const char* k_str, std::int64_t v) {
+                kv.emplace_back(k_str, make_int(saturate_query_fixnum(v)));
             };
             const std::int64_t partial_merge_total =
                 m ? static_cast<std::int64_t>(
@@ -4108,16 +4090,8 @@ void register_query_type_stats_dep_partial_merge_parts(
                 (insert_kv("issue-2742", kLiteralMGA),
                  insert_kv("signature-ownership-rebind-nonempty-span-total-compat", kLiteralMGA));
             }
-            std::size_t hidx = 0;
-            {
-                // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                std::scoped_lock hlock(ev->hash_tables_mutex());
-                std::scoped_lock slock(ev->alloc_storage_lock_);
-                hidx = g_hash_tables.size();
-                g_hash_tables.push_back(ht);
-                aura_hash_stamp_new_table_owner();
-            }
-            return make_hash(hidx);
+            return primitives_detail::stats_hash_from_pairs(*ev, string_heap,
+                                                            query_hash_capacity_for(kv.size()), kv);
         });
 }
 // Issue #5031: timeout repair registration phase.
@@ -4931,7 +4905,7 @@ void register_query_type_stats_coercion_provenance_health_parts(
         [&string_heap, &ev](std::span<const EvalValue> a) -> EvalValue {
             (void)a;
             // #2648 evidence-loss keys need headroom beyond the #2558/#2561 set.
-            auto* ht = FlatHashTable::create(kFortyEight);
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kFortyEight));
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();

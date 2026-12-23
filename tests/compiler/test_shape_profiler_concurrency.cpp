@@ -415,9 +415,9 @@ static void ac3357_5_source_and_linter() {
     CHECK(t.find("ac3357_1_hot_fnkey_less_contention") != std::string::npos, "3357 AC5: AC1");
     CHECK(!lint.empty() && lint.find("Issue #3357") != std::string::npos, "3357 AC5: linter");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3357 AC5: build.py");
-    const auto p3271 = build.find("check_domain_compiler");
-    const auto p3357 = build.find("check_domain_compiler");
-    CHECK(p3271 != std::string::npos && p3357 != std::string::npos && p3357 >= p3271,
+    const auto p3271 = build.find("check_shape_dirty_hook_no_std_function_3271");
+    const auto p3357 = build.find("check_shape_tls_record_merge_3357");
+    CHECK(p3271 != std::string::npos && p3357 != std::string::npos && p3357 > p3271,
           "3357 AC5: linter AFTER #3271");
     CHECK(hh.find("schema-3357") == std::string::npos, "3357 AC5: no schema-3357");
     CHECK(hh.find("g_3357_") == std::string::npos, "3357 AC5: no g_3357_*");
@@ -605,9 +605,9 @@ static void ac4166_5_source_and_linter() {
           "4166 AC5: build.py wires linter");
     CHECK(allow.find("check_domain_compiler.py") != std::string::npos,
           "4166 AC5: allowlist row present");
-    const auto p4157 = build.find("check_domain_compiler");
-    const auto p4166 = build.find("check_domain_compiler");
-    CHECK(p4157 != std::string::npos && p4166 != std::string::npos && p4166 >= p4157,
+    const auto p4157 = build.find("check_shape_flip_persist_fresh_4157");
+    const auto p4166 = build.find("check_shape_merge_lock_scope_4166");
+    CHECK(p4157 != std::string::npos && p4166 != std::string::npos && p4166 > p4157,
           "4166 AC5: linter AFTER #4157");
     CHECK(hh.find("schema-4166") == std::string::npos, "4166 AC5: no schema-4166");
     CHECK(read_file("docs/design/4166-shape-merge-lock-scope.md").empty(),

@@ -2119,8 +2119,8 @@ static void ac3344_5_source_and_linter() {
     const auto lint = read_file("scripts/coverage/modules/mutate_hygiene_continuous_gate.py");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3344 AC5: build.py");
     const auto p3191 = build.find("check_macro_hygiene_default_deny_3191");
-    const auto p3344 = build.find("check_domain_compiler");
-    CHECK(p3191 != std::string::npos && p3344 != std::string::npos && p3344 >= p3191,
+    const auto p3344 = build.find("check_mutate_hygiene_continuous_gate_3344");
+    CHECK(p3191 != std::string::npos && p3344 != std::string::npos && p3344 > p3191,
           "3344 AC5: wired after #3191");
     CHECK(!lint.empty() && lint.find("3344") != std::string::npos, "3344 AC5: linter");
     CHECK(read_file("docs/design/3344-mutate-hygiene-continuous-gate.md").empty(),
@@ -2538,7 +2538,7 @@ static void ac3301_6_source_and_linter() {
           "3301 AC6: lockless rebind gate");
     CHECK(build.find("check_atomic_batch_macro_audit_3301") != std::string::npos,
           "3301 AC6: build.py wires linter");
-    CHECK(!lint.empty() && lint.find("Issue #3301") != std::string::npos, "3301 AC6: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3301") != std::string::npos, "3301 AC6: linter");
     CHECK(read_file("docs/design/3301-atomic-batch-macro-audit.md").empty(),
           "3301 AC6: no docs/design/");
     CHECK(read_file("tests/issues/test_issue_3301.cpp").empty(),

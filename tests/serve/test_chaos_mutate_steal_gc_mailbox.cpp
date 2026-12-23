@@ -1025,7 +1025,7 @@ static void ac4_ac5_docs_and_source() {
           "build.py gate entry (manifest SSOT)");
     const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty(), "coverage linter present");
-    CHECK(gate.find("Issue #2352") != std::string::npos, "linter cites #2352");
+    CHECK(gate.find("\"issue\": 2352") != std::string::npos, "linter cites #2352");
 }
 
 // ── Issue #2380 AC2: densify fail inject is detectable ──
@@ -1145,7 +1145,7 @@ static void ac2554_docs_and_source() {
 
     const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty(), "AC5: coverage linter present");
-    CHECK(gate.find("Issue #2554") != std::string::npos, "AC5: linter cites #2554");
+    CHECK(gate.find("\"issue\": 2554") != std::string::npos, "AC5: linter cites #2554");
     CHECK(gate.find("steal_hard_fail") != std::string::npos ||
               gate.find("hard-fail") != std::string::npos,
           "AC5: linter greps hard-fail asserts");
@@ -1191,7 +1191,7 @@ static void ac2513_docs_and_source() {
 
     const auto gate = read_file("scripts/coverage/manifests/tests.json");
     CHECK(!gate.empty(), "AC4: coverage linter present");
-    CHECK(gate.find("Issue #2513") != std::string::npos, "AC4: linter cites #2513");
+    CHECK(gate.find("\"issue\": 2513") != std::string::npos, "AC4: linter cites #2513");
 
     // AC5: gate help / production-concurrency command documents soak.
     CHECK(build.find("production-concurrency") != std::string::npos, "AC5: production-concurrency");
@@ -1317,7 +1317,7 @@ static void ac2715_6_source_and_linter() {
           "AC6: AC4 test present");
     CHECK(t.find("ac2715_5_additive_no_regression") != std::string::npos, "AC6: AC5 test present");
     CHECK(t.find("ac2715_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(!lint.empty() && lint.find("\"issue\": 2715") != std::string::npos,
+    CHECK(!lint.empty() && lint.find("Issue #2715") != std::string::npos,
           "AC6: coverage linter present and cites #2715");
     CHECK(build.find("check_domain_jit") != std::string::npos ||
               build.find("cmd_deferred_reemit_steal_sticky_2715_coverage") != std::string::npos,

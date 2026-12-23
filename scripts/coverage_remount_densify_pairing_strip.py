@@ -119,7 +119,7 @@ def main() -> int:
             sample_mb,
             "ac3612_1_densify_pairing_fail_strips ac3612_4_source_and_linter Issue #3612 "
             "ac3548_1_tick_last0_strips_stamper ac3548_4_soft_observe_only",
-            "coverage_remount_densify_pairing_strip",
+            "check_domain_gc",
             "clean",
             "clean",
         )

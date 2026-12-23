@@ -1309,7 +1309,7 @@ static void ac2951_6_source_and_linter() {
           "2951 AC6: header declares hard owner-scoped API");
     CHECK(t.find("ac2951_1_hard_owner_scoped_no_joint_advance") != std::string::npos,
           "2951 AC6: AC1 test");
-    CHECK(!lint.empty() && lint.find("Issue #2951") != std::string::npos, "2951 AC6: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 2951") != std::string::npos, "2951 AC6: linter");
     CHECK(build.find("check_cross_eval_hard_owner_scoped_2951") != std::string::npos,
           "2951 AC6: build.py wires linter");
     CHECK(!std::filesystem::exists("docs/design/2951-cross-eval-hard-owner-scoped.md"),

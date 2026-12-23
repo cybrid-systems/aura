@@ -739,8 +739,8 @@ static void ac2844_4_source_and_linter() {
           "AC5: #2752 tests preserved");
     CHECK(t.find("ac2699_1_unified_entry_exists") != std::string::npos,
           "AC5: #2699 tests preserved");
-    CHECK(!lint.empty() && (lint.find("2844") != std::string::npos ||
-                            lint.find("\"issue\": 2844") != std::string::npos),
+    CHECK(!lint.empty() &&
+              (lint.find("2844") != std::string::npos || lint.find("#2844") != std::string::npos),
           "AC5: coverage linter present");
     CHECK(build.find("check_domain_compiler") != std::string::npos, "AC5: build.py wires linter");
     CHECK(wc.find("#2844 sole stolen-fiber enqueue") != std::string::npos,
@@ -755,7 +755,7 @@ static void ac2844_4_source_and_linter() {
 static void ac3072_1_linter_rejects_naked_push() {
     std::println("\n--- #3072 AC1: linter rejects naked stolen-fiber enqueue ---");
     const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
-    CHECK(lint.find("\"issue\": 3072") != std::string::npos, "AC1: linter cites #3072");
+    CHECK(lint.find("Issue #3072") != std::string::npos, "AC1: linter cites #3072");
     CHECK(lint.find("classify_stolen_enqueues") != std::string::npos,
           "AC1: executable classifier (not grep-only)");
     CHECK(lint.find("naked steal→push") != std::string::npos ||
@@ -841,7 +841,7 @@ static void ac3072_5_source_and_linter() {
 static void ac3587_1_head_scan_green() {
     std::println("\n--- #3587 AC1: HEAD Ready transitions on whitelist ---");
     const auto lint = read_file("scripts/coverage/modules/steal_enqueue_sole_gate.py");
-    CHECK(lint.find("\"issue\": 3587") != std::string::npos, "3587 AC1: linter cites #3587");
+    CHECK(lint.find("Issue #3587") != std::string::npos, "3587 AC1: linter cites #3587");
     CHECK(lint.find("classify_ready_transitions") != std::string::npos,
           "3587 AC1: Ready-transition classifier");
     CHECK(lint.find("set_state(FiberState::Ready)") != std::string::npos,
@@ -965,7 +965,7 @@ static void ac3290_5_source_and_linter() {
     std::println("\n--- #3290 AC5/AC6: linter + no invent ---");
     const auto build = read_file("build.py");
     const auto lint = read_file("scripts/coverage/modules/steal_invariant_call_site_coverage.py");
-    CHECK(!lint.empty() && lint.find("\"issue\": 3290") != std::string::npos,
+    CHECK(!lint.empty() && lint.find("Issue #3290") != std::string::npos,
           "3290 AC5: linter cites #3290");
     CHECK(build.find("check_domain_compiler") != std::string::npos,
           "3290 AC5: build.py wires linter");

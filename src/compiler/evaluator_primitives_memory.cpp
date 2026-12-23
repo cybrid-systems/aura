@@ -2012,10 +2012,8 @@ void RegSplitParts::register_memory_dirty_summary_primitives(
                     ++ppa;
                 }
             }
-            // Build the result hash.
-            auto* ht = FlatHashTable::create(8);
-            if (!ht)
-                return make_void();
+            // Build the result hash from the actual kv count (#6150 dual-write
+            // growth; 11 possible keys exceed the old fixed create(8)).
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"present-bits", make_int(static_cast<std::int64_t>(present_bits))},
                 {"requested-mask", make_int(static_cast<std::int64_t>(mask))},
@@ -2039,45 +2037,8 @@ void RegSplitParts::register_memory_dirty_summary_primitives(
                 kv.push_back({"defuse", make_int(static_cast<std::int64_t>(def))});
             if ((mask & ::aura::scale::kHighBit80) && (present_bits & ::aura::scale::kHighBit80))
                 kv.push_back({"ppa-hint", make_int(static_cast<std::int64_t>(ppa))});
-            auto meta = ht->metadata();
-            auto keys = ht->keys();
-            auto vals = ht->values();
-            auto hcap = ht->capacity;
-            for (auto& [k, v] : kv) {
-                std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
-                for (char c : k)
-                    h = (h ^ static_cast<std::uint8_t>(c)) * ::aura::compiler::stats::kFnvPrime;
-                const auto fp = ::aura::compiler::hash::fingerprint(h);
-                auto kidx = ev.string_heap_.mint(k);
-                EvalValue key_ev = make_string(kidx);
-                bool inserted = false;
-                for (std::size_t at = 0; at < hcap; ++at) {
-                    auto idx = ((h >> 1) + at) & (hcap - 1);
-                    if (meta[idx] == ::aura::compiler::hash::kEmptySlot) {
-                        meta[idx] = fp;
-                        keys[idx] = key_ev.val;
-                        vals[idx] = v.val;
-                        ht->size++;
-                        inserted = true;
-                        break;
-                    }
-                }
-                if (!inserted) {
-                    FlatHashTable::destroy(ht);
-                    return make_void();
-                }
-            }
-            std::size_t hidx = 0;
-            {
-                // Issue #4860: unlocked size()+push_back raced a concurrent publish
-                // (double free). Index read, push and stamp are one critical section.
-                std::scoped_lock hlock(ev.hash_tables_mutex());
-                std::scoped_lock slock(ev.alloc_storage_lock_);
-                hidx = g_hash_tables.size();
-                g_hash_tables.push_back(ht);
-                aura_hash_stamp_new_table_owner();
-            }
-            return make_hash(hidx);
+            return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
+                                                            query_hash_capacity_for(kv.size()), kv);
         });
 }
 

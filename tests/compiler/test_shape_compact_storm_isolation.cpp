@@ -96,7 +96,7 @@ static void ac1_gate_compact_no_storm_ring() {
     const auto sph = read_file("src/compiler/shape_profiler.h");
     CHECK(!spc.empty() && !sph.empty(), "AC1: readable shape_profiler sources");
     CHECK(spc.find("COMPACT") != std::string::npos &&
-              spc.find("check_domain_gc") != std::string::npos,
+              spc.find("shape_compact_storm_isolation.py") != std::string::npos,
           "AC1: COMPACT↛storm banner + gate cite");
     CHECK(spc.find("Explicitly do NOT call update_deopt_storm_state_") != std::string::npos,
           "AC1: explicit do-not-call on compact path");

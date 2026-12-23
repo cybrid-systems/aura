@@ -152,7 +152,7 @@ def _self_test() -> int:
             start=1,
         )
     )
-    build_ok = 'ROOT / "scripts" / "coverage_render_fast_audit.py"'
+    build_ok = LINTER
 
     good = _rows(mb_ok, test_ok, build_ok)
     if good:

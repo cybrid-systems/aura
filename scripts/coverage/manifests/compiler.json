@@ -13001,6 +13001,7 @@
             "bump_scoped_parallel_redirect",
             "bump_scoped_parallel_conflict_fallback",
             "scoped_parallel_overlap_fallback",
+            "Issue #3039",
             "maybe_reject_mutation_concurrency_health"
           ]
         },

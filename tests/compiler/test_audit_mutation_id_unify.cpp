@@ -482,7 +482,7 @@ static void ac3066_4_linter_no_design() {
     CHECK(tma.find("Issue #3066") != std::string::npos, "3066 AC4: header cite");
     CHECK(tma.find("pin_composite_batch_join_mid") != std::string::npos, "3066 AC4: pin helper");
     CHECK(tma.find("join_audit_and_se_mid") != std::string::npos, "3066 AC4: join helper");
-    CHECK(!lint.empty() && lint.find("Issue #3066") != std::string::npos, "3066 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3066") != std::string::npos, "3066 AC4: linter");
     CHECK(build.find("check_composite_audit_mid_se_join_3066") != std::string::npos,
           "3066 AC4: build.py gate");
     CHECK(build.find("cmd_composite_audit_mid_se_join_3066") != std::string::npos,
