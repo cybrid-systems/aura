@@ -17,6 +17,7 @@ module;
 #include "observability_metrics.h"
 #include "orch/agent_spawn.h" // #2010: g_orch_module_stats for mailbox BP mirror
 #include "core/gc_hooks.h"
+#include "core/fiber_context.hh"  // Issue #6197: fiber-local yield hook stack
 #include "core/resource_quota.hh" // Issue #3668: quota TLS rebind on resume
 #include "core/provenance_tracker.hh"
 #include "core/sandbox.hh"                   // #2056: is_strict for cross-tenant ensure
@@ -347,12 +348,13 @@ void aura::compiler::Evaluator::fiber_slab_owner_unregister() noexcept {
 // Issue #1403: thread-local stack of Evaluator* hooks (replaces the
 // previous thread_local Evaluator* pointer). When fiber:spawn
 // reuses a worker thread for multiple fibers, each fiber's RAII
-// guard pushes its Evaluator onto this stack; the trampolines
-// (flush_mutation_boundary_trampoline / mutation_boundary_held_trampoline)
-// read the top of stack via yield_hook_evaluator(). LIFO pop on
-// guard destruction. Cross-fiber state-corruption from a stale
-// single-pointer write is eliminated.
-thread_local std::vector<aura::compiler::Evaluator*> g_yield_hook_stack;
+// Issue #6197: the yield-hook stack lives in fiber_ctx::Context so a
+// fiber stolen onto another worker carries its bindings (and unbind
+// removes only from its own context). Plain threads use the cached
+// thread fallback Context. No heap allocation on the bind path.
+inline aura::core::fiber_ctx::SmallStack<void, 4>& yield_hook_stack() noexcept {
+    return aura::core::fiber_ctx::active().yield_hook_stack;
+}
 // Issue #456: per-thread pointer to the active Evaluator
 // for observability primitives. Set by CompilerService
 // ctor and used by (query :mutation-impact) /
@@ -1480,11 +1482,10 @@ std::uint64_t Evaluator::parallel_task_cone_mask() noexcept {
 // non-module header that the module interface cannot include.
 //
 void Evaluator::bind_yield_hook_evaluator() {
-    // Issue #1403: push onto thread-local stack. Trampolines
-    // read the top of stack via yield_hook_evaluator(). RAII
-    // pairing with unbind_yield_hook_evaluator() keeps the stack
-    // LIFO.
-    g_yield_hook_stack.push_back(this);
+    // Issue #1403/#6197: push onto the running fiber's inline stack.
+    // RAII pairing with unbind_yield_hook_evaluator() keeps it LIFO
+    // and follows the fiber across worker migration.
+    (void)yield_hook_stack().push(static_cast<void*>(this));
 }
 // Issue #456: per-thread query-evaluator accessors.
 void Evaluator::set_query_evaluator(Evaluator* ev) noexcept {
@@ -1788,25 +1789,15 @@ void Evaluator::unbind_query_evaluator() noexcept {
         expected, nullptr, std::memory_order_acq_rel, std::memory_order_acquire);
 }
 void Evaluator::unbind_yield_hook_evaluator() {
-    // Issue #1403: LIFO removal from the thread-local stack.
-    // Search from the top — the matching entry should normally
-    // be at the top of the stack (RAII pairing with bind). If
-    // an unbalanced guard happens (defensive), we still find
-    // and remove the correct entry without disturbing others.
-    for (auto it = g_yield_hook_stack.rbegin(); it != g_yield_hook_stack.rend(); ++it) {
-        if (*it == this) {
-            g_yield_hook_stack.erase((it + 1).base());
-            return;
-        }
-    }
-    // Not found — already unbound. Silently no-op (matches the
-    // existing defensive semantics: unbind_yield_hook_evaluator
-    // is idempotent under RAII use).
+    // Issue #1403/#6197: remove from the running fiber's context stack.
+    // A stolen fiber finds its own binding on the new worker; an absent
+    // entry is an idempotent no-op (RAII defensive semantics).
+    (void)yield_hook_stack().erase(static_cast<void*>(this));
 }
-// Issue #1403 + #285: yield_hook_evaluator() getter returns top
-// of the thread-local stack (or nullptr if empty).
+// Issue #1403 + #285/#6197: getter returns top of the running fiber's
+// context stack (or nullptr if empty).
 Evaluator* Evaluator::yield_hook_evaluator() noexcept {
-    return g_yield_hook_stack.empty() ? nullptr : g_yield_hook_stack.back();
+    return static_cast<Evaluator*>(yield_hook_stack().top());
 }
 void Evaluator::yield_mutation_boundary() {
     // Issue #6046: the mutate primitives call this hook while their

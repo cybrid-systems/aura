@@ -44,6 +44,55 @@ struct TregLockFrame {
     int shared_depth = 0;
 };
 
+// Issue #6197: fixed-capacity inline stack (no heap allocation on the hot
+// per-fiber execution path). Used by Context::yield_hook_stack.
+template <class T, std::size_t N> class SmallStack {
+public:
+    [[nodiscard]] bool push(T* value) noexcept {
+        if (size_ >= N)
+            return false;
+        slots_[size_++] = value;
+        return true;
+    }
+    [[nodiscard]] bool erase(T* value) noexcept {
+        for (std::size_t i = size_; i > 0; --i) {
+            if (slots_[i - 1] == value) {
+                for (std::size_t j = i - 1; j + 1 < size_; ++j)
+                    slots_[j] = slots_[j + 1];
+                --size_;
+                return true;
+            }
+        }
+        return false;
+    }
+    [[nodiscard]] T* top() const noexcept { return size_ == 0 ? nullptr : slots_[size_ - 1]; }
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+
+private:
+    T* slots_[N]{};
+    std::size_t size_ = 0;
+};
+
+// Issue #6197: nested-safe RAII save/restore slot. Stores the slot address
+// and previous value; a re-entrant inner scope restores the outer value.
+template <class T> class ScopedTlsSlot {
+public:
+    ScopedTlsSlot(T& slot, T value) noexcept
+        : slot_(&slot)
+        , previous_(slot) {
+        slot = value;
+    }
+    ~ScopedTlsSlot() noexcept { *slot_ = previous_; }
+    ScopedTlsSlot(const ScopedTlsSlot&) = delete;
+    ScopedTlsSlot& operator=(const ScopedTlsSlot&) = delete;
+    ScopedTlsSlot(ScopedTlsSlot&&) = delete;
+    ScopedTlsSlot& operator=(ScopedTlsSlot&&) = delete;
+
+private:
+    T* slot_;
+    T previous_;
+};
+
 // One execution context per fiber (or per plain thread via the fallback).
 // The field comments name the thread_local each one replaced.
 //
@@ -145,6 +194,15 @@ struct Context {
     TcoReuseState tco;
     // type_impl.cpp: recursive TypeRegistry lock stack (#4404).
     TregLockFrame treg_frames[kTregLockFrameCap];
+    // Issue #6197: per-fiber yield-hook evaluator stack (inline, no heap).
+    SmallStack<void, 4> yield_hook_stack;
+    // Issue #6197: fiber-local park/reclaim state (was thread_local).
+    void* tw_park_fiber_set = nullptr;
+    // Issue #6197: named-let stack-pointer accelerators (was thread_local).
+    const void* tls_invar_p = nullptr;
+    const void* tls_vecref_p = nullptr;
+    const void* tls_extcall_p = nullptr;
+    void* tls_extcall_counter = nullptr;
 
     // --- 4-byte aligned ---
     // macro_expansion.cpp: hygiene depth + per-expand MacroSelfEvo limits
@@ -164,6 +222,12 @@ struct Context {
     std::uint32_t file_resume_file_id = 0;
     // Issue #4717: nested try-body depth (#4456), per-body.
     int try_body_depth = 0;
+    // Issue #6197: plain park depth and named-let accelerator lengths.
+    int tw_plain_park_depth = 0;
+    int tw_park_outer_code = 0;
+    int tls_invar_n = 0;
+    int tls_vecref_n = 0;
+    int tls_extcall_n = 0;
 
     // --- 2-byte aligned ---
     // Issue #5700: package-capability frames of the running body (per
@@ -206,6 +270,10 @@ struct Context {
     // AOT table epoch on every successful mutate. A rebind sets this so that
     // commit is not a second global deopt. Consumed by the commit.
     bool rebind_skip_bridge_bump = false;
+    // Issue #6197: per-fiber plain park/reclaim flags.
+    bool tw_plain_parked = false;
+    bool tw_plain_body_parked = false;
+    bool budget_force_reclaim = false;
     // NOLINTEND(misc-non-private-member-variables-in-classes)
 };
 

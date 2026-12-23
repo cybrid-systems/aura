@@ -2472,6 +2472,13 @@ std::uint64_t Fiber::yield_while_mutation_held_total() noexcept {
 
 void Fiber::yield() {
     ::aura::observability::SdtFiberYield sdt_yield;
+    {
+        // Issue #6197: a yield must never carry named-let stack-pointer
+        // accelerator scopes across a context switch.
+        const auto& fc = aura::core::fiber_ctx::active();
+        contract_assert(fc.tls_invar_p == nullptr && fc.tls_vecref_p == nullptr &&
+                        fc.tls_extcall_p == nullptr);
+    }
     auto* wctx = g_worker_ctx;
     if (!wctx) {
         std::fprintf(stderr, "fiber: yield called with no worker context\n");
@@ -2536,6 +2543,12 @@ void Fiber::yield() {
 
 void Fiber::yield(YieldReason reason) {
     ::aura::observability::SdtFiberYield sdt_yield;
+    {
+        // Issue #6197: no named-let stack-pointer accelerator may cross yield.
+        const auto& fc = aura::core::fiber_ctx::active();
+        contract_assert(fc.tls_invar_p == nullptr && fc.tls_vecref_p == nullptr &&
+                        fc.tls_extcall_p == nullptr);
+    }
     auto* wctx = g_worker_ctx;
     if (!wctx) {
         std::fprintf(stderr, "fiber: yield called with no worker context\n");

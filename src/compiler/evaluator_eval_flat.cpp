@@ -6,6 +6,7 @@ module;
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "compiler/lock_order_audit.h"    // Issue #6046: no preempt under mutation locks
 #include "compiler/context_local.hh"      // Issue #6137: owner-bound TLS cache state
+#include "core/fiber_context.hh"          // Issue #6197: fiber-local park/reclaim state
 #include <malloc.h>                       // Issue #5733: malloc_trim after a freeing sweep
 #include <ctime>                          // Issue #5732: CPU time for the pause budget
 #include <cerrno>
@@ -1323,15 +1324,29 @@ namespace {
     thread_local TwThreadDefaultSeg t_tw_default;
     thread_local std::vector<TwRootSet*> t_tw_prev;
     thread_local bool t_tw_stw_owner = false;
-    // Issue #5274: certified plain park state of this thread (park depth so a
-    // nested blocking primitive collapses onto the outermost bracket).
-    thread_local int t_tw_plain_park_depth = 0;
-    thread_local bool t_tw_plain_parked = false;
-    thread_local bool t_tw_plain_body_parked = false;
-    // Issue #5991: a scheduler fiber blocked in a C++ wait (channel/TwPlainPark)
-    // parks its fiber-owned segment quiescent for the wait.
-    thread_local TwRootSet* t_tw_park_fiber_set = nullptr;
-    thread_local int t_tw_park_outer_code = 0;
+    // Issue #5274 / #6197: plain park state lives in fiber_ctx::Context so
+    // a fiber resumed on another worker keeps its bracket state.
+    inline int& tw_plain_park_depth() noexcept {
+        return aura::core::fiber_ctx::active().tw_plain_park_depth;
+    }
+    inline bool& tw_plain_parked() noexcept {
+        return aura::core::fiber_ctx::active().tw_plain_parked;
+    }
+    inline bool& tw_plain_body_parked() noexcept {
+        return aura::core::fiber_ctx::active().tw_plain_body_parked;
+    }
+    inline TwRootSet* tw_park_fiber_set_get() noexcept {
+        return static_cast<TwRootSet*>(aura::core::fiber_ctx::active().tw_park_fiber_set);
+    }
+    inline void tw_park_fiber_set_set(TwRootSet* set) noexcept {
+        aura::core::fiber_ctx::active().tw_park_fiber_set = set;
+    }
+    inline int& tw_park_outer_code() noexcept {
+        return aura::core::fiber_ctx::active().tw_park_outer_code;
+    }
+    inline bool& budget_force_reclaim() noexcept {
+        return aura::core::fiber_ctx::active().budget_force_reclaim;
+    }
     // Issue #5729: poll the process-global pending-reclaim flag once per this
     // many node visits. The allocation trigger still checks every node; this
     // is only the fallback path for a sibling that allocates nothing.
@@ -1344,7 +1359,6 @@ namespace {
     thread_local std::uint64_t t_gc_budget_poll_tick = 0;
     // Issue #5922: the forced full cycle below can hit the same visit
     // back-edge; do not recurse into it.
-    thread_local bool t_budget_force_reclaim = false;
     // Issue #5927: test-only injection; a bad_alloc escaping the forced
     // reclaim must leave the flag reset (the RAII guard below).
     thread_local bool t_inject_badalloc_on_reclaim = false;
@@ -1354,10 +1368,10 @@ namespace {
     // unable to force a reclaim. The destructor resets even on unwind.
     struct BudgetForceReclaimGuard {
         BudgetForceReclaimGuard() noexcept
-            : previous(t_budget_force_reclaim) {
-            t_budget_force_reclaim = true;
+            : previous(budget_force_reclaim()) {
+            budget_force_reclaim() = true;
         }
-        ~BudgetForceReclaimGuard() noexcept { t_budget_force_reclaim = previous; }
+        ~BudgetForceReclaimGuard() noexcept { budget_force_reclaim() = previous; }
         BudgetForceReclaimGuard(const BudgetForceReclaimGuard&) = delete;
         BudgetForceReclaimGuard& operator=(const BudgetForceReclaimGuard&) = delete;
         BudgetForceReclaimGuard(BudgetForceReclaimGuard&&) = delete;
@@ -2476,7 +2490,7 @@ extern "C" int aura_tw_plain_walkers_other() noexcept {
     // Issue #5274: a plain walker inside a certified park already left the
     // counter, so it must not be subtracted a second time.
     const int self_plain =
-        (t_tw_cur == nullptr && t_tw_default.walking && !t_tw_plain_parked) ? 1 : 0;
+        (t_tw_cur == nullptr && t_tw_default.walking && !tw_plain_parked()) ? 1 : 0;
     return g_tw_plain_walkers.load(std::memory_order_acquire) - self_plain;
 }
 // Issue #5274: how many plain segments were certified parked so far, and how
@@ -2503,23 +2517,23 @@ static bool tw_plain_park_disabled() noexcept {
 extern "C" int aura_tw_plain_park_begin() noexcept {
     if (tw_plain_park_disabled())
         return 0;
-    if (t_tw_plain_park_depth++ > 0)
-        return t_tw_park_outer_code; // nested wait: outermost already parked us
+    if (tw_plain_park_depth()++ > 0)
+        return tw_park_outer_code(); // nested wait: outermost already parked us
     if (t_tw_cur != nullptr) {
         // Issue #5991: certify a fiber-owned segment across a C++ wait that
         // does not touch the walker frames. Publish it quiescent so a
         // collector cross-marks it instead of waiting out the STW budget.
         TwRootSet* set = t_tw_cur;
-        t_tw_park_fiber_set = set;
+        tw_park_fiber_set_set(set);
         set->parked_epoch.store(kTwQuiescent, std::memory_order_release);
         t_tw_cur = nullptr;
-        t_tw_park_outer_code = 2;
+        tw_park_outer_code() = 2;
         return 2;
     }
     // A thread with no live frame has nothing a sweep could free.
     if (!t_tw_default.walking || t_tw_default.seg == nullptr) {
-        t_tw_plain_park_depth = 0;
-        t_tw_park_outer_code = 0;
+        tw_plain_park_depth() = 0;
+        tw_park_outer_code() = 0;
         return 0;
     }
     TwRootSet* set = t_tw_default.seg;
@@ -2530,21 +2544,21 @@ extern "C" int aura_tw_plain_park_begin() noexcept {
     // out before the owner touches the segment again.
     set->plain_parked.store(true, std::memory_order_release);
     g_tw_plain_walkers.fetch_sub(1, std::memory_order_seq_cst);
-    t_tw_plain_parked = true;
-    t_tw_plain_body_parked = aura_fiber_body_park() != 0;
+    tw_plain_parked() = true;
+    tw_plain_body_parked() = aura_fiber_body_park() != 0;
     g_tw_plain_parked_now.fetch_add(1, std::memory_order_relaxed);
     g_tw_plain_parks.fetch_add(1, std::memory_order_relaxed);
-    t_tw_park_outer_code = 1;
+    tw_park_outer_code() = 1;
     return 1;
 }
 extern "C" void aura_tw_plain_park_end(int parked) noexcept {
-    if (t_tw_plain_park_depth <= 0)
+    if (tw_plain_park_depth() <= 0)
         return;
-    if (--t_tw_plain_park_depth > 0)
+    if (--tw_plain_park_depth() > 0)
         return;
     if (parked == 2) {
-        TwRootSet* set = t_tw_park_fiber_set;
-        t_tw_park_fiber_set = nullptr;
+        TwRootSet* set = tw_park_fiber_set_get();
+        tw_park_fiber_set_set(nullptr);
         if (set != nullptr) {
             t_tw_cur = set;
             // Issue #4713 handshake: wait out a collector that observed the
@@ -2569,10 +2583,10 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
             set->resume_epoch.fetch_add(1, std::memory_order_release);
             set->dirty_since_mark.store(true, std::memory_order_release);
         }
-        t_tw_park_outer_code = 0;
+        tw_park_outer_code() = 0;
         return;
     }
-    t_tw_park_outer_code = 0;
+    tw_park_outer_code() = 0;
     if (parked == 0)
         return;
     // Become visible as an uncertified walker again BEFORE the fence: a sweep
@@ -2580,8 +2594,8 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
     // already decided to mark this segment is waited out by the body/unpark
     // half (gate_wait_held_sweep) before the marker is cleared.
     g_tw_plain_walkers.fetch_add(1, std::memory_order_seq_cst);
-    if (t_tw_plain_body_parked) {
-        t_tw_plain_body_parked = false;
+    if (tw_plain_body_parked()) {
+        tw_plain_body_parked() = false;
         aura_fiber_body_unpark();
     } else {
         aura_gc_sweep_wait_parked_walker();
@@ -2591,7 +2605,7 @@ extern "C" void aura_tw_plain_park_end(int parked) noexcept {
         t_tw_default.seg->dirty_since_mark.store(true, std::memory_order_release);
         t_tw_default.seg->plain_parked.store(false, std::memory_order_seq_cst);
     }
-    t_tw_plain_parked = false;
+    tw_plain_parked() = false;
     g_tw_plain_parked_now.fetch_sub(1, std::memory_order_relaxed);
 }
 // Issue #4713: observability — reclaims that ran with registered fiber
@@ -9168,8 +9182,7 @@ namespace {
         std::int64_t i = 0;
         double d = 0.0;
     };
-    thread_local const Invar5304* tls_invar_p = nullptr;
-    thread_local int tls_invar_n = 0;
+    // Issue #6197: accelerator state lives in fiber_ctx::Context.
     // #5304: (vector-ref v <index>) where v is not a named-let parameter.
     // The slot is this call's vector. The index is evaluated every step, so
     // (vector-ref c i) and (vector-ref c (- i 1)) stay on the integer loop.
@@ -9181,22 +9194,25 @@ namespace {
         std::uint64_t slot = 0;
         bool elem_float = false;
     };
-    thread_local const VecRef5304* tls_vecref_p = nullptr;
-    thread_local int tls_vecref_n = 0;
+    // Issue #6197: accelerator state lives in fiber_ctx::Context.
     // collect_free_int failed on a call that will not become a site. Latch
     // that shape. A free-var miss stays unlatched (#5297).
     thread_local bool tls_structural_miss = false;
     const Invar5304* find_invar(aura::ast::NodeId node) noexcept {
-        for (int i = 0; i < tls_invar_n; ++i) {
-            if (tls_invar_p[i].call == node)
-                return &tls_invar_p[i];
+        const auto& ctx = aura::core::fiber_ctx::active();
+        const auto* invar = static_cast<const Invar5304*>(ctx.tls_invar_p);
+        for (int i = 0; i < ctx.tls_invar_n; ++i) {
+            if (invar[i].call == node)
+                return &invar[i];
         }
         return nullptr;
     }
     const VecRef5304* find_vecref(aura::ast::NodeId node) noexcept {
-        for (int i = 0; i < tls_vecref_n; ++i) {
-            if (tls_vecref_p[i].call == node)
-                return &tls_vecref_p[i];
+        const auto& ctx = aura::core::fiber_ctx::active();
+        const auto* vecref = static_cast<const VecRef5304*>(ctx.tls_vecref_p);
+        for (int i = 0; i < ctx.tls_vecref_n; ++i) {
+            if (vecref[i].call == node)
+                return &vecref[i];
         }
         return nullptr;
     }
@@ -9213,14 +9229,13 @@ namespace {
         int nargs = 0;
         std::array<aura::ast::NodeId, 4> args{};
     };
-    thread_local const ExtCall5699* tls_extcall_p = nullptr;
-    thread_local int tls_extcall_n = 0;
-    // closure_ffi_calls for the in-place calls (apply_closure bumps it too).
-    thread_local std::atomic<std::uint64_t>* tls_extcall_counter = nullptr;
+    // Issue #6197: accelerator state lives in fiber_ctx::Context.
     const ExtCall5699* find_extcall(aura::ast::NodeId node) noexcept {
-        for (int i = 0; i < tls_extcall_n; ++i) {
-            if (tls_extcall_p[i].call == node)
-                return &tls_extcall_p[i];
+        const auto& ctx = aura::core::fiber_ctx::active();
+        const auto* extcall = static_cast<const ExtCall5699*>(ctx.tls_extcall_p);
+        for (int i = 0; i < ctx.tls_extcall_n; ++i) {
+            if (extcall[i].call == node)
+                return &extcall[i];
         }
         return nullptr;
     }
@@ -9628,8 +9643,9 @@ namespace {
         const EvalValue result{raw};
         if (!types::is_int(result))
             return false;
-        if (tls_extcall_counter != nullptr)
-            tls_extcall_counter->fetch_add(1, std::memory_order_relaxed);
+        if (auto* counter = static_cast<std::atomic<std::uint64_t>*>(
+                aura::core::fiber_ctx::active().tls_extcall_counter))
+            counter->fetch_add(1, std::memory_order_relaxed);
         out = types::as_int(result);
         return true;
     }
@@ -10576,42 +10592,39 @@ namespace {
         return call;
     }
     struct ExtScope5699 {
-        ExtScope5699(const ExtCall5699* p, int n, std::atomic<std::uint64_t>* counter) noexcept {
-            tls_extcall_p = p;
-            tls_extcall_n = n;
-            tls_extcall_counter = counter;
-        }
-        ~ExtScope5699() {
-            tls_extcall_p = nullptr;
-            tls_extcall_n = 0;
-            tls_extcall_counter = nullptr;
-        }
+        ExtScope5699(const ExtCall5699* p, int n, std::atomic<std::uint64_t>* counter) noexcept
+            : p_(aura::core::fiber_ctx::active().tls_extcall_p, p)
+            , n_(aura::core::fiber_ctx::active().tls_extcall_n, n)
+            , counter_(aura::core::fiber_ctx::active().tls_extcall_counter, counter) {}
         ExtScope5699(const ExtScope5699&) = delete;
         ExtScope5699& operator=(const ExtScope5699&) = delete;
+
+    private:
+        aura::core::fiber_ctx::ScopedTlsSlot<const void*> p_;
+        aura::core::fiber_ctx::ScopedTlsSlot<int> n_;
+        aura::core::fiber_ctx::ScopedTlsSlot<void*> counter_;
     };
     struct InvarScope5304 {
-        InvarScope5304(const Invar5304* p, int n) noexcept {
-            tls_invar_p = p;
-            tls_invar_n = n;
-        }
-        ~InvarScope5304() {
-            tls_invar_p = nullptr;
-            tls_invar_n = 0;
-        }
+        InvarScope5304(const Invar5304* p, int n) noexcept
+            : p_(aura::core::fiber_ctx::active().tls_invar_p, p)
+            , n_(aura::core::fiber_ctx::active().tls_invar_n, n) {}
         InvarScope5304(const InvarScope5304&) = delete;
         InvarScope5304& operator=(const InvarScope5304&) = delete;
+
+    private:
+        aura::core::fiber_ctx::ScopedTlsSlot<const void*> p_;
+        aura::core::fiber_ctx::ScopedTlsSlot<int> n_;
     };
     struct VecScope5304 {
-        VecScope5304(const VecRef5304* p, int n) noexcept {
-            tls_vecref_p = p;
-            tls_vecref_n = n;
-        }
-        ~VecScope5304() {
-            tls_vecref_p = nullptr;
-            tls_vecref_n = 0;
-        }
+        VecScope5304(const VecRef5304* p, int n) noexcept
+            : p_(aura::core::fiber_ctx::active().tls_vecref_p, p)
+            , n_(aura::core::fiber_ctx::active().tls_vecref_n, n) {}
         VecScope5304(const VecScope5304&) = delete;
         VecScope5304& operator=(const VecScope5304&) = delete;
+
+    private:
+        aura::core::fiber_ctx::ScopedTlsSlot<const void*> p_;
+        aura::core::fiber_ctx::ScopedTlsSlot<int> n_;
     };
     // #5066: once a named-let body is an integer compare whose arms are a
     // result (param or literal) and `(self <int-args>...)`, in either order,
@@ -18406,7 +18419,7 @@ void Evaluator::force_reclaim_on_budget_exceeded(std::uint64_t budget_bytes,
     // one chance first. A failed/stood-down cycle still latches, so a
     // genuinely live set remains fail-closed.
     std::uint64_t final_rss = aura_rss;
-    if (!gc_heap_budget_exceeded_.load(std::memory_order_relaxed) && !t_budget_force_reclaim &&
+    if (!gc_heap_budget_exceeded_.load(std::memory_order_relaxed) && !budget_force_reclaim() &&
         !t_tw_blocked_wait_collect) {
         // Issue #5927: RAII, so a bad_alloc from the reclaim does not leave
         // this thread permanently unable to force the next one.
@@ -18446,7 +18459,7 @@ void Evaluator::run_budget_force_reclaim_for_test(std::uint64_t budget_bytes,
     force_reclaim_on_budget_exceeded(budget_bytes, aura_rss);
 }
 bool Evaluator::tw_budget_force_reclaim_probe_for_test() const noexcept {
-    return t_budget_force_reclaim;
+    return budget_force_reclaim();
 }
 void Evaluator::arm_reclaim_badalloc_for_test() noexcept {
     t_inject_badalloc_on_reclaim = true;

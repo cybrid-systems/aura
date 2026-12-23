@@ -822,6 +822,75 @@ static void ac4716_fiber_execution_context() {
     std::println("\n=== Results: {} passed, {} failed ===", g_passed - passed0, g_failed - failed0);
 }
 
+// Issue #6197: yield-hook evaluator stack + named-let/park state live in the
+// fiber Context, follow worker migration, and nested scopes save/restore.
+static void ac6197_fiber_local_runtime_state() {
+    std::println("\n=== Issue #6197: fiber-local yield hook + accelerator/park state ===");
+    namespace fc = aura::core::fiber_ctx;
+    const auto passed0 = g_passed;
+    const auto failed0 = g_failed;
+    auto* ctx_a = fc::aura_fiber_ctx_create(61971);
+    auto* ctx_b = fc::aura_fiber_ctx_create(61972);
+    CHECK(ctx_a != nullptr && ctx_b != nullptr, "6197: contexts created");
+    fc::aura_fiber_ctx_attach(ctx_a);
+    CompilerService cs;
+    auto* ev = &cs.evaluator();
+    ev->bind_yield_hook_evaluator();
+    CHECK(aura::compiler::Evaluator::yield_hook_evaluator() == ev,
+          "6197: bound evaluator is visible on owning context");
+    (void)fc::aura_fiber_ctx_detach();
+    std::thread thief([&]() {
+        fc::aura_fiber_ctx_attach(ctx_a);
+        CHECK(aura::compiler::Evaluator::yield_hook_evaluator() == ev,
+              "6197: stolen fiber context carries its evaluator binding");
+        ev->unbind_yield_hook_evaluator();
+        CHECK(aura::compiler::Evaluator::yield_hook_evaluator() == nullptr,
+              "6197: unbind on thief worker removes the binding");
+        (void)fc::aura_fiber_ctx_detach();
+    });
+    thief.join();
+    fc::aura_fiber_ctx_attach(ctx_a);
+    CHECK(aura::compiler::Evaluator::yield_hook_evaluator() == nullptr,
+          "6197: no stale evaluator remains in context after cross-worker unbind");
+    (void)fc::aura_fiber_ctx_detach();
+
+    // Nested ScopedTlsSlot save/restore + sibling context isolation.
+    int token_a = 1;
+    int token_b = 2;
+    fc::aura_fiber_ctx_attach(ctx_a);
+    {
+        fc::ScopedTlsSlot<const void*> outer(fc::active().tls_invar_p, &token_a);
+        CHECK(fc::active().tls_invar_p == &token_a, "6197: outer accelerator slot set");
+        {
+            fc::ScopedTlsSlot<const void*> inner(fc::active().tls_invar_p, &token_b);
+            CHECK(fc::active().tls_invar_p == &token_b, "6197: inner accelerator slot set");
+            fc::aura_fiber_ctx_attach(ctx_b);
+            CHECK(fc::active().tls_invar_p == nullptr,
+                  "6197: sibling context sees no accelerator pointer");
+            (void)fc::aura_fiber_ctx_detach();
+            CHECK(fc::active().tls_invar_p == &token_b, "6197: nested restore keeps inner");
+        }
+        CHECK(fc::active().tls_invar_p == &token_a, "6197: inner dtor restores outer prev");
+    }
+    CHECK(fc::active().tls_invar_p == nullptr, "6197: outer dtor restores null");
+    fc::active().tw_plain_park_depth = 2;
+    fc::active().tw_plain_parked = true;
+    fc::active().budget_force_reclaim = true;
+    fc::aura_fiber_ctx_attach(ctx_b);
+    CHECK(fc::active().tw_plain_park_depth == 0 && !fc::active().tw_plain_parked &&
+              !fc::active().budget_force_reclaim,
+          "6197: sibling context starts with clean park/reclaim state");
+    (void)fc::aura_fiber_ctx_detach();
+    CHECK(fc::active().tw_plain_park_depth == 2 && fc::active().tw_plain_parked &&
+              fc::active().budget_force_reclaim,
+          "6197: park/reclaim state stays with origin context");
+    (void)fc::aura_fiber_ctx_detach();
+    fc::aura_fiber_ctx_destroy(ctx_a);
+    fc::aura_fiber_ctx_destroy(ctx_b);
+    std::println("\n=== #6197 results: {} passed, {} failed ===", g_passed - passed0,
+                 g_failed - failed0);
+}
+
 } // namespace
 
 int main() {
@@ -837,6 +906,7 @@ int main() {
     ac3341_per_fiber_last_limit_reason();
     ac3575_fiber_hygiene_map_cap();
     ac4716_fiber_execution_context();
+    ac6197_fiber_local_runtime_state();
     if (g_failed)
         return 1;
     std::println("macro fiber hygiene (#2097 + #2174 + #2241 + #2243 + #3341 + #3575): OK ({} "
