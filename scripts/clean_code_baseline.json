@@ -73,7 +73,7 @@
     },
     "src/compiler": {
       "files": 316,
-      "lines": 443828,
+      "lines": 443437,
       "magic_numbers": 1823,
       "long_functions": 89,
       "many_params": 77,
@@ -172,7 +172,7 @@
     },
     "src/repl": {
       "files": 1,
-      "lines": 1881,
+      "lines": 1822,
       "magic_numbers": 7,
       "long_functions": 0,
       "many_params": 0,
@@ -801,7 +801,7 @@
       "long_functions": 0,
       "many_params": 5,
       "deep_nesting": 1,
-      "lines": 25605,
+      "lines": 25214,
       "large_files": 1
     },
     "src/compiler/evaluator_ctor.cpp": {
@@ -2404,12 +2404,12 @@
       "lines": 1746,
       "large_files": 1
     },
-    "src/repl/repl.cppm": {
+    "src/repl/repl.ixx": {
       "magic_numbers": 7,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1881,
+      "lines": 1822,
       "large_files": 1
     },
     "src/serve/fiber.cpp": {

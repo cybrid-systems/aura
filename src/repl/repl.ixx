@@ -21,23 +21,18 @@ module;
 #include <unistd.h>
 #include "../compiler/eval_budget.h"
 #include "../linenoise/linenoise.h"
-
 #ifndef AURA_BUILD_VERSION
 #define AURA_BUILD_VERSION "dev"
 #endif
-
 #include "core/runtime_config.hh"
 #include "compiler/module_search.hh" // #5261: one std/ scan for Tab and the LSP
 export module aura.repl;
-
 import std;
 import aura.compiler.service;
 import aura.compiler.evaluator;
 import aura.compiler.value;
 import aura.diag;
-
 export namespace aura {
-
 // Issue #5039: a phrase is still open while a ( / [ or a string is
 // unterminated. Comments (`;` to end of line and `#| … |#`) and character
 // literals (`#\x`) are skipped, so a paren inside them does not count.
@@ -87,7 +82,6 @@ bool repl_phrase_incomplete(std::string_view src) {
     }
     return in_string || depth > 0;
 }
-
 // Issue #5043: the pipe face answers one evaluation with one record, so a
 // driver can tell a successful define from a failed form. The record is
 // text (not an evaluated hash): strings are escaped.
@@ -110,7 +104,6 @@ std::string repl_record_escape(std::string_view s) {
     }
     return out;
 }
-
 // Issue #5043: the top-level names this phrase defines or rebinds.
 std::vector<std::string> repl_defined_names(std::string_view src) {
     std::vector<std::string> out;
@@ -232,7 +225,6 @@ std::vector<std::string> repl_defined_names(std::string_view src) {
     }
     return out;
 }
-
 class Repl {
 public:
     explicit Repl(aura::compiler::CompilerService& cs)
@@ -261,7 +253,6 @@ public:
         });
         linenoiseSetFreeHintsCallback([](void* p) { std::free(p); });
     }
-
     ~Repl() {
         if (!history_path_.empty())
             linenoiseHistorySave(history_path_.c_str());
@@ -271,7 +262,6 @@ public:
     Repl& operator=(const Repl&) = delete;
     Repl(Repl&&) = delete;
     Repl& operator=(Repl&&) = delete;
-
     // Issue #5044: ask the model for one definition and feed it to :propose.
     void ask_(const std::string& prompt) {
         const auto name = focus_ ? focus_ : last_src_name_;
@@ -333,7 +323,6 @@ public:
             std::fprintf(stdout, "%s\n", candidate.c_str());
         propose_(*name + " " + candidate, &candidate);
     }
-
     // Issue #5045: one value carrying what the next round needs.
     std::string context_line_() {
         const auto name = focus_ ? focus_ : last_src_name_;
@@ -365,7 +354,6 @@ public:
         out += "))";
         return out;
     }
-
     // Issue #5047: walk the focus name's worldline one step back or forward.
     void undo_redo_(const std::string& arg, int dir) {
         const auto name = arg.empty() ? focus_name_() : std::optional<std::string>(arg);
@@ -423,7 +411,6 @@ public:
         }
         std::fflush(stdout);
     }
-
     // Issue #5047: show one step's source without installing it.
     void at_(const std::string& arg) {
         const auto name = focus_name_();
@@ -458,7 +445,6 @@ public:
         }
         std::fflush(stdout);
     }
-
     // Issue #5046: one rewrite prints a four-line block: the name, the live
     // source before, the candidate after, and the decision.
     void print_diff_(const std::string& name, const std::string& before, const std::string& after,
@@ -468,7 +454,6 @@ public:
                      after.empty() ? "(no-workspace)" : after.c_str(), decision,
                      file_only ? " file" : "");
     }
-
     // Issue #5042: the live workspace text, and one definition out of it.
     std::string workspace_source_() {
         std::string shown;
@@ -492,7 +477,6 @@ public:
         }
         return out;
     }
-
     std::string live_source_of_(const std::string& name) {
         const std::string src = workspace_source_();
         if (src.empty())
@@ -503,20 +487,17 @@ public:
         }
         return {};
     }
-
     bool in_workspace_(const std::string& name) {
         std::string node;
         eval_quiet_("(qr:find-define " + quote_(name) + ")", &node);
         return !node.empty();
     }
-
     static std::string quote_name_(const std::string& name) {
         std::string out = "\"";
         out += repl_record_escape(name);
         out += '"';
         return out;
     }
-
     // Issue #5042: snapshot -> rebind -> eval + gate -> KEEP, else restore.
     bool propose_(const std::string& arg, const std::string* candidate = nullptr) {
         const auto sp = arg.find_first_of(" \t");
@@ -637,19 +618,16 @@ public:
         std::fflush(stdout);
         return ok;
     }
-
     // Issue #5048: the prompt names the definition in focus and its step.
     std::string prompt_() const {
         if (!focus_)
             return "> ";
         return *focus_ + " " + std::to_string(steps_for_(*focus_)) + "> ";
     }
-
     int steps_for_(const std::string& name) const {
         const auto hit = focus_steps_.find(name);
         return hit == focus_steps_.end() ? 0 : hit->second;
     }
-
     // Issue #5047: append the post-decision source, dropping any redo tail.
     void worldline_push_(const std::string& name, const std::string& before,
                          const std::string& after) {
@@ -662,7 +640,6 @@ public:
         line.push_back(after);
         wl_pos_[name] = line.size() - 1;
     }
-
     // Install a stored step's text the same way a proposal installs a
     // candidate: rebind on the workspace, otherwise evaluate the define.
     std::string apply_source_(const std::string& name, const std::string& text) {
@@ -689,10 +666,8 @@ public:
         }
         return eval_quiet_(def->second.src);
     }
-
     // The name a command means when it is given without one.
     std::optional<std::string> focus_name_() const { return focus_; }
-
     // Issue #5040: Tab candidates for the word at `pos`. Candidates are
     // whole replacement lines (linenoise swaps the buffer for one), so the
     // word at the cursor is replaced and the rest of the line stays.
@@ -743,7 +718,6 @@ public:
         out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     }
-
     static bool in_require_string_(std::string_view buf, std::size_t pos) {
         int quotes = 0;
         std::size_t open = 0;
@@ -764,7 +738,6 @@ public:
             head.remove_suffix(1);
         return head.ends_with("(require");
     }
-
     // #5261: the scan itself lives in module_search.hh so the language
     // server's require completion lists exactly these modules.
     std::vector<std::string> std_modules_() const {
@@ -775,7 +748,6 @@ public:
         }
         return out;
     }
-
     // Names installed by a required module: read the module's own file and
     // take its top-level (export …) form. Cached per module.
     std::vector<std::string> module_exports_(const std::string& mod) {
@@ -818,7 +790,6 @@ public:
         export_cache_[mod] = out;
         return out;
     }
-
     const std::vector<std::string>& exports_() {
         std::vector<std::string> mods{"list", "string", "hash", "math"};
         for (const auto& m : required_mods_)
@@ -840,7 +811,6 @@ public:
                              exports_cache_.end());
         return exports_cache_;
     }
-
     // The modules this session loaded through (require "std/X" ...).
     void note_requires_(std::string_view code) {
         std::size_t p = 0;
@@ -863,7 +833,6 @@ public:
             }
         }
     }
-
     // Issue #5038: a grey hint for the word being typed at the end of the
     // buffer: the primitive's arity, else the binding's type. Cached per
     // word so a keystroke does not re-run the checker for the same text.
@@ -904,7 +873,6 @@ public:
         hint_cache_[word] = hint;
         return hint.empty() ? nullptr : ::strdup(hint.c_str());
     }
-
     // Issue #5043: the type the checker reports for this phrase, or
     // "unknown" when it cannot give one. No new inference here.
     std::string type_of_(std::string_view code) {
@@ -923,7 +891,6 @@ public:
             return "unknown";
         return t;
     }
-
     template <class R> void print_record_(const std::string& code, const R& r) {
         std::string wrote = "(";
         // #5239: a parse/eval failure wrote nothing. The old record listed
@@ -995,7 +962,6 @@ public:
         std::fprintf(stdout, "%s\n", rec.c_str());
         std::fflush(stdout);
     }
-
     void eval_and_print_(const std::string& line) {
         note_requires_(line);
         auto r = cs_.eval(line);
@@ -1058,11 +1024,9 @@ public:
             std::fflush(stdout);
         }
     }
-
     void run() {
         const bool is_tty = ::isatty(STDIN_FILENO) != 0;
         pipe_mode_ = !is_tty; // Issue #5043
-
         // Issue #2292 / lyapunov-fact: pipe-mode drivers send forms one line
         // at a time over a long-lived subprocess PIPE. linenoise's non-TTY
         // path hangs on such pipes (no response, no prompt). Use plain
@@ -1082,21 +1046,18 @@ public:
             }
             return;
         }
-
         const char* home = std::getenv("HOME");
         if (!home)
             home = ".";
         history_path_ = std::string(home) + "/.config/aura/history";
         std::filesystem::create_directories(std::filesystem::path(history_path_).parent_path());
         linenoiseHistoryLoad(history_path_.c_str());
-
         // Issue #5036: the banner carries the same version token as
         // `aura --version` and the same tagline as `aura --help`. The old
         // hand-written "v0.2" never moved with AURA_BUILD_VERSION.
         std::fprintf(stdout, "aura %s \u2014 an AI-native Lisp\n", AURA_BUILD_VERSION);
         std::fprintf(stdout, "  (quit) to exit, Ctrl+D for EOF, :help for REPL commands\n");
         std::fflush(stdout);
-
         // Issue #5039: keep reading while the phrase is open, with a `..`
         // prompt, and evaluate the joined lines once. Ctrl-C (errno EAGAIN)
         // drops the open phrase; Ctrl-D keeps its end-of-file meaning.
@@ -1112,10 +1073,8 @@ public:
                 }
                 break;
             }
-
             std::string line(raw);
             std::free(raw);
-
             if (pending.empty() && (line == "(quit)" || line == "(exit)"))
                 break;
             if (pending.empty() && line.empty())
@@ -1125,7 +1084,6 @@ public:
                 command_(line);
                 continue;
             }
-
             pending += line;
             pending += '\n';
             if (repl_phrase_incomplete(pending))
@@ -1140,8 +1098,6 @@ public:
         std::fprintf(stdout, "\n");
         std::fflush(stdout);
     }
-
-
     // ── Issue #4911: hot reload + worldline commands ─────────────────────
     // `:load FILE` evaluates every top-level form and remembers each define's
     // text; `:reload [FILE]` re-reads it and only touches defines whose text
@@ -1159,7 +1115,6 @@ public:
         bool is_fn = false;
         std::string src; // the define form as written (re-evaluated on redefine)
     };
-
     // Split source into balanced top-level forms (strings, ; and #| |#
     // comments, and #\x character literals are skipped).
     static std::vector<Form> split_forms(std::string_view src) {
@@ -1221,7 +1176,6 @@ public:
             out.push_back({std::string(src.substr(start)), start_line});
         return out;
     }
-
     // Collapse whitespace outside strings so re-indenting is not a "change".
     static std::string normalize(std::string_view s) {
         std::string out;
@@ -1259,7 +1213,6 @@ public:
         }
         return out;
     }
-
     // Skip whitespace/comments; return index of next token start.
     static std::size_t skip_ws(std::string_view s, std::size_t i) {
         while (i < s.size()) {
@@ -1303,7 +1256,6 @@ public:
             ++i;
         return i;
     }
-
     // (define name expr) / (define (name . params) body…) → name + rebind value.
     static std::optional<std::pair<std::string, Def>> parse_define(const Form& f) {
         std::string_view s = f.text;
@@ -1348,7 +1300,6 @@ public:
             return std::nullopt;
         return std::pair{std::move(name), std::move(d)};
     }
-
     static std::string quote_(std::string_view s) {
         std::string out = "\"";
         for (char c : s) {
@@ -1362,7 +1313,6 @@ public:
         }
         return out + "\"";
     }
-
     // Evaluate without printing; returns "" on success, else the error text.
     // Issue #5241: `refused` reports the structured kind of a sandbox /
     // mutation refusal, so callers do not classify the displayed text.
@@ -1394,7 +1344,6 @@ public:
             v, cs_.evaluator().primitives().string_heap(), cs_.evaluator().pairs(), 0,
             &cs_.evaluator().primitives(), cs_.evaluator().keyword_table());
     }
-
     static std::optional<std::string> slurp_(const std::string& path) {
         std::FILE* f = std::fopen(path.c_str(), "rb");
         if (!f)
@@ -1406,13 +1355,11 @@ public:
         std::fclose(f);
         return s;
     }
-
     static std::string canon_(const std::string& p) {
         std::error_code ec;
         auto c = std::filesystem::weakly_canonical(p, ec);
         return ec ? p : c.string();
     }
-
     // Record (without evaluating) the defines of every file `file` requires,
     // so `:reload lib.aura` on a module that was loaded through (require …)
     // diffs against what is live and rebinds only the changed defines.
@@ -1491,7 +1438,6 @@ public:
         std::fflush(stderr);
         return ok;
     }
-
     // Replace the live binding of an existing define `name` with `def`.
     // Procedures go through mutate:rebind (every other live binding, e.g.
     // generated data, stays). A define that is not a live workspace node
@@ -1528,7 +1474,6 @@ public:
         redefined = err.empty();
         return err;
     }
-
     // `:reload [FILE]` — rebind changed defines, add new ones, keep the rest.
     bool reload(std::string path) {
         path = path.empty() ? last_file_ : canon_(path);
@@ -1644,7 +1589,6 @@ private:
         }
         std::fflush(stdout);
     }
-
     void history_() {
         for (std::size_t i = 0; i < events_.size(); ++i)
             std::fprintf(stdout, "#%zu %s\n", i + 1, events_[i].c_str());
@@ -1669,7 +1613,6 @@ private:
                          sn.label.c_str(), sn.defs.size());
         std::fflush(stdout);
     }
-
     void command_(const std::string& line) {
         std::string_view rest = line;
         const auto sp = rest.find_first_of(" \t");
@@ -1837,7 +1780,6 @@ private:
         std::fflush(stdout);
         std::fflush(stderr);
     }
-
     std::string last_file_;
     std::unordered_map<std::string, Def> defs_;
     std::vector<std::string> def_order_;
@@ -1877,5 +1819,4 @@ private:
     std::vector<std::string> exports_cache_;                                 // Issue #5040
     static inline Repl* g_repl_ = nullptr;
 };
-
 } // namespace aura

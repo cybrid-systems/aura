@@ -2,7 +2,7 @@
 
 # C++ Modules (generated)
 
-**58** `export module` declarations in `src/**/*.ixx`.
+**59** `export module` declarations in `src/**/*.ixx`.
 
 | Module | File |
 |--------|------|
@@ -63,4 +63,5 @@
 | `aura.parser.lexer` | `src/parser/lexer.ixx` |
 | `aura.parser.parser` | `src/parser/parser.ixx` |
 | `aura.reflect` | `src/reflect/reflect.ixx` |
+| `aura.repl` | `src/repl/repl.ixx` |
 | `aura.test.strategy` | `src/test/test_strategy.ixx` |

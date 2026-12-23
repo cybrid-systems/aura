@@ -86,7 +86,7 @@ set(AURA_CXX_MODULE_COMPILER
 
 # Wire the common CXX module FILE_SET onto TARGET.
 # Optional flags:
-#   WITH_REPL          — include src/repl/repl.cppm (main aura binary)
+#   WITH_REPL          — include src/repl/repl.ixx (main aura binary)
 #   WITH_REFLECT       — include src/reflect/reflect.ixx (issue tests)
 #   WITH_TYPE_CONCEPTS — include src/compiler/type_concepts.ixx (issue tests)
 #   WITH_TEST_STRATEGY — include src/test/test_strategy.ixx (#1887; issue tests)
@@ -96,7 +96,7 @@ function(aura_target_cxx_modules TARGET)
 
     set(_module_files ${AURA_CXX_MODULE_CORE} ${AURA_CXX_MODULE_COMPILER})
     if(ARG_WITH_REPL)
-        list(APPEND _module_files src/repl/repl.cppm)
+        list(APPEND _module_files src/repl/repl.ixx)
     endif()
     if(ARG_WITH_REFLECT)
         list(APPEND _module_files src/reflect/reflect.ixx)

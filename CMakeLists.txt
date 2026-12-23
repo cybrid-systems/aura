@@ -335,7 +335,7 @@ set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 # main.cpp and service.ixx include the build-time generated SHA header.
 # Issue #5036: the REPL banner prints the same version token as
 # `aura --version`, so the REPL TU needs the same definition.
-set_property(SOURCE src/repl/repl.cppm APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE src/repl/repl.ixx APPEND PROPERTY COMPILE_DEFINITIONS
     "AURA_BUILD_VERSION=\"${AURA_BUILD_VERSION}\"")
 
 aura_target_cxx_modules(aura WITH_REPL)

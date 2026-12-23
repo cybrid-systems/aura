@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Aura — 统一构建/测试入口
-
 Usage:
   ./build.py [--sanitizer=asan|ubsan|tsan] build    # CMake 构建 (sanitizer-插桩)
   ./build.py [--sanitizer=asan|ubsan|tsan] test [tier|suite]  # 运行测试（默认 ci）
@@ -42,7 +41,6 @@ Usage:
   ./build.py catch-silent-swallow  # catch(...) SILENCE-PRIM audit --strict（#1669）
   ./build.py aot-env-linear-stamp  # AOT mangle (0,0) env/linear stamp fence（#2091/#2168）
   ./build.py repro [--verify]  # 可复现 Release 构建（#675）
-
   ./build.py sbom [--version=V] # CycloneDX SBOM 生成（#675）
   ./build.py security          # 依赖/文件系统漏洞扫描（#675）
   ./build.py bench [--strict]  # Benchmark 基线 + 回归检测（#1569 SLO gate）
@@ -57,7 +55,6 @@ Usage:
   #          residual still-running==0) via AURA_CHAOS_PR_GATE=1 (not FULL/SOAK)
   #   #2931: ./build.py chaos-steal-gc-nightly-2931 — steal×mutate×GC×mailbox
   #          soak hard gate (AURA_CHAOS_STEAL_GC=1 duration≥600 workers≥8)
-
 Test tiers (./build.py test [name]; default ci — see ./build.py list):
   pr          core + safety + issues-fast
   ci          core + safety + issues   (`all` is an alias of ci)
@@ -180,15 +177,13 @@ from tools.build.pgo import (  # noqa: E402
 )
 from tools.build.release import cmd_repro, cmd_sbom, cmd_security  # noqa: E402
 
+
 # ═══════════════════════════════════════════════════════════════
 # Sanitizer routing (Issue #299) — state lives in tools/build/core.py;
 # this wrapper re-binds the names commands here read (BUILD/AURA/TEST_BIN).
 # ═══════════════════════════════════════════════════════════════
-
-
 def _apply_sanitizer(name: str) -> None:
     """Route BUILD/AURA/TEST_BIN through the sanitizer-specific build dir.
-
     The state lives in tools/build/core.py (#5246); re-bind this module's
     names so the commands that still live here read the same paths.
     """
@@ -200,8 +195,6 @@ def _apply_sanitizer(name: str) -> None:
 # ═══════════════════════════════════════════════════════════════
 # Docs (code-generated)
 # ═══════════════════════════════════════════════════════════════
-
-
 def _cpp_source_files():
     """Same filter as .github/workflows/ci.yml clang-format step."""
     exts = {".cpp", ".ixx", ".hh", ".h"}
@@ -218,7 +211,6 @@ def _cpp_source_files():
 
 def cmd_format():
     """clang-format check/fix for C++ under src/ + tests/ (CI parity).
-
     Pass --changed (or AURA_FORMAT_CHANGED=1) to only touch files in the
     git diff — used by pre-push fast gate.
     """
@@ -261,7 +253,6 @@ def cmd_format():
 
 def cmd_lint():
     """Ruff lint + format check + (optional) sequential coverage scripts.
-
     Under ./build.py gate the sequential coverage chain is skipped
     (AURA_LINT_SKIP_COVERAGE=1) and scripts/coverage/run_checks.py runs
     the same check_*.py set in parallel with cascade suppression.
@@ -309,13 +300,9 @@ def cmd_lint():
 # The gate module owns the ordered step table; hand it the two commands that
 # still live here (a module import back into build.py would be circular).
 _gate.set_commands(lint=cmd_lint, format_cmd=cmd_format)
-
-
 # ═══════════════════════════════════════════════════════════════
 # Build
 # ═══════════════════════════════════════════════════════════════
-
-
 # Issue #5447: tests must not inherit the operator's llm-api-key from the
 # default secret store. An empty 0700 directory keeps `std/llm` on the
 # no-key path even on a machine that has configured the store.
@@ -331,7 +318,6 @@ _TEST_XDG_RUNTIME = tempfile.mkdtemp(prefix="aura-test-xdg-")
 
 def _aura_test_env(extra: dict | None = None) -> dict:
     """Env for spawning `./build/aura` under CI / local harnesses.
-
     Issue #2053 / #2213: `main()` always calls
     `apply_production_security_defaults()` (Restricted sandbox, Forbidden
     tree-walker fallback, Full TypedMutationAudit). Integration suites
@@ -339,7 +325,6 @@ def _aura_test_env(extra: dict | None = None) -> dict:
     to `AURA_SANDBOX=off` so Soft pipeline + Soft audit remain ergonomic —
     otherwise tree-walker-forbidden + MacroSelfEvo grant denials mass-fail
     under production defaults.
-
     Issue #3627: AURA_SANDBOX=off no longer selects the walker on the
     pack — the pipeline face is its own axis now (AURA_PIPELINE_STRICT).
     These suites exercise walker-side interpreter features by design, so
@@ -347,7 +332,6 @@ def _aura_test_env(extra: dict | None = None) -> dict:
     strict production face is covered by
     tests/compiler/test_pack_pipeline_strict.cpp. Same rationale as the
     ci/p0 module pin.
-
     Explicit `AURA_SANDBOX` / `AURA_PIPELINE_STRICT` in the caller
     environment always wins (canary / intentional prod-like runs). Does
     **not** mutate global `os.environ` so C++ unit tests that unsetenv +
@@ -405,7 +389,6 @@ def _cmake_configure_args() -> list[str]:
             args.append(f"-DCMAKE_BUILD_TYPE={build_type_override}")
         cxxflags_extra.append(cxxflags)
         ldflags_extra.append(ldflags)
-
     # Issue #873/#874 Phase 1: mold (or lld) for much faster linking of
     # 100+ issue-test binaries. Default ON when the tool works with the
     # current GCC; set AURA_USE_MOLD=0 to force classic ld.bfd.
@@ -426,20 +409,17 @@ def _cmake_configure_args() -> list[str]:
         info("linker: lld")
     else:
         info("linker: default (ld.bfd / system)")
-
     # Issue #873/#874: ccache is auto-used by cmake/aura_module_launcher.sh
     # when on PATH and CCACHE_DISABLE is unset. CI keeps CCACHE_DISABLE=1.
     if os.environ.get("CCACHE_DISABLE"):
         info("ccache: disabled (CCACHE_DISABLE set)")
     elif _tool_available("ccache"):
         info("ccache: available (module launcher will wrap compiles)")
-
     # Cap concurrent link jobs (each links huge .a + LLVM). Compiles stay
     # unbounded via ninja -j. Override with -DAURA_LINK_JOBS=N.
     link_jobs = os.environ.get("AURA_LINK_JOBS", "").strip()
     if link_jobs.isdigit() and int(link_jobs) > 0:
         args.append(f"-DAURA_LINK_JOBS={link_jobs}")
-
     if cxxflags_extra:
         args.append(f"-DCMAKE_CXX_FLAGS={' '.join(cxxflags_extra)}")
         args.append(f"-DCMAKE_C_FLAGS={' '.join(cxxflags_extra)}")
@@ -448,7 +428,6 @@ def _cmake_configure_args() -> list[str]:
         joined = " ".join(ldflags_extra)
         args.append(f"-DCMAKE_EXE_LINKER_FLAGS={joined}")
         args.append(f"-DCMAKE_SHARED_LINKER_FLAGS={joined}")
-
     # RelWithDebInfo default is -O2 -g, which bloats .o / mold RSS on the
     # issue-link farm. AURA_DEBUG_LEVEL=0..3 replaces -g with -gN. Skip
     # sanitizer trees — they need fuller frames for asan/ubsan traces.
@@ -470,7 +449,6 @@ def _cmake_build_cmd(targets: list[str], nproc: int) -> list[str]:
 
 def _build_named_targets(targets: list[str], nproc: int, *, fatal: bool, retry_ice: bool = True) -> int:
     """Ninja one or more cmake targets.
-
     retry_ice: GCC 16 ealias ICE on combined FILE_SET ninja is real for
     aura/test_ir. test_concurrent isolate failures have been deterministic
     (-Werror=unused-result); retrying the same compile doubled the wait
@@ -545,7 +523,6 @@ def _issue_build_log_path() -> Path:
 
 def _issue_log_has_compile_diagnostics() -> bool:
     """True when the last ninja log has a real compiler error.
-
     Link flakes print mold/disk/SIGBUS diagnostics, not FAILED/error pairs.
     A compile error must fail the CI shard without colder retries.
     """
@@ -740,7 +717,6 @@ def _load_issue_shard_cost_map(path: Path) -> dict[str, int]:
 
 def _issue_target_weights(targets: list[str]) -> tuple[dict[str, int], str]:
     """Measured compile milliseconds, else object count.
-
     Missing table: every target stays on object count (the pre-#5648
     weight). Table with no overlap for this list: same fallback. A target
     missing from a table that does overlap is object_weight times the
@@ -809,7 +785,6 @@ def _issue_cost_owner(output: str, wanted: set[str]) -> str | None:
 
 def _ninja_log_cost_ms(targets: list[str]) -> dict[str, int] | None:
     """Sum the last .ninja_log duration of each output, per issue target.
-
     Durations are end-start in milliseconds (ninja log v5/v7). None means
     the log is missing. Targets with no positive sample are omitted.
     """
@@ -888,7 +863,6 @@ def _merge_issue_shard_costs(base: dict[str, int], parts: list[dict[str, int]]) 
 
 def cmd_issue_shard_cost_merge() -> int:
     """Overlay shard cost JSON onto the repo table.
-
     ``build.py issue-shard-cost-merge <dir> [dest]``. dest defaults to
     scripts/ci/issue-shard-cost.json. Starts from dest when it exists, so a shard
     that uploaded nothing keeps its previous sample.
@@ -942,7 +916,6 @@ class _BuildCtx:
 
 def _begin_build() -> tuple[int, _BuildCtx | None]:
     """Configure + aura + ICE-isolated bins (test_ir). None ctx = done or fail.
-
     test_concurrent compile failure is recorded on the ctx instead of
     aborting: cmd_ci still builds/runs issues so one red leaf cannot
     hide the other.
@@ -951,13 +924,11 @@ def _begin_build() -> tuple[int, _BuildCtx | None]:
     BUILD.mkdir(parents=True, exist_ok=True)
     nproc = _build_jobs()
     t_all = time.time()
-
     t0 = time.time()
     r = run(_cmake_configure_args(), cwd=ROOT)
     _phase("cmake configure", t0)
     if r != 0:
         return r, None
-
     # aura, then test_ir (own FILE_SET .ixx): a single ninja of
     # aura+test_ir races ast.ixx and can ICE GCC 16 ealias under -O2.
     # test_concurrent is isolated so RelWithDebInfo -Werror on that TU
@@ -972,7 +943,6 @@ def _begin_build() -> tuple[int, _BuildCtx | None]:
         info(f"build targets (AURA_BUILD_TARGETS): {', '.join(main_targets)}")
     else:
         main_targets = ("aura", "test_ir", "test_concurrent")
-
     remaining = list(main_targets)
     if "aura" in remaining:
         remaining = [t for t in remaining if t != "aura"]
@@ -988,7 +958,6 @@ def _begin_build() -> tuple[int, _BuildCtx | None]:
             r = _build_named_targets(["aura"], nproc, fatal=True)
             if r != 0:
                 return r, None
-
     # Aura-only builds (deployment-health) skip the issue matrix unless
     # AURA_ISSUE_BUILD=all is forced.
     if (
@@ -999,7 +968,6 @@ def _begin_build() -> tuple[int, _BuildCtx | None]:
         ok("build OK (aura-only; issue matrix skipped)")
         _phase("total build", t_all)
         return 0, None
-
     ice_targets = [t for t in remaining if t in _MODULE_ICE_ISOLATE]
     overlap_main = [t for t in remaining if t not in _MODULE_ICE_ISOLATE]
     concurrent_build_rc = 0
@@ -1014,7 +982,6 @@ def _begin_build() -> tuple[int, _BuildCtx | None]:
                 concurrent_build_rc = r
                 continue
             return r, None
-
     return 0, _BuildCtx(
         nproc=nproc,
         t_all=t_all,
@@ -1028,7 +995,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
     """Ninja the issue matrix. Issue link flakes are non-fatal."""
     nproc = ctx.nproc
     overlap_main = ctx.overlap_main
-
     # Build test_issue_* targets. Full tier uses the aggregate
     # (profile bundles + true standalones; dual standalones that
     # live in bundles are EXCLUDE_FROM_ALL — see #871/#873).
@@ -1048,7 +1014,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
     if san_name in SANITIZER_FLAGS and issue_mode in ("all", ""):
         issue_mode = "none"
         info(f"issue tests: skipped under --sanitizer={san_name} (set AURA_ISSUE_BUILD=all to force full matrix)")
-
     issue_ninja: list[str] | None
     issue_label = ""
     if issue_mode in ("none", "skip", "off", "0"):
@@ -1067,7 +1032,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
         changed = [t for t in issue_ninja if t not in set(load_fast_targets())]
         extra = f", +{len(changed)} git-changed" if changed else ""
         issue_label = f"fast ({len(issue_ninja)} targets{extra})"
-
     shard = _issue_shard_spec()
     if shard is not None and issue_mode not in ("none", "skip", "off", "0"):
         base = issue_ninja if issue_ninja is not None else _ninja_phony_inputs("all_domain_test_targets")
@@ -1077,7 +1041,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
         issue_ninja = _shard_issue_targets(base, *shard)
         _write_issue_shard_list(issue_ninja)
         issue_label = f"{issue_label} → shard {shard[0]}/{shard[1]} ({len(issue_ninja)} targets)"
-
     building_issues = issue_ninja is None or bool(issue_ninja)
     # Issue-target fan-out. The historical cap of 4 barely used wide boxes.
     # Default to the full build job count; AURA_ISSUE_JOBS clamps it down
@@ -1091,7 +1054,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
             requested = 0
         if requested > 0:
             issue_jobs = max(1, min(nproc, requested))
-
     saved_limit = os.environ.get("AURA_MODULE_LAUNCHER_LIMIT_CONSUMERS")
     try:
         limit_issue: list[str] = []
@@ -1105,7 +1067,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
             limit_dirs = _launcher_consumer_dirs(overlap_main, limit_issue)
             if limit_dirs:
                 _apply_launcher_limit(limit_dirs)
-
         if not building_issues:
             if overlap_main:
                 r = _build_named_targets(overlap_main, nproc, fatal=len(overlap_main) == 1)
@@ -1156,7 +1117,6 @@ def _finish_overlap_issues(ctx: _BuildCtx) -> int:
             os.environ.pop("AURA_MODULE_LAUNCHER_LIMIT_CONSUMERS", None)
         else:
             os.environ["AURA_MODULE_LAUNCHER_LIMIT_CONSUMERS"] = saved_limit
-
     _phase("build total", ctx.t_all)
     ok("build OK")
     return 0
@@ -1176,7 +1136,6 @@ def cmd_build():
 
 def cmd_configure():
     """CMake configure only. Leaves CMakeCache so a runtime gate can build its target.
-
     release.sh writes the tarball from build_repro/. The chaos SOAK hard
     gate reads the default build directory. Without this configure, that
     gate stops on a missing CMakeCache after static coverage and never
@@ -1215,15 +1174,12 @@ def cmd_clean():
 # ═══════════════════════════════════════════════════════════════
 # Unit tests (C++)
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_unit():
     """C++ test_ir only (concurrent is its own leaf)."""
     print(f"{B}═══ Unit tests ═══{N}")
     if not TEST_BIN.exists():
         fail(f"{TEST_BIN} not found — run 'build' first")
         return 1
-
     start = time.time()
     r = subprocess.run([str(TEST_BIN)], capture_output=True, text=True)
     elapsed = time.time() - start
@@ -1256,15 +1212,10 @@ def test_unit():
 # ═══════════════════════════════════════════════════════════════
 # Integration tests (.aura files)
 # ═══════════════════════════════════════════════════════════════
-
-
 # Integration cases live in tests/fixtures/integ/*.json (#1962)
 # (loaded via tests/python/integ_cases.py — #1932 layout).
-
-
 def _case_jobs() -> int:
     """Fan-out for multi-case suites (integ / typecheck / smoke).
-
     AURA_CASE_JOBS overrides; else when AURA_TEST_JOBS>1 use min(4, jobs).
     """
     raw = os.environ.get("AURA_CASE_JOBS", "").strip()
@@ -1286,7 +1237,6 @@ def test_integ():
     if not AURA.exists():
         fail(f"{AURA} not found — run 'build' first")
         return 1
-
     flags = {
         "eval": (),
         "ir": ("--ir",),
@@ -1322,8 +1272,6 @@ def test_integ():
 # ═══════════════════════════════════════════════════════════════
 # Typecheck tests
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_typecheck():
     """类型检查专项测试 (shared snippet runner, type: line)."""
     print(f"{B}═══ Typecheck tests ═══{N}")
@@ -1354,11 +1302,8 @@ def test_typecheck():
 # ═══════════════════════════════════════════════════════════════
 # Benchmark
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_bench():
     """Benchmark 基线 + 回归检测（#1569 / #1936: statistical SLO gate).
-
     Path map (#1570): this is the benchmark gate — NOT src/test/benchmark_gate.ixx.
     Forwards argv after `bench` / `test bench` to tests/bench/benchmark.py
     (e.g. --strict --tolerance 5 --runs 3 --rationale "...").
@@ -1407,8 +1352,6 @@ def cmd_bench():
 # ═══════════════════════════════════════════════════════════════
 # Smoke tests
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_smoke():
     """快速冒烟测试 (shared command runner)."""
     print(f"{B}═══ Smoke tests ═══{N}")
@@ -1431,15 +1374,12 @@ def test_smoke():
 # ═══════════════════════════════════════════════════════════════
 # Mutation tests
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_mutation():
     """Agent 变异循环 — mutation loop 功能验证"""
     print(f"{B}═══ Mutation tests ═══{N}")
     if not AURA.exists():
         fail(f"{AURA} not found")
         return 1
-
     for flag in ["--demo", "--list"]:
         r = subprocess.run(
             [sys.executable, str(ROOT / "tests" / "mutation_loop.py"), flag],
@@ -1452,7 +1392,6 @@ def test_mutation():
             fail(f"mutation {flag} failed")
             return 1
         ok(f"mutation: {flag} OK")
-
     fixture = ROOT / "tests" / "fixtures" / "basic_add.aura"
     r = subprocess.run(
         [
@@ -1511,8 +1450,6 @@ def test_runtime_unit():
 # ═══════════════════════════════════════════════════════════════
 # REPL / demo / ai_agent_demo
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_repl():
     """REPL interactive tests"""
     print(f"{'repl':12s} testing REPL interaction...")
@@ -1558,11 +1495,8 @@ def test_ai_agent_demo():
 # ═══════════════════════════════════════════════════════════════
 # Regression / gradual / bash / suite
 # ═══════════════════════════════════════════════════════════════
-
-
 def test_gradual():
     """Gradual Guarantee verification (#1961 → tests/run.py gradual).
-
     R10 #1932 layout migration relocated thin redirect Python scripts
     from tests/<name>.py to tests/python/<name>.py. Test runner and
     legacy redirect moved to tests/python/. Prefer new path; fall back
@@ -1590,7 +1524,6 @@ def test_gradual():
 
 def test_bash():
     """Bash regression (#1961 → tests/run.py bash).
-
     R10 #1932: tests/run.py → tests/python/run.py.
     """
     print(f"{B}═══ Bash regression tests ═══{N}")
@@ -1701,15 +1634,12 @@ _gate.set_test_command(test_concurrent)
 
 def test_issues():
     """Run issue/domain/bundle C++ binaries via tests/run.py (#1961).
-
     Tier controlled by AURA_ISSUES_TIER: full = all binaries,
     fast = fast_cases.json subset + git-changed issue tests.
-
     Issue #871: --changed forces the runner to operate strictly on
     git-diff-touched issue tests (no bundle subset). Useful for
     PR simulation when the bundle subset is too aggressive, and
     for local iteration when an issue is the only thing modified.
-
     When AURA_ISSUE_BUILD=none/skip/off (CI path filter: no issue_matrix
     paths touched), skip cleanly — binaries were not linked.
     """
@@ -1828,7 +1758,6 @@ SUITE_SKIP: dict[str, str] = {
     # extract/move path under --load; track re-enable after harness + crash.
     "mutate-structured.aura": "run-tests counts set-code/eval as fails; SIGSEGV on later suites under --load",
 }
-
 # P4: curated S0 surface smoke (AURA_PRIMITIVES=s0). Full suite stays full-mode.
 # Expand as more suite files become s0-clean (no bulk stats / eda / security).
 SUITE_S0_FILES = frozenset(
@@ -1846,7 +1775,6 @@ SUITE_S0_FILES = frozenset(
 
 def _suite_jobs() -> int:
     """Parallel workers for tests/suite/*.aura (AURA_SUITE_JOBS).
-
     Default: when AURA_TEST_JOBS>1 (CI), use min(8, nproc, AURA_TEST_JOBS);
     otherwise 1 (local serial for simpler logs).
     """
@@ -1915,7 +1843,6 @@ def test_suite_s0():
 
 def test_s0_metrics():
     """Cheap engine:metrics probe under AURA_PRIMITIVES=s0 (build-test step).
-
     Production defaults forbid tree-walker fallback (#2213), so this must
     use the same Soft harness env as the other aura suites.
     """
@@ -1960,8 +1887,6 @@ def test_e2e():
 # ═══════════════════════════════════════════════════════════════
 # Suite registry — leaves + tiers (SSOT for list / help / expand)
 # ═══════════════════════════════════════════════════════════════
-
-
 @dataclass(frozen=True)
 class SuiteSpec:
     name: str
@@ -2036,10 +1961,8 @@ SUITE_SPECS: tuple[SuiteSpec, ...] = (
     SuiteSpec("demo", test_demo, "extra", "agent demo pipeline", parallel=False, wave="stress"),
     SuiteSpec("ai", test_ai_agent_demo, "extra", "AI agent demo", parallel=False, wave="stress"),
 )
-
 SUITE_BY_NAME: dict[str, SuiteSpec] = {s.name: s for s in SUITE_SPECS}
 SUITES: dict[str, Callable[[], int]] = {s.name: s.fn for s in SUITE_SPECS}
-
 CORE_LEAVES: tuple[str, ...] = (
     "unit",
     "integ",
@@ -2056,7 +1979,6 @@ CI_LEAVES: tuple[str, ...] = CORE_LEAVES + SAFETY_LEAVES + ("issues",)
 PR_LEAVES: tuple[str, ...] = CORE_LEAVES + SAFETY_LEAVES + ("issues-fast",)
 NIGHTLY_LEAVES: tuple[str, ...] = CI_LEAVES + ("e2e", "bench", "suite-s0")
 EVERYTHING_LEAVES: tuple[str, ...] = tuple(s.name for s in SUITE_SPECS if s.name != "issues-fast")
-
 TIER_LEAVES: dict[str, tuple[str, ...]] = {
     "core": CORE_LEAVES,
     "safety": SAFETY_LEAVES,
@@ -2066,7 +1988,6 @@ TIER_LEAVES: dict[str, tuple[str, ...]] = {
     "nightly": NIGHTLY_LEAVES,
     "everything": EVERYTHING_LEAVES,
 }
-
 TIER_DOCS: dict[str, str] = {
     "pr": "core + safety + issues-fast",
     "ci": "core + safety + issues (CI / default; `all` is an alias)",
@@ -2076,15 +1997,12 @@ TIER_DOCS: dict[str, str] = {
     "core": "unit integ typecheck smoke bash suite repl runtime-c concurrent",
     "safety": "gradual + regression + p0",
 }
-
 # Derived aliases for older call sites.
 CI_CORE = list(CORE_LEAVES)
 CI_SAFETY = list(SAFETY_LEAVES)
 CI_ISSUES = ["issues"]
 CI_ISSUES_FAST = ["issues-fast"]
 CI_PARALLEL_SAFE = frozenset(s.name for s in SUITE_SPECS if s.parallel)
-
-
 _SUITE_WAVES: tuple[str, ...] = ("cheap", "medium", "heavy", "stress")
 # Max suite-level workers per wave (None = min(AURA_TEST_JOBS, batch size)).
 _WAVE_SUITE_WORKERS: dict[str, int | None] = {
@@ -2114,8 +2032,6 @@ def _validate_suite_registry() -> None:
 
 
 _validate_suite_registry()
-
-
 _test_print_lock = Lock()
 
 
@@ -2136,14 +2052,11 @@ def _known_suite_names() -> str:
 def _expand_suite_names(suite_names: list[str]) -> list[tuple[str, object]]:
     if not suite_names:
         suite_names = ["ci"]
-
     rewritten = ["ci" if n == "all" else n for n in suite_names]
     if "all" in suite_names:
         info("`all` is an alias of `ci` (not every leaf). Use `everything` for demo/bench/ai.")
-
     if any(n == "issues-fast" or n == "pr" for n in rewritten):
         os.environ["AURA_ISSUES_TIER"] = "fast"
-
     items: list[tuple[str, object]] = []
     seen: set[str] = set()
 
@@ -2221,7 +2134,6 @@ def _suite_wave(label: str) -> str:
 
 def _cap_inner_jobs(live_suites: int) -> dict[str, str]:
     """Pin inner fan-out so suite-level × inner ≤ nproc.
-
     Explicit AURA_*_JOBS in the environment are caps, not floors.
     """
     cores = os.cpu_count() or 4
@@ -2244,7 +2156,6 @@ def _cmd_test_affected(rest: list[str]) -> int:
 
 def cmd_test(suite_names: list[str], *, waves: tuple[str, ...] | None = None):
     """Run test suites in cheap → medium → heavy → stress waves.
-
     Inner AURA_SUITE_JOBS / AURA_ISSUES_JOBS / AURA_CASE_JOBS are capped to
     nproc // live_suites so overlapping heavies cannot oversubscribe the host.
     ``waves`` limits which waves run (cmd_ci overlaps cheap/medium with ninja).
@@ -2256,12 +2167,10 @@ def cmd_test(suite_names: list[str], *, waves: tuple[str, ...] | None = None):
     if not items:
         warn("no test suites to run")
         return 1
-
     wave_set = set(waves) if waves else None
     jobs = _test_jobs()
     results: dict[str, int] = {}
     heading = f"Waves {', '.join(waves)}" if waves else None
-
     if jobs <= 1:
         for label, fn in items:
             if wave_set is not None and _suite_wave(label) not in wave_set:
@@ -2269,11 +2178,9 @@ def cmd_test(suite_names: list[str], *, waves: tuple[str, ...] | None = None):
             name, rc, _elapsed = _run_suite(label, fn)
             results[name] = rc
         return _summarize_test_results(results, heading=heading)
-
     by_wave: dict[str, list[tuple[str, object]]] = {w: [] for w in _SUITE_WAVES}
     for label, fn in items:
         by_wave[_suite_wave(label)].append((label, fn))
-
     saved_inner = {k: os.environ.get(k) for k in ("AURA_SUITE_JOBS", "AURA_ISSUES_JOBS", "AURA_CASE_JOBS")}
     try:
         for wave in _SUITE_WAVES:
@@ -2307,13 +2214,11 @@ def cmd_test(suite_names: list[str], *, waves: tuple[str, ...] | None = None):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-
     return _summarize_test_results(results, heading=heading)
 
 
 def cmd_pcv_span_stale_coverage_3167():
     """Issue #3167: SafePCVSpan stale-across-guard fingerprint + force_refresh.
-
     Wire-up: SafePCVSpan 6-arg ctor captures (node_id, generation,
     wrap_epoch, node_gen) at children_safe_view time. FlatAST::
     force_refresh_pcv_span bumps pcv_span_stale_across_guard_total +
@@ -2361,7 +2266,6 @@ def cmd_batch_dirty_production_multi_only_2936_coverage():
 
 def cmd_batch_dirty_production_multi_only_2936():
     """Issue #2936: production multi-block dirty = batch APIs only.
-
     Residual multi-via-single (#2774 Soft metric) hard-expects 0 under production
     smoke. Optional AURA_IR_DIRTY_BATCH_ONLY=1 aborts on residual; Soft/unit
     intentional residual remains when env unset. schema-2936 + smoke-wired.
@@ -2378,7 +2282,6 @@ def cmd_batch_dirty_production_multi_only_2936():
 
 def cmd_stable_ref_probe_3400_coverage():
     """Issue #3400: mutate:check-stable-ref probes the node_gen_ domain.
-
     The Agent early-validity probe compared workspace FlatAST::generation()
     to the captured StableNodeRef gen — two different counter domains that
     diverge by design after any Guard / atomic-batch bump, so the probe
@@ -2397,7 +2300,6 @@ def cmd_stable_ref_probe_3400_coverage():
         fail("check-stable-ref node-gen domain probe (#3400) coverage contract rows failed")
         return 1
     ok("check-stable-ref node-gen domain probe (#3400) coverage clean")
-
     print(f"{B}=== grant lifetime alignment probe (#3436) ==={N}")
     script = COVERAGE_CHECKS.parent / "modules" / "grant_lifetime_alignment.py"
     r = _coverage_run(script)
@@ -2410,7 +2312,6 @@ def cmd_stable_ref_probe_3400_coverage():
 
 def cmd_hot_pass_hard_dod_coverage():
     """Issue #2434: hard HotPassDodCompliant for all production stages.
-
     Unmarked soft-skip removed; production pack inventory; schema-2434.
     """
     print(f"{B}=== hot pass hard dod coverage (#2434) ==={N}")
@@ -2435,7 +2336,6 @@ def cmd_hot_pass_hard_dod_coverage():
 
 def cmd_issue_coverage():
     """Declarative issue-coverage manifests (Phase 1 runner + Phase 2 --changed).
-
     Default: --changed (only manifests whose paths intersect the git diff vs
     origin/main + worktree). Pass --all for full run (nightly / CI).
     Pilot issues: #2622 #2623 #2624. New issues should add a manifest JSON,
@@ -2465,7 +2365,6 @@ def cmd_orch_scope_child_2631_coverage():
     gap: #2537 C++ hierarchical AgentScope exists but #2588 Aura
     surface was flat. Adds the orch:scope-child prim that calls
     AgentScope::spawn_child() on an existing per-Evaluator scope.
-
     Validates the 6-AC contract from issue body:
       AC1: spawn_child hierarchy + cancel_all top-down propagation.
       AC2: ~AgentScope / scope-join-all drains children then parent.
@@ -2492,7 +2391,6 @@ def cmd_orch_scope_child_2631_coverage():
 
 def _run_concurrent_early(ctx: _BuildCtx) -> int:
     """Run test_concurrent as soon as the isolate compile finishes.
-
     ci/concurrent used to sit in the stress wave after ci/issues (~368s).
     The binary is already linked in _begin_build; running it here keeps
     wall time the same (issues still dominate) but surfaces x86 UAF /
@@ -2519,7 +2417,6 @@ def _report_ci_slice_failures(
     late_failed: list[str] | None = None,
 ) -> int:
     """OR the cmd_ci slices and print which one failed.
-
     Heavy always runs even when cheap/medium already failed, so the
     last printed line is often ``All 2 test suites passed`` while the
     process still exits 1 (CI #4910). Surface every slice here.
@@ -2564,7 +2461,6 @@ def _ci_issues_run_tests(t0: float) -> int:
 
 def cmd_ci_issues():
     """CI issue-farm shard (#4819): this shard's issue binaries, then run them.
-
     AURA_ISSUE_SHARD=i/N picks a deterministic slice of all_domain_test_targets
     (fast tier: of the fast target list). The slice pulls in aura_test_objects.
     Some issue tests spawn the aura executable (AURA_BIN). Locally that binary
@@ -2575,7 +2471,6 @@ def cmd_ci_issues():
     phase = _ci_issues_phase()
     if phase == "test":
         return _ci_issues_run_tests(time.time())
-
     mode = os.environ.get("AURA_ISSUE_BUILD", "all").strip().lower()
     if mode in ("none", "skip", "off", "0"):
         info("issue tests: skipped (AURA_ISSUE_BUILD=none)")
@@ -2619,7 +2514,6 @@ def cmd_ci_issues():
 
 def _ci_build_only() -> int:
     """Compile the CI binaries. Do not run suites.
-
     test_ir compile failure aborts. test_concurrent compile failure fails
     this phase so CI never reaches --test-only. Issue ninja still runs
     when AURA_ISSUE_BUILD is not none, matching a local `ci` compile.
@@ -2639,7 +2533,6 @@ def _ci_build_only() -> int:
 
 def _ci_test_only() -> int:
     """Run CI suites against binaries that already exist. Do not compile.
-
     No issue ninja is live, so AURA_TEST_JOBS is not capped. A missing
     test_concurrent fails that slice; cheap/medium and heavy still run.
     """
@@ -2666,7 +2559,6 @@ def _ci_test_only() -> int:
 
 def _ci_all() -> int:
     """Default `ci`: concurrent, then cheap/medium overlapped with issue ninja.
-
     After aura + test_ir + test_concurrent compile: run concurrent, then
     overlap cheap/medium with the issue-farm ninja. Heavy (issues) waits
     for that ninja. Concurrent compile/run failure does not skip issues.
@@ -2674,9 +2566,7 @@ def _ci_all() -> int:
     rc, ctx = _begin_build()
     if ctx is None:
         return rc
-
     conc_rc = _run_concurrent_early(ctx)
-
     saved_jobs = os.environ.get("AURA_TEST_JOBS")
     # Cap suite fan-out while ninja is live so 4-vCPU CI does not stack
     # 4 aura workers on top of issue_jobs. Local AURA_TEST_JOBS=1 stays 1.
@@ -2686,7 +2576,6 @@ def _ci_all() -> int:
     if _test_jobs() > 2 and not issue_off:
         os.environ["AURA_TEST_JOBS"] = "2"
         info("ci overlap: AURA_TEST_JOBS=2 while remaining ninja runs")
-
     print(
         f"{B}═══ Overlap: cheap/medium tests ‖ issue ninja ═══{N}",
         flush=True,
@@ -2709,7 +2598,6 @@ def _ci_all() -> int:
             os.environ.pop("AURA_TEST_JOBS", None)
         else:
             os.environ["AURA_TEST_JOBS"] = saved_jobs
-
     # Concurrent already ran. Heavy = ci/issues only.
     late_rc = cmd_test(["ci"], waves=("heavy",))
     late_failed = list(_LAST_FAILED_SUITES)
@@ -2720,7 +2608,6 @@ def _ci_all() -> int:
 
 def cmd_ci():
     """CI build + test (parallel suites when AURA_TEST_JOBS>1).
-
     Honors AURA_ISSUE_BUILD=none (skip issue binary matrix + issues suite).
     --build-only compiles and returns before any suite. --test-only does
     not configure or compile; build/aura and test_ir must already exist.
@@ -2757,7 +2644,6 @@ def cmd_list():
 # ═══════════════════════════════════════════════════════════════
 # LLVM source-based coverage (Issue #1933)
 # ═══════════════════════════════════════════════════════════════
-
 COVERAGE_BUILD = ROOT / "build_coverage"
 
 
@@ -2771,7 +2657,6 @@ def _find_llvm_tool(names: list[str]) -> str | None:
 
 def cmd_fuzz():
     """Issue #1935: unified fuzz orchestrator.
-
     Usage:
       ./build.py fuzz --list
       ./build.py fuzz --all --quick
@@ -2790,14 +2675,12 @@ def cmd_fuzz():
 
 def cmd_coverage():
     """Issue #1933: instrumented build + test run + llvm-cov HTML/JSON report.
-
     Usage:
       ./build.py coverage --html
       ./build.py coverage --html --suite smoke
       ./build.py coverage --html --skip-build   # report only (needs prior run)
       ./build.py coverage --html --min-line-pct 0
       ./build.py coverage --check-tools         # static: tools + preset only
-
     Artifacts: build_coverage/coverage/{html,json,summary.txt,summary.json}
     """
     print(f"{B}═══ LLVM coverage (#1933) ═══{N}")
@@ -2833,14 +2716,12 @@ def cmd_coverage():
             i += 2
             continue
         i += 1
-
     profdata = _find_llvm_tool(["llvm-profdata", "llvm-profdata-22", "llvm-profdata-20", "llvm-profdata-19"])
     cov = _find_llvm_tool(["llvm-cov", "llvm-cov-22", "llvm-cov-20", "llvm-cov-19"])
     if not profdata or not cov:
         fail("llvm-profdata / llvm-cov not found — install LLVM toolchain")
         return 1
     ok(f"tools: {profdata}, {cov}")
-
     # Static checks always useful
     cmake_cov = ROOT / "cmake" / "AuraCoverage.cmake"
     presets = ROOT / "CMakePresets.json"
@@ -2854,11 +2735,9 @@ def cmd_coverage():
     if check_tools:
         ok("coverage --check-tools clean")
         return 0
-
     nproc = os.cpu_count() or 4
     profraw_dir = COVERAGE_BUILD / "profraw"
     out_dir = COVERAGE_BUILD / "coverage"
-
     if not skip_build:
         print(f"{B}── configure coverage build ──{N}")
         COVERAGE_BUILD.mkdir(parents=True, exist_ok=True)
@@ -2879,7 +2758,6 @@ def cmd_coverage():
         if r != 0:
             fail("cmake configure (coverage) failed")
             return r
-
         if not targets:
             # Fast default: aura + a couple of unit-size issue tests if registered
             targets = ["aura"]
@@ -2890,7 +2768,6 @@ def cmd_coverage():
             ):
                 # ninja will fail missing targets — filter via build.ninja if present
                 targets.append(t)
-
         # Only build targets that exist in the ninja graph
         bn = COVERAGE_BUILD / "build.ninja"
         if bn.is_file():
@@ -2899,7 +2776,6 @@ def cmd_coverage():
             # aura may be phony — keep it
             if "aura" not in targets:
                 targets.insert(0, "aura")
-
         print(f"{B}── build instrumented targets ──{N}")
         print(f"  targets: {', '.join(targets)}")
         r = run(
@@ -2916,7 +2792,6 @@ def cmd_coverage():
             if r != 0:
                 fail("coverage instrumented build failed")
                 return r
-
         print(f"{B}── run instrumented suite ({suite}) ──{N}")
         profraw_dir.mkdir(parents=True, exist_ok=True)
         # Clear old raw profiles for a clean merge
@@ -2969,7 +2844,6 @@ def cmd_coverage():
             )
             if r.returncode != 0:
                 warn(f"test suite exit {r.returncode} (continuing to report if profiles exist)")
-
     # Report
     print(f"{B}── llvm-cov report ──{N}")
     report_script = TOOLS / "llvm_cov_report.py"
@@ -3039,7 +2913,6 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         print(__doc__.strip())
         return 0
-
     # Sanitizer flag (Issue #299): --sanitizer=NAME or --sanitizer NAME.
     # Popped before subcommand dispatch so subcommands never see it.
     san_name = ""
@@ -3060,10 +2933,8 @@ def main():
     _apply_sanitizer(san_name)
     if san_name:
         print(f"{Y}--sanitizer={san_name} → build dir: {BUILD}{N}")
-
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     args = sys.argv[2:]
-
     commands = {
         "build": cmd_build,
         "configure": cmd_configure,
@@ -3116,20 +2987,17 @@ def main():
         "sbom": cmd_sbom,
         "security": cmd_security,
     }
-
     if cmd in commands:
         rc = commands[cmd]()
     else:
         warn(f"unknown command '{cmd}'")
         print(__doc__.strip())
         rc = 1
-
     sys.exit(rc)
 
 
 if __name__ == "__main__":
     main()
-
 # --- coverage wiring index (#5246) ---------------------------------
 # Generated by scripts/gen_build_wiring_index.py. Each name below is a
 # check executed by scripts/coverage/run_checks.py, or a deprecated cmd_*

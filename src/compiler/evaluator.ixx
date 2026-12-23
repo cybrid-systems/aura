@@ -17,7 +17,6 @@ module;
 // as lib/runtime.c and the AOT preamble; C, so it is safe in the fragment.
 #include "../../lib/aura_value_abi.h"
 #include "core/fiber_context.hh" // Issue #4717: per-body eval context
-
 #include "../core/persistent_child_vector.hh"
 #include "../core/layout_stamp.hh" // Issue #2170: LayoutStamp decls in evaluator
 // Issue #441 (rolled into #450): bump_primitive_call_count
@@ -88,10 +87,8 @@ module;
 #include "compiler/agent_name_table_fwd.h"
 #include "compiler/handoff_token_stash_fwd.h"
 #include "core/ownership.hh" // #4936 opaque_ptr
-
 #include "core/runtime_config.hh"
 export module aura.compiler.evaluator;
-
 import aura.compiler.macro_expansion;
 import std;
 import aura.core.consts; // module-owned numeric constants (#901/#905)
@@ -103,21 +100,16 @@ import aura.compiler.value;
 export import aura.compiler.evaluator_pure;
 import aura.compiler.root_remap_pass; // Issue #2294: RootRemapPass install
 import aura.compiler.type_checker;    // Issue #4310: abort CS high-water on the checkpoint
-
-#include "compiler/slot_index.hh"    // 2026-12-09: typed heap slot ids + SlotHeap
-#include "compiler/cell_heap.hh"     // Issue #5476: stable-address atomic cell heap
-#include "compiler/gc_card_table.hh" // Issue #5744: sticky-mark-bit card table & young blocks
-
+#include "compiler/slot_index.hh"     // 2026-12-09: typed heap slot ids + SlotHeap
+#include "compiler/cell_heap.hh"      // Issue #5476: stable-address atomic cell heap
+#include "compiler/gc_card_table.hh"  // Issue #5744: sticky-mark-bit card table & young blocks
 // 2026-12-09 design: both heaps must satisfy the shared mutable-access
 // surface. Adding a heap that drifts from it is now a compile error at the
 // point of use, not a runtime out-of-bounds months later.
 static_assert(aura::compiler::SlotHeap<aura::compiler::CellHeap, aura::compiler::CellSlotKind>);
-
 // Issue #5636: CLI thread-backend bodies do not set a scheduler fiber id.
 extern "C" int aura_fiber_body_active() noexcept;
-
 namespace aura::compiler {
-
 // Review 2026-12-10: exported read side for the heap slot reject counters
 // (declared in slot_index.hh, bumped at the fail-closed branches of PairHeap /
 // CellHeap). The query surface and unit tests read the totals here.
@@ -127,14 +119,11 @@ export inline std::uint64_t heap_slot_store_rejected_total() noexcept {
 export inline std::uint64_t heap_slot_load_rejected_total() noexcept {
     return heap_slot_reject::load_total().load(std::memory_order_relaxed);
 }
-
 using EvalValue = types::EvalValue;
-
 // Issue #4261: PrimFn is the owning SBO callable defined in evaluator_pure
 // and re-exported here. FFI and ADT take that type. They do not keep a
 // std::function mirror of the callable.
 export inline constexpr int kPrimFnNoStdFunctionIssue = 4261;
-
 // Issue #480: lightweight metadata for self-describing primitives.
 // Issue #697: category + schema/contracts for AI Agent extension kit.
 export struct PrimMeta {
@@ -171,14 +160,12 @@ export struct PrimMeta {
     std::string category; // general | deprecated | rendering (#3239: eda/sva/verification retired)
     std::string schema;   // e.g. "(int string) -> bool"
 };
-
 // Issue #1563: treat rendering hot-tier + explicit flags as render-critical.
 [[nodiscard]] inline bool is_render_critical_meta(const PrimMeta& meta) noexcept {
     if (meta.render_critical || meta.stable_hot_path)
         return true;
     return meta.category == "rendering" && meta.perf_tier == kPrimPerfHot;
 }
-
 // Issue #6041: stable-address append-only slot array for runtime primitive
 // registration. Mirrors EnvFrameStore (#4717): root[page]->page[block]->slot.
 // Readers publish/load block pointers with acquire/release and never touch
@@ -193,7 +180,6 @@ public:
     using const_reference = const T&;
     using pointer = T*;
     using const_pointer = const T*;
-
     static constexpr size_type kBlockSlotBits = 6;
     static constexpr size_type kBlockSlots = size_type{1} << kBlockSlotBits;
     static constexpr size_type kBlockMask = kBlockSlots - 1;
@@ -203,7 +189,6 @@ public:
     static constexpr size_type kRootPages = 64;
     // 64 pages * 64 blocks * 64 slots = 262,144 published primitives.
     static constexpr size_type kMaxSlots = kRootPages * kPageBlocks * kBlockSlots;
-
     using Block = std::array<T, kBlockSlots>;
     struct Page {
         std::atomic<Block*>
@@ -213,22 +198,18 @@ public:
                 block.store(nullptr, std::memory_order_relaxed);
         }
     };
-
     StableSlotVector() noexcept { init_root(); }
     StableSlotVector(const StableSlotVector&) = delete;
     StableSlotVector& operator=(const StableSlotVector&) = delete;
     StableSlotVector(StableSlotVector&&) = delete;
     StableSlotVector& operator=(StableSlotVector&&) = delete;
     ~StableSlotVector() { destroy_all(); }
-
     [[nodiscard]] size_type size() const noexcept { return size_.load(std::memory_order_acquire); }
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
-
     [[nodiscard]] T& operator[](size_type slot) noexcept { return *slot_ptr(slot); }
     [[nodiscard]] const T& operator[](size_type slot) const noexcept { return *slot_ptr(slot); }
     [[nodiscard]] T& back() noexcept { return (*this)[size() - 1]; }
     [[nodiscard]] const T& back() const noexcept { return (*this)[size() - 1]; }
-
     void push_back(const T& value) {
         const size_type slot = size_.load(std::memory_order_relaxed);
         Block* block = ensure_block(slot);
@@ -276,7 +257,6 @@ public:
         }
         size_.store(0, std::memory_order_release);
     }
-
     struct iterator {
         using iterator_category = std::forward_iterator_tag;
         using value_type = T;
@@ -411,11 +391,9 @@ private:
         }
         size_.store(0, std::memory_order_release);
     }
-
     std::atomic<Page*> root_[kRootPages];
     std::atomic<size_type> size_{0};
 };
-
 export class Primitives {
 public:
     using StringHash = aura::core::TransparentStringHash;
@@ -553,7 +531,6 @@ public:
         out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     }
-
     // Issue #709: O(1) slot dispatch — dense table parallel to ordered_names_.
     [[nodiscard]] std::optional<PrimFn> slot_lookup_fast(std::size_t slot) const {
         if (slot >= fn_slots_.size())
@@ -762,7 +739,6 @@ public:
     static constexpr std::uint32_t kPrimHotHashMut = 0x0010'0000u;
     static constexpr std::uint32_t kPrimHotVecMut = 0x0020'0000u;
     static constexpr std::uint32_t kPrimHotDirectSafe = 0x0040'0000u;
-
     [[nodiscard]] std::uint32_t compute_effect_word(std::size_t slot_idx) const noexcept {
         if (slot_idx >= meta_.size() || slot_idx >= ordered_names_.size())
             return 0u;
@@ -788,14 +764,12 @@ public:
             word |= kPrimHotDirectSafe;
         return word;
     }
-
     [[nodiscard]] inline std::uint32_t effect_word_fast(std::size_t slot_idx) const noexcept {
         if (slot_idx >= effect_cache_.size())
             return 0u;
         return std::atomic_ref<const std::uint32_t>(effect_cache_[slot_idx])
             .load(std::memory_order_acquire);
     }
-
     // Issue #4599: effective_required_effects per slot, including 0.
     // A 0 meta used to re-infer (~40 prefix tests) on every dispatch.
     // Non-const: the first miss fills the slot. Past the sized table,
@@ -827,7 +801,6 @@ public:
     // src/core/transparent_string_hash.hh — all three maps (table_,
     // hot_map_, name_to_slot_) below use the shared type.
     // (using StringHash is declared at the top of the class.)
-
 private:
     std::unordered_map<std::string, PrimFn, StringHash, std::equal_to<>> table_;
     // Issue #1356: HotTierTable — name → fn for kPrimPerfHot only.
@@ -873,26 +846,22 @@ private:
     // Issue #4261: owns original hot PrimFn bodies for SBO timing wraps.
     std::vector<std::unique_ptr<PrimFn>> hot_timing_held_;
 };
-
 // Forward declaration: Evaluator is defined below.
 // Required so Env can hold an Evaluator* back-pointer for
 // Phase 2.2 SoA-walk migration (Issue #145).
 export class Evaluator;
-
 // Issue #348 / #1682: mark IfExpr nodes under a subtree for occurrence dirty
 // (cycle-safe iterative DFS). Defined in evaluator_primitives_mutate.cpp.
 export void auto_wire_k_occurrence_dirty_for_subtree(
     aura::ast::FlatAST& flat,
     const std::function<bool(aura::ast::NodeId, bool)>& set_occurrence_dirty_fn,
     aura::ast::NodeId root);
-
 // EnvId — uint32_t index into Evaluator::env_frames_ arena.
 // Full SoA documentation in §2.7.5 / §2.7.6 of
 // C++26 module conventions (.clang-format). Declared here (above Env) so
 // Env can hold an EnvId parent_id_ field. Issue #145 Phase 2.1.
 export using EnvId = std::uint32_t;
 export constexpr EnvId NULL_ENV_ID = std::numeric_limits<EnvId>::max();
-
 // Issue #356: INVALID_VERSION sentinel for frames that were
 // allocated during a doomed transaction and survived a panic
 // checkpoint restore. Materialize_call_env + the
@@ -912,7 +881,6 @@ export constexpr EnvId NULL_ENV_ID = std::numeric_limits<EnvId>::max();
 // UINT64_MAX: monotonic counter never reaches this in practice
 // (would require 2^64 - 1 MutationBoundaryGuard entries).
 export constexpr std::uint64_t INVALID_VERSION = std::numeric_limits<std::uint64_t>::max();
-
 // Issue #2881: residual NodeId-only workspace side-effect coverage
 // inventory counts — exported so query:security-posture can surface them
 // across all module TUs (generic lambda template-body two-phase lookup
@@ -937,7 +905,6 @@ export constexpr std::uint64_t INVALID_VERSION = std::numeric_limits<std::uint64
 export inline constexpr std::int64_t kResidualNodeIdExemptOpsCount = 8;
 export inline constexpr std::int64_t kResidualNodeIdScopeFilesCount = 17;
 export inline constexpr std::int64_t kResidualNodeIdInventoryCount = 25;
-
 // Issue #2942: late-isolation NodeId mandate — every workspace-mutating
 // prim with a concrete NodeId goes through require_effect_for_node_id
 // or require_effect_on_ref. Coverage linter
@@ -950,7 +917,6 @@ export inline constexpr std::int64_t kResidualNodeIdInventoryCount = 25;
 // take the default. No new query key.
 export inline constexpr std::int64_t kNodeIdMandateExemptOpsCount = 8;
 export inline constexpr std::int64_t kNodeIdMandateWired = 1;
-
 // Issue #3040: residual compile:/verify:/syntax: NodeId writers gate
 // via require_effect_for_node_id / require_effect_on_ref before Guard
 // (no 2-arg default ref_tenant=0). Soft/Off short-circuit at the
@@ -963,7 +929,6 @@ export inline constexpr std::int64_t kNodeIdOnlyEntryIssue = 3040;
 export inline constexpr std::int64_t kBareNodeIdIsolationIssue = 3415;
 // Issue #3629: occupancy ring backing the #3415 stamp store.
 export inline constexpr std::int64_t kNodeOccupancyRingIssue = 3629;
-
 // Issue #1861: Env is a single-writer structure (same quiescence class
 // as compiler_metrics_ / type_registry_ / compiler_service_ — #1835–
 // #1839). bind / bind_with_linear_state / bind_symid* mutate
@@ -979,7 +944,6 @@ export inline constexpr std::int64_t kNodeOccupancyRingIssue = 3629;
 // Issue #4350: frozen capture bindings for a closure's calls (defined
 // fully below, after Env). Referenced by Env's delegated-lookup member.
 export struct CapSnapshot;
-
 // Issue #6101: 不可变共享模块导出表，require 时 O(1) 挂载只读视图替代逐条拷贝注入。
 export struct ExportEntry {
     std::string name;
@@ -987,9 +951,7 @@ export struct ExportEntry {
     std::string origin_module;
     bool is_transitive = false;
 };
-
 export struct ExportTableView;
-
 export struct ExportTable {
     std::string module_path;
     bool has_export_list = false;
@@ -1000,12 +962,10 @@ export struct ExportTable {
     // gc_module 卸载时置 true，视图查找自动跳过已卸载模块，不悬垂也不泄露
     mutable std::atomic<bool> detached{false};
 };
-
 export struct ExportTableView {
     std::shared_ptr<const ExportTable> table;
     std::string prefix;
 };
-
 [[nodiscard]] inline const ExportEntry* export_table_find_own(const ExportTable& tbl,
                                                               std::string_view name) noexcept {
     if (tbl.detached.load(std::memory_order_acquire))
@@ -1015,7 +975,6 @@ export struct ExportTableView {
         return nullptr;
     return &tbl.entries[found->second];
 }
-
 [[nodiscard]] inline const ExportEntry* export_view_lookup_own(const ExportTableView& view,
                                                                std::string_view name) noexcept {
     if (!view.table || view.table->detached.load(std::memory_order_acquire))
@@ -1026,7 +985,6 @@ export struct ExportTableView {
     }
     return export_table_find_own(*view.table, name);
 }
-
 [[nodiscard]] inline const ExportEntry* export_view_lookup_entry(const ExportTableView& view,
                                                                  std::string_view name) noexcept {
     if (const auto* entry = export_view_lookup_own(view, name))
@@ -1040,14 +998,12 @@ export struct ExportTableView {
     }
     return nullptr;
 }
-
 [[nodiscard]] inline std::optional<types::EvalValue>
 export_view_lookup(const ExportTableView& view, std::string_view name) noexcept {
     if (const auto* entry = export_view_lookup_entry(view, name))
         return entry->value;
     return std::nullopt;
 }
-
 // Issue #6117: 不可变扁平开放寻址导出视图索引，将多模块 lookup_export_views 从 O(N_views *
 // N_transitive) 降至 O(1)。
 export class ExportViewIndex {
@@ -1057,7 +1013,6 @@ public:
         Hit = 1,
         DetachedFallback = 2,
     };
-
     class LookupResult {
     public:
         LookupResult(LookupStatus result_status = LookupStatus::Miss,
@@ -1071,7 +1026,6 @@ public:
         LookupStatus status_ = LookupStatus::Miss;
         const ExportEntry* entry_ = nullptr;
     };
-
     [[nodiscard]] static constexpr std::uint64_t hash_name(std::string_view name) noexcept {
         std::uint64_t name_hash = 14695981039346656037ULL;
         for (const char character : name) {
@@ -1080,7 +1034,6 @@ public:
         }
         return name_hash;
     }
-
     [[nodiscard]] LookupResult lookup(std::string_view name) const noexcept {
         if (slots_.empty())
             return {LookupStatus::Miss, nullptr};
@@ -1101,12 +1054,10 @@ public:
             idx = (idx + 1) & mask_;
         }
     }
-
     [[nodiscard]] static std::shared_ptr<const ExportViewIndex>
     build(std::span<const ExportTableView> views);
     [[nodiscard]] static std::shared_ptr<const ExportViewIndex>
     try_append(const ExportViewIndex& base, const ExportTableView& view);
-
     [[nodiscard]] std::size_t kept_table_count() const noexcept { return kept_tables_.size(); }
     [[nodiscard]] std::size_t slot_capacity() const noexcept { return slots_.size(); }
     [[nodiscard]] std::size_t used_slots() const noexcept { return used_slots_; }
@@ -1123,14 +1074,12 @@ private:
         const ExportTable* owner = nullptr;
         friend class ExportViewIndex;
     };
-
     std::vector<Slot> slots_;
     std::size_t mask_ = 0;
     std::size_t used_slots_ = 0;
     std::vector<std::shared_ptr<const std::string>> prefixed_key_arenas_;
     std::vector<std::shared_ptr<const ExportTable>> kept_tables_;
 };
-
 // Issue #6117: shared lookup path for capture snapshots and env frames. Kept as
 // a free helper so CapSnapshot stays an aggregate (all-public data fields).
 [[nodiscard]] inline std::optional<types::EvalValue>
@@ -1152,8 +1101,6 @@ lookup_indexed_export_views(const std::vector<ExportTableView>& export_views,
     }
     return std::nullopt;
 }
-
-
 export class Env final {
 public:
     Env()
@@ -1663,7 +1610,6 @@ private:
     void note_name_index_after_append(std::string_view name) const;
     [[nodiscard]] std::optional<std::size_t> find_symid_slot(aura::ast::SymId s) const;
     [[nodiscard]] std::optional<std::size_t> find_name_slot(std::string_view n) const;
-
     const Env* parent_ = nullptr;
     const Primitives* primitives_ = nullptr;
     // Issue #145: nullable legacy pool. Most envs built after
@@ -1723,13 +1669,11 @@ private:
             return lhs.table == rhs.table && lhs.prefix == rhs.prefix;
         }
     };
-
     void
     publish_export_view_index(std::shared_ptr<const ExportViewIndex> next_index) const noexcept;
     void invalidate_export_view_index() noexcept { export_view_index_.invalidate(); }
     [[nodiscard]] bool ensure_export_view_index() const noexcept;
     [[nodiscard]] bool rebuild_export_view_index(std::uint64_t stale_version) const noexcept;
-
     std::vector<ExportTableView> export_views_;
     std::unordered_set<ExportViewKey, ExportViewKeyHash, ExportViewKeyEq> mounted_export_view_keys_;
     aura::core::PublishedSnapshot<ExportViewIndex> export_view_index_;
@@ -1826,7 +1770,6 @@ public:
     // observability code).
     [[nodiscard]] std::uint64_t env_version() const noexcept { return env_version_; }
     void set_env_version(std::uint64_t v) noexcept { env_version_ = v; }
-
     // Issue #5633: drop user bindings between offload jobs. The primitive
     // table stays; the pool pointer is cleared because it addresses the
     // arena the next reset() frees.
@@ -1847,9 +1790,7 @@ public:
         name_mirror_deferred_ = false;
     }
 };
-
 export using ClosureId = std::uint64_t;
-
 // ═══════════════════════════════════════════════════════════════
 // Issue #145 Phase 2.1 — EnvFrame SoA infrastructure
 // ═══════════════════════════════════════════════════════════════
@@ -1874,7 +1815,6 @@ export using ClosureId = std::uint64_t;
 // the switch). Today Env and EnvFrame coexist: Env stays
 // unchanged, EnvFrame is the new SoA arena. Future Phase 2.x
 // sub-issues migrate call sites from Env to EnvFrame.
-
 // EnvFrame — SoA-friendly data layout, parallel to Env.
 // `parent_id_` replaces Env::parent_ (raw Env* pointer) with
 // an index into Evaluator::env_frames_. Walking the parent
@@ -1913,7 +1853,6 @@ export namespace linear_rt {
         return always || g_state_ever_written.load(std::memory_order_acquire);
     }
 } // namespace linear_rt
-
 // Forward declaration — EnvFrame body follows; resolve result types
 // reference EnvFrame* (Issue #1756).
 // Issue #4350: frozen capture-frame bindings for a closure's calls,
@@ -1968,9 +1907,7 @@ export struct CapSnapshot {
     std::shared_ptr<const ExportViewIndex> export_view_index_;
     std::shared_ptr<const CapSnapshot> parent;
 };
-
 export struct EnvFrame;
-
 // Issue #1756: detailed EnvFrame resolve status — callers must not
 // treat all nullptrs from resolve_env_frame as the same failure.
 // GENERATION_MISMATCH is reserved for free-list slot reuse (future
@@ -1985,7 +1922,6 @@ export enum class EnvFrameResolveStatus : std::uint8_t {
     GENERATION_MISMATCH = 4, // reserved: freed slot reused under new gen
     STALE_VERSION = 5,       // Issue #1890: exists, version_ < defuse (refreshable)
 };
-
 export class EnvFrameResolveResult {
 public:
     EnvFrameResolveResult(const EnvFrame* frame_ptr, EnvFrameResolveStatus resolve_status,
@@ -2008,7 +1944,6 @@ private:
     EnvFrameResolveStatus status_ = EnvFrameResolveStatus::NULL_ID;
     std::uint64_t version_ = 0;
 };
-
 export class EnvFrameResolveResultMut {
 public:
     EnvFrameResolveResultMut(EnvFrame* frame_ptr, EnvFrameResolveStatus resolve_status) noexcept
@@ -2025,7 +1960,6 @@ private:
     EnvFrame* frame_ = nullptr;
     EnvFrameResolveStatus status_ = EnvFrameResolveStatus::NULL_ID;
 };
-
 // Issue #4717 step 2: a scalar frame field that two bodies publish to
 // (alloc_env_frame's #4459 reuse rewrite vs publish_layout_stamp /
 // restamp_live_capture_frames on another thread) must be an atomic, or the
@@ -2069,7 +2003,6 @@ export struct CopyableAtomicU64 {
         v.store(x, mo);
     }
 };
-
 // Issue #6119: EnvFrame 惰性不可变扁平开放寻址哈希索引（SymId -> slot / name -> slot）。
 // 复刻 #6117 ExportViewIndex 模式：小帧（<= kThreshold）保持零开销反向线性扫描，
 // 大帧首次查找时惰性构建并原子发布；键直接通过 slot 下标引用 EnvFrame::bindings_，
@@ -2077,10 +2010,8 @@ export struct CopyableAtomicU64 {
 export class EnvFrameLookupIndex {
 public:
     static constexpr std::size_t kThreshold = 8;
-
     [[nodiscard]] std::size_t sym_count() const noexcept { return sym_count_; }
     [[nodiscard]] std::size_t name_count() const noexcept { return name_count_; }
-
     [[nodiscard]] std::optional<std::size_t> lookup_symid(aura::ast::SymId sym) const noexcept {
         if (sym_slots_.empty())
             return std::nullopt;
@@ -2094,7 +2025,6 @@ public:
             pos = (pos + 1) & sym_mask_;
         }
     }
-
     [[nodiscard]] std::optional<std::size_t>
     lookup_name(std::span<const std::pair<std::string, types::EvalValue>> bindings,
                 std::string_view name) const noexcept {
@@ -2112,24 +2042,20 @@ public:
             pos = (pos + 1) & name_mask_;
         }
     }
-
     [[nodiscard]] static std::shared_ptr<const EnvFrameLookupIndex>
     build(std::span<const std::pair<std::string, types::EvalValue>> bindings,
           std::span<const std::pair<aura::ast::SymId, types::EvalValue>> bindings_symid);
 
 private:
     static constexpr std::uint32_t kEmptySlot = ~std::uint32_t{0};
-
     struct SymSlot {
         aura::ast::SymId key = aura::ast::INVALID_SYM;
         std::uint32_t index = kEmptySlot;
     };
-
     struct NameSlot {
         std::uint64_t hash = 0;
         std::uint32_t index = kEmptySlot;
     };
-
     [[nodiscard]] static constexpr std::size_t hash_symid(aura::ast::SymId sym) noexcept {
         std::uint32_t mixed = static_cast<std::uint32_t>(sym);
         mixed ^= mixed >> 16U;
@@ -2139,7 +2065,6 @@ private:
         mixed ^= mixed >> 16U;
         return static_cast<std::size_t>(mixed);
     }
-
     [[nodiscard]] static constexpr std::uint64_t hash_name(std::string_view text) noexcept {
         std::uint64_t hashed = 14695981039346656037ULL;
         for (const char chr : text) {
@@ -2148,7 +2073,6 @@ private:
         }
         return hashed;
     }
-
     std::size_t sym_count_ = 0;
     std::size_t name_count_ = 0;
     std::vector<SymSlot> sym_slots_;
@@ -2156,11 +2080,9 @@ private:
     std::vector<NameSlot> name_slots_;
     std::size_t name_mask_ = 0;
 };
-
 // Issue #6136: EnvFrameLookupCache migrated to unified PublishedSnapshot<EnvFrameLookupIndex>
 // (dual-generation reader-counted RCU, ReadGuard-only access, zero heap alloc on reads).
 export using EnvFrameLookupCache = aura::core::PublishedSnapshot<EnvFrameLookupIndex>;
-
 export struct EnvFrame {
 private:
     // Issue #6119: 惰性扁平哈希索引缓存（私有，避免 module tidy 公共成员计数上升）
@@ -2185,7 +2107,6 @@ public:
     // enter). So a version_ == 0 frame is always stale; this is
     // intentional — old frames should be re-validated.
     CopyableAtomicU64 version_{0};
-
     // Issue #2251: env_gen_stamp captures the LayoutStamp.env_gen
     // at allocation time (and refreshes on publish_layout_stamp()).
     // Under RegionExclusive concurrency on different shards, two
@@ -2253,7 +2174,6 @@ public:
     // for stack-local frames in tests; the helper degrades
     // gracefully (no counter bump, no panic) when owner_ is null.
     Evaluator* owner_ = nullptr;
-
     // Issue #1384: explicit ctor that takes `version_` so the
     // "construct locally with version_ = current" pattern can't
     // be accidentally bypassed by future changes. Default ctor
@@ -2264,7 +2184,6 @@ public:
         , primitives_(prim)
         , version_(version) {}
     EnvFrame() = default;
-
     // Issue #1903: owner back-pointer setter/getter. Mirrors Env's
     // pattern — env_frames_-allocated frames get owner_ set in
     // alloc_env_frame / alloc_env_frame_from_env right after the
@@ -2279,7 +2198,6 @@ public:
         export_view_index_ = std::move(index);
     }
     void reset_export_view_index() noexcept { export_view_index_.reset(); }
-
     // P0 (EnvFrame SoA migration): removed raw cells_ pointer.
     // EnvFrame is now pure data (bindings + parent_id index).
     // Cell deref (when bound value is cell sentinel) is centralized
@@ -2316,7 +2234,6 @@ public:
     // closure stays self-sufficient instead of losing its internal
     // define ("invalid closure reference" on self-call).
     bool live_safe_top_ = false;
-
     // Bind by name. Resolves to SymId via pool_ if set, mirrors
     // to bindings_symid_ so legacy lookup_by_symid still finds
     // it. If pool_ is null, only the string array is written.
@@ -2368,7 +2285,6 @@ public:
         pre(!n.empty());
     [[nodiscard]] std::optional<types::EvalValue> lookup_local_by_symid(aura::ast::SymId s) const;
 };
-
 // ── Issue #4717 step 2: stable-address EnvFrame arena ──────────────
 //
 // `env_frames_` used to be a std::deque<EnvFrame>. Element addresses were
@@ -2407,7 +2323,6 @@ export class EnvFrameStore {
 public:
     using value_type = EnvFrame;
     using size_type = std::size_t;
-
     static constexpr std::size_t kBlockSlotBits = 6; // 64 frames / block
     static constexpr std::size_t kBlockSlots = std::size_t{1} << kBlockSlotBits;
     static constexpr std::size_t kBlockMask = kBlockSlots - 1;
@@ -2418,9 +2333,7 @@ public:
     // 256 pages * 64 blocks * 64 slots = 1,048,576 live frames. EnvIds are
     // reused (#4459) so a long-running session stays far below this.
     static constexpr std::size_t kMaxSlots = kRootPages * kPageBlocks * kBlockSlots;
-
     using Block = std::array<EnvFrame, kBlockSlots>;
-
     struct Page {
         std::atomic<Block*> blocks[kPageBlocks];
         Page() noexcept {
@@ -2428,20 +2341,17 @@ public:
                 b.store(nullptr, std::memory_order_relaxed);
         }
     };
-
     EnvFrameStore() noexcept { init_root(); }
     EnvFrameStore(const EnvFrameStore&) = delete;
     EnvFrameStore& operator=(const EnvFrameStore&) = delete;
     EnvFrameStore(EnvFrameStore&&) = delete;
     EnvFrameStore& operator=(EnvFrameStore&&) = delete;
     ~EnvFrameStore() { destroy_all(); }
-
     [[nodiscard]] size_type size() const noexcept { return size_.load(std::memory_order_acquire); }
     [[nodiscard]] bool empty() const noexcept { return size() == 0; }
     // Reserved capacity is not a store-level concept any more: growth
     // allocates a block at a time. Kept for the deque-surface callers.
     [[nodiscard]] size_type capacity() const noexcept { return size(); }
-
     [[nodiscard]] EnvFrame& operator[](size_type i) noexcept {
         return *const_cast<EnvFrame*>(slot_ptr(i));
     }
@@ -2452,7 +2362,6 @@ public:
     const EnvFrame& back() const noexcept { return (*this)[size() - 1]; }
     EnvFrame& front() noexcept { return (*this)[0]; }
     const EnvFrame& front() const noexcept { return (*this)[0]; }
-
     // Append one frame. Returns its index, or NULL_ENV_ID when the slot
     // space is exhausted. Single writer (env_frame_alloc_mtx_).
     size_type emplace_back() {
@@ -2466,7 +2375,6 @@ public:
         size_.store(i + 1, std::memory_order_release);
         return i;
     }
-
     size_type push_back(EnvFrame&& f) {
         const size_type i = size_.load(std::memory_order_relaxed);
         if (i >= kMaxSlots) [[unlikely]]
@@ -2478,7 +2386,6 @@ public:
         size_.store(i + 1, std::memory_order_release);
         return i;
     }
-
     // Grow with default frames / shrink (destroys the tail: quiescent only).
     void resize(size_type n) {
         const size_type cur = size_.load(std::memory_order_relaxed);
@@ -2496,9 +2403,7 @@ public:
         }
         size_.store(n, std::memory_order_release);
     }
-
     void clear() noexcept { destroy_all(); }
-
     // Iteration: a snapshot range over the published slots. The iterator
     // reads only published size + acquire-loaded block pointers, so it is
     // race-free against a concurrent append.
@@ -2601,7 +2506,6 @@ private:
         }
         size_.store(0, std::memory_order_release);
     }
-
     std::atomic<Page*> root_[kRootPages];
     std::atomic<size_type> size_{0};
 };
@@ -2618,30 +2522,25 @@ private:
 export struct EnvFrameRef {
     EnvId index = NULL_ENV_ID;
     std::uint64_t env_gen_stamp = 0;
-
     constexpr EnvFrameRef() noexcept = default;
     constexpr EnvFrameRef(EnvId idx, std::uint64_t stamp) noexcept
         : index(idx)
         , env_gen_stamp(stamp) {}
-
     // True iff this Ref still matches the current
     // env_generation_ AND the index is in-range. Read-only
     // (does not bump the use-site reject counter — use
     // use_site_check() to bump + fail-closed).
     [[nodiscard]] bool still_valid(Evaluator const& ev) const noexcept;
-
     // Same as still_valid() but bumps env_gen_use_site_reject_total
     // when the ref is no longer valid. Use this at every use-site
     // where a stale ref would silently observe foreign-generation
     // bindings.
     [[nodiscard]] bool use_site_check(Evaluator const& ev) const noexcept;
-
     // Resolve to the underlying EnvFrame pointer when
     // use_site_check passes; std::nullopt otherwise. The
     // use-site reject counter is bumped on failure.
     [[nodiscard]] std::optional<EnvFrame const*>
     resolve_if_valid(Evaluator const& ev) const noexcept;
-
     // Issue #2295: ownership transfer protocol (linear Move/Drop
     // analogue for EnvFrameRef). Prefer transfer over silent
     // generation bump when a live Ref is held across steal /
@@ -2658,15 +2557,12 @@ export struct EnvFrameRef {
     [[nodiscard]] bool has_ownership() const noexcept { return index != NULL_ENV_ID; }
     void transfer_to(Evaluator& ev, EnvFrameRef& dst) noexcept;
     void drop(Evaluator& ev) noexcept;
-
     static constexpr EnvFrameRef invalid() noexcept { return {}; }
 };
-
 export struct Pair {
     types::EvalValue car;
     types::EvalValue cdr;
 };
-
 // Issue #5856: vector_heap_ element with inline storage for the small
 // vectors a row decoder produces (float4[], tiny tuples). Keeps the
 // std::vector surface the engine/markers/printers use; a value that grows
@@ -2713,7 +2609,6 @@ public:
         return *this;
     }
     ~SmallVector() { release(); }
-
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
     [[nodiscard]] bool empty() const noexcept { return size_ == 0; }
     [[nodiscard]] std::size_t capacity() const noexcept { return cap_; }
@@ -2727,7 +2622,6 @@ public:
     const T& operator[](std::size_t index) const noexcept { return data()[index]; }
     T& back() noexcept { return data()[size_ - 1]; }
     const T& back() const noexcept { return data()[size_ - 1]; }
-
     void reserve(std::size_t count) {
         if (count <= cap_)
             return;
@@ -2777,17 +2671,13 @@ private:
         size_ = 0;
         cap_ = N;
     }
-
     T inl_[N]{};
     T* ptr_ = nullptr;
     std::uint32_t size_ = 0;
     std::uint32_t cap_ = N;
 };
-
 export using EvalVector = SmallVector<types::EvalValue, 2>;
-
 #include "compiler/pair_heap.hh" // Issue #5740: stable-address PairHeap + PairTlab
-
 // 2026-12-09 design: PairHeap is the first typed (SlotHeap) heap. A change
 // that breaks load_slot / store_slot / slot_count fails here.
 static_assert(SlotHeap<PairHeap, PairSlotKind>);
@@ -2826,7 +2716,6 @@ export inline std::int64_t heap_slot_probe_cell_read(std::size_t idx) {
     heap.push_back(types::make_int(11));
     return types::is_void(heap.get(idx)) ? -1 : 0;
 }
-
 // Issue #4744: one channel:send payload. Strings keep the #4714
 // copy-on-send shape (the bytes are copied out of the sender body's string
 // arena and minted into the receiving body's heap), while an IMMEDIATE
@@ -2843,7 +2732,6 @@ export struct ChannelMessage {
     std::string text;     // kString
     std::int64_t raw = 0; // kImmediate: the raw EvalValue word
 };
-
 // Issue #4859: the parsed program an (eval ...) primitive built. The
 // program is owned by the holders that name it — the closures built from
 // it and the macros registered from it — so it lives exactly as long as
@@ -2865,7 +2753,6 @@ export struct EvalProgram {
     std::unique_ptr<aura::ast::FlatAST> flat;
     std::unique_ptr<aura::ast::StringPool> pool;
 };
-
 export struct MacroDef {
     std::vector<std::string> params;
     bool dotted = false;
@@ -2902,7 +2789,6 @@ export struct MacroDef {
     // macros keep stdlib_module == false and the gate unchanged.
     bool stdlib_module = false;
 };
-
 export struct Closure {
     std::string name = ""; // function name (empty for lambdas)
     // Issue #145: params are now stored as SymId (interned in the
@@ -3061,7 +2947,6 @@ export struct Closure {
         }
         return *this;
     }
-
     // Purpose: mark Closure unusable for ClosureView (move / free / GC erase)
     // Post: lifetime_version==0; flat/pool/owner_arena null
     // Issue: #1888
@@ -3072,20 +2957,16 @@ export struct Closure {
         owner_arena = nullptr;
         workspace_epoch = kNoWorkspaceEpoch;
     }
-
     [[nodiscard]] bool lifetime_valid_for_views() const noexcept { return lifetime_version != 0; }
 };
-
 // Issue #1888: process-wide counter for ClosureView dangling prevented
 // (make_closure_view is Evaluator-free; declared early for Evaluator methods).
 export inline std::atomic<std::uint64_t> g_closure_view_dangling_prevented_total{0};
-
 // Issue #3021: apply/use-site reject (freed / tombstone). Same skip
 // semantics as scan_skip_freed. Process atomic — no second metrics
 // bus. Soft extra cost is one lifetime_version load (no Guard, no
 // live-closure walk).
 export inline std::atomic<std::uint64_t> g_closure_apply_use_site_reject_total{0};
-
 // Issue #1947: process-wide counter for ClosureView invalid-access
 // (strong revalidation via is_closure_view_valid(view, cl) failed —
 // view's source_lifetime_version no longer matches Closure's lifetime_version,
@@ -3095,7 +2976,6 @@ export inline std::atomic<std::uint64_t> g_closure_apply_use_site_reject_total{0
 // failure path. Bumped in is_closure_view_valid(view, cl) when it returns
 // false due to lifetime_version mismatch.
 export inline std::atomic<std::uint64_t> g_closure_view_invalid_access_total{0};
-
 // Issue #3638: per-query-call index hit vs full-scan fallback telemetry.
 // Bumped once per indexed query probe (never per node; relaxed add-only;
 // a synced index costs only the probe's existing reads):
@@ -3106,38 +2986,31 @@ export inline std::atomic<std::uint64_t> g_closure_view_invalid_access_total{0};
 // stats faces + the query-suite assertions (AC2/AC4).
 export inline std::atomic<std::uint64_t> g_query_index_hit_total{0};
 export inline std::atomic<std::uint64_t> g_query_full_scan_fallback_total{0};
-
 // Issue #4932: warm query:pattern bucket serves that needed NO exclusive
 // tag_arity index lock and NO per-call bucket-sized copy — the synced index
 // was served from an immutable epoch-stamped snapshot under a shared_lock.
 // Regression test: tests/compiler/test_query_index_composite.cpp (#4932 AC1)
 // asserts this advances for every warm hit.
 export inline std::atomic<std::uint64_t> g_tag_arity_warm_shared_serve_total{0};
-
 // Issue #4932: immutable (tag,arity) bucket snapshot publications — one
 // bucket-sized vector copy per publish (cold / post-mutation probe only).
 // Warm hits must NOT advance this, which proves the warm path allocates no
 // per-call bucket copy.
 export inline std::atomic<std::uint64_t> g_tag_arity_bucket_snapshot_builds_total{0};
-
 // Legacy alias — kept for backward compatibility during the
 // P2 transition (Issue #127). New code should prefer
 // `aura::diag::Result<types::EvalValue>`. Both names refer
 // to the same type: `std::expected<types::EvalValue, Diagnostic>`.
 export using EvalResult = aura::diag::Result<types::EvalValue>;
-
 // Issue #478: unified primitive error construction for evaluator_primitives_*.
 namespace primitives_detail {
-
     // Issue #751: defined in evaluator_eval_flat.cpp (after Evaluator is complete).
     void bump_prim_error_unified_total() noexcept;
-
     // Issue #4922: defined in evaluator_primitives_io.cpp. ~Evaluator drops
     // the fds this instance minted (sys-open / tcp-*); the fd owner rows are
     // process-wide, so teardown is the only place they can be released when
     // a tenant never calls sys-close.
     void release_minted_fds(const Evaluator& ev) noexcept;
-
     // Issue #3020: domain query:* hash builders. Size from planned key
     // count (next_pow2(max(planned*2, 64))); insert miss stamps
     // overflow=1 and bumps query_hash_overflow_total. Prefer
@@ -3161,7 +3034,6 @@ namespace primitives_detail {
     inline constexpr int kAgentDecisionFacadeHeadroomIssue = 3339;
     extern std::atomic<std::uint64_t> g_query_hash_overflow_total;
     extern std::atomic<std::uint64_t> g_query_hash_force_cap;
-
     inline std::uint64_t query_hash_capacity_for(std::size_t planned_keys) noexcept {
         std::uint64_t need = static_cast<std::uint64_t>(planned_keys) * 2;
         if (need < ::aura::scale::kBits64)
@@ -3181,7 +3053,6 @@ namespace primitives_detail {
         }
         return cap;
     }
-
     template <class StringHeap>
     inline bool insert_kv_checked(FlatHashTable* ht, StringHeap& string_heap, std::string_view k,
                                   std::int64_t v) {
@@ -3210,7 +3081,6 @@ namespace primitives_detail {
         }
         return false;
     }
-
     // Issue #3738: string values (last-se-reason / suggested-next) take the
     // same overflow path as ints. Probe-miss without overflowed left the
     // matchable reason silently gone while hash-overflow stayed 0.
@@ -3243,7 +3113,6 @@ namespace primitives_detail {
         }
         return false;
     }
-
     template <class StringHeap>
     inline void query_hash_stamp_overflow(FlatHashTable* ht, StringHeap& string_heap) {
         if (!ht)
@@ -3276,12 +3145,10 @@ namespace primitives_detail {
             return;
         }
     }
-
     // Issue #4860: query_hash_finish now takes the executing Evaluator so
     // it can publish the minted table under the evaluator's
     // alloc_storage_lock_. Its definition moved below the Evaluator class
     // body (the class is incomplete this early in the module interface).
-
     // Issue #4841: error_values_ is appended from every fiber body thread
     // (raise / cancel condition / primitive failures) while another thread
     // may be reading an earlier cause (soft_error_message, try binding). A
@@ -3290,12 +3157,10 @@ namespace primitives_detail {
     // then glibc double free). All appends now take one process-wide lock
     // and the store is reserved once, so published indices never move.
     extern "C" void aura_gc_note_pending_reclaim() noexcept;
-
     inline std::mutex& primitive_error_store_mutex() noexcept {
         static std::mutex store_mutex;
         return store_mutex;
     }
-
     // Issue #5924: a dead error cause keeps its slot forever unless GC
     // reclaims it. The store stays address-stable (readers hold indices while
     // another thread appends), so reclamation is a free list over the fixed
@@ -3310,24 +3175,20 @@ namespace primitives_detail {
         bool exhaust_warned = false;
         bool reclaim_armed = false;
     };
-
     inline std::unordered_map<const void*, std::shared_ptr<PrimitiveErrorStoreState>>&
     primitive_error_store_registry() noexcept {
         static std::unordered_map<const void*, std::shared_ptr<PrimitiveErrorStoreState>> stores;
         return stores;
     }
-
     // 2^15 slots: the #5924 reclaim-off reproduction accumulates 17001 live
     // causes with no collector to sweep them, and the default path needs
     // headroom between arming a reclaim and the slice that sweeps. 16 bytes
     // per slot is 512 KiB worst case, allocated on first error.
     inline constexpr std::size_t kPrimitiveErrorStoreReserve = 1u << 15;
-
     inline std::size_t primitive_error_store_limit() noexcept {
         const auto configured = ::aura::config::size(::aura::config::Key::AURA_ERROR_STORE_SLOTS);
         return configured != 0 ? configured : kPrimitiveErrorStoreReserve;
     }
-
     inline std::shared_ptr<PrimitiveErrorStoreState>
     register_primitive_error_store(const std::vector<types::EvalValue>* key) {
         std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
@@ -3337,12 +3198,10 @@ namespace primitives_detail {
             state = std::make_shared<PrimitiveErrorStoreState>();
         return state;
     }
-
     inline void unregister_primitive_error_store(const std::vector<types::EvalValue>* key) {
         std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
         primitive_error_store_registry().erase(key);
     }
-
     // Issue #5924: reset the store between evaluations. The free list and the
     // per-slot flags describe the old numbering and must not leak into the
     // new store; slot 0 is pushed again by the caller.
@@ -3359,7 +3218,6 @@ namespace primitives_detail {
         it->second->exhaust_warned = false;
         it->second->reclaim_armed = false;
     }
-
     inline std::uint64_t push_error_cause(std::vector<types::EvalValue>& error_values,
                                           types::EvalValue cause) {
         std::scoped_lock<std::mutex> lock(primitive_error_store_mutex());
@@ -3419,7 +3277,6 @@ namespace primitives_detail {
         }
         return idx;
     }
-
     export inline types::EvalValue
     make_primitive_error(::aura::compiler::LockedStringHeap& string_heap,
                          std::vector<types::EvalValue>& error_values, std::string_view msg,
@@ -3442,7 +3299,6 @@ namespace primitives_detail {
         }
         return types::make_error(eidx);
     }
-
     // P2: single forward-decl hub for all primitives_detail::register_* TU entry points.
     void register_type_and_char_primitives(std::function_ref<void(std::string, PrimFn)> add,
                                            Evaluator& ev);
@@ -3667,17 +3523,14 @@ namespace primitives_detail {
     void register_char_primitives(std::function_ref<void(std::string, PrimFn)> add, Evaluator& ev);
     void register_mutation_primitives(std::function_ref<void(std::string, PrimFn)> add,
                                       Evaluator& ev);
-
     // Issue #909: friend structs holding peeled register parts (≤300 lines each).
 #include "compiler/observability_prims_decl.inc"
 #include "compiler/compile_prims_decl.inc"
 #include "compiler/reg_split_parts_decl.inc"
 } // namespace primitives_detail
-
 void defuse_index_destroy(void** slot);
 void defuse_index_invalidate(void* slot) noexcept;
 export bool run_defuse_index_self_test(std::string& report);
-
 // Workspace layering (P13) — shared by workspace-tree TU + workspace primitives TU.
 export struct WorkspaceNode {
     std::string name;
@@ -3704,7 +3557,6 @@ export struct WorkspaceNode {
     // workspace :create. Null = no base recorded (legacy two-way merge).
     std::shared_ptr<const std::unordered_map<std::string, std::string>> merge_base;
 };
-
 export struct WorkspaceTree {
     std::vector<WorkspaceNode> nodes_;
     // Issue #4778 / #5980: fiber bodies may switch workspaces while another
@@ -3713,7 +3565,6 @@ export struct WorkspaceTree {
     std::atomic<std::uint32_t> active_idx_{0};
     // Issue #263: global COW epoch counter (bumped on each lazy clone).
     std::uint64_t cow_epoch_ = 0;
-
     [[nodiscard]] std::size_t size() const { return nodes_.size(); }
     [[nodiscard]] std::uint32_t active_idx() const {
         return active_idx_.load(std::memory_order_acquire);
@@ -3722,7 +3573,6 @@ export struct WorkspaceTree {
         const auto idx = active_idx_.load(std::memory_order_acquire);
         return idx < nodes_.size() ? &nodes_[idx] : nullptr;
     }
-
     bool ensure_local_flat(std::uint32_t idx);
     std::uint32_t create_child(const std::string& name, std::uint32_t parent_layer_idx,
                                ast::FlatAST* parent_flat, ast::StringPool* parent_pool);
@@ -3736,7 +3586,6 @@ export struct WorkspaceTree {
     bool set_active(std::uint32_t idx);
     void set_read_only(std::uint32_t idx, bool ro);
     [[nodiscard]] bool can_write(std::uint32_t idx);
-
     // Issue #276: remap a node id across workspace layers.
     [[nodiscard]] ast::NodeId remap_node_id(std::uint32_t from_layer, ast::NodeId id,
                                             std::uint32_t to_layer) const noexcept;
@@ -3744,7 +3593,6 @@ export struct WorkspaceTree {
     resolve_stable_ref(std::uint32_t from_layer, const ast::FlatAST::StableNodeRef& ref,
                        std::uint32_t to_layer) const noexcept;
 };
-
 // Issue #4598 phase 3: per-define change stamps for ast:snapshot /
 // ast:restore. Namespace-level (exported) so the ast-primitive TU can name
 // them from namespace-scope helpers. Built at snapshot from the LIVE flat
@@ -3772,7 +3620,6 @@ export struct FlatSnapshotDefineStamps {
     // eager walk read), then clears the flag.
     bool lazy = false;
 };
-
 // Issue #4575: result of Evaluator::enter_soft_session. The launcher
 // prints the banner from this; the library does not write stderr.
 export struct SoftSessionStatus {
@@ -3782,7 +3629,6 @@ export struct SoftSessionStatus {
     std::uint32_t workspace_id = 0;
     std::uint16_t effects = 0;
 };
-
 // Issue #4933: one parsed query:pattern, valid only for the temp_arena
 // generation it was built in. The parse is text-only (it never touches the
 // workspace FlatAST), so repeated query:pattern calls with the same text can
@@ -3795,7 +3641,6 @@ export struct PatternParseCacheEntry {
     aura::ast::NodeId root = aura::ast::NULL_NODE;
     std::uint32_t wildcard_sym = 0;
 };
-
 export class Evaluator {
     friend void primitives_detail::register_mutate_primitives(
         std::function_ref<void(std::string, PrimFn)> add, Evaluator& ev,
@@ -3839,7 +3684,6 @@ export class Evaluator {
     // lock, so the entry point owns the same friend access as messaging.
     friend void primitives_detail::register_fiber_cow_primitives(
         std::function_ref<void(std::string, PrimFn)> add, Evaluator& ev);
-
     // Issue #4715 AC2: the interception hooks allocate the overlay's private
     // cell (alloc_cell) and publish it at commit, so they own the same
     // private access as the primitive registry above.
@@ -4010,7 +3854,6 @@ public:
         // check_arena_quota returns nullopt when allowed.
         return !ev->check_arena_quota(static_cast<std::uint64_t>(size)).has_value();
     }
-
     void set_arena(ast::ASTArena* a) {
         // Issue #4386: release a value-slot arm before arena_set_mtx_.
         // commit does not take that mutex. Not armed → one load.
@@ -4294,7 +4137,6 @@ public:
         keyword_table_.emplace_back(name);
         return static_cast<std::uint64_t>(keyword_table_.size() - 1);
     }
-
     // Issue #135: read-only access to the string heap for tests
     // that need to verify string-valued results (e.g. comparing
     // (current-source :workspace) output against expected text).
@@ -4309,7 +4151,6 @@ public:
     // Issue #4468: result printing walks elements. The slot index is not
     // the vector's external representation.
     [[nodiscard]] std::span<const EvalVector> vector_heap() const noexcept { return vector_heap_; }
-
     // 2026-12-09 W8: typed vector-slot access. vector_heap_ is a flat
     // std::vector<EvalVector>; an index decoded from a vector ref is a vector
     // slot, not a pair or cell slot. Range-checked on entry so a stale id is
@@ -4325,7 +4166,6 @@ public:
         return vector_heap_[idx];
     }
     [[nodiscard]] std::size_t vector_slot_count() const noexcept { return vector_heap_.size(); }
-
     // Issue #5699: an aura_ext primitive the interpreter's integer loop may
     // call in place (PURE, not BLOCKING / FIBER_AWARE). Empty for any other
     // closure; the call then takes apply_closure.
@@ -4334,12 +4174,10 @@ public:
         std::uint32_t nargs = 0;
     };
     [[nodiscard]] std::optional<ExtInlineCallee> ext_inline_callee(ClosureId cid) const noexcept;
-
     // IR closure bridge: called when a closure id is not in
     // closures_shards_[closures_shard_index(cid)].map.
     using ClosureBridgeFn = std::function<std::optional<EvalValue>(
         ClosureId closure_id, std::span<const EvalValue> args)>;
-
     // Issue #4682 (6b): opt-in native tier for hot tree-walker closures.
     // Called on the inline TW closure-call path after arity is checked;
     // nullopt = run the body on the walker as usual.
@@ -4426,7 +4264,6 @@ public:
         std::scoped_lock lock(closure_bridge_mu_);
         return closure_bridge_;
     }
-
     // Look up a closure and apply it with given args.
     // Tries closures_ first, then IR bridge.
     // Issue #3421: production + last Moving objects_moved>0 + densify-old
@@ -4450,29 +4287,24 @@ public:
     // the call site reports it (effect-denied, unbound …) instead of
     // "eval_flat: invalid closure".
     void park_raised_diagnostic(aura::diag::Diagnostic d);
-
     // Issue #6100 (I2): pre-parse .abfc v7 cache lookup callback.
     using ModuleCachePreloadFn = std::function<bool(
         const std::string& path, const std::string& source, aura::ast::FlatAST& flat,
         aura::ast::StringPool& pool, bool& out_expanded_valid, aura::ast::NodeId& out_expanded,
         std::shared_ptr<void>& out_handle)>;
-
     void set_module_cache_preload_callback(ModuleCachePreloadFn callback) {
         module_cache_preload_cb_ = std::move(callback);
     }
-
     // Issue #6104 (I6): optional RAII scope hook for co-load topological wave tracking.
     using ModuleLoadScopeFn = std::function<void(bool enter)>;
     void set_module_load_scope_callback(ModuleLoadScopeFn callback) {
         module_load_scope_cb_ = std::move(callback);
     }
-
     // Module loaded callback: called after a module file is successfully loaded.
     using ModuleLoadedFn =
         std::function<void(const std::string& source, const std::string& path, Env* module_env,
                            aura::ast::FlatAST* flat, aura::ast::StringPool* pool,
                            aura::ast::NodeId expanded, std::shared_ptr<void> preloaded_cache)>;
-
     void set_module_loaded_callback(ModuleLoadedFn callback) {
         module_loaded_cb_ = std::move(callback);
     }
@@ -4543,11 +4375,9 @@ public:
     // void*). The (query:compiler-cache-stats) primitive
     // uses it to call CompilerService::dirty_block_count().
     [[nodiscard]] void* compiler_service() const noexcept { return compiler_service_; }
-
     // Issue #5636: print engine:alloc-stats when AURA_ALLOC_TRACE=1.
     // Called from ~CompilerService while arenas are still alive.
     void alloc_trace_dump() noexcept;
-
     // Issue #1898: seqlock-style pin for non-owning back-pointers.
     // Detects concurrent set_compiler_service / set_type_registry /
     // set_workspace_flat rebind mid multi-step use (TOCTOU soft-fail).
@@ -4637,7 +4467,6 @@ public:
     [[nodiscard]] std::uint64_t workspace_flat_generation() const noexcept {
         return workspace_flat_gen_.load(std::memory_order_acquire);
     }
-
     // Issue #5472: the service's mutation lock, taken BEFORE workspace_mtx_ by
     // the outermost MutationBoundaryGuard and by WorkspaceUniqueIfNeeded.
     // enter returns the ordered lock itself: its destruction releases it. An
@@ -4714,7 +4543,6 @@ public:
         [[nodiscard]] bool owns_shared_lock() const noexcept { return owns_shared_; }
     };
     [[nodiscard]] WorkspaceFlatPin pin_workspace_flat() { return WorkspaceFlatPin(*this); }
-
     // Wave1 B-09: unique workspace lock that adopts an outer Guard's exclusive
     // hold (no re-lock). Use for write primitives that may run under
     // MutationBoundaryGuard (nested unique would EDEADLK).
@@ -5025,7 +4853,6 @@ public:
             return m->aot_stale_deopt_on_steal_total.load(std::memory_order_relaxed);
         return 0;
     }
-
     // Issue #1952 / #1930: AOT incremental re-emit stats (#1480 pipeline +
     // real LLVM emit + stable name→func_id map). Backed by CompilerMetrics
     // fields bumped from aura_jit_bridge.cpp (aura_reemit_aot_for_dirty).
@@ -5443,7 +5270,6 @@ public:
     // (shared with JIT dual-freshness). Accessors for Agents / tests.
     [[nodiscard]] static std::uint64_t bridge_epoch_zero_observed_total_v_read() noexcept;
     [[nodiscard]] static std::uint64_t bridge_epoch_zero_treated_stale_total_v_read() noexcept;
-
     // Issue #223 / #296 / #1365 / #2930: returns true if a closure's captured
     // bridge_epoch is stale relative to the current epoch.
     //
@@ -5463,7 +5289,6 @@ public:
     //   is_bridge_stale(captured, current) ─checks─> bool
     //   stale closure ─falls back─> body_source re-parse
     static bool is_bridge_stale(std::uint64_t bridge_epoch, std::uint64_t current_epoch) noexcept;
-
     // Issue #1475: dual-check complement to is_bridge_stale. Even
     // when bridge_epoch matches, an EnvFrame captured pre-mutation
     // (frame.version_ < current defuse_version_) may have stale
@@ -5519,12 +5344,10 @@ public:
         }
         return frame_version < current_defuse_version;
     }
-
     // Issue #1365 / #2129: stamp construction-site epoch + aggregate
     // linear_state (max binding state of captured EnvFrame, else host
     // fingerprint when env is null). Call on every new Closure.
     void stamp_closure_bridge_epoch(Closure& cl) const noexcept;
-
     // Issue #1660: single source-of-truth for apply_closure dual paths
     // (map + bridge), materialize_call_env, and JIT deopt gates.
     // True when bridge_epoch is stale OR EnvFrame is invalid/stale
@@ -6061,7 +5884,6 @@ public:
     void set_get_incremental_stats_fn(std::function<GetIncrementalStatsFn> fn) {
         get_incremental_stats_fn_ = std::move(fn);
     }
-
     // Issue #196: per-block dirty hooks. Mirror the
     // get_incremental_stats_fn_ pattern: the hook is a
     // stateless function that reads the current state of
@@ -6168,7 +5990,6 @@ public:
         total_affected_blocks_.fetch_add(affected_blocks, std::memory_order_relaxed);
         bump_incremental_closure_blocks_relowered(affected_blocks);
     }
-
     // Issue #240: per-node occurrence-dirty bit hooks.
     // Mutation primitives that affect occurrence narrowing
     // (e.g., mutating the predicate of an if-context whose
@@ -6235,7 +6056,6 @@ public:
     void set_get_bidirectional_stats_fn(std::function<GetBidirectionalStatsFn> fn) {
         get_bidirectional_stats_fn_ = std::move(fn);
     }
-
     // Mutation typecheck error state (P2 #34)
     const std::string& last_mutate_error() const { return last_mutate_error_; }
     void clear_last_mutate_error() {
@@ -6247,21 +6067,17 @@ public:
     // Issue #3341: steal-abort mid-expand stable Agent reason on the
     // mutate-hygiene reject surface (same family as mev("hygiene", ...)).
     void note_steal_abort_mid_expand() noexcept { last_mutate_error_ = "steal-abort-mid-expand"; }
-
     // ── Panic auto-rollback (Issue #39) ─────────────────────
     // When enabled, runtime errors after mutations automatically
     // restore the workspace to the last known good state.
     void set_auto_rollback_on_panic(bool v) { panic_auto_rollback_ = v; }
     bool auto_rollback_on_panic() const { return panic_auto_rollback_; }
-
     // Save current source as a safe checkpoint. Returns true if saved.
     // Call before a mutation to ensure we can rollback on failure.
     bool save_panic_checkpoint();
-
     // Restore to the last safe checkpoint (ast:restore-like).
     // Returns true if restore was performed.
     bool restore_panic_checkpoint();
-
     // Issue #3570: ABA discriminator source for PanicCheckpointHost wiring.
     // Monotonic per-instance generation — a recycled address always carries
     // a new value, so a stale Guard detects destroy/realloc (address-only
@@ -6270,7 +6086,6 @@ public:
     panic_cp_discriminator_gen_source() const noexcept {
         return &panic_cp_discriminator_gen_;
     }
-
     // Issue #1363: type-erased host for aura.core.panic_cp::PanicCheckpointGuard.
     // Core module cannot depend on Evaluator; bind save/restore via void*.
     [[nodiscard]] static aura::core::panic_cp::PanicCheckpointHost
@@ -6309,31 +6124,26 @@ public:
             },
         };
     }
-
     // Issue #1363: RAII guard that actually saves/restores panic checkpoint.
     [[nodiscard]] aura::core::panic_cp::PanicCheckpointGuard
     make_panic_checkpoint_guard() noexcept {
         return aura::core::panic_cp::PanicCheckpointGuard(panic_checkpoint_host(*this));
     }
-
     // Issue #2555: type-erased host for aura::core::TransactionGuard.
     // try_acquire → MutationBoundaryGuard (panic armed inside MBG outermost);
     // release deletes the guard. Core never imports Evaluator.
     // Impl: evaluator_mutation_boundary.cpp
     [[nodiscard]] static aura::core::TransactionGuardHost
     transaction_guard_host(Evaluator& ev) noexcept;
-
     // Issue #2555: region-scoped host (orch agent body soft multi-Agent path).
     // Impl: evaluator_mutation_boundary.cpp
     [[nodiscard]] static aura::core::TransactionGuardHost
     transaction_guard_host_for_region(Evaluator& ev, std::uint64_t region_key) noexcept;
-
     // Issue #2555: convenience — acquire unified transaction (MBG + panic).
     [[nodiscard]] aura::core::TransactionGuard
     make_transaction_guard(std::uint64_t pending_count = 1) noexcept {
         return aura::core::TransactionGuard(transaction_guard_host(*this), pending_count);
     }
-
     // Issue #1727: drop panic checkpoint fields without restore.
     // Used when cross-evaluator discriminator skips restore, and as
     // the shared body of commit_panic_checkpoint's field wipe.
@@ -6359,7 +6169,6 @@ public:
         panic_safe_string_heap_size_ = 0;
         panic_safe_env_frames_size_ = 0;
     }
-
     // Clear the checkpoint (call after successful mutation commit).
     void commit_panic_checkpoint() {
         clear_panic_checkpoint();
@@ -6382,7 +6191,6 @@ public:
         bump_panic_checkpoint_commit_count();
         bump_longrunning_checkpoint_success();
     }
-
     // Check if a safe checkpoint exists.
     // Issue #4717: save_panic_checkpoint() publishes the source string from
     // the mutating thread while a body's MutationBoundaryGuard dtor probes
@@ -6392,7 +6200,6 @@ public:
     bool has_panic_checkpoint() const {
         return panic_checkpoint_live_.load(std::memory_order_acquire);
     }
-
     // Issue #596: on fiber resume, restore a pending panic checkpoint when
     // the outermost Guard mutation failed (cross-fiber rollback path).
     void restore_panic_checkpoint_on_fiber_resume_if_needed() noexcept;
@@ -6468,10 +6275,8 @@ public:
     // the bytes saved. No-op when no workspace_flat_ is wired or
     // mutation_log_ is empty.
     void compact_mutation_log() noexcept;
-
     // Get the safe checkpoint source (for introspection).
     const std::string& panic_safe_source() const { return panic_safe_source_; }
-
     // Issue #242: arena-size snapshots for diagnostics + tests.
     // These reflect the sizes of the 4 pmr/append-only arenas at
     // the most recent save_panic_checkpoint() call. They're used by
@@ -6492,7 +6297,6 @@ public:
         panic_safe_string_heap_size_ = v;
     }
     void set_panic_safe_env_frames_size_for_test(std::size_t v) { panic_safe_env_frames_size_ = v; }
-
     // Set/get a shared workspace tree (for cross-session workspace sharing in serve mode).
     void set_workspace_tree(void* wt) { workspace_tree_ = wt; }
     // Set the AST/pool that source-reading primitives (current-source,
@@ -6581,7 +6385,6 @@ public:
     }
     ast::FlatAST* workspace_flat() const { return workspace_flat_; }
     ast::StringPool* workspace_pool() const { return workspace_pool_; }
-
     // Issue #1419: AI agent identity for MutationRecord.author_fingerprint.
     // 0 = system (default). Non-zero = hash(agent_id). Propagated to the
     // workspace FlatAST provenance context so every add_mutation stamps
@@ -6596,7 +6399,6 @@ public:
     [[nodiscard]] std::uint64_t current_agent_fingerprint() const noexcept {
         return current_agent_fingerprint_.load(std::memory_order_acquire);
     }
-
     // Set the AST/pool that source-reading primitives (current-source) read
     // by default. The "per-eval current source" pointer. Set by
     // CompilerService::eval / eval_ir / exec_jit right after parsing the
@@ -6616,7 +6418,6 @@ public:
     // were a TSan data race. Values are whole pointers, so relaxed is enough.
     ast::FlatAST* current_flat() const { return current_flat_.load(std::memory_order_relaxed); }
     ast::StringPool* current_pool() const { return current_pool_.load(std::memory_order_relaxed); }
-
     // Issue #145 follow-up / Phase 2.5.0 prep: canonical pool accessor.
     // For now, the canonical pool is the workspace pool — it is the
     // pool where almost all `intern()` calls already route (39 sites
@@ -6636,7 +6437,6 @@ public:
     // Returns nullptr when no workspace is loaded (callers must
     // check — that's the same contract as `workspace_pool()`).
     ast::StringPool* canonical_pool() const { return workspace_pool_; }
-
     // Issue #145 follow-up / Phase 2.5.0: helper for the demote-
     // to-legacy pool migration. Closure::pool and Env::pool_ are
     // nullable legacy fields — for closures/envis built after
@@ -6650,30 +6450,24 @@ public:
     ast::StringPool* pool_or_canonical(ast::StringPool* legacy) const {
         return legacy ? legacy : canonical_pool();
     }
-
     void* workspace_tree() const { return workspace_tree_; }
     // Update the shared tree's root node to point to this evaluator's workspace.
     void update_shared_tree_root();
-
     // Create a new workspace tree with a root node (for serve mode sharing).
     // The caller owns the returned pointer.
     static void* create_workspace_tree();
-
     // Free a workspace tree created by create_workspace_tree().
     static void destroy_workspace_tree(void* wt);
-
     // Issue #141 AC: lazy COW. Trigger clone for the active child
     // workspace if it still shares parent's flat. No-op if active is
     // root, already cloned, or read-only. Returns true on success,
     // false if read-only or COW refused (budget exceeded).
     bool trigger_lazy_cow(void* wt);
-
     // After trigger_lazy_cow, the active workspace's flat/pool may
     // have been reallocated. Call this to refresh the pointers.
     // Sets *out_flat and *out_pool. Returns true if the tree has
     // a valid active workspace.
     static bool refresh_active_flat_pool(void* wt, void** out_flat, void** out_pool);
-
     // ── Issue #152 P0 — Control Plane Isolation (Phase 0 prep) ─
     // The above primitives (create_workspace_tree, set /
     // get workspace_tree, trigger_lazy_cow, refresh_active_flat_pool)
@@ -6723,9 +6517,7 @@ public:
     // comment. The 3 phases will follow the same
     // conservative-MVP + read-side-first pattern as #148,
     // #149, #150, #151.
-
     const std::string& session_id() const { return session_id_; }
-
     // ── GC root registration (Issue #113) ──────────────
     // Walk the evaluator's vector heaps and populate the GC root set
     // pointed to by `root_set_out` (an opaque `aura::serve::GCRootSet*`).
@@ -7577,7 +7369,6 @@ public:
     // gc_sweep_closures_locked_total. Lock order vs env: closures
     // first (#1664).
     CompactSweepResult compact_sweep(void* sweep_buffers);
-
     // Issue #4459: file / --load never enters compact_sweep, and that sweep
     // does not see IRInterpreter::runtime_closures_. The IR loop calls this
     // at an instruction boundary. false = skipped (destructive-GC defer,
@@ -8488,7 +8279,6 @@ public:
     [[nodiscard]] std::uint64_t file_heap_reclaim_runs_for_test() const noexcept {
         return file_heap_reclaim_runs_.load(std::memory_order_relaxed);
     }
-
     void
     set_messaging_callbacks(std::function<bool(const std::string&, const std::string&)>* send_fn,
                             std::function<std::optional<std::string>(int)>* recv_fn,
@@ -8497,7 +8287,6 @@ public:
         msg_recv_fn_ = recv_fn;
         msg_id_fn_ = id_fn;
     }
-
     // ═══════════════════════════════════════════════════════════
     // Issue #145 Phase 2.1 — EnvFrame SoA infrastructure
     // ═══════════════════════════════════════════════════════════
@@ -8643,7 +8432,6 @@ public:
     // Precondition: pin_contract_held && had_moving_densify.
     [[nodiscard]] aura::core::densify_consistency::DensifyRemapPairingResult
     force_densify_remap_pairing() noexcept;
-
     // Issue #2935 / #3055 / #3057 / #3210: auto-register known intermediate +
     // compiler external root slots into the Moving densify window
     // (extends #2889 inventory). Walks workspace / mutate-target /
@@ -8663,7 +8451,6 @@ public:
     // this under !moving_compact_enabled()). Bumps
     // g_moving_known_roots_auto_registered_total.
     [[nodiscard]] std::size_t register_known_moving_densify_root_slots() noexcept;
-
     // Issue #5871: a workspace restore has just replaced the live AST image;
     // compacting it again on the same boundary only pays the known-root
     // registration and relocate for an image the caller is rolling back.
@@ -8685,7 +8472,6 @@ public:
     [[nodiscard]] bool consume_restore_pair_skip_next() noexcept {
         return restore_pair_skip_next_.exchange(false, std::memory_order_relaxed);
     }
-
     // Issue #4386: after Moving relocate, rewrite live containers from the
     // published old→new map and release the stable value-slot arm.
     // Not armed, or called from a thread that does not own the arm: true,
@@ -8696,7 +8482,6 @@ public:
     [[nodiscard]] std::vector<void*> copy_opaque_heap_for_test() const;
     [[nodiscard]] std::vector<void*> copy_module_ptrs_for_test() const;
     [[nodiscard]] std::vector<void*> copy_closure_body_ptrs_for_test() const;
-
     // Issue #2935: Agent recovery after sticky densify-off.
     // (a) re-register known roots (b) clear sticky densify-off when armed
     // (c) optionally attempt one Moving densify (compact_all_moving_pinned).
@@ -8715,7 +8500,6 @@ public:
     };
     [[nodiscard]] MovingStickyDensifyRecoveryResult
     recover_moving_sticky_densify_off(bool retry_densify = true) noexcept;
-
     // Issue #242: detect a stale EnvFrame (one whose `version_`
     // snapshot is older than the current `defuse_version_`). A
     // closure captured against env_frames_[id] whose frame.version_
@@ -9030,7 +8814,6 @@ public:
             throw std::out_of_range("env_frame_for_test: invalid id");
         return env_frames_[id];
     }
-
     // Issue #1385: snapshot env_frames_ metrics into a
     // CompilerMetrics struct. O(N) iteration under shared lock
     // for stale count; O(1) for size. Safe to call from any
@@ -9087,7 +8870,6 @@ public:
     // recursive descent, no risk of stack overflow.
     void walk_env_frame_roots(std::vector<std::int64_t>& pair_roots_out,
                               std::vector<std::int64_t>& closure_roots_out) const;
-
     // Issue #206: remap table + resolve_X helpers.
     //
     // Issue #5931: the pair/string compact remaps were removed with the
@@ -9452,7 +9234,6 @@ private:
                                          const Env& eval_env, types::EvalValue& out) const;
     [[nodiscard]] FlatStep eval_flat_on_literalint_literalfloat_literalstring(
         EvalFlatCursor& cur, const aura::ast::NodeView& v, const Env& eval_env);
-
     ClosureId next_id() { return next_id_.fetch_add(1, std::memory_order_relaxed); }
     // Issue #6060: a shared-heap cell workload on a large live pair heap can
     // consume most of the cell pool before the scaled allocation window fires.
@@ -9803,11 +9584,9 @@ public:
                 tw_closure_allocs_.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     [[nodiscard]] static bool request_arena_auto_wrap_enabled() noexcept {
         return aura::req_arena::auto_wrap_enabled();
     }
-
     struct RequestArenaScope {
         Evaluator& ev;
         aura::req_arena::RequestArenaFrame* frame = nullptr;
@@ -9825,7 +9604,6 @@ public:
         RequestArenaScope(const RequestArenaScope&) = delete;
         RequestArenaScope& operator=(const RequestArenaScope&) = delete;
     };
-
     // Issue #5190. Public so module load, Env::bind, and the hash/vector/pair
     // writers can publish a value that just became reachable from a workspace.
     void seal_workspace_value(const types::EvalValue& v);
@@ -10037,7 +9815,6 @@ private:
     // (contributing.md §3 — moved to source code; body in evaluator_adt.cpp).
     // Added in refactor Step 0.1 (pure addition, no call-site changes yet).
     [[nodiscard]] EvalValue make_merr(const std::string& k, const std::string& m);
-
     // Module-load phases of load_module_file. The workspace erase and the
     // later module_mtx_ publish stay at their original call sites.
     void erase_loading_module(const std::string& resolved);
@@ -10062,7 +9839,6 @@ private:
     void enter_require_gate();
     void leave_require_gate() noexcept;
     void wait_for_require_gate();
-
     // solve_delta_occurrence phase of composite_txn_commit. Writes cr.solve_ok /
     // cr.blame_ok and sdo_entered. No lock. The caller still owns the
     // require_sdo gate and the post-checks that read sdo_entered.
@@ -10091,7 +9867,6 @@ private:
         std::uint64_t after_epoch, bool nested, bool batch_active, void* out_commit,
         const aura::compiler::typed_audit::InvariantAuditResult& audit,
         aura::compiler::typed_audit::CompositeTxnCommitResult& cr) noexcept;
-
     Env top_;
     Primitives primitives_;
     // Issue #1663: serializes set_arena / set_temp_arena (rare path).
@@ -10213,7 +9988,6 @@ private:
         TagArityBucketView() noexcept = default;
         explicit TagArityBucketView(std::shared_ptr<const TagArityBucketVec> bucket) noexcept
             : bucket_(std::move(bucket)) {}
-
         [[nodiscard]] const TagArityBucketVec& vec() const noexcept {
             static const TagArityBucketVec kEmpty{};
             return bucket_ ? *bucket_ : kEmpty;
@@ -10994,7 +10768,6 @@ private:
     void densify_forget_value_slots_() noexcept;
     void fold_remap_(aura::ast::AdaptiveCompactResult& r, bool lcp_blocked) noexcept;
     void end_densify_arm_() noexcept;
-
     // Innermost module's export names. load_module_file pushes a fresh set
     // per load and restores the parent on every return (Issue #5197).
     // eval_flat_on_export and apply_module_export_filter use this set.
@@ -11104,8 +10877,6 @@ private:
     std::function<std::optional<std::string>(int)>* msg_recv_fn_ = nullptr;
     std::function<std::string()>* msg_id_fn_ = nullptr;
     std::string session_id_; // from CompilerService (for my-id)
-
-
     // ── Snapshot storage (mutate :snapshot / ast:restore) ───────────
     std::vector<std::string>
         snapshot_sources_; // source code per snapshot (for ast:diff + source-fallback restore)
@@ -11115,7 +10886,6 @@ private:
     // long snapshot loop has a real bound instead of an append-only pair
     // of id arrays. Retained ids never renumber.
     std::size_t snapshot_base_id_ = 0;
-
     // Direct FlatAST snapshots (Issue #107 part 6). Each entry owns
     // a deep copy of the workspace's FlatAST and StringPool at the
     // time of snapshot. ast:restore prefers this over re-parsing
@@ -11225,10 +10995,8 @@ private:
     // Issue #263: last post-restore validation result (0 = consistent).
     std::size_t last_post_restore_violations_ = 0;
     aura::ast::PostRestoreReport last_post_restore_report_{};
-
     // Hot-swap callback storage (Issue #97 Action 1)
     HotSwapFn hot_swap_fn_;
-
     // ── Auto-evolve state (Issue #97 Action 2) ──────────────
     // Background loop state for (auto-evolve-loop ...).
     // The two Aura callbacks (detect-fn, fix-fn) are stored as closure IDs
@@ -11239,14 +11007,12 @@ private:
     std::uint64_t auto_evolve_fix_closure_ = 0;
     std::uint64_t auto_evolve_cycle_count_ = 0;
     std::uint64_t auto_evolve_total_fixed_ = 0;
-
     // Issue #444: active mutation strategy name.
     // Empty = no strategy selected yet (the controller
     // starts in coverage-greedy by default). Updated by
     // (strategy:set-strategy name) and read by
     // (query:strategy-evolution-stats).
     std::string active_strategy_;
-
     // ── Panic auto-rollback (Issue #39) ─────────────────────────
     bool panic_auto_rollback_ = false;
     std::string panic_safe_source_; // last known good source code
@@ -11263,7 +11029,6 @@ private:
     // residual). Never resets. Read via panic_cp_discriminator_gen_source().
     std::atomic<std::uint64_t> panic_cp_discriminator_gen_{
         aura::core::panic_cp::next_instance_discriminator_gen()};
-
     // Issue #753: long-running resource quota limits (0 = unlimited).
     // resource_quota_memory_ = per-request size cap (#1481).
     // resource_quota_memory_total_ = cumulative arena.used + request (#1498).
@@ -11275,7 +11040,6 @@ private:
     // metrics.resource_quota_max_mutations (Agent-facing default display).
     std::uint64_t resource_quota_mutations_ = 0;
     std::atomic<std::uint64_t> mutation_quota_used_{0};
-
     // Issue #2916: soft absolute-size limits for hot-path heaps (0 = unlimited).
     // Enforced only on growth constructors (list/append/map/json/string/vector);
     // list-ref / member / math never consult these (no single-fiber latency hit).
@@ -11285,7 +11049,6 @@ private:
     std::atomic<std::uint64_t> prim_heap_hw_pairs_{0};
     std::atomic<std::uint64_t> prim_heap_hw_strings_{0};
     std::atomic<std::uint64_t> prim_heap_hw_vectors_{0};
-
     // Issue #242 / #1360: panic checkpoint for append-only arenas.
     // save_panic_checkpoint() snapshots each size; on restore we
     // truncate cells_/pairs_/string_heap_/env_frames_ back.
@@ -11302,7 +11065,6 @@ private:
     std::size_t panic_safe_env_frames_size_ = 0;
     // Bumped each time env_frames_ is truncated on panic restore.
     std::uint64_t env_generation_ = 0;
-
     // ── EDSL set-code error propagation ──────────────────────────
     // Stores (kind, message) for structured diagnostic return
     std::string last_set_code_error_kind_;
@@ -11320,11 +11082,9 @@ private:
     bool pending_workspace_source_patch_valid_ = false;
     bool workspace_source_text_rebind_patch_pending_ = false;
     bool workspace_source_text_rebind_patched_ = false;
-
     // Last mutate typecheck error (empty = no error). Set by auto-typecheck
     // after mutate:rebind etc. Cleared on next successful mutate.
     std::string last_mutate_error_;
-
     // ── Incremental eval cache ───────────────────────────────────
     // Caches the last eval-current result. Cleared when workspace dirty flags
     // are set (which happens on any mutation). This lets eval-current skip
@@ -11334,7 +11094,6 @@ private:
     // advances (e.g. try_rollback_rebind_op / structural rollback bumps
     // generation even if a subsequent clear_all_dirty left last_form clean).
     std::uint16_t last_eval_current_generation_ = 0;
-
     // ── Incremental typecheck cache (Issue #159 Phase 5) ──────
     // Caches the last typecheck-current result string. Used to skip the
     // full traversal when the workspace is clean (no dirty nodes).
@@ -11349,7 +11108,6 @@ private:
     // one traversal publishes all three (report text, #t/#f, diagnostics),
     // so a Phase-5 cache hit serves the same conclusion the gate saw.
     std::vector<aura::diag::Diagnostic> last_typecheck_diags_;
-
     // ── Def-Use Analysis (P1) ───────────────────────────────────
     void* defuse_index_ = nullptr;
     mutable std::mutex defuse_index_mtx_;
@@ -11454,7 +11212,6 @@ public:
         const auto ver = defuse_version_.fetch_add(1, std::memory_order_acq_rel) + 1;
         advance_defuse_stale_floor(ver);
     }
-
     // Issue #2043: linear-ownership epoch accessors (acq/rel).
     [[nodiscard]] std::uint64_t linear_ownership_epoch() const noexcept {
         return linear_ownership_epoch_.load(std::memory_order_acquire);
@@ -11463,7 +11220,6 @@ public:
     std::uint64_t bump_linear_ownership_epoch() noexcept {
         return linear_ownership_epoch_.fetch_add(1, std::memory_order_acq_rel) + 1;
     }
-
     // Issue #266: stats from the most recent boundary exit(false).
     struct BoundaryRollbackStats {
         std::size_t field_records_rolled = 0;
@@ -11471,7 +11227,6 @@ public:
         bool sym_id_column_restored = false;
         bool param_columns_restored = false;
     };
-
     // Issue #490: pattern-index rebuild policy + trigger kinds.
     enum class PatternIndexPolicy : std::uint8_t {
         Lazy = 0,
@@ -12079,21 +11834,18 @@ private:
     // Issue #1255: precise incremental DefUse vs full-rebuild fallback.
     std::uint64_t defuse_incremental_updates_ = 0;
     std::uint64_t defuse_full_rebuild_fallbacks_ = 0;
-
     // ── 依赖图查询回调 ─────────────────────────────────────────
     // 在 mutation 原语中查询调用者节点，绕开 DefUseIndex 前向声明问题。
     // 在 init_pair_primitives 末尾（DefUseIndex 定义完成后）注册。
     // 签名: (defuse_index, sym_id) → [caller node IDs]
     // 用 std::function 而非函数指针，避免不完整类型问题。
     std::function<std::vector<aura::ast::NodeId>(void*, aura::ast::SymId)> dep_caller_fn_ = nullptr;
-
     // ── DefUseIndex per-sym version touch callback (#107 part 5) ───
     // 在 mutation 原语中调用，标记某个 sym 在 DefUseIndex 中为 stale。
     // 注册位置同 dep_caller_fn_，绕开 DefUseIndex 前向声明问题。
     // 签名: (defuse_index, sym_id) → void
     // 当 defuse_index_ 为 null 时回调内部应 no-op。
     std::function<void(void*, aura::ast::SymId)> defuse_touch_fn_ = nullptr;
-
     // ── EDSL IR cache V2 (Phase 2) hooks ─────────────────────────────
     // Function pointers set by CompilerService on init. Avoids
     // evaluator partition TUs needing to import CompilerService (circular).
@@ -12148,7 +11900,6 @@ private:
     // empty()/swap). Short queue, so one leaf mutex.
     std::vector<std::string> pending_cascade_bfs_invalidate_;
     mutable std::mutex cascade_bfs_mtx_;
-
     // ── 模块类型签名（#8 跨模块类型检查） ──────────────────────
     // (declare-type "name" "param-types" "ret-type") 存储的签名，
     // 在 typecheck-current 时注入到类型环境中。
@@ -12161,7 +11912,6 @@ private:
     std::unordered_map<std::string, DeclaredType, aura::core::TransparentStringHash,
                        std::equal_to<>>
         declared_type_sigs_;
-
     // ── Functor 泛型模块模板 ────────────────────────────────────
     struct ModuleTemplate {
         std::string body_source;                   // body source code (re-parsed at instantiation)
@@ -12173,14 +11923,12 @@ private:
     std::unordered_map<std::string, ModuleTemplate, aura::core::TransparentStringHash,
                        std::equal_to<>>
         module_templates_;
-
     // ── Functor 实例化缓存 ──────────────────────────────────────
     // key = "template_name|arg1|arg2|..."
     // value = 实例化后的 env（指针通过 module 索引引用）
     std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
                        std::equal_to<>>
         functor_instance_cache_;
-
     // ── Timeline for intend (E2, backward compat) ───────────────
     std::vector<std::string> timeline_;      //
     mutable std::shared_mutex timeline_mtx_; // Issue #1720
@@ -12681,7 +12429,6 @@ public:
         }
         store.by_flat.erase(key);
     }
-
     // Issue #5662 P1-1 / P0-2: pop only trailing WorkspaceTree tombstones.
     // Their densify root slots are forgotten before the node storage dies;
     // every live workspace id keeps its index. Returns the number trimmed.
@@ -12708,7 +12455,6 @@ private:
     static constexpr std::size_t kNameResMinBytes = 8u << 20;
     // Public face of the budget-scaled cap (gc-heap-stats name-res-cap).
     [[nodiscard]] std::size_t name_res_cap_bytes() const noexcept { return name_res_max_bytes(); }
-
     [[nodiscard]] std::size_t name_res_max_bytes() const noexcept {
         // The sample lives in evaluator_eval_flat.cpp: reading the budget
         // needs core/heap_budget.hh, and pulling that header into this
@@ -12910,14 +12656,12 @@ private:
     // body, the pre-#4456 face returns: the error-valued argument must
     // propagate so the catch fires. Depth-counted for nesting.
     static constexpr std::size_t MAX_EVAL_DEPTH = 50000;
-
     // ── Memory pressure observability (Issue #69) ───────────────
     // eval_depth_ snapshot at the last (gc-temp) call. Used by
     // memory-pressure to decide whether to suggest "gc-temp" in the
     // suggestions vector (only if no recent gc-temp call, i.e.
     // eval_depth - last_gc_temp_eval_depth > 100).
     // (Both counters now live in the fiber Context, #4717.)
-
     // ── Memory pressure governance (P1) ─────────────────────
     // Policy is configured by (set-memory-policy hash). Default: no
     // auto-gc, warn at 80%, critical at 95%, sample every 1000 evals,
@@ -12944,7 +12688,6 @@ private:
     // Last logged warning level (so we don't spam the same warning).
     // Issue #4717: the write-only last_warn_level_ mirror was removed;
     // concurrent bodies raced its std::string assign and nothing read it.
-
     std::vector<EvalVector> vector_heap_;
     // Issue #4298: owner record parallel to vector_heap_. Same encoding as
     // pair_slot_tenants_ (0 = never stamped, else tenant+1).
@@ -13227,7 +12970,6 @@ private:
     // inside at least one intend) routes to temp arena, and the
     // outer intend's depth-1 boundary still goes to persistent.
     int in_task_context_ = 0;
-
     // ── Capability 上下文栈 ─────────────────────────────────────
     // 每层包含当前作用域允许的 effect 名称列表
     std::vector<std::vector<std::string>> capability_stack_;
@@ -13293,12 +13035,10 @@ public:
     // (evaluator_ctor.cpp) since std::make_unique<AgentNameTable> needs
     // the full type at the call site.
     std::unique_ptr<aura::compiler::AgentNameTable> agent_names_;
-
     // Issue #3729: per-Evaluator bounded HandoffToken staging. Tokens
     // live here (cap kHandoffTokenStashCap). Process g_handoff_token_stash
     // is hash→Evaluator* routing only — not AgentRegistry.
     std::unique_ptr<aura::compiler::HandoffTokenStash> handoff_tokens_;
-
     // Issue #2158: per-Evaluator gate for orch:spawn-agent apply_closure.
     // Replaces process-static `orch_eval_mu` so multi-CompilerService /
     // multi-workspace agent workloads can apply concurrently. Single-
@@ -13319,14 +13059,12 @@ public:
     // worker; the unique_lock object lives on that fiber's stack.
     std::mutex agent_apply_pause_mu_;
     std::unordered_map<std::uint64_t, void*> agent_apply_paused_;
-
     // Issue #4062: session-local set of region keys currently inside
     // spawn apply_closure. Not an AgentRegistry. Soft/Off never calls
     // with region_fast, so the set stays untouched.
     mutable std::mutex spawn_region_inflight_mu_;
     mutable std::condition_variable spawn_region_inflight_cv_;
     mutable std::unordered_set<std::uint64_t> spawn_region_inflight_;
-
     // region_fast: production + region concurrency + non-zero key.
     // Claimed key runs body without agent_apply_mu_. A key that is
     // already live takes agent_apply_mu_ (on_lock) and waits until it
@@ -13337,13 +13075,11 @@ public:
     [[nodiscard]] static int agent_apply_hold_depth() noexcept {
         return agent_apply_hold_depth_tls_();
     }
-
     // Issue #4842: nested orch bodies waive agent_apply_mu_ (the parent body
     // already holds it) but must still look "inside the gate" so their own
     // nested spawns inherit the waiver.
     static void push_agent_apply_hold() noexcept { ++agent_apply_hold_depth_tls_(); }
     static void pop_agent_apply_hold() noexcept { --agent_apply_hold_depth_tls_(); }
-
     // Issue #4853: on_retry() runs while the apply gate is held by another
     // agent body. The caller hands the worker thread back (fiber yield)
     // instead of pinning it on the gate.
@@ -13366,7 +13102,6 @@ public:
         agent_apply_paused_[identity] = lock;
         return true;
     }
-
     [[nodiscard]] bool try_resume_agent_apply_after_wait(std::uint64_t identity) noexcept {
         if (identity == 0)
             return true;
@@ -13386,7 +13121,6 @@ public:
         agent_apply_owner_identity_.store(identity, std::memory_order_relaxed);
         return true;
     }
-
     template <class F, class OnLock, class OnRetry>
     void gate_spawn_apply_region(std::uint64_t region_key, bool region_fast, F&& body,
                                  OnLock&& on_lock, OnRetry&& on_retry,
@@ -13403,7 +13137,6 @@ public:
                 self->spawn_region_inflight_cv_.notify_all();
             }
         } rel{{}, this, region_key, false};
-
         auto invoke = [&]() {
             auto& depth = agent_apply_hold_depth_tls_();
             ++depth;
@@ -13413,7 +13146,6 @@ public:
             } reset{{}, depth};
             body();
         };
-
         if (region_fast) {
             std::scoped_lock<std::mutex> lock(spawn_region_inflight_mu_);
             rel.armed = spawn_region_inflight_.insert(region_key).second;
@@ -13542,7 +13274,6 @@ private:
     std::atomic<std::uint64_t> capability_denial_count_{0};
     // Issue #1448: PrimMeta.deprecated dispatch-site hits (compat still runs).
     std::atomic<std::uint64_t> deprecated_prim_dispatch_total_{0};
-
     // ── Concurrent Channels (fiber-safe message passing) ─────
     // Issue #4744: the queue carries a ChannelMessage (string or immediate).
     struct Channel {
@@ -13566,14 +13297,12 @@ private:
     // channel:create (the id is not a generation handle).
     std::vector<std::size_t> channels_free_;
     std::mutex channels_mtx_;
-
     // ── Heap mutex (P2 thread-safe GC) ────────────────────────
     // Protects string_heap_, pairs_, closures_, cells_,
     // vector_heap_, opaque_heap_, error_values_.
     // Locked during gc-heap and gc-temp operations.
     std::mutex heap_mtx_;
     std::mutex& heap_mutex() { return heap_mtx_; }
-
     // ── Issue #107: Workspace AST mutex (shared) ────────────────
     // Protects the FlatAST (workspace_flat_) and dependent caches
     // (defuse_index_, defuse_version_, dirty flags) against
@@ -13597,7 +13326,6 @@ private:
     // AFTER this one. Canonical order is mutate → workspace →
     // env_frames → dep_graph. Reverse order is NOT allowed.
     std::shared_mutex workspace_mtx_;
-
     // ── Issue #2121: region-sharded write concurrency (private state) ──
     // RegionExclusive: shared_lock(workspace_mtx_) + region_mtx_[shard]
     // GlobalExclusive: unique_lock(workspace_mtx_)
@@ -13701,7 +13429,6 @@ public:
             h = (h ^ c) * ::aura::core::consts::kFnvPrime;
         return h;
     }
-
     // Issue #373: hygiene guard accessors. The flag gates
     // mutate:* operations on MacroIntroduced nodes (those
     // produced by clone_macro_body from a hygienic macro
@@ -13826,7 +13553,6 @@ public:
     [[nodiscard]] bool kernel_self_single_tenant() const noexcept;
     [[nodiscard]] bool kernel_self_workspace_mutate(std::string_view op,
                                                     std::uint64_t ref_tenant) const noexcept;
-
     // Issue #2072 / #2384 / #2706: sole public side-effect entry.
     // Wraps private check_and_record_effect with standard args (required =
     // actual, tenant = capability_tenant_id_). Issue #2384: stamps live
@@ -14997,7 +14723,6 @@ public:
             m->primitive_call_total.fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     // Issue #1357: invoke PrimFn; latency is recorded by hot PrimFn wrappers
     // installed in finalize_hot_table() (covers IR + tree-walker).
     // Issue #1416: capability gate based on PrimMeta.security_level.
@@ -15058,7 +14783,6 @@ public:
     inline types::EvalValue invoke_prim_with_telemetry_at(std::string_view name, std::size_t slot,
                                                           Call&& call) {
         bump_primitive_call_count();
-
         // Issue #5838: pure safe primitives with pre-verified zero effects
         // skip HeapMutateGuardHandle construction and all 10 metadata branches.
         if (!name.empty() && slot < primitives_.slot_count() &&
@@ -15066,7 +14790,6 @@ public:
             !aura::core::arena_policy::in_render_hotpath()) [[likely]] {
             return call();
         }
-
         HeapMutateGuardHandle heap_guard;
         // Issue #4599: effective_required_effects is cached per slot (including 0).
         if (!name.empty() && slot < primitives_.slot_count()) {
@@ -15222,10 +14945,8 @@ public:
                 }
             }
         }
-
         return call();
     }
-
     // Issue #4599: name entry. Unknown and empty names still call() and still
     // bump the primitive counter. Hot call sites pass a cached slot to _at.
     template <std::invocable Call>
@@ -15234,7 +14955,6 @@ public:
             name.empty() ? static_cast<std::size_t>(-1) : primitives_.slot_for_name(name);
         return invoke_prim_with_telemetry_at(name, slot, std::forward<Call>(call));
     }
-
     // Issue #5190: hash-set! / hash-remove! consult the target hash before
     // the dispatch Mutate choke. Callers that have the argument list use
     // this overload. A call that does not push a target keeps the choke
@@ -15271,7 +14991,6 @@ public:
         } pop{track, track_vec};
         return invoke_prim_with_telemetry(name, std::forward<Call>(call));
     }
-
     // Issue #1676: dual-epoch + linear fence at TUI/render primitive entry
     // (parity with Apply prologue, without O(frames) full sweep).
     // Enforces linear_post_mutate on the newest live EnvFrame and refreshes
@@ -15284,7 +15003,6 @@ public:
         }
         // Epoch half: sample bridge epoch so agents can correlate fence vs bump.
         (void)current_bridge_epoch();
-
         EnvId hint = NULL_ENV_ID;
         {
             std::array<std::shared_lock<std::shared_mutex>, kEnvFramesShardCount> rlock;
@@ -15303,7 +15021,6 @@ public:
         }
         if (hint == NULL_ENV_ID)
             return true;
-
         bool ok = true;
         if (is_env_frame_invalid(hint) || is_env_frame_stale(hint)) {
             if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_)) {
@@ -15321,7 +15038,6 @@ public:
         }
         return ok;
     }
-
     void bump_render_hotpath_dispatch_fast(std::uint64_t n = 1) const noexcept {
         if (compiler_metrics_) {
             auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -15334,7 +15050,6 @@ public:
             m->render_hotpath_dispatch_full_total.fetch_add(n, std::memory_order_relaxed);
         }
     }
-
     // Issue #1357: mark frame boundary for histogram (C++ render-frame hook).
     void mark_render_frame_boundary() noexcept {
         const auto now = std::chrono::steady_clock::now();
@@ -15351,7 +15066,6 @@ public:
         }
         last_frame_mark_ = now;
     }
-
     [[nodiscard]] const std::vector<
         std::unique_ptr<aura::compiler::render_telemetry::PrimLatencyStats>>&
     prim_latency_table() const noexcept {
@@ -15487,7 +15201,6 @@ public:
             m->pair_alloc_total.fetch_add(n, std::memory_order_relaxed);
         }
     }
-
     // Issue #2997: timed alloc_storage_lock_ for list-like constructors.
     // Issue #5534: the lock is taken on every construction (#2651). The
     // clock pair is the first hold on this thread, then 1/256, so a short
@@ -15529,7 +15242,6 @@ public:
     [[nodiscard]] bool prim_heap_quota_limited(PrimHeapDim dim) const noexcept {
         return prim_heap_quota(dim) != 0;
     }
-
     // Issue #2916: soft heap quota for pairs_ / string_heap_ / vector_heap_.
     // after_size = heap size *after* the planned growth. limit 0 = unlimited.
     // Always updates high-water; checks/rejects only when a limit is set.
@@ -16130,7 +15842,6 @@ public:
         nullptr, nullptr, nullptr, nullptr};
     mutable std::atomic<std::uint64_t> string_space_nonzero_reads_{0};
     mutable std::atomic<std::uint64_t> string_space_unknown_reads_{0};
-
     // Issue #4714: the codec's constants, exported so a test can build a
     // value for a peer space without including lib/aura_value_abi.h (a test
     // TU that includes it would duplicate the module's `types` names).
@@ -16242,7 +15953,6 @@ public:
         string_heap_.mutable_string_at(slot) = std::move(v);
         string_heap_.note_write(slot);
     }
-
     // Issue #2651 / #1397: always serialize string_heap_ growth.
     // Issue #4543: string_heap_ is a LockedStringHeap — mint() takes
     // alloc_storage_lock_, appends, runs the #4428 tenant stamp hook and
@@ -16297,7 +16007,6 @@ public:
                 static_cast<std::uint64_t>(s.size()) + ::aura::scale::kBits32);
         return static_cast<std::int32_t>(string_heap_.mint(std::move(s)));
     }
-
     // ── Issue #4714: per-fiber string nursery ───────────────────────
     // Fast path: one TLS-resolved arena (no table mutex after the first
     // mint per fiber) and an unbound heap mint (no alloc_storage_lock_).
@@ -16383,7 +16092,6 @@ public:
     // returned payload is an ordinary space-0 shared index: no reader, tag,
     // ABI or GC change, and publishing copies nothing (see FiberSlabArena).
     static constexpr std::uint64_t kNoFiberSlot = static_cast<std::uint64_t>(-1);
-
     // Test door: pin a fiber id on a plain thread so the PRODUCTION door
     // (push_string_heap) can be driven and measured without the scheduler.
     // The pin is an out-of-line static data member (one entity with external
@@ -16397,7 +16105,6 @@ public:
     static std::uint64_t fiber_mint_override_for_test() noexcept {
         return tls_fiber_mint_override_;
     }
-
     // The current fiber id on this thread (0 = host thread). The C hook is
     // serve/fiber.cpp's aura_fiber_current_id, registered at load time.
     static std::uint64_t current_fiber_mint_id() noexcept {
@@ -16406,13 +16113,11 @@ public:
         const auto fn = ::aura_get_current_fiber_id_fn();
         return fn ? fn() : 0;
     }
-
     // Every lock acquisition on string_heap_ itself (observed inside
     // LockedStringHeap::Guard; the Row 2 proof is a delta of this).
     [[nodiscard]] std::uint64_t string_heap_lock_count() const noexcept {
         return string_heap_lock_total_.load(std::memory_order_relaxed);
     }
-
     // Fast path: resolve the arena through a per-thread cache (the table
     // mutex is taken once per thread/fiber/epoch), then fill a slot with NO
     // lock. kNoFiberSlot means "fall back to the locked shared mint" (a
@@ -16523,7 +16228,6 @@ public:
     [[nodiscard]] std::size_t string_heap_claimed_slots() {
         return string_heap_.claimed_live_count();
     }
-
     // Issue #2652: snapshot string under alloc_storage_lock_ so concurrent
     // push_back cannot reallocate while display/hash/compare holds a ref.
     // OOB / empty heap → empty string (fail-closed for printing).
@@ -16736,7 +16440,6 @@ public:
         // (EnvFrame + linear/StableNodeRef re-pin + panic transfer).
         complete_post_resume_steal_refresh(g_current_fiber_void);
     }
-
     // Issue #1500: batch refresh_if_stale over atomic_batch_pinned_refs_
     // and cow_boundary_pinned_refs_. Called from fiber steal / Guard
     // dtor / re_pin_cow_children_from_snapshot. Returns # refreshed.
@@ -17214,7 +16917,6 @@ public:
             (void)unified_restamp_after_boundary(UnifiedRestampSite::Densify);
         }
     }
-
     // Issue #2004: Evaluator-level live_compact(aura::ast::LiveCompactMode). Delegates
     // to arena_group_->live_compact(mode) (which iterates every managed
     // arena) + bumps per-CompilerMetrics atomics. Returns the aggregated
@@ -17296,7 +16998,6 @@ public:
         }
         return lc;
     }
-
     void probe_arena_auto_policy_on_fiber_transition() noexcept {
         if (!arena_group_)
             return;
@@ -21768,7 +21469,6 @@ public:
         if (mutation_budget)
             m->mutation_budget_rejected_total.fetch_add(1, std::memory_order_relaxed);
     }
-
     [[nodiscard]] std::optional<aura::core::AuraError>
     check_arena_quota(std::uint64_t requested_bytes) noexcept {
         auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -21799,7 +21499,6 @@ public:
         }
         return std::nullopt;
     }
-
     // Issue #1481 / #1547 / #1618: typed-error mutation budget check.
     // pending_count = mutations about to enter (default 1 per try_acquire).
     // resource_quota_mutations_ == 0 → unlimited (default; matches #1481 AC5).
@@ -21835,7 +21534,6 @@ public:
         return aura::core::AuraError{aura::core::AuraErrorKind::ResourceQuotaExceeded,
                                      std::move(msg)};
     }
-
     // Issue #1579: real fiber quota — uses process ResourceQuota fibers_used
     // against resource_quota_fibers_ (Evaluator host limit). Also mirrors
     // limit into process_resource_quota for scheduler spawn enforcement.
@@ -21864,7 +21562,6 @@ public:
                                          std::to_string(resource_quota_fibers_) +
                                          " [reason=mutation_budget_exceeded dim=fibers]"};
     }
-
     [[nodiscard]] std::optional<aura::core::AuraError>
     check_time_quota(std::uint64_t elapsed_us) noexcept {
         auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -21881,7 +21578,6 @@ public:
                                          std::to_string(resource_quota_time_us_) + "us" +
                                          " [reason=mutation_budget_exceeded dim=time_us]"};
     }
-
     // Issue #1481 / #1546 / #1554: typed-error arena allocation.
     // Delegates to ASTArena::allocate_checked so quota is enforced once
     // (no double-count of resource_quota_checks_total on the hot path).
@@ -21916,7 +21612,6 @@ public:
         (void)alignment;
         return ptr;
     }
-
     void bump_longrunning_quota_violations(std::uint64_t n = 1) noexcept {
         if (compiler_metrics_) {
             auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
@@ -21982,7 +21677,6 @@ public:
         }
         return 0;
     }
-
     // Issue #1583 / #1207: recovery latency stall budget (µs). Default 5000.
     enum class RecoveryLatencyKind : std::uint8_t { PanicRestore = 0, QuotaReject = 1 };
     void set_recovery_stall_budget_us(std::uint64_t us) noexcept {
@@ -22091,7 +21785,6 @@ public:
         }
         return kEdges[CompilerMetrics::kLongrunningRecoveryHistBuckets - 1];
     }
-
     // Issue #754: LLM-bottleneck orchestration GC safepoint self-tuning.
     void bump_orchestration_llm_gc_safepoint_adapted(std::uint64_t n = 1) noexcept {
         if (compiler_metrics_) {
@@ -22317,7 +22010,6 @@ public:
         const char* env = std::getenv("AURA_GRADUAL_PERMISSIVENESS");
         return env != nullptr && std::string_view(env) == "strict";
     }
-
     // Issue #6137: explicit mutable self for const eval helpers whose
     // typed-error sink is the synchronized error store.
     [[nodiscard]] Evaluator& mutable_self_for_typed_error() const noexcept {
@@ -22335,7 +22027,6 @@ public:
     // be re-derived from that text.
     bool strict_runtime_types_ = false;
     bool strict_runtime_types_forced_ = false;
-
     [[nodiscard]] types::EvalValue make_refusal_error(std::string_view msg) {
         return make_typed_error(msg, aura::diag::ErrorKind::EffectDenied);
     }
@@ -22749,7 +22440,6 @@ public:
     // stack so the main-thread eval path still works.
     static thread_local std::vector<MutationCheckpoint> g_main_thread_stack;
     static thread_local std::vector<YieldBoundaryCheckpoint> g_main_thread_yield_checkpoints;
-
     // Current fiber on this thread. Set by the scheduler
     // before resume(); cleared after the fiber yields. nullptr
     // when the main thread is running (no fiber).
@@ -22762,7 +22452,6 @@ public:
     static thread_local std::uint64_t tls_fiber_mint_override_;
     static void* get_current_fiber() { return g_current_fiber_void; }
     static void set_current_fiber(void* f) { g_current_fiber_void = f; }
-
     // Internal: get the active stack (fiber's if a fiber is
     // running on this thread, else the main-thread fallback).
     // The fiber's stack is stored as an opaque void*; we
@@ -22789,7 +22478,6 @@ public:
     [[nodiscard]] BoundaryRollbackStats last_boundary_rollback_stats() const noexcept {
         return last_boundary_rollback_stats_;
     }
-
     // Issue #3687: persist-reject restores AST dual-topology + #3158
     // occurrence in the same function as CoercionMap undo, before return
     // (one fail-closed transaction; steal/eval_flat cannot observe a
@@ -22815,7 +22503,6 @@ public:
     void capture_lightweight_abort_cs(void* type_checker_opaque) noexcept;
     void abort_lightweight_type_face(MutationCheckpoint& cp) noexcept;
     void end_lightweight_type_face_journal(MutationCheckpoint& cp) noexcept;
-
     // Wave 4: bodies live in evaluator_mutation_boundary.cpp (with Guard).
     void enter_mutation_boundary();
     // Exit a mutation boundary. Pops the checkpoint. If success is true,
@@ -22834,7 +22521,6 @@ public:
     // Issue #5243: the former exit_mutation_boundary lambda, now shared with
     // the extracted success arm (body unchanged).
     void invalidate_defuse_index_for_nested_() noexcept;
-
     // Issue #2099: lightweight, Agent-visible HygieneCheckpoint for
     // what-if / self-evo rollback semantics. The struct definition
     // lives at the top of the class (just before the storage
@@ -22865,7 +22551,6 @@ public:
     // Test / observability accessors.
     [[nodiscard]] std::size_t hygiene_checkpoint_pending_count() const noexcept;
     void clear_hygiene_checkpoints() noexcept;
-
     // Issue #2170: LayoutStamp / unified generation truth-source API.
     // Captures all 6 cross-subsystem epoch fields in a single acquire
     // burst (per-AST arena_id+arena_gen, per-FlatAST flat_gen,
@@ -22937,7 +22622,6 @@ public:
     // + TLS coercion active mid/predicate. Called with abort_restore /
     // force_linear_rollback / cancel-forced-fail. Soft/Off: observe only.
     void dual_clear_coercion_state_on_abort() noexcept;
-
     // Get the current checkpoint stack depth (for testing /
     // observability). Returns 0 if the stack is empty.
     static std::size_t mutation_boundary_depth() { return active_mutation_stack_static().size(); }
@@ -22949,7 +22633,6 @@ public:
     [[nodiscard]] bool mutation_boundary_held() const noexcept {
         return mutation_boundary_held_.load(std::memory_order_acquire);
     }
-
     // Static version of active_mutation_stack() for observability
     // accessors that don't have an Evaluator instance handy.
     static std::vector<MutationCheckpoint>& active_mutation_stack_static();
@@ -22960,12 +22643,10 @@ public:
         g_main_thread_stack.clear();
         g_main_thread_yield_checkpoints.clear();
     }
-
     // Issue #588: on fiber resume, clear the worker thread's
     // main-thread fallback stacks so steal probes and guard
     // entry route exclusively through the per-fiber storage.
     static void sync_per_fiber_mutation_stack(void* per_fiber_stack) noexcept;
-
     // Issue #236 follow-up / #1746: per-fiber (thread_local) depth
     // counter for MutationBoundaryGuard nesting. Implementation in
     // evaluator_fiber_mutation.cpp uses
@@ -22979,7 +22660,6 @@ public:
     // (zero-cost for soft / single-eval MVP). Cross-fiber serialization happens
     // at the unique_lock layer.
     static int* mutation_boundary_depth_slot(Evaluator* ev, std::uint64_t fiber_id);
-
     // Issue #2686: TLS depth while (eval-current) holds a shared
     // WorkspaceFlatPin. Same-thread nested MutationBoundary unique
     // acquire would EDEADLK under shared — fail-closed instead.
@@ -23000,7 +22680,6 @@ public:
     static void clear_parallel_task_cone_mask() noexcept;
     [[nodiscard]] static std::uint64_t parallel_task_cone_mask() noexcept;
     [[nodiscard]] static bool eval_current_holds_shared_pin() noexcept;
-
     // Issue #264: yield-boundary checkpoint handshake (per-fiber
     // stack, stored on Fiber like mutation_stack_storage_).
     void checkpoint_yield_boundary(bool at_mutation_boundary_yield);
@@ -23052,7 +22731,6 @@ public:
         auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
         return m ? m->linear_ownership_violation_prevented.load(std::memory_order_relaxed) : 0;
     }
-
     [[nodiscard]] bool any_active_mutation_boundary() const noexcept;
     [[nodiscard]] std::uint64_t mutation_yield_count() const noexcept {
         return mutation_yield_count_.load(std::memory_order_relaxed);
@@ -23188,7 +22866,6 @@ public:
     static std::vector<YieldBoundaryCheckpoint>& active_yield_checkpoint_stack_static();
     void bind_yield_hook_evaluator();
     void unbind_yield_hook_evaluator();
-
     // Issue #456: per-thread Evaluator pointer for
     // observability primitives. Set once at
     // CompilerService ctor; read by query:* primitives
@@ -23211,7 +22888,6 @@ public:
     // Undo set_query_evaluator(owner): each slot goes back to `prev` only if
     // it still names `owner`, so a later publisher is never overwritten.
     static void restore_query_evaluator(Evaluator* owner, const QueryEvaluatorSlots& prev) noexcept;
-
     // Issue #63723: clear per-thread/process-wide
     // Evaluator* slots that point at this dying
     // instance. Called by ~Evaluator to prevent
@@ -23221,14 +22897,12 @@ public:
     // path). See evaluator_fiber_mutation.cpp for the
     // implementation + CAS rationale.
     void unbind_query_evaluator() noexcept;
-
     // Issue #285: getter for the thread-local yield-hook
     // evaluator pointer (set by bind_yield_hook_evaluator).
     // Used by Fiber::yield to find the active evaluator for
     // flush_mutation_boundary(). Returns nullptr when no
     // outermost guard is active.
     static Evaluator* yield_hook_evaluator() noexcept;
-
     // Issue #453: returns true if an outermost MutationBoundaryGuard
     // is currently active AND has captured a panic checkpoint
     // (i.e. `had_panic_checkpoint_ == true` on the guard). Used
@@ -23236,7 +22910,6 @@ public:
     // decide whether a fiber migration should transfer or defer
     // a checkpoint. Returns false when no guard is active.
     [[nodiscard]] bool pending_panic_checkpoint() const noexcept;
-
     // Issue #189: reader-side version snapshot API. Fibers /
     // JIT-compiled code / closure dispatch that need to detect
     // concurrent mutations capture a snapshot via
@@ -23302,7 +22975,6 @@ public:
     [[nodiscard]] std::uint64_t workspace_generation() const noexcept {
         return persistent_tc_workspace_gen_;
     }
-
     // ── Issue #250: atomic-batch accessors ───────────
     [[nodiscard]] std::uint64_t atomic_batch_count() const noexcept {
         return atomic_batch_domain_.count.load(std::memory_order_relaxed);
@@ -23656,7 +23328,6 @@ public:
     void bump_suppressed_bump_lost_on_gc() noexcept {
         suppressed_bump_lost_on_gc_.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #456: mutation-impact observability accessors.
     [[nodiscard]] std::uint64_t get_mutation_impact_ring_seq() const noexcept {
         return mutation_impact_ring_seq_.load(std::memory_order_acquire);
@@ -23802,8 +23473,6 @@ public:
     // Issue #418: bindings_ vs bindings_symid_ length consistency
     // probe for EnvFrame SoA dual-path + stale policy paths.
     [[nodiscard]] bool ensure_envframe_dual_path_consistency(const EnvFrame& fr) const noexcept;
-
-
 // ── Issue #184: MutationBoundaryGuard (RAII) ─────────────
 // Acquires the exclusive workspace write lock + bumps
 // defuse_version_ on construction, pops the checkpoint on
@@ -23878,7 +23547,6 @@ public:
         }                                                                                          \
         (void)_aura_mbp_ok;                                                                        \
     } while (0)
-
     // Wave 3a: MutationBoundaryGuard declaration stays nested (private
     // Evaluator access). Heavy try_acquire / AcquireTag ctor / dtor /
     // move / enable_fine_rollback live in evaluator_mutation_boundary.cpp
@@ -24070,7 +23738,6 @@ public:
         static void enable_fine_rollback(Evaluator& ev) noexcept {
             ev.request_fine_rollback_for_next_boundary();
         }
-
         // Issue #1547 / #1556 / #1590: typed-error factory — check_mutation_quota
         // then construct. Replaces panic/throw paths with AuraResult. On pass,
         // bumps mutation_quota_used_ by pending_count. Prefer this over legacy ctor.
@@ -24080,7 +23747,6 @@ public:
         [[nodiscard]] static aura::core::AuraResult<std::unique_ptr<MutationBoundaryGuard>>
         try_acquire(Evaluator& ev, std::uint64_t pending_count = 1, bool* success_flag = nullptr,
                     bool fine_rollback = false) noexcept;
-
         // Issue #2121: region-scoped acquire for multi-Agent disjoint Defines.
         // When region concurrency is enabled and the op is not atomic-batch /
         // topology, takes shared_lock(workspace_mtx_) + unique region shard
@@ -24091,7 +23757,6 @@ public:
         try_acquire_for_region(Evaluator& ev, std::uint64_t region_key,
                                std::uint64_t pending_count = 1, bool* success_flag = nullptr,
                                bool fine_rollback = false) noexcept;
-
         // Issue #1547 / #1556 / #1590 / #2124: legacy RAII ctor — soft-fails
         // quota (success_flag=false, inert) because ctors cannot return
         // AuraResult. Production must use try_acquire() for typed
@@ -24104,7 +23769,6 @@ public:
                      "(#1547/#1556/#1590/#2124)")]]
         MutationBoundaryGuard(Evaluator& ev, bool* success_flag,
                               bool fine_rollback = false) noexcept;
-
         ~MutationBoundaryGuard();
         // Issue #5243: extracted outermost pre-persist gates (linear/drain,
         // post-mutate typecheck, occurrence SDO, proof-before-persist).
@@ -24113,16 +23777,13 @@ public:
                                               std::uint64_t nodes_changed_local);
         // Issue #5243: extracted outermost Occurrence persist arm.
         void persist_occurrence_on_success(bool& success);
-
         MutationBoundaryGuard(const MutationBoundaryGuard&) = delete;
         MutationBoundaryGuard& operator=(const MutationBoundaryGuard&) = delete;
-
         // Issue #266: capture sym_id_/param column snapshots for the
         // active boundary. Call before mutations when fine_rollback was
         // not requested at construction time.
         // Impl: evaluator_mutation_boundary.cpp
         void enable_fine_rollback() noexcept;
-
         [[nodiscard]] BoundaryRollbackStats get_rollback_stats() const noexcept {
             return ev_ ? ev_->last_boundary_rollback_stats() : BoundaryRollbackStats{};
         }
@@ -24152,7 +23813,6 @@ public:
         // hold > SLO is observed, not failed (mutate:rebind).
         void set_hold_slo_observe(bool v) noexcept { hold_slo_observe_ = v; }
         [[nodiscard]] bool hold_slo_observe() const noexcept { return hold_slo_observe_; }
-
         // Issue #1767: move transfers full RAII ownership.
         // Depth slot is NOT double-incremented: source ctor already
         // ++depth; moved-from source nulls ev_ so its dtor no-ops;
@@ -24196,7 +23856,6 @@ public:
         // Issue #3118: production cancel — unlock + clear depth after
         // abort_restore_dual_topology (single unlock site vs Phase-5).
         void force_release_hold_after_cancel_() noexcept;
-
         Evaluator* ev_;
         // Heap-mutate auto-guard (#3235) heap-allocates the Guard past the
         // acquire frame. A stack bool UAR's in ~Guard (asan-verify). When
@@ -24244,7 +23903,6 @@ public:
     // Raw hooks remain for JIT C ABI (aura_lock_workspace_*).
     // Issue #1523: report Workspace level into lock_order TLS when
     // JIT / C bridges take workspace locks (canonical #1388 order).
-
     // Issue #4270: TLS nest count for C-ABI workspace locks that adopt an
     // outer physical hold (Guard / WorkspaceUniqueIfNeeded). Paired with
     // lock_order Workspace depth; never unlocks the outer mutex.
@@ -24356,7 +24014,6 @@ public:
         workspace_mtx_.unlock();
         aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
     }
-
     // Issue #917 Phase 1: RAII workspace locks for C++ call sites.
     class WorkspaceSharedLock {
         std::shared_lock<std::shared_mutex> lock_;
@@ -24453,7 +24110,6 @@ public:
         aura::compiler::lock_order::on_release(aura::compiler::lock_order::Level::Workspace);
         return false;
     }
-
     // Issue #157 Phase 1: defuse_version_ accessor for the JIT
     // version check (aura_get_defuse_version in aura_jit_runtime.cpp).
     // Phase 1b (deferred to follow-up) will use this in the L2
@@ -24466,7 +24122,6 @@ public:
     // (Note: a public `get_defuse_version()` already exists
     //  at line ~2555; this internal-scope copy has been removed
     //  to avoid overload collision.)
-
     // Issue #157 Phase 1: yield-mutation-boundary hook for the JIT.
     // High-level mutate primitives call g_fiber_yield_mutation_boundary
     // (extern function pointer defined in messaging_bridge_impl.cpp)
@@ -24481,7 +24136,6 @@ public:
     // unit" errors. The actual implementation is in evaluator_fiber_mutation.cpp
     // which DOES include messaging_bridge.h.
     void yield_mutation_boundary();
-
     // Issue #1504: Agent-facing cooperative yield at a *safe* point.
     // Contract (non-duplicative to #362 / #1014):
     //   - If MutationBoundaryGuard is held (depth > 0 or held flag):
@@ -24503,7 +24157,6 @@ public:
     // Issue #1504 / #3552: per-(Evaluator, Fiber) thread-local Guard nesting (depth slot).
     // fiber_id == 0 → legacy single-eval MVP path (zero extra).
     [[nodiscard]] int mutation_boundary_depth_slot_value(std::uint64_t fiber_id) const noexcept;
-
     // Issue #285: explicit mutation-boundary flush. Called from
     // MutationBoundaryGuard destructor and Fiber::yield
     // (MutationBoundary reason) to make sure:
@@ -24526,7 +24179,6 @@ public:
     // while the env cell still holds the closure id.
     bool outermost_ast_mutated_ = false;
     void flush_mutation_boundary();
-
     // Issue #236: helpers used by mutate:atomic-batch to apply
     // sub-ops WITHOUT acquiring the workspace write lock (the
     // batch's outer MutationBoundaryGuard already holds it —
@@ -24569,7 +24221,6 @@ public:
     EvalResult eval_flat_apply_mutate_rename_symbol(std::span<const types::EvalValue> a);
     EvalResult eval_flat_apply_mutate_move_node(std::span<const types::EvalValue> a);
     EvalResult eval_flat_apply_mutate_inline_call(std::span<const types::EvalValue> a);
-
     // Issue #165 Phase 1B: post-mutation macro re-expansion.
     // Walks the affected subtree of a mutation record looking
     // for MacroDef nodes (the macro's body was mutated) or
@@ -24591,12 +24242,10 @@ public:
     // caller (typed_mutate) invokes it after tx.commit.
     std::size_t post_mutation_macro_reexpand(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
                                              const aura::ast::MutationRecord& rec);
-
     // Type-aliasing accessor for the mutex type. Lets the
     // C++ test surface verify the lock type (Issue #107) without
     // exposing the actual mutex (which is internal state).
     using WorkspaceMutex = std::shared_mutex;
-
     // Issue #107 part 4 (deferred): inline typecheck helper
     // declarations were prototyped here but the implementation
     // + 4 fuzzer call-site conversions require careful handling
@@ -24625,7 +24274,6 @@ public:
     // Soft/Off stays log.back() only.
     // Issue #1769: exception-safe (see run_typecheck_no_lock).
     bool run_post_mutate_typecheck_no_lock();
-
     // Issue #5321: pre-mutation diagnostic baseline (flag
     // AURA_MUTATE_DIAG_SCOPE). The delta proof only fails the mutation for
     // type errors the pre-mutation program did not already have.
@@ -24633,7 +24281,6 @@ public:
     [[nodiscard]] std::size_t pre_mutation_baseline_size() const noexcept {
         return pre_mutation_diag_baseline_.size();
     }
-
     // ── Issue #2220: long-lived TypeChecker for multi-round mutate ──
     // Reuses one TypeChecker (cs_cache_ / solve_delta_cs_ / inject_type_sigs)
     // across consecutive post-mutate / inline typechecks on this Evaluator.
@@ -24672,7 +24319,6 @@ public:
     [[nodiscard]] std::uint64_t persistent_typechecker_create_total() const noexcept {
         return persistent_tc_create_total_;
     }
-
     // ── Issue #2144: Guard-exit selective predicate-memo + occurrence ──
     //
     // Long-lived InferenceEngine (opaque) retains predicate_memo_ across
@@ -24749,7 +24395,6 @@ private:
     void destroy_commit_type_checker() noexcept;
     // Issue #2220: primary long-lived TypeChecker for mutate/inline typecheck.
     aura::core::opaque_ptr persistent_typechecker_opaque_;
-
     // Issue #5321: fingerprints of the pre-mutation workspace diagnostics.
     std::unordered_map<std::uint64_t, std::uint32_t> pre_mutation_diag_baseline_;
     std::uint64_t persistent_tc_registry_gen_ = 0;
@@ -24888,8 +24533,6 @@ private:
     void snapshot_shadowed_import_cell(const std::string& name, std::uint64_t cell);
     void restore_shadowed_import_cells() noexcept;
 };
-
-
 // Pair-aware value formatting (recursively prints lists)
 // asan-verify: re-rendering a datum for (eval ...) must
 // produce READABLE code. The display printer wrapped a string in quotes but
@@ -24921,7 +24564,6 @@ inline std::string escape_code_string(std::string_view text) {
     }
     return out;
 }
-
 export inline std::string
 format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
              const PairHeap& pairs, int depth = 0, const Primitives* primitives = nullptr,
@@ -24973,11 +24615,9 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
         auto idx = types::as_pair_idx(v);
         if (idx >= pairs.size())
             return std::format("<pair[{}]>", idx);
-
         // Walk the cdr chain to collect all elements
         std::vector<std::string> elements;
         auto current = v;
-
         while (types::is_pair(current)) {
             auto cidx = types::as_pair_idx(current);
             if (cidx >= pairs.size()) {
@@ -24992,7 +24632,6 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
                 break;
             }
         }
-
         std::string result = "(";
         for (std::size_t i = 0; i < elements.size(); ++i) {
             if (i > 0)
@@ -25062,7 +24701,6 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
         return "<error>";
     return "<unknown>";
 }
-
 // Pre-expand all macros in a FlatAST. Returns (possibly new) root.
 //
 // Issue #230 (Bug 4): the previous default of 10 passes was too low
@@ -25072,7 +24710,6 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
 // is 18 in test_a) and still terminates fast for non-macro
 // inputs (the function early-exits when no MacroDef is found).
 export using aura::compiler::macro_exp::macro_expand_all;
-
 // ══════════════════════════════════════════════════════════════════
 // Issue #145: EnvView + ClosureView — zero-copy span views
 // ══════════════════════════════════════════════════════════════════
@@ -25091,7 +24728,6 @@ export using aura::compiler::macro_exp::macro_expand_all;
 //      is known to be empty.
 //   3. Tests can construct a view from a small fixed buffer
 //      without spinning up a full Env/Closure.
-
 // ── EnvView — read-only view over an Env's bindings ────────
 // Exposes both the string-keyed bindings (legacy) and the
 // SymId-keyed bindings (Issue #145 fast path).
@@ -25110,15 +24746,12 @@ export struct EnvView {
     std::span<const std::pair<std::string, types::EvalValue>> string_bindings;
     std::span<const std::pair<aura::ast::SymId, types::EvalValue>> symid_bindings;
     const Env* parent = nullptr;
-
     // Lookup a name in the string-keyed bindings. Walks to
     // parent_ if not found locally.
     [[nodiscard]] std::optional<types::EvalValue> lookup(const std::string& name) const;
-
     // Lookup a SymId in the SymId-keyed bindings (Issue #145
     // fast path). Walks to parent_ if not found locally.
     [[nodiscard]] std::optional<types::EvalValue> lookup_by_symid(aura::ast::SymId s) const;
-
     // Issue #145 follow-up / Phase 2.5.0: SymId-first lookup
     // helper that takes a name string + pool. Same role as
     // Env::lookup_by_intern but for EnvView (which has no
@@ -25127,11 +24760,9 @@ export struct EnvView {
     std::optional<types::EvalValue> lookup_by_intern(const std::string& n,
                                                      const aura::ast::StringPool* pool) const
         pre(!n.empty());
-
     // Number of local bindings (excludes parent).
     [[nodiscard]] std::size_t size() const { return string_bindings.size(); }
 };
-
 // ── ClosureView — read-only view over a Closure's fields ────
 // Exposes params as a SymId span (Issue #145 SoA). Other
 // fields are direct; no copy.
@@ -25170,7 +24801,6 @@ export struct ClosureView {
     std::uint64_t source_bridge_epoch = 0;
     // False for make_invalid_closure_view / rejected make_closure_view.
     bool live = false;
-
     // Returns the i-th param's SymId, or NULL_SYM if out of range / invalid.
     // Issue #1888: refuse to touch params span when view is not live.
     [[nodiscard]] aura::ast::SymId param_at(std::size_t i) const {
@@ -25184,7 +24814,6 @@ export struct ClosureView {
         return params.size();
     }
 };
-
 // Factory functions (not members, to keep Env/Closure
 // header-light).
 export EnvView make_env_view(const Env& env);
@@ -25201,7 +24830,6 @@ export [[nodiscard]] const aura::ast::FlatAST* closure_view_flat(const ClosureVi
 export [[nodiscard]] const aura::ast::StringPool* closure_view_pool(const ClosureView& v) noexcept;
 export [[nodiscard]] const aura::ast::ASTArena*
 closure_view_owner_arena(const ClosureView& v) noexcept;
-
 // WorkspaceTree method bodies (declared above Evaluator).
 inline bool WorkspaceTree::ensure_local_flat(std::uint32_t idx) {
     auto& n = nodes_[idx];
@@ -25240,7 +24868,6 @@ inline bool WorkspaceTree::ensure_local_flat(std::uint32_t idx) {
     }
     return false;
 }
-
 inline ast::NodeId WorkspaceTree::remap_node_id(std::uint32_t from_layer, ast::NodeId id,
                                                 std::uint32_t to_layer) const noexcept {
     if (from_layer >= nodes_.size() || to_layer >= nodes_.size() || id == ast::NULL_NODE)
@@ -25257,7 +24884,6 @@ inline ast::NodeId WorkspaceTree::remap_node_id(std::uint32_t from_layer, ast::N
     }
     return cur;
 }
-
 inline std::optional<ast::FlatAST::StableNodeRef>
 WorkspaceTree::resolve_stable_ref(std::uint32_t from_layer, const ast::FlatAST::StableNodeRef& ref,
                                   std::uint32_t to_layer) const noexcept {
@@ -25288,7 +24914,6 @@ WorkspaceTree::resolve_stable_ref(std::uint32_t from_layer, const ast::FlatAST::
                                     ref.boundary_pinned};
     return out;
 }
-
 inline std::uint32_t WorkspaceTree::create_child(const std::string& name,
                                                  std::uint32_t parent_layer_idx,
                                                  ast::FlatAST* parent_flat,
@@ -25304,7 +24929,6 @@ inline std::uint32_t WorkspaceTree::create_child(const std::string& name,
     nodes_.push_back(std::move(node));
     return idx;
 }
-
 inline bool WorkspaceTree::is_tombstone(std::uint32_t idx) const noexcept {
     if (idx == 0 || idx >= nodes_.size())
         return false;
@@ -25312,7 +24936,6 @@ inline bool WorkspaceTree::is_tombstone(std::uint32_t idx) const noexcept {
     const auto& n = nodes_[idx];
     return n.flat == nullptr && n.pool == nullptr;
 }
-
 inline bool WorkspaceTree::is_under(std::uint32_t node, std::uint32_t ancestor) const noexcept {
     if (ancestor >= nodes_.size() || node >= nodes_.size())
         return false;
@@ -25334,7 +24957,6 @@ inline bool WorkspaceTree::is_under(std::uint32_t node, std::uint32_t ancestor) 
     }
     return false;
 }
-
 inline bool WorkspaceTree::delete_child(std::uint32_t idx) {
     if (idx == 0 || idx >= nodes_.size())
         return false;
@@ -25375,7 +24997,6 @@ inline bool WorkspaceTree::delete_child(std::uint32_t idx) {
     owned_pool.reset();
     return true;
 }
-
 inline bool WorkspaceTree::set_active(std::uint32_t idx) {
     if (idx >= nodes_.size())
         return false;
@@ -25387,18 +25008,15 @@ inline bool WorkspaceTree::set_active(std::uint32_t idx) {
     (void)from;
     return true;
 }
-
 inline void WorkspaceTree::set_read_only(std::uint32_t idx, bool ro) {
     if (idx < nodes_.size())
         nodes_[idx].read_only = ro;
 }
-
 inline bool WorkspaceTree::can_write(std::uint32_t idx) {
     if (idx >= nodes_.size())
         return false;
     return !nodes_[idx].read_only;
 }
-
 // Issue #4127: module-linked shared helpers for the lockless atomic-batch
 // arms (evaluator_eval_flat.cpp). Definitions live in
 // evaluator_primitives_mutate.cpp (namespace primitives_detail, de-static'd);
@@ -25408,7 +25026,6 @@ namespace primitives_detail {
     export void propagate_macro_introduced_marker(Evaluator& ev, aura::ast::FlatAST& flat,
                                                   aura::ast::NodeId new_root, bool opt_out = false);
     bool parse_no_auto_restamp_opt_out(Evaluator& ev, std::span<const types::EvalValue> args);
-
     // Issue #4860: publish a query/stats hash into the process-global
     // g_hash_tables registry. g_hash_tables is a PROCESS global and the
     // query panels are read concurrently by monitoring fibers, so an
@@ -25460,7 +25077,6 @@ namespace primitives_detail {
         const std::size_t hidx = evaluator.mint_hash_table(ht);
         return types::make_hash(hidx);
     }
-
     // Issue #5244: one emitter for every stats/observability key/value hash.
     //
     // Before this, each obs/query block hand-rolled the same machinery: create
@@ -25488,13 +25104,11 @@ namespace primitives_detail {
             : ev_(as_evaluator(evaluator_in))
             , heap_(heap)
             , ht_(table) {}
-
         // Issue #3018/#3020: capacity miss is reported through ok(), so a
         // caller keeps its own fail-soft return (void / partial hash / int).
         [[nodiscard]] bool ok() const noexcept { return ht_ != nullptr; }
         [[nodiscard]] bool overflowed() const noexcept { return overflowed_; }
         [[nodiscard]] FlatHashTable* table() const noexcept { return ht_; }
-
         // const: the #5031 split helpers receive the emitter as
         // `const auto& insert_kv` (a captureless-lambda-compatible callable),
         // so the table probe must be callable through a const object. The
@@ -25527,7 +25141,6 @@ namespace primitives_detail {
             }
             overflowed_ = true;
         }
-
         types::EvalValue finish() const {
             if (!ht_)
                 return types::make_void();
@@ -25541,13 +25154,11 @@ namespace primitives_detail {
             else
                 return evaluator_in;
         }
-
         Evaluator& ev_;
         Heap& heap_;
         FlatHashTable* ht_;
         mutable bool overflowed_ = false;
     };
-
     // Issue #5244: the pair-span form of the same emitter. Every
     // build_hash([&](std::span<const std::pair<std::string, EvalValue>>) {…})
     // helper in the obs/query files hand-rolled this probe loop (160+ copies,
@@ -25555,7 +25166,6 @@ namespace primitives_detail {
     // #3020 overflow behaviour (stamp hash-overflow keys in the same hash);
     // kDrop keeps the older "capacity miss → destroy + void" arm verbatim.
     enum class StatsHashOverflow : std::uint8_t { kStamp, kDrop };
-
     template <class Heap>
     types::EvalValue
     stats_hash_from_pairs(Evaluator& evaluator_in, Heap& heap, std::size_t capacity_hint,
@@ -25601,5 +25211,4 @@ namespace primitives_detail {
         return query_hash_finish(table, heap, overflowed, evaluator_in);
     }
 } // namespace primitives_detail
-
 } // namespace aura::compiler

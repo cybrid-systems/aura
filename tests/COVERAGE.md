@@ -118,3 +118,7 @@ from `scripts/coverage/compat_output_keys.json`; see
 Production source whitespace compaction keeps every assertion, fixture and
 test entry unchanged; coverage contracts still inspect the same symbols and
 the clean-code baseline ratchets down. See `docs/w3-function-decomposition.md`.
+
+## W3 giant-file/module convergence (#6154)
+
+`src/repl/repl.cppm` is now `src/repl/repl.ixx`; giant-file blank-line compaction leaves all coverage contracts and source-cite rows intact. See `docs/giant-file-split.md`.
