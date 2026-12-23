@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.14
+
+v0.3.14 是 Clean Code 治理与并发内存安全收口版本，落地了 W0–W4 去编号、常量、重复与空白治理，并完成并发 rebind 内存安全审计的全部 P0/P1 项。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.14 延后至 0.3.15，`AURA_STD_AS_OF=0.3.15` 可验证到期行为。
+
+- Clean Code 治理（#6143-#6156）：新增 issue 编号标识符与魔鬼数字防回潮门禁及基线；Python/C++ 测试入口、CTest、CMake bundle、`tests/suite` 与 fixtures 去编号并按领域命名；覆盖率脚本与 manifest 去编号收敛；生产代码 issue 编号标识符与常量单位统一；schema/issue 输出键语义化新键双写过渡；巨型函数/文件空白压缩、重复工具与重复代码检测收敛；W4 文档、`docs/` 命名与 clean-code 指标门禁硬化。
+- 并发内存安全（#6193-#6199）：FlatAST 并发可读 SoA 列统一迁至地址稳定分页存储并删除 `AtomicTrackedColumn` 双份镜像；StringPool 改单份 64KiB 分页 arena，修复 `resolve()` 双原子撕裂与锁外视图问题，dense children 快照施加真实 storage pin；并发 rebind Dekker 握手改为 seq_cst，补齐 inline epoch 漏检与 CellHeap 同步；yield hook 与 named-let 加速 TLS 收口到 Fiber Context；Safepoint 确定性排空 retired hash 表，移除 `children_retired_`，加固 `LockedStringHeap` StringSlot 释放序。
+- JIT/运行时修复（#6200、#6211）：修复自适应 JIT 原语调用超过 32 参数静默截断与字符串缓存 GC 悬垂，保留 ≤32 参数零堆栈快速路径；临时 closure bridge 记录安装线程，sibling fiber 不再跨线程 inspect 私有 `IRInterpreter` 的 `runtime_closures_`，改走全局 define/retired-id dispatch，修复并发 rebind 下错误返回值与挂死。
+- 构建/CI/测试（#6145-#6148、#6185-#6192）：修复 main build-test、dist arm64/x86_64 process 回归与 issue-farm；对齐测试等待、超时与杀锁进程回收；同步 W1-W3 去编号后的覆盖率/walk 计时断言与诊断辅助。
+- 发布兼容：保留 0.3.9 的 std 转发/迁出表并延后至 v0.3.15，现有 `tests/suite`、templates 与 contrib package 迁移路径保持不变；`aura --migrate-std` 与 `AURA_STD_LEAVING=deny` 继续可用。
+
 ## 0.3.13
 
 v0.3.13 是内存安全与生产韧性加固版本，落地了 v0.3.13 总览的全部 W0–W4 子单（#6129-#6141）与 vs-JVM 性能支线（#6160-#6163），并扩展了服务模式 Tier-1 资格、修复了 main CI 与分布构建回归。API 仍未稳定。0.3.9 的 std 转发表/迁出表仍被现有套件与模板使用，`removed_in` 由 0.3.13 延后至 0.3.14，`AURA_STD_AS_OF=0.3.14` 可验证到期行为。
