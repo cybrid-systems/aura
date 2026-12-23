@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -102,7 +104,7 @@ def run_aura(
             env=env,
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             check=False,
         )
 
@@ -121,11 +123,11 @@ def emit_c_and_run(source: str, work: Path) -> subprocess.CompletedProcess[str]:
         [cc, "-std=c17", "-I", str(ROOT / "lib" / "rt"), str(out_c), *runtime, "-lm", "-o", str(out_bin)],
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=wait_utils.scaled_timeout(180),
     )
     if compiled.returncode != 0:
         raise AssertionError(compiled.stderr[-800:])
-    return subprocess.run([str(out_bin)], capture_output=True, text=True, timeout=60)
+    return subprocess.run([str(out_bin)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
 
 
 class TestLangFixes(unittest.TestCase):
@@ -364,7 +366,9 @@ class TestLangFixes(unittest.TestCase):
                     extra_env={"AURA_SANDBOX": "off"},
                 )
                 self.assertEqual(em.returncode, 0, (em.stdout, em.stderr[-1200:]))
-                run_aot = subprocess.run([str(out_bin)], capture_output=True, text=True, timeout=60)
+                run_aot = subprocess.run(
+                    [str(out_bin)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+                )
                 self.assertEqual(run_aot.returncode, 0, run_aot.stderr[-800:])
                 outs["aot"] = run_aot.stdout
             self.assertIn("(AC_EQ #t CNT 8", outs["interp"])

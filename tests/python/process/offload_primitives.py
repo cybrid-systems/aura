@@ -15,6 +15,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -43,7 +45,7 @@ class TestOffloadPrimitives(unittest.TestCase):
             input=PROGRAM,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         out = proc.stdout + proc.stderr
@@ -65,7 +67,7 @@ class TestOffloadPrimitives(unittest.TestCase):
             input=payload,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
@@ -88,7 +90,7 @@ class TestOffloadPrimitives(unittest.TestCase):
             input=payload,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
@@ -109,7 +111,7 @@ class TestOffloadPrimitives(unittest.TestCase):
             input=program,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         out = proc.stdout + proc.stderr
@@ -141,7 +143,7 @@ class TestOffloadPrimitives(unittest.TestCase):
             input=payload,
             text=True,
             capture_output=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
@@ -183,7 +185,7 @@ class TestOffloadPrimitives(unittest.TestCase):
             input=payload,
             text=True,
             capture_output=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]

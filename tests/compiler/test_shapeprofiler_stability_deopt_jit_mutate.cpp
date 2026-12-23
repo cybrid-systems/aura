@@ -254,7 +254,7 @@ bool test_fiber_yield_jit_mutate() {
     std::thread io_thread([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (done.load() < k_fibers && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     sched.stop();
     io_thread.join();

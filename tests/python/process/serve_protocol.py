@@ -15,6 +15,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA = ROOT / "build" / "aura"
 
@@ -112,15 +114,15 @@ def drive(mode: str) -> tuple[list[tuple[str, str]], str]:
         for i, (name, _) in enumerate(COMMANDS):
             replies.append((name, pipe.read_reply(30 if i == 0 else 15)))
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=wait_utils.scaled_timeout(5))
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.wait(timeout=5)
+            proc.wait(timeout=wait_utils.scaled_timeout(5))
         return replies, pipe.err.decode(errors="replace")
     finally:
         if proc.poll() is None:
             proc.kill()
-            proc.wait(timeout=5)
+            proc.wait(timeout=wait_utils.scaled_timeout(5))
         if proc.stdin and not proc.stdin.closed:
             proc.stdin.close()
         if proc.stdout:
@@ -191,7 +193,7 @@ class ServeProtocol5158(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=20,
+            timeout=wait_utils.scaled_timeout(20),
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         text = r.stdout

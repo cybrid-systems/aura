@@ -25,6 +25,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "bench"))
 from heartbeat_bench import measure_heartbeat  # noqa: E402
@@ -200,7 +202,7 @@ class TestNonBlockingSchedulerIO5716(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=15,
+                timeout=wait_utils.scaled_timeout(15),
             )
             combined = p.stdout + p.stderr
             self.assertTrue(

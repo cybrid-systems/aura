@@ -15,6 +15,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA = ROOT / "build" / "aura"
 
@@ -78,7 +80,7 @@ class LspDepth5155(unittest.TestCase):
             input=msgs,
             capture_output=True,
             env=env(),
-            timeout=30,
+            timeout=wait_utils.scaled_timeout(30),
         )
         err = r.stderr.decode(errors="replace")
         self.assertNotEqual(r.returncode, -signal.SIGSEGV, err)
@@ -116,10 +118,10 @@ class LspDepth5155(unittest.TestCase):
         p.send_signal(signal.SIGSEGV)
         try:
             err = p.stderr.read()
-            p.wait(timeout=5)
+            p.wait(timeout=wait_utils.scaled_timeout(5))
         except subprocess.TimeoutExpired:
             p.kill()
-            p.wait(timeout=5)
+            p.wait(timeout=wait_utils.scaled_timeout(5))
             self.fail("aura lsp ignored SIGSEGV")
         finally:
             p.stdin.close()
@@ -139,7 +141,7 @@ class LspFraming5495(unittest.TestCase):
             input=b"Content-Length: -23\r\n\r\n",
             capture_output=True,
             env=env(),
-            timeout=10,
+            timeout=wait_utils.scaled_timeout(10),
         )
         self.assertNotEqual(r.returncode, 0)
         self.assertLess(time.monotonic() - started, 2.0)
@@ -150,7 +152,7 @@ class LspFraming5495(unittest.TestCase):
             input=b"Content-Length: 999999999\r\n\r\n",
             capture_output=True,
             env=env(),
-            timeout=10,
+            timeout=wait_utils.scaled_timeout(10),
         )
         self.assertNotEqual(r.returncode, 0)
 
@@ -588,7 +590,7 @@ class SymbolDepth5516(unittest.TestCase):
             input=msgs,
             capture_output=True,
             env=env(),
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         err = r.stderr.decode(errors="replace")
         self.assertNotEqual(r.returncode, -signal.SIGSEGV, err)

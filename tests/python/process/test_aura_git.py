@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -39,7 +41,9 @@ BACKEND = AURA_BIN.parent / "ext" / "libaura_git.so"
 
 
 def _git(repo: Path, *args: str) -> str:
-    out = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=60, check=True)
+    out = subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), check=True
+    )
     return out.stdout
 
 
@@ -64,7 +68,9 @@ def _run(cwd: Path, src: str, args: list[str] | None = None) -> subprocess.Compl
     env.pop("AURA_PKG_INDEX", None)
     cmd = [str(AURA_BIN), *(args or []), str(path)]
     try:
-        return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+        return subprocess.run(
+            cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120)
+        )
     finally:
         path.unlink()
 
@@ -154,7 +160,12 @@ class AuraGit(unittest.TestCase):
             env["AURA_PATH"] = str(ROOT / "lib" / "contrib")
             env.pop("AURA_PKG_INDEX", None)
             proc = subprocess.run(
-                [str(AURA_BIN), "run"], cwd=repo, env=env, capture_output=True, text=True, timeout=120
+                [str(AURA_BIN), "run"],
+                cwd=repo,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
             self.assertTrue(proc.stdout.strip().endswith("trunk"), proc.stdout)
@@ -185,7 +196,7 @@ class AuraGit(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])
             lines = proc.stdout.splitlines()

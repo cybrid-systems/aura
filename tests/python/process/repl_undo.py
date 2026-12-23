@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pexpect
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -34,7 +36,7 @@ def run_repl(stdin: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env(),
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 
@@ -80,7 +82,14 @@ class Worldline(unittest.TestCase):
         self.assertIn("no-redo", r.stdout)
 
     def test_prompt_counts_undo_as_a_step(self) -> None:
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8", codec_errors="replace")
+        child = pexpect.spawn(
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(30),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
+        )
         try:
             child.expect(r"> ")
             child.sendline('(set-code "(define (guess) 0)")')

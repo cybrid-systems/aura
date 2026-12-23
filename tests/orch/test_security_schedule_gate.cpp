@@ -1259,7 +1259,7 @@ int run_test_security_schedule_gate() {
             for (int i = 0; h && h->fiber && i < 600; ++i) {
                 if (h->fiber->is_done())
                     break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
 

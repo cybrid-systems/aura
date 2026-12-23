@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -42,7 +44,7 @@ def run_aura(args: list[str], text: str = EXPR) -> subprocess.CompletedProcess[s
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             check=False,
         )
 
@@ -169,7 +171,7 @@ class TestIssue5170ModeOrder(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
                 check=False,
             )
         blob = proc.stdout + proc.stderr

@@ -124,7 +124,7 @@ int run_test_mutation_contention() {
                         Evaluator::MutationBoundaryGuard g(ev, &ok);
                         (void)g;
                         if (i % 7 == 0)
-                            std::this_thread::sleep_for(std::chrono::microseconds(50));
+                            ::aura::test::pause_for(std::chrono::microseconds(50));
                     }
                     if (ok)
                         ok_count.fetch_add(1, std::memory_order_relaxed);

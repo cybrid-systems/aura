@@ -635,7 +635,7 @@ int run_test_mailbox_bp_admit() {
         CHECK(h_deny.quota_dimension == "mailbox-bp", "#2398 AC1: dimension mailbox-bp");
 
         // Quiet period — no new BP.
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        ::aura::test::pause_for(std::chrono::milliseconds(150));
 
         AgentSpec spec_ok;
         spec_ok.name = "2398-recover";
@@ -675,7 +675,7 @@ int run_test_mailbox_bp_admit() {
         // Quiet-period decay must NOT zero send_backpressure_total.
         ::aura::config::test_setenv("AURA_ORCH_BP_WINDOW_MS", "1", 1);
         ::aura::config::test_setenv("AURA_ORCH_BP_ADMIT_THRESHOLD", "1", 1);
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
         Scheduler sched(1);
         SchedRunner runner(sched);
         AgentSpec s;
@@ -826,7 +826,7 @@ int run_test_mailbox_bp_admit() {
         // Wait past the quiet period, then drive maybe_decay directly
         // (inline public helper; same path admit preflight uses when
         // threshold>0). Without this call, note() alone never zeros.
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        ::aura::test::pause_for(std::chrono::milliseconds(80));
         aura::orch::maybe_decay_mailbox_bp_recent();
         const auto recent_after_decay =
             g_decay ? g_decay->recent.load(std::memory_order_relaxed) : 999;
@@ -948,7 +948,7 @@ int run_test_mailbox_bp_admit() {
         // Seed a gauge so the map is non-empty, then wait past the
         // quiet window so maybe_decay becomes eligible.
         aura::orch::note_mailbox_bp_recent_event("race-x");
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
 
         std::atomic<std::uint64_t> notes{0};
         std::atomic<bool> go{false};
@@ -1004,7 +1004,7 @@ int run_test_mailbox_bp_admit() {
         // B stays active via last_event skip.
         for (int i = 0; i < 5; ++i)
             aura::orch::note_mailbox_bp_recent_event("quiet-a");
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         // Storm B (also refreshes process last_event — decay may not
         // fire). Force decay eligibility by waiting after a lone A-style
         // quiet: re-seed then wait, then touch B and immediately decay
@@ -1021,7 +1021,7 @@ int run_test_mailbox_bp_admit() {
         // the intermediate storm-b note is what we check: sequential
         // note after quiet wait → recent==1, then decay after another
         // quiet wait zeros it.
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         aura::orch::maybe_decay_mailbox_bp_recent();
         const auto ga = aura::orch::lookup_scope_bp_gauge("quiet-a");
         const auto gb = aura::orch::lookup_scope_bp_gauge("storm-b");
@@ -1629,7 +1629,7 @@ int run_test_mailbox_bp_admit() {
         for (int i = 0; i < 8; ++i)
             note_mailbox_bp_recent_event("tenant-b-3566");
         CHECK(load_mailbox_bp_recent("tenant-b-3566") >= 8, "3566 AC2: B primed");
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        ::aura::test::pause_for(std::chrono::milliseconds(80));
         MultiFiberMailbox storm_a(/*high_water=*/4);
         storm_a.set_bp_scope_id("tenant-a-3566");
         for (int i = 0; i < 24; ++i) {
@@ -1872,7 +1872,7 @@ int run_test_mailbox_bp_admit() {
         // AC2b: quiet-window decay resets the sketch (window 1ms < sleep 3ms).
         ::aura::config::test_setenv("AURA_ORCH_BP_WINDOW_MS", "1", 1);
         aura::orch::note_mailbox_bp_recent_event("B-decay", 55);
-        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        ::aura::test::pause_for(std::chrono::milliseconds(3));
         aura::orch::maybe_decay_mailbox_bp_recent();
         CHECK(aura::orch::load_mailbox_bp_recent("B-decay") == 0,
               "3632 AC2: quiet window zeros recent");

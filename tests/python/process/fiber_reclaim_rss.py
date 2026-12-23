@@ -13,9 +13,10 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
@@ -120,8 +121,8 @@ def run_source_peak(
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True)
         while proc.poll() is None:
             peak = max(peak, _hwm_kb(proc.pid))
-            time.sleep(0.02)
-        out, err = proc.communicate(timeout=30)
+            wait_utils.pause_for(0.02)
+        out, err = proc.communicate(timeout=wait_utils.scaled_timeout(30))
         peak = max(peak, _hwm_kb(proc.pid))
     finally:
         os.unlink(src)

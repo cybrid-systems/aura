@@ -200,7 +200,7 @@ int emit_to_path(const std::string& bin, const std::string& out_path, std::strin
         reaped = ::waitpid(pid, &status, WNOHANG);
         if (reaped != 0)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
     }
     if (reaped <= 0) {
         if (reaped == 0) {
@@ -494,7 +494,7 @@ void run_http_server(int listener, const std::shared_ptr<HttpCapture>& cap) {
                 cap->request = req;
         }
         if (cap->delay_ms > 0)
-            std::this_thread::sleep_for(std::chrono::milliseconds(cap->delay_ms));
+            ::aura::test::pause_for(std::chrono::milliseconds(cap->delay_ms));
         const std::string resp =
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
             std::to_string(cap->body.size()) + "\r\nConnection: close\r\n\r\n" + cap->body;

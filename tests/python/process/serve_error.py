@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -71,7 +73,7 @@ class TestIssue5172ServeErrorValue(unittest.TestCase):
         # --serve-async prints the line and then may keep the scheduler up
         # after stdin EOF. The protocol line is the contract; kill a process
         # that has already answered.
-        proc = run_aura(["--serve-async"], EXEC, timeout=8)
+        proc = run_aura(["--serve-async"], EXEC, timeout=wait_utils.scaled_timeout(8))
         blob = proc.stdout + proc.stderr
         self.assertIn('"status":"error"', proc.stdout, blob)
         self.assertIn(CAUSE, proc.stdout, blob)

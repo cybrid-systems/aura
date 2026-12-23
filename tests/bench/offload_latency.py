@@ -16,6 +16,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = 25
 
@@ -65,7 +67,12 @@ def main() -> int:
     env["AURA_PIPELINE_STRICT"] = "force-soa"
     payload = json.dumps({"session": "default", "cmd": "exec", "code": PROGRAM}) + "\n"
     proc = subprocess.run(
-        [str(aura), "--serve-async"], input=payload, text=True, capture_output=True, timeout=600, env=env
+        [str(aura), "--serve-async"],
+        input=payload,
+        text=True,
+        capture_output=True,
+        timeout=wait_utils.scaled_timeout(600),
+        env=env,
     )
     rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
     if len(rows) != 1 or rows[0].get("status") != "ok":

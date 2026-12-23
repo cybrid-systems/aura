@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -50,7 +52,9 @@ def env_for(log: Path | None) -> dict[str, str]:
 
 
 def aura(args: list[str], cwd: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 TIP_PROG = (

@@ -75,7 +75,7 @@ int run_test_summary_flags_guard() {
             std::this_thread::yield();
         while (reads.load(std::memory_order_relaxed) == 0)
             std::this_thread::yield();
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
         for (int i = 0; i < 50; ++i) {
             flat.summary_clear();
             flat.summary_recompute(nullptr);

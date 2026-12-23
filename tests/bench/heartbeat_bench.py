@@ -9,6 +9,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import wait_utils
+
 
 def wait_for_file(path, proc, timeout):
     deadline = time.monotonic() + timeout
@@ -19,7 +21,7 @@ def wait_for_file(path, proc, timeout):
             value = path.read_text().strip()
             if value:
                 return value
-        time.sleep(0.02)
+        wait_utils.pause_for(0.02)
     raise TimeoutError(f"timed out waiting for {path.name}")
 
 
@@ -99,7 +101,9 @@ def measure_heartbeat(target, aura):
                 port = int(wait_for_file(port_file, proc, 15))
                 with contextlib.ExitStack() as clients:
                     for _ in range(target):
-                        clients.enter_context(socket.create_connection(("127.0.0.1", port), timeout=15))
+                        clients.enter_context(
+                            socket.create_connection(("127.0.0.1", port), timeout=wait_utils.scaled_timeout(15))
+                        )
                     fields = wait_for_file(hb_file, proc, 60).split()
                     if fields[:2] != ["OK", f"active={target}"]:
                         raise ValueError(f"incomplete fan-in: {fields}")

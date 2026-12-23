@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -46,7 +48,7 @@ class LoadPreset(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
 
     def check_both_faces_agree(self, **extra: str) -> None:

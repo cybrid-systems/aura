@@ -162,7 +162,7 @@ bool test_ac3_concurrent_alloc_defrag() {
     std::thread ta(thread_a_alloc, std::ref(cs), std::ref(done), std::ref(alloc_count));
     std::thread tb(thread_b_defrag, std::ref(cs), std::ref(done), std::ref(defrag_count));
 
-    std::this_thread::sleep_for(3s);
+    ::aura::test::pause_for(3s);
     done.store(true, std::memory_order_release);
 
     ta.join();

@@ -256,7 +256,7 @@ static void ac_hold_budget_local_hash() {
             // hash-set! must finish with 9; it must not wait on this thread
             // forever (the old admit rejected it, or blocked if the probe
             // was cleared while the lock stayed taken).
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            ::aura::test::pause_for(std::chrono::milliseconds(250));
             holder_ok.store(ok, std::memory_order_release);
         }
         stage.store(3, std::memory_order_release);
@@ -264,13 +264,13 @@ static void ac_hold_budget_local_hash() {
     const auto wait_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (stage.load(std::memory_order_acquire) < 1 &&
            std::chrono::steady_clock::now() < wait_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     CHECK(stage.load() >= 1, "5274: holder entered");
     const auto budget_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (mutation_hold_live_snapshot().duration_us < 120000 &&
            std::chrono::steady_clock::now() < budget_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     CHECK(mutation_hold_live_snapshot().duration_us >= 100000,
           "5274: live hold is over the default 100ms budget");

@@ -69,7 +69,7 @@ static void run_on_fiber(std::function<void()> body) {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
     while (!done.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(done.load(), "fiber body completed");

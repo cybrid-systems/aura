@@ -712,7 +712,7 @@ namespace {
             }
             // Wait until both attached (or timeout).
             for (int i = 0; i < 100 && n_att.load() < 2; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             CHECK(n_att.load() >= 1, "at least one attacher for fanout BP");
 
             // Fill one slot so need=2 does not fit.
@@ -771,7 +771,7 @@ namespace {
                     Fiber::yield(YieldReason::Explicit);
             });
             for (int i = 0; i < 50 && n_att.load() < 1; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
 
             int fan_ok = 0, fan_bp = 0, fan_closed = 0;
             for (int i = 0; i < 40; ++i) {
@@ -1191,7 +1191,7 @@ namespace {
                     saw_emit = 1;
                     break;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             }
             CHECK(saw_emit == 1, "supervisor observed keepalive emit");
             CHECK(g_orch_module_stats.keepalive_emitted_total.load() > ka0,
@@ -1208,7 +1208,7 @@ namespace {
                     saw_payload = true;
                     break;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             CHECK(saw_payload, "keepalive payload in mailbox");
 
@@ -1260,7 +1260,7 @@ namespace {
             for (int i = 0; i < 200; ++i) {
                 if (h.liveness && h.liveness->emitted.load(std::memory_order_relaxed) >= 1)
                     break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             }
             CHECK(h.liveness && h.liveness->emitted.load() >= 1, "at least one emit before stall");
 
@@ -1284,7 +1284,7 @@ namespace {
                   "keepalive_cancels_total advanced");
 
             for (int i = 0; i < 100 && !saw_cancel.load(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             CHECK(saw_cancel.load(), "body saw request_cancel");
 
             body_running.store(false, std::memory_order_relaxed);
@@ -1357,13 +1357,13 @@ namespace {
             for (int i = 0; i < 64; ++i) {
                 if (h.liveness->last_keepalive_us.load() > 0)
                     break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             CHECK(h.liveness->last_keepalive_us.load() > 0,
                   "ProgressClock: body entry seeded last_keepalive_us");
 
             const auto before = h.liveness->last_keepalive_us.load();
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
             aura::orch::note_agent_progress(h);
             const auto after = h.liveness->last_keepalive_us.load();
             CHECK(after > before, "ProgressClock: note_agent_progress advanced clock");
@@ -1413,7 +1413,7 @@ namespace {
             for (int i = 0; i < 64; ++i) {
                 if (h.liveness->last_keepalive_us.load() > 0)
                     break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             h.liveness->last_keepalive_us.store(1, std::memory_order_release);
             h.liveness->body_progress_us.store(1, std::memory_order_release);
@@ -1428,7 +1428,7 @@ namespace {
                   "ProgressClock: keepalive_cancels_total advanced");
 
             for (int i = 0; i < 100 && !saw_cancel.load(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             CHECK(saw_cancel.load(), "ProgressClock: body saw request_cancel");
 
             body_running.store(false, std::memory_order_relaxed);
@@ -1491,10 +1491,10 @@ namespace {
             for (int i = 0; i < 64; ++i) {
                 if (h.liveness->last_keepalive_us.load() > 0)
                     break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             const auto before = h.liveness->last_keepalive_us.load();
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
             auto r = cs.eval(R"((orch:agent-touch "pc-touch"))");
             CHECK(r && is_hash(*r), "orch:agent-touch returns hash");
             CHECK(href_int(cs, R"((if (hash-ref (orch:agent-touch "pc-touch2") "ok") 1 0))") == 1,

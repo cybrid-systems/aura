@@ -48,6 +48,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -226,7 +228,7 @@ class TestIssue4854OrchRss(unittest.TestCase):
 (channel:send (vector-ref v 0) "ok")
 (display "vec ") (display (channel:recv (vector-ref v 0))) (newline)
 """.strip(),
-            timeout=60.0,
+            timeout=wait_utils.scaled_timeout(60.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("env (41 1)", proc.stdout)
@@ -245,7 +247,7 @@ class TestIssue4854OrchRss(unittest.TestCase):
 (channel:send b "z")
 (display "new-recv ") (display (channel:recv b)) (newline)
 """.strip(),
-            timeout=30.0,
+            timeout=wait_utils.scaled_timeout(30.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("closed-send #f", proc.stdout)
@@ -312,7 +314,7 @@ class TestIssue4854OrchResultHashSlots(unittest.TestCase):
     (loop (+ i 1))))
 (display (format "END rss=~a slots=~a" (rss-kb) (hash-slots))) (newline)
 """.replace("__ROUNDS__", str(self.ROUNDS))
-        proc = _run_probe(source, timeout=900.0)
+        proc = _run_probe(source, timeout=wait_utils.scaled_timeout(900.0))
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
         start = end = None
         for line in proc.stdout.splitlines():
@@ -402,13 +404,13 @@ class TestIssue4854ServeFiberRetireGuard(unittest.TestCase):
             second = read_line(time.monotonic() + 90.0)
             proc.stdin.close()
             proc.stdin = None
-            rest, err = proc.communicate(timeout=120)
+            rest, err = proc.communicate(timeout=wait_utils.scaled_timeout(120))
             out = first + (second or "") + (rest or "")
             rc = proc.returncode
         finally:
             if proc.poll() is None:
                 proc.kill()
-                proc.wait(timeout=10)
+                proc.wait(timeout=wait_utils.scaled_timeout(10))
         self.assertEqual(rc, 0, err[-800:])
         self.assertIn('"value":"(50 50)"', out, out[-400:])
         for banner in ("AURA CRASH", "si_addr", "SIGSEGV", "Segmentation fault"):
@@ -505,7 +507,7 @@ class TestIssue4854FiberJoinedCache(unittest.TestCase):
 """
 
     def test_joined_cache_is_bounded(self) -> None:
-        p = _run_probe(self._SRC, timeout=180)
+        p = _run_probe(self._SRC, timeout=wait_utils.scaled_timeout(180))
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
         rss: list[int] = []
         ms: list[float] = []

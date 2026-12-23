@@ -179,7 +179,7 @@ bool test_fiber_yield_resume_preserves_stack_depth() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (phase.load() < 1 && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io.join();
@@ -224,7 +224,7 @@ bool test_fiber_steal_matrix_inner_defer_outer_allow() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (done.load() < k_fibers && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     sched.stop();
     io.join();
@@ -252,7 +252,7 @@ bool test_panic_checkpoint_bridge_on_resume(CompilerService& cs) {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (done.load() < 1 && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io.join();
@@ -335,7 +335,7 @@ bool test_eight_fiber_concurrent_panic_yield(CompilerService& cs) {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     while (done.load() < k_fibers && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     sched.stop();
     io.join();

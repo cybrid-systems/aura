@@ -688,7 +688,7 @@ static void ac3905_1_reap_keeps_pending_handle_fiber() {
     CHECK(slot != nullptr && slot->fiber == raw, "3905 AC1: pending handle in name table");
 
     sched.note_orphan_fiber(raw, /*hard_deadline_ms=*/15);
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    ::aura::test::pause_for(std::chrono::milliseconds(40));
     const auto reaped = sched.reap_orphans_now();
     CHECK(reaped >= 1, "3905 AC1: hard-reap ran");
     CHECK(raw->is_reclaimed(), "3905 AC1: reclaimed_ set");
@@ -729,7 +729,7 @@ static void ac3905_2_mailbox_attachers_cleared() {
     CHECK(f->mailbox() == mb.get(), "3905 AC2: attached");
     CHECK(mb->attacher_count() == 1, "3905 AC2: one attacher");
     sched.note_orphan_fiber(f, /*hard_deadline_ms=*/10);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    ::aura::test::pause_for(std::chrono::milliseconds(25));
     CHECK(sched.reap_orphans_now() >= 1, "3905 AC2: reaped");
     CHECK(f->is_reclaimed() && !f->is_done(), "3905 AC2: Fiber object still owned");
     CHECK(mb->attacher_count() == 0, "3905 AC2: attachers cleared (no dangling Fiber*)");
@@ -748,7 +748,7 @@ static void ac3905_3_soft_no_getenv_non_orphan_zero() {
         }
     });
     sched.note_orphan_fiber(f, /*hard_deadline_ms=*/10);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    ::aura::test::pause_for(std::chrono::milliseconds(25));
     CHECK(sched.reap_orphans_now() >= 1, "3905 AC3: Soft reap still runs");
     CHECK(f->is_reclaimed() && !f->is_done(), "3905 AC3: Soft also keeps live body (no UAF)");
 }
@@ -1414,7 +1414,7 @@ static void ac3433_3_soft_no_new_wait() {
     if (h.fiber)
         h.fiber->request_cancel();
     for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     (void)wait_reclaimed_body(h, std::optional<std::uint64_t>{100});
     h.finish_reclaimed_cleanup_on_dtor();
 }
@@ -1441,7 +1441,7 @@ static void ac3433_4_batch_unified_and_held_flags() {
     CHECK(h_ok.ok && h_live.ok, "3433 AC4: both spawn ok");
     // Let the Ok body exit before the batch join.
     for (int i = 0; i < 100 && h_ok.fiber && !h_ok.fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     aura::orch::AgentHandle hs[2];
     hs[0] = std::move(h_ok);
     hs[1] = std::move(h_live);
@@ -1467,7 +1467,7 @@ static void ac3433_4_batch_unified_and_held_flags() {
     if (hs[1].fiber)
         hs[1].fiber->request_cancel();
     for (int i = 0; i < 100 && hs[1].fiber && !hs[1].fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     (void)wait_reclaimed_body(hs[1], std::optional<std::uint64_t>{100});
     hs[1].finish_reclaimed_cleanup_on_dtor();
 }
@@ -2319,7 +2319,7 @@ static void ac3595_1_retry_covers_body_exit() {
     // Synthetic liveness: body "exits" ~100ms into the retry window
     // (same Done-flip recipe as the #3433 fixtures).
     std::thread finisher([&h] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        ::aura::test::pause_for(::aura::test::kSettlePause100ms);
         if (h.fiber)
             h.fiber->set_state(FiberState::Done);
     });
@@ -3865,7 +3865,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
                 all_attached = false;
         if (all_attached)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     for (const auto& h : handles)
         CHECK(h.fiber && h.fiber->mailbox() != nullptr, "4136 AC1: mailbox attached at body entry");
@@ -3929,7 +3929,7 @@ static void ac4136_1_sweep_handles_releases_after_body_exit() {
                 all_done = false;
         if (all_done)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     for (const auto& h : handles)
         CHECK(h.fiber && h.fiber->is_done(), "4136 AC1/AC2: bodies exited normally");
@@ -4607,7 +4607,7 @@ static void ac4442_dtor_mailbox_close_outside_owned_fibers() {
         AgentHandle h = aura::orch::spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok && h.fiber != nullptr, "4442: spawn ok");
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
         CHECK(h.fiber && h.fiber->is_done(), "4442: body reached Done");
         JoinPolicy policy;
         policy.primary_ms = 2000;
@@ -4628,7 +4628,7 @@ static void ac4442_dtor_mailbox_close_outside_owned_fibers() {
         AgentHandle h = aura::orch::spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok && h.fiber != nullptr, "4442: spawn without join ok");
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
         CHECK(h.fiber && h.fiber->is_done(), "4442: body reached Done without join");
     }
     CHECK(lock_order_mode() == 3, "4442: no-join scheduler dtor returned under hard lock order");
@@ -4730,7 +4730,7 @@ static void ac4443_done_fiber_releases_stack() {
         for (int i = 0; i < 200; ++i) {
             if (f->done_resources_released())
                 return true;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
         return f->done_resources_released();
     };
@@ -4802,7 +4802,7 @@ static void ac4443_done_fiber_releases_stack() {
         AgentHandle lh = aura::orch::spawn_agent_with_mailbox(sched, std::move(live));
         CHECK(lh.ok && lh.fiber != nullptr, "4443: live spawn ok");
         for (int i = 0; i < 200 && spins.load(std::memory_order_acquire) == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         CHECK(spins.load(std::memory_order_acquire) > 0, "4443: live body is running");
         CHECK(lh.fiber && !lh.fiber->is_done(), "4443: yielding body is not Done");
         CHECK(lh.fiber && !lh.fiber->done_resources_released(),
@@ -5002,7 +5002,7 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     // state. Exit is driven solely by the stop flag after the join.
     spec.body = [&] {
         while (!stop_e.load(std::memory_order_acquire))
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
     };
     auto src = spawn_agent_with_mailbox(sched, std::move(spec));
     CHECK(src.ok && src.fiber && src.mailbox, "4139 AC1: src spawn ok");
@@ -5043,7 +5043,7 @@ static void ac4139_1_cross_evaluator_soak_observe_not_reclaim_complete() {
     // observer can never reclaim for it.
     stop_e.store(true, std::memory_order_release);
     for (int i = 0; i < 400 && src.fiber && !src.fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     CHECK(src.fiber && src.fiber->is_done(), "4139 AC1: body exited on source");
 
     // Observe join on EvB: body done but NOT reclaimed by the importer —
@@ -5118,7 +5118,7 @@ static void ac4139_2_source_sched_destroy_invalidates_observe_join() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
         auto src = spawn_agent_with_mailbox(sched_a, std::move(spec));
@@ -5325,7 +5325,7 @@ static void ac4299_1_name_table_live_abandon_notes_orphan() {
     // drain_ms=0 -> hard deadline = kJoinDrainResidualHardMsDefault (30s).
     // Refresh for the test so the reap edge runs now.
     sched.note_orphan_fiber(raw, /*hard_deadline_ms=*/10);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    ::aura::test::pause_for(std::chrono::milliseconds(25));
     CHECK(sched.reap_orphans_now() >= 1, "4299 AC1: hard-reap ran");
     CHECK(raw->is_reclaimed() && !raw->is_done(), "4299 AC1: #3905 live body kept");
     CHECK(g_orch_module_stats.agents_active.load(std::memory_order_relaxed) == active0,
@@ -5396,7 +5396,7 @@ static void ac4299_2_scope_live_abandon_notes_orphan() {
           "4299 AC2: gauge still held (transferred to Fiber)");
 
     sched.note_orphan_fiber(raw, /*hard_deadline_ms=*/10);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    ::aura::test::pause_for(std::chrono::milliseconds(25));
     CHECK(sched.reap_orphans_now() >= 1, "4299 AC2: hard-reap ran");
     CHECK(raw->is_reclaimed() && !raw->is_done(), "4299 AC2: #3905 live body kept");
     CHECK(g_orch_module_stats.agents_active.load(std::memory_order_relaxed) == active0,
@@ -5462,7 +5462,7 @@ static void ac4299_3_abandon_reclaimed_timeout_transfers() {
           "4299 AC3: gauge still held until the Done/reap edge");
 
     sched.note_orphan_fiber(raw, /*hard_deadline_ms=*/10);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    ::aura::test::pause_for(std::chrono::milliseconds(25));
     CHECK(sched.reap_orphans_now() >= 1, "4299 AC3: hard-reap ran");
     CHECK(g_orch_module_stats.agents_active.load(std::memory_order_relaxed) == active0,
           "4299 AC3: gauge back to pre-spawn baseline after reap");
@@ -5597,7 +5597,7 @@ static void ac4326_1_dtor_live_reclaimed_transfers_oneshot() {
 
     // Body never yields; drive the reap edge (same consume as Done).
     sched.note_orphan_fiber(raw, /*hard_deadline_ms=*/10);
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    ::aura::test::pause_for(std::chrono::milliseconds(25));
     CHECK(sched.reap_orphans_now() >= 1, "4326 AC1: hard-reap ran");
     CHECK(g_orch_module_stats.agents_active.load(std::memory_order_relaxed) == active0,
           "4326 AC1: gauge back to baseline after reap consume");
@@ -5657,7 +5657,7 @@ static void ac4658_1_bare_spawn_adopt_then_sweep_cleans() {
         // Body exits; the SCOPE sweep (not the host) drains the slot.
         stop_f.store(true, std::memory_order_release);
         for (int i = 0; i < 100 && row->fiber && !row->fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         const auto swept = scope.sweep_reclaimed_pending();
         CHECK(swept.cleaned == 1, "4658 AC1: sweep cleaned the adopted slot");
         CHECK(swept.still_pending == 0, "4658 AC1: none still pending");
@@ -5720,7 +5720,7 @@ static void ac4658_2_bare_spawn_no_adopt_contract_unchanged() {
               "4658 AC2: #3297 under-account face unchanged");
         stop_4658b.store(true, std::memory_order_release);
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
     apply_dev_audit_defaults();
     if (!prev_sb_s.empty())
@@ -5775,7 +5775,7 @@ static void ac4658_3_soft_face_zero_cost_adopt_opt_in() {
             auto* row = scope.find("4658-soft");
             if (!row || !row->fiber || row->fiber->is_done())
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         if (auto* row = scope.find("4658-soft"); row && row->fiber && !row->fiber->is_done()) {
             row->fiber = nullptr; // #4590: null the ROW fiber so ~AgentScope is safe
@@ -5952,7 +5952,7 @@ static void ac4923_3_source_sched_death_no_proxy_deref() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             }
         };
         auto src = spawn_agent_with_mailbox(sched_a, std::move(spec));
@@ -6042,7 +6042,7 @@ static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
         CHECK(h.ok && h.fiber, "4659 AC1: spawn ok");
         // Wait for the body's snapshot before the join owns the 8ms budget.
         for (int i = 0; i < 5000 && !body_armed.load(std::memory_order_acquire); ++i)
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            ::aura::test::pause_for(std::chrono::microseconds(100));
         CHECK(body_armed.load(std::memory_order_acquire), "4659 AC1: body armed before the join");
         std::vector<aura::orch::AgentHandle> hs;
         hs.push_back(std::move(h));
@@ -6072,7 +6072,7 @@ static void ac4659_1_zero_drain_batch_floor_cleans_late_exit() {
         if (hs[0].fiber) {
             if (auto* s = hs[0].fiber->owner_sched()) {
                 s->note_orphan_fiber(hs[0].fiber, /*hard_deadline_ms=*/50);
-                std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                ::aura::test::pause_for(std::chrono::milliseconds(60));
                 (void)s->reap_orphans_now();
             }
             hs[0].fiber = nullptr; // reaped — the husk must not touch it
@@ -6114,7 +6114,7 @@ static void ac4659_3_drain_window_unchanged() {
         AgentSpec spec;
         spec.name = "4659-drain2000";
         spec.attach_mailbox = true;
-        spec.body = [] { std::this_thread::sleep_for(std::chrono::milliseconds(60)); };
+        spec.body = [] { ::aura::test::pause_for(std::chrono::milliseconds(60)); };
         auto h = spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok && h.fiber, "4659 AC3: spawn ok");
         std::vector<aura::orch::AgentHandle> hs;
@@ -6132,7 +6132,7 @@ static void ac4659_3_drain_window_unchanged() {
         if (hs[0].fiber) {
             if (auto* s = hs[0].fiber->owner_sched()) {
                 s->note_orphan_fiber(hs[0].fiber, /*hard_deadline_ms=*/50);
-                std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                ::aura::test::pause_for(std::chrono::milliseconds(60));
                 (void)s->reap_orphans_now();
             }
             hs[0].fiber = nullptr; // reaped — the husk must not touch it
@@ -6163,7 +6163,7 @@ static void ac4659_4_single_join_one_shot_window_unchanged() {
         spec.attach_mailbox = true;
         // Self-exiting body (AC3 shape — proven teardown): live through
         // the join + the one-shot auto-wait window, exits at ~120ms.
-        spec.body = [] { std::this_thread::sleep_for(std::chrono::milliseconds(120)); };
+        spec.body = [] { ::aura::test::pause_for(std::chrono::milliseconds(120)); };
         auto h = spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok && h.fiber, "4659 AC4: spawn ok");
         JoinPolicy policy;
@@ -6178,7 +6178,7 @@ static void ac4659_4_single_join_one_shot_window_unchanged() {
         CHECK(h.reserved_memory_bytes != 0, "4659 AC4: reservation still owed (#2661)");
         // The ensure SSOT releases once the body exits (unchanged plane).
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         const auto wr = ensure_reclaimed_cleanup(h);
         CHECK(wr.status == JoinStatus::Ok || !h.must_wait_reclaimed,
               "4659 AC4: ensure SSOT released the slot");
@@ -6186,7 +6186,7 @@ static void ac4659_4_single_join_one_shot_window_unchanged() {
         if (h.fiber) {
             if (auto* s = h.fiber->owner_sched()) {
                 s->note_orphan_fiber(h.fiber, /*hard_deadline_ms=*/50);
-                std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                ::aura::test::pause_for(std::chrono::milliseconds(60));
                 (void)s->reap_orphans_now();
             }
             h.fiber = nullptr; // reaped — the husk must not touch it
@@ -6284,7 +6284,7 @@ int run_test_join_drain_reclaim() {
 
         // Shorten hard deadline so we need not wait drain_ms*8.
         sched.note_orphan_fiber(f, /*hard_deadline_ms=*/20);
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         const auto reaped = sched.reap_orphans_now();
         std::println("  reaped={} orphans_total_delta={}", reaped,
                      sched.orphans_reaped_total() - orphans_before);
@@ -6336,7 +6336,7 @@ int run_test_join_drain_reclaim() {
             if (f)
                 sched.note_orphan_fiber(f, 20);
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         const auto reaped = sched.reap_orphans_now();
         std::println("  reaped={} (expected ≥ N)", reaped);
         CHECK(reaped >= N, "AC2: reaper reaped all N");
@@ -6357,7 +6357,7 @@ int run_test_join_drain_reclaim() {
             // Yielding body: returns quickly. cancel_and_drain_fiber
             // sees is_done() == true on entry → early return, no
             // metrics bumped.
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
             ran.store(true, std::memory_order_relaxed);
         });
         // Bounded wait for natural completion (CI de-flake: the fixed
@@ -6368,7 +6368,7 @@ int run_test_join_drain_reclaim() {
         const auto ac3_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!(ran.load(std::memory_order_relaxed) && f->is_done()) &&
                std::chrono::steady_clock::now() < ac3_deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         CHECK(ran.load(std::memory_order_relaxed), "AC3: yielding body completed");
         CHECK(f->is_done(), "AC3: fiber done after natural completion");
 
@@ -6450,11 +6450,11 @@ int run_test_join_drain_reclaim() {
         sched.note_orphan_fiber(f, /*hard_deadline_ms=*/15);
         const auto orphans_before = sched.orphans_reaped_total();
         const auto tick_before = sched.orphans_tick_reap_total();
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         // Production entry only (not reap_orphans_now).
         std::size_t reaped = sched.maybe_reap_orphans_on_tick();
         if (reaped == 0) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+            ::aura::test::pause_for(std::chrono::milliseconds(60));
             reaped += sched.maybe_reap_orphans_on_tick();
         }
         std::println("  tick reaped={} orphans_total_delta={} tick_reap_delta={}", reaped,
@@ -6501,14 +6501,14 @@ int run_test_join_drain_reclaim() {
                 sched.note_orphan_fiber(f, 15);
         }
         const auto orphans_before = sched.orphans_reaped_total();
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         std::size_t total_reaped = 0;
         for (int attempt = 0; attempt < 8 && total_reaped < N; ++attempt) {
             total_reaped += sched.maybe_reap_orphans_on_tick();
             if (sched.orphans_reaped_total() - orphans_before >= N)
                 break;
             if (total_reaped < N)
-                std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                ::aura::test::pause_for(std::chrono::milliseconds(60));
         }
         const auto orphans_delta = sched.orphans_reaped_total() - orphans_before;
         std::println("  total_reaped={} orphans_delta={}", total_reaped, orphans_delta);
@@ -6585,7 +6585,7 @@ int run_test_join_drain_reclaim() {
         });
         cancel_and_drain_fiber(f, /*drain_ms=*/50);
         sched.note_orphan_fiber(f, /*hard_deadline_ms=*/15);
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         const auto reaped = sched.reap_orphans_now();
         CHECK(reaped >= 1, "#2397 AC1b: reaped ≥ 1");
         // After destroy, dtor abandon drops the gauge — not permanently high.
@@ -6602,7 +6602,7 @@ int run_test_join_drain_reclaim() {
         SchedRunner runner(sched);
         std::atomic<bool> ran{false};
         Fiber* f = sched.spawn([&] {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
             ran.store(true, std::memory_order_relaxed);
         });
         // Bounded wait (same CI de-flake as AC3 above): the fixed 20ms
@@ -6611,7 +6611,7 @@ int run_test_join_drain_reclaim() {
         const auto ac2_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!(ran.load(std::memory_order_relaxed) && f->is_done()) &&
                std::chrono::steady_clock::now() < ac2_deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         CHECK(ran.load(std::memory_order_relaxed), "#2397 AC2: body completed");
         CHECK(f->is_done(), "#2397 AC2: fiber Done");
         const auto sr_before = Fiber::join_drain_residual_still_running();
@@ -7320,7 +7320,7 @@ int run_test_join_drain_reclaim() {
             h.reserved_memory_bytes = 4096;
             // Body exits cooperatively after ~30ms (within the wait window).
             std::thread body_exit([&] {
-                std::this_thread::sleep_for(std::chrono::milliseconds(30));
+                ::aura::test::pause_for(std::chrono::milliseconds(30));
                 fiber_owned->set_state(FiberState::Done);
                 fiber_owned->note_body_exit_if_reclaimed();
             });
@@ -8996,7 +8996,7 @@ int run_test_join_drain_reclaim() {
                     if (aura::serve::g_current_fiber &&
                         aura::serve::g_current_fiber->is_cancel_requested())
                         return;
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    ::aura::test::pause_for(::aura::test::kPoll5ms);
                 }
             };
             auto src_handle = aura::orch::spawn_agent_with_mailbox(sched, std::move(spec_src));
@@ -9351,7 +9351,7 @@ int run_test_join_drain_reclaim() {
                     if (aura::serve::g_current_fiber &&
                         aura::serve::g_current_fiber->is_cancel_requested())
                         return;
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    ::aura::test::pause_for(::aura::test::kPoll5ms);
                 }
             };
             auto src_handle = aura::orch::spawn_agent_with_mailbox(sched, std::move(spec_src));
@@ -11404,10 +11404,10 @@ int run_test_join_drain_reclaim() {
             res = join_via_handoff(tok, jp);
         });
         while (!started.load(std::memory_order_acquire))
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
         live->store(false, std::memory_order_release);
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
         fiber.reset();
         waiter.join();
         CHECK(res.status == JoinStatus::Invalid, "4004 AC1: Invalid");

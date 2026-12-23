@@ -89,7 +89,7 @@ void ac1_deterministic_revoke_inside_grant() {
     iso.mtx.lock(); // hold isolation mtx — granter must block BEFORE the TA check
     std::thread granter(
         [&]() { iso.grant_cross_tenant(7, 42, kEffectMutate, /*caller_principal=*/7); });
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    ::aura::test::pause_for(std::chrono::milliseconds(150));
     // Granter is blocked on isolation mtx (#3597 order) — strip TA now.
     // The #3797 hook takes isolation after the registry unlock. This thread
     // already holds it, and no cross_grants row exists yet, so the wipe is

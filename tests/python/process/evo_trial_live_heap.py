@@ -21,6 +21,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -112,7 +114,7 @@ def _run() -> dict[str, dict]:
             capture_output=True,
             text=True,
             env=env,
-            timeout=900,
+            timeout=wait_utils.scaled_timeout(900),
         )
     finally:
         os.unlink(path)
@@ -168,7 +170,11 @@ class RebindLiveHeap(unittest.TestCase):
             script = Path(tmp) / "rebind.aura"
             script.write_text(source)
             proc = subprocess.run(
-                [str(AURA_BIN), "--preset", "dev", str(script)], env=env, capture_output=True, text=True, timeout=60
+                [str(AURA_BIN), "--preset", "dev", str(script)],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(60),
             )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         samples = re.findall(r"^(?:WARM|END) (\d+)$", proc.stdout, re.MULTILINE)
@@ -269,7 +275,7 @@ def _run_s3() -> dict[str, dict]:
             capture_output=True,
             text=True,
             env=env,
-            timeout=300,
+            timeout=wait_utils.scaled_timeout(300),
         )
     finally:
         os.unlink(path)

@@ -144,7 +144,7 @@ int main() {
                         if (cs.evaluator().mutation_boundary_held())
                             held_seen.fetch_add(1, std::memory_order_relaxed);
                         // Concurrent sibling threads run their own Guards
-                        std::this_thread::sleep_for(std::chrono::microseconds(100));
+                        ::aura::test::pause_for(std::chrono::microseconds(100));
                     }
                     holds_sum.fetch_add(
                         static_cast<int>(metrics.mutation_boundary_holds_total.load()),

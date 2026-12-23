@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -58,7 +60,9 @@ def run_aura(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     for key in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PIPELINE_STRICT"):
         env.pop(key, None)
     env["AURA_RUNTIME_DIR"] = str(ROOT)
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+    )
 
 
 def first_location(stderr: str) -> str:

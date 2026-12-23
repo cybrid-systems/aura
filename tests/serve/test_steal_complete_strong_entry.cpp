@@ -724,7 +724,7 @@ int run_test_steal_complete_strong_entry() {
                 aura::compiler::typed_audit::apply_dev_audit_defaults();
                 aura::serve::Scheduler one(1);
                 std::thread t([&one]() { one.run(); });
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                ::aura::test::pause_for(::aura::test::kMediumPause20ms);
                 CHECK(aura_runtime_multi_worker_production_latched() == 0,
                       "3476 AC3: single-worker does not latch multi-worker");
                 one.stop();
@@ -742,7 +742,7 @@ int run_test_steal_complete_strong_entry() {
                 std::thread t([&many]() { many.run(); });
                 int latched = 0;
                 for (int i = 0; i < 80 && latched == 0; ++i) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    ::aura::test::pause_for(::aura::test::kPoll5ms);
                     latched = aura_runtime_multi_worker_production_latched();
                 }
                 CHECK(latched == 1, "3476 AC2: Ready latched after Scheduler::run");
@@ -862,7 +862,7 @@ int run_test_steal_complete_strong_entry() {
                     std::thread thr([&sched]() { sched.run(); });
                     int latched = 0;
                     for (int i = 0; i < 200 && latched == 0; ++i) {
-                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                        ::aura::test::pause_for(::aura::test::kPoll5ms);
                         latched = aura_runtime_multi_worker_production_latched();
                     }
                     sched.stop();
@@ -905,7 +905,7 @@ int run_test_steal_complete_strong_entry() {
                     note_production_defaults_active(false); // face dropped
                     aura::serve::Scheduler one(1);
                     std::thread thr([&one]() { one.run(); });
-                    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                    ::aura::test::pause_for(std::chrono::milliseconds(60));
                     one.stop();
                     thr.join();
                     ::_exit(0);

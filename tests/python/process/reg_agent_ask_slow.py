@@ -34,6 +34,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -85,7 +87,7 @@ class TestIssue4877(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=_bench_env(soft),
-                    timeout=30,  # the #4831 bench KILL
+                    timeout=wait_utils.scaled_timeout(30),  # the #4831 bench KILL
                 )
             except subprocess.TimeoutExpired:
                 self.fail(f"{label}: bench did not finish inside the 30 s KILL")

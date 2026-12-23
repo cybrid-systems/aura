@@ -31,6 +31,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -165,7 +167,7 @@ def run_peak(src: str, work: Path, name: str, extra: dict[str, str]) -> tuple[in
             proc.kill()
             _, status, usage = os.wait4(proc.pid, 0)
             break
-        time.sleep(0.05)
+        wait_utils.pause_for(0.05)
     return os.waitstatus_to_exitcode(status), out_path.read_text(), err_path.read_text(), usage.ru_maxrss
 
 

@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -77,7 +79,7 @@ class Repl(unittest.TestCase):
             out, err = p.communicate(
                 ":reload\n(score prices)\ngenerated\nweight\n(bonus)\n:ws\n:worldline\n"
                 + f":restore {snap}\n(score prices)\nweight\n(quit)\n",
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             log = "".join(seen) + out
             self.assertEqual(p.returncode, 0, log + err)
@@ -132,7 +134,10 @@ class Repl(unittest.TestCase):
                 if repl_value(line) == "6":
                     break
             lib.write_text("(define (score p)\n  (* 10 (apply + p)))\n(define (unused) 1)\n")
-            out, err = p.communicate(":reload lib.aura\n(score prices)\ngenerated\n:worldline\n(quit)\n", timeout=120)
+            out, err = p.communicate(
+                ":reload lib.aura\n(score prices)\ngenerated\n:worldline\n(quit)\n",
+                timeout=wait_utils.scaled_timeout(120),
+            )
             self.assertEqual(p.returncode, 0, out + err)
             self.assertIn("changed [score] added [-] unchanged 1", out, out + err)
             lines = [x.strip() for x in out.splitlines()]
@@ -191,7 +196,9 @@ class Repl(unittest.TestCase):
                 if repl_value(line) == "3":
                     break
             lib.write_text(lib.read_text().replace("(if (member r xs) #t #f)", "(and (member r xs) #t)"))
-            out, err = p.communicate(":reload lib.aura\n(step! 3)\n(step! 5)\n(quit)\n", timeout=120)
+            out, err = p.communicate(
+                ":reload lib.aura\n(step! 3)\n(step! 5)\n(quit)\n", timeout=wait_utils.scaled_timeout(120)
+            )
             self.assertEqual(p.returncode, 0, out + err)
             self.assertIn("changed [has?] added [-] unchanged 1", out, out + err)
             self.assertIn("redefined in place: [has?]", out, out + err)
@@ -205,7 +212,7 @@ class Repl(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(":reload: no file loaded yet", r.stderr)
@@ -225,7 +232,14 @@ class Repl(unittest.TestCase):
         )
         e = env()
         e.pop("AURA_ARENA_MOVING_COMPACT", None)
-        r = subprocess.run([str(AURA_BIN), "repl"], input=prog, capture_output=True, text=True, env=e, timeout=120)
+        r = subprocess.run(
+            [str(AURA_BIN), "repl"],
+            input=prog,
+            capture_output=True,
+            text=True,
+            env=e,
+            timeout=wait_utils.scaled_timeout(120),
+        )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(repl_value(r.stdout.strip().splitlines()[-1]), "(2 3)", r.stdout + r.stderr)
 
@@ -286,7 +300,7 @@ class Lsp(unittest.TestCase):
                 input=b"".join(frame(m) for m in msgs),
                 capture_output=True,
                 env=env(),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr.decode())
             frames = read_frames(r.stdout)
@@ -333,7 +347,7 @@ class Lsp(unittest.TestCase):
                 input=b"".join(frame(m) for m in msgs),
                 capture_output=True,
                 env=env(),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr.decode())
             diags = {
@@ -357,7 +371,7 @@ class TypecheckStdin(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertNotIn("unclosed", r.stdout + r.stderr)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

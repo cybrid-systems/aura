@@ -29,6 +29,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 BENCH = Path(__file__).resolve().parent
 BASELINE_FILE = BENCH / "benchmark_baseline.json"
@@ -142,7 +144,7 @@ def run_aura_measured(
     finally:
         stop_flag.set()
         if sampler_thread is not None:
-            sampler_thread.join(timeout=1.0)
+            sampler_thread.join(timeout=wait_utils.scaled_timeout(1.0))
     wall_s = time.monotonic() - t0
     rusage = resource.getrusage(resource.RUSAGE_CHILDREN)
     cpu_s = (rusage.ru_utime + rusage.ru_stime) - (rusage_before.ru_utime + rusage_before.ru_stime)

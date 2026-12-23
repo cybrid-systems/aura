@@ -32,6 +32,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 BENCH = Path(__file__).resolve().parent / "barrier_write.aura"
 AURA = Path(os.environ.get("AURA_BIN") or ROOT / "build" / "aura")
@@ -50,7 +52,9 @@ def run(force_satb: bool, iters: int = ITERS) -> dict:
         env["AURA_GC_BARRIER_FORCE_SATB"] = "1"
     else:
         env.pop("AURA_GC_BARRIER_FORCE_SATB", None)
-    proc = subprocess.run([str(AURA), str(BENCH)], capture_output=True, text=True, env=env, timeout=600)
+    proc = subprocess.run(
+        [str(AURA), str(BENCH)], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(600)
+    )
     if proc.returncode != 0:
         raise SystemExit(f"bench failed ({proc.returncode})\n{proc.stderr[-2000:]}")
     for line in reversed(proc.stdout.splitlines()):

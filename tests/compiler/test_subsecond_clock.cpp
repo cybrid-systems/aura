@@ -47,7 +47,7 @@ static void ac2_monotonic_non_decrease() {
     CompilerService cs;
     auto a = cs.eval("(monotonic-ms)");
     // Tiny pause so some hosts advance the clock between samples.
-    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    ::aura::test::pause_for(std::chrono::milliseconds(2));
     auto b = cs.eval("(monotonic-ms)");
     CHECK(a && is_int(*a) && b && is_int(*b), "AC2: both samples ints");
     if (a && b && is_int(*a) && is_int(*b))
@@ -86,7 +86,7 @@ static void ac3_short_loop_elapsed() {
         return;
     // Last resort: host sleep still proves the clock advances.
     auto t0 = cs.eval("(monotonic-ms)");
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    ::aura::test::pause_for(::aura::test::kPoll5ms);
     auto t1 = cs.eval("(monotonic-ms)");
     CHECK(t0 && t1 && is_int(*t0) && is_int(*t1) && as_int(*t1) > as_int(*t0),
           "AC3: sleep-backed elapsed_ms > 0 (pure loop too fast)");

@@ -17,6 +17,8 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA = ROOT / "build" / "aura"
 
@@ -176,7 +178,7 @@ class Client:
         self.send({"jsonrpc": "2.0", "id": 9999, "method": "shutdown"})
         self.send({"jsonrpc": "2.0", "method": "exit"})
         try:
-            self.p.wait(timeout=10)
+            self.p.wait(timeout=wait_utils.scaled_timeout(10))
         except subprocess.TimeoutExpired:
             self.p.kill()
             self.p.wait()

@@ -19,6 +19,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 sys.path.insert(0, str(ROOT / "tests" / "subset_c"))
@@ -84,10 +86,12 @@ class TestSubsetModules(unittest.TestCase):
         built = subprocess.run(
             [cc, "-std=c17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", "-I.",
              "geom.c", "track.c", "hal.c", "driver.c", "-o", str(exe)],
-            cwd=self.work, capture_output=True, text=True, timeout=120,
+            cwd=self.work, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120),
         )  # fmt: skip
         self.assertEqual(built.returncode, 0, built.stderr)
-        ran = subprocess.run([str(exe)], cwd=self.work, capture_output=True, text=True, timeout=60)
+        ran = subprocess.run(
+            [str(exe)], cwd=self.work, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+        )
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout.split(), interp.stdout.split())
 

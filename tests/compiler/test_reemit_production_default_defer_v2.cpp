@@ -304,7 +304,7 @@ static void ac2855_1_production_force_drain() {
     CHECK(aura_hot_update_in_mutation_boundary_for_reemit() == 0, "AC1: outside boundary");
     CHECK(aura_reemit_aot_for_dirty(42) == 0, "AC1: Defer returns 0 outside");
     CHECK(aura_hot_update_has_deferred_reemit() == 1, "AC1: deferred pending set");
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    ::aura::test::pause_for(::aura::test::kShortPause10ms);
     const auto age_pre = hot_update_registry().deferred_reemit_age_ms();
     CHECK(age_pre >= 1, "AC1: age >= 1ms deadline");
     // Drain must run where aura_reemit_aot_for_dirty can complete:
@@ -389,7 +389,7 @@ static void ac2855_4_concurrent_reentry() {
     CHECK(aura_hot_update_in_mutation_boundary_for_reemit() == 0, "AC4: outside boundary");
     CHECK(aura_reemit_aot_for_dirty(42) == 0, "AC4: Defer returns 0 outside");
     CHECK(aura_hot_update_has_deferred_reemit() == 1, "AC4: pending set");
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    ::aura::test::pause_for(::aura::test::kShortPause10ms);
     hot_update_registry().on_reemit_pipeline_call(0, 0);
     hot_update_registry().on_reemit_pipeline_call(0, 0);
     CHECK(hot_update_registry().reemit_deferred_force_drain_total() >= 1,

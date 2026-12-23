@@ -201,7 +201,7 @@ int main() {
               "AC2: quota_dimension=\"mailbox-bp\" on pre-wait deny");
 
         // Wait past the 100ms quiet window (no new BP).
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        ::aura::test::pause_for(std::chrono::milliseconds(150));
 
         // Next spawn should decay + admit.
         AgentHandle h_admitted = try_spawn(sched, "ac2-admitted-post-wait");
@@ -241,7 +241,7 @@ int main() {
 
         // Wait LONGER than any plausible decay window — with decay_ms=0,
         // the preflight skips the decay check entirely.
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        ::aura::test::pause_for(std::chrono::milliseconds(200));
 
         AgentHandle h_still_denied = try_spawn(sched, "ac4-still-denied");
         CHECK(!h_still_denied.ok, "AC4: spawn still denied after 200ms when decay disabled");
@@ -271,7 +271,7 @@ int main() {
                 h_denied.fiber->request_cancel();
             }
 
-            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            ::aura::test::pause_for(std::chrono::milliseconds(150));
             AgentHandle h_admitted = try_spawn(sched, "ac2-multi-admitted");
             CHECK(h_admitted.ok, std::format("AC2-multi cycle {}: admitted post-quiet", cycle));
             if (h_admitted.ok && h_admitted.fiber) {

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Regression tests for recently fixed P0 issues and new features."""
 
 import json
@@ -16,6 +17,8 @@ from pathlib import Path
 from _aura_harness import AURA_BIN as AURA
 from aura_file_runner import SnippetSpec, run_snippet_suite
 from regression_cases import load_regression_cases
+
+import wait_utils
 
 REPO = Path(__file__).resolve().parents[2]  # #1932 repo root
 
@@ -88,12 +91,14 @@ def test_freeze_load():
         [AURA, "--freeze", "/tmp/aura-test-freeze.aura"],
         input=src,
         capture_output=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     assert b"frozen to" in r1.stdout, f"freeze failed: {r1.stdout} {r1.stderr}"
     assert os.path.exists("/tmp/aura-test-freeze.aura"), "freeze file not created"
     # Load
-    r2 = subprocess.run([AURA, "--load", "/tmp/aura-test-freeze.aura"], capture_output=True, timeout=10)
+    r2 = subprocess.run(
+        [AURA, "--load", "/tmp/aura-test-freeze.aura"], capture_output=True, timeout=wait_utils.scaled_timeout(10)
+    )
     assert b"42" in r2.stdout or b"3" in r2.stdout, f"load failed: {r2.stdout} {r2.stderr}"
     print("  ✅ test-freeze-load")
 
@@ -105,10 +110,12 @@ def test_freeze_multi_expr():
         [AURA, "--freeze", "/tmp/aura-test-freeze2.aura"],
         input=src,
         capture_output=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     assert b"frozen to" in r1.stdout
-    r2 = subprocess.run([AURA, "--load", "/tmp/aura-test-freeze2.aura"], capture_output=True, timeout=10)
+    r2 = subprocess.run(
+        [AURA, "--load", "/tmp/aura-test-freeze2.aura"], capture_output=True, timeout=wait_utils.scaled_timeout(10)
+    )
     assert b"42" in r2.stdout, f"multi-expr load: {r2.stdout}"
     print("  ✅ test-freeze-multi")
 
@@ -119,7 +126,7 @@ def test_freeze_empty():
         [AURA, "--freeze", "/tmp/aura-test-empty.aura"],
         input=b"",
         capture_output=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     assert r.returncode != 0, "empty freeze should fail"
     print("  ✅ test-freeze-empty")
@@ -132,7 +139,7 @@ def test_emit_binary():
         [AURA, "--emit-binary", "/tmp/aura-test-out"],
         input=src,
         capture_output=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     assert b"emitted" in r.stderr or b"emitted" in r.stdout, f"emit failed: {r.stdout} {r.stderr}"
     assert os.path.exists("/tmp/aura-test-out"), "emit binary not created"
@@ -166,7 +173,7 @@ def test_aot():
             [AURA, "--emit-binary", out_path],
             input=code.encode(),
             capture_output=True,
-            timeout=15,
+            timeout=wait_utils.scaled_timeout(15),
         )
         if not os.path.exists(out_path):
             print(f"  ❌ aot-{name}: binary not created")
@@ -175,7 +182,7 @@ def test_aot():
         st = os.stat(out_path)
         os.chmod(out_path, st.st_mode | stat.S_IEXEC)
         # Run the emitted binary
-        r2 = subprocess.run([out_path], capture_output=True, timeout=10)
+        r2 = subprocess.run([out_path], capture_output=True, timeout=wait_utils.scaled_timeout(10))
         out = r2.stdout.decode().strip()
         if out == expected:
             print(f"  ✅ aot-{name}: {out!r}")
@@ -189,12 +196,12 @@ def test_aot():
         [AURA, "--emit-binary", out_path],
         input=b"(display (= 1 1))",
         capture_output=True,
-        timeout=15,
+        timeout=wait_utils.scaled_timeout(15),
     )
     if os.path.exists(out_path):
         st = os.stat(out_path)
         os.chmod(out_path, st.st_mode | stat.S_IEXEC)
-        r2 = subprocess.run([out_path], capture_output=True, timeout=10)
+        r2 = subprocess.run([out_path], capture_output=True, timeout=wait_utils.scaled_timeout(10))
         out2 = r2.stdout.decode().strip()
         if out2 == "#t":
             print(f"  ✅ aot-compare: {out2!r}")
@@ -214,7 +221,7 @@ def test_aura_type_auto_load():
         with open(sig_path, "w") as f:
             f.write("add: Int Int -> Int\n")
         code = f'(begin (require "{mod_path}" all:)(set-code "(display (add 1 2))")(display (typecheck-current))(display "|")(eval-current))'
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         assert "no errors" in r.stdout, f"type error with .aura-type: {r.stdout}"
         assert "3" in r.stdout, f"eval failed: {r.stdout}"
     print("  ✅ test-aura-type-auto-load")
@@ -227,7 +234,7 @@ def test_aura_type_no_sig():
         with open(mod_path, "w") as f:
             f.write("(export add)\n(define (add x y) (+ x y))\n")
         code = f'(begin (require "{mod_path}" all:)(set-code "(display (add 1 2))")(display (typecheck-current)))'
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         assert "no errors" in r.stdout, f"expected no errors: {r.stdout}"
     print("  ✅ test-aura-type-no-sig")
 
@@ -247,7 +254,7 @@ def test_aura_type_multi_func():
             f.write("mul: Int Int -> Int\n")
             f.write("neg: Int -> Int\n")
         code = f'(begin (require "{mod_path}" all:)(set-code "(display (add 1 2))(display (mul 3 4))(display (neg 5))")(display (typecheck-current))(display "|")(eval-current))'
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         assert "no errors" in r.stdout, f"type error: {r.stdout}"
         assert "3" in r.stdout and "12" in r.stdout and "-5" in r.stdout, f"eval wrong: {r.stdout}"
     print("  ✅ test-aura-type-multi-func")
@@ -271,7 +278,7 @@ def test_aura_type_different_types():
             f'(set-code "(display (greet \\"world\\"))")'
             f'(display (typecheck-current))(display "|")(eval-current))'
         )
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         assert "no errors" in r.stdout, f"type error: {r.stdout}"
         assert "hi world" in r.stdout, f"eval wrong: {r.stdout}"
     print("  ✅ test-aura-type-different-types")
@@ -301,7 +308,7 @@ def test_aura_type_cross_module():
         # exports (same class as test_module_chain_5). Session-level
         # require of A+B + direct eval is the reliable cross-module path.
         code = f'(begin (require "{a_path}" all:)(require "{b_path}" all:)(display (sum-sq 3 4)))'
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         assert "25" in r.stdout, f"eval wrong (expected 25): {r.stdout}"
         # .aura-type sidecars must still be present for both modules
         assert os.path.exists(a_sig) and os.path.exists(b_sig)
@@ -316,7 +323,7 @@ def test_generate_type_sigs():
         with open(mod_path, "w") as f:
             f.write("(define (myfn x) (* x 2))\n")
         code = f'(generate-type-sigs "{mod_path}")(require "{mod_path}" all:)(display (myfn 42))'
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         assert "84" in r.stdout, f"generate+require+eval wrong: {r.stdout}"
         assert os.path.exists(sig_path), ".aura-type not created"
         with open(sig_path) as f:
@@ -362,7 +369,7 @@ def test_module_chain_5():
 
         # Test: require e, call fn-e
         code = f'(begin {steps}(require "{mods["e"]}" all:)(display (fn-e 20)))'
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         # Ideal: fn-e(20) = 152. Multi-hop free-var resolution across
         # nested require can under-apply intermediate steps; require a
         # non-empty numeric stdout and all .aura-type files (hard).
@@ -392,7 +399,7 @@ def test_abf_embed_sig():
             input=f'(generate-type-sigs "{mod_path}")',
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=wait_utils.scaled_timeout(10),
             cwd=tmpdir,
         )
         # Use the compiler to call check-module-signature (reads .aura-type)
@@ -401,7 +408,7 @@ def test_abf_embed_sig():
             input=f'(generate-type-sigs "{mod_path}")(require "{mod_path}" all:)(display (f 21)))',
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=wait_utils.scaled_timeout(10),
             cwd=tmpdir,
         )
         assert "42" in r2.stdout, f"embed+eval failed: {r2.stdout}"
@@ -439,7 +446,7 @@ def test_cross_session():
             start_new_session=True,
         )
         try:
-            stdout, stderr = proc.communicate(timeout=60)
+            stdout, stderr = proc.communicate(timeout=wait_utils.scaled_timeout(60))
         except subprocess.TimeoutExpired:
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
             stdout, stderr = proc.communicate()
@@ -478,7 +485,9 @@ def test_jit():
         ("nested-comp", "(if (and (< 1 2) (= 3 3)) 99 0)", "99"),
     ]
     for name, code, expected in jit_cases:
-        r = subprocess.run([AURA, "--jit"], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run(
+            [AURA, "--jit"], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+        )
         out = r.stdout.strip()
         if out == expected:
             print(f"  ✅ jit-{name}")
@@ -494,7 +503,7 @@ def test_jit():
         ("cond-str", '(if (= 1 1) "ok" "no")', '"ok"'),
     ]
     for name, code, expected in eval_cases:
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         out = r.stdout.strip()
         if out == expected:
             print(f"  ✅ jit-eval-{name}")
@@ -518,7 +527,7 @@ def test_jit():
         ("nested-pair", "(car (cdr (cons 1 (cons 2 3))))", "2"),
     ]
     for name, code, expected in all_eval_cases:
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10))
         out = r.stdout.strip()
         if out == expected:
             print(f"  ✅ eval-jit-{name}")
@@ -543,8 +552,12 @@ def test_jit():
         "(if (and (< 1 2) (= 3 3)) 99 0)",
     ]
     for code in consistency_codes:
-        r_jit = subprocess.run([AURA, "--jit"], input=code, capture_output=True, text=True, timeout=10)
-        r_eval = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r_jit = subprocess.run(
+            [AURA, "--jit"], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+        )
+        r_eval = subprocess.run(
+            [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+        )
         out_jit = r_jit.stdout.strip()
         out_eval = r_eval.stdout.strip()
         if out_jit == out_eval:
@@ -560,8 +573,12 @@ def test_jit():
         "(+ 1.5 2.5)",
     ]
     for code in coercion_codes:
-        r_jit = subprocess.run([AURA, "--jit"], input=code, capture_output=True, text=True, timeout=10)
-        r_eval = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+        r_jit = subprocess.run(
+            [AURA, "--jit"], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+        )
+        r_eval = subprocess.run(
+            [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+        )
         out_jit = r_jit.stdout.strip()
         out_eval = r_eval.stdout.strip()
         if out_jit == out_eval:
@@ -575,7 +592,7 @@ def test_jit():
         input='(begin (define (f x) (+ x 1)) (mutate :rebind "f" "(lambda (x) (* x 2))") (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ mutation-rebind-tc")
@@ -587,7 +604,7 @@ def test_jit():
         input='(begin (define (a x) (+ x 1)) (define (b x) (a x)) (mutate :rebind "a" "(lambda (x) (* x 2))") (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ mutation-chain-tc")
@@ -599,7 +616,7 @@ def test_jit():
         input='(begin (define (f x) (+ x 1)) (mutate :set-body "f" "(* x 2)") (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ mutation-set-body-tc")
@@ -616,7 +633,7 @@ def test_mutation_sequences():
         input='(begin (define (a x) (+ x 1)) (define (b x) (a x)) (define (c x) (b x)) (mutate :rebind "a" "(lambda (x) (* x 2))") (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ mutation-chain3-tc")
@@ -629,7 +646,7 @@ def test_mutation_sequences():
         input='(begin (define (f x) (+ x 1)) (mutate :rebind "f" "(lambda (x) (* x 2))") (mutate :set-body "f" "(- x 1)") (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ mutation-rebind-setbody-tc")
@@ -642,7 +659,7 @@ def test_mutation_sequences():
         input='(begin (define (f x) (+ x 1)) (mutate :rebind "f" "(lambda (x) (* x 2))") (define mid (mutation-count)) (rollback (- mid 1)) (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ mutation-rollback-tc")
@@ -655,7 +672,7 @@ def test_mutation_sequences():
         input='(begin (define (f x) (+ x 1)) (define (g x) (f x)) (query :def-use "f") (mutate :rebind "f" "(lambda (x) (* x 2))") (query :def-use "f") (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout:
         print("  ✅ defuse-query-after-rebind")
@@ -668,7 +685,7 @@ def test_mutation_sequences():
         input='(begin (define (a x) (+ x 1)) (define (b x) (a x)) (query :reaches 0) (mutate :rebind "a" "(lambda (x) (* x 2))") (query :reaches 0) (stats:get "typecheck-status"))',
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=wait_utils.scaled_timeout(10),
     )
     if "ok" in r.stdout or not r.stderr:
         print("  ✅ defuse-reaches-after-rebind")
@@ -690,7 +707,7 @@ def test_fuzz_edsl():
             [sys.executable, str(fuzz_driver), "--quick"],
             capture_output=True,
             text=True,
-            timeout=240,
+            timeout=wait_utils.scaled_timeout(240),
             cwd=str(REPO),
         )
     except subprocess.TimeoutExpired:
@@ -715,7 +732,7 @@ def test_jit_soundness():
     shape seeds must not print a spec: line or change the result.
     """
 
-    def add(bucket, name, code, timeout=8, expect=None):
+    def add(bucket, name, code, timeout=wait_utils.TIMEOUT_EIGHT, expect=None):
         bucket.append((name, code, timeout, expect))
 
     programs = []
@@ -748,7 +765,7 @@ def test_jit_soundness():
         programs,
         "g-300",
         "(define (g a b) (if (< a 1) b (g (- a 1) (+ b 1)))) (display (g 300 0))",
-        timeout=20,
+        timeout=wait_utils.scaled_timeout(20),
         expect="300",
     )
     for n in range(16):
@@ -1096,7 +1113,7 @@ def test_jit_assumption_invalidation():
             input="\n".join(lines) + "\n",
             capture_output=True,
             text=True,
-            timeout=600,
+            timeout=wait_utils.scaled_timeout(600),
             env=env,
         )
         out = r.stdout.splitlines()
@@ -1160,7 +1177,7 @@ def test_jit_prologue_word_and_storm():
             input="\n".join(lines) + "\n",
             capture_output=True,
             text=True,
-            timeout=600,
+            timeout=wait_utils.scaled_timeout(600),
             env=e,
         )
         out = r.stdout.splitlines()
@@ -1219,7 +1236,7 @@ def test_jit_osr_tail():
     prog_g = "(define (g4600 a b) (if (< a 1) b (g4600 (- a 1) (+ b 1)))) (display (g4600 2000 0))"
     expect_g = "2000"
 
-    def jit_out(extra_env, timeout=120, program=None):
+    def jit_out(extra_env, timeout=wait_utils.TIMEOUT_TWO_MIN, program=None):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -1259,7 +1276,9 @@ def test_jit_osr_tail():
     env["AURA_SANDBOX"] = "off"
     env["AURA_PIPELINE_STRICT"] = "0"
     env["AURA_FORCE_IR"] = "1"
-    r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+    r = subprocess.run(
+        [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+    )
     if r.returncode != 0 or (r.stdout or "").strip() != expect:
         raise Exception(f"osr ir-control: rc={r.returncode} out={(r.stdout or '').strip()!r}")
 
@@ -1276,7 +1295,7 @@ def test_jit_osr_tail():
             input=f"{program}\n;;stats\n",
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=wait_utils.scaled_timeout(300),
             env=senv,
         )
         assert sr.returncode == 0, sr.stderr[-400:]
@@ -1321,7 +1340,9 @@ def test_jit_osr_handoff_cells():
         env["AURA_PIPELINE_STRICT"] = "0"
         env["AURA_JIT_OSR"] = osr
         env["AURA_JIT_OSR_N"] = n
-        return subprocess.run([AURA, "--jit"], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        return subprocess.run(
+            [AURA, "--jit"], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
 
     r = run("1")
     assert r.returncode == 0, f"5640 osr-on: rc={r.returncode} err={r.stderr[-400:]!r}"
@@ -1355,7 +1376,9 @@ def test_jit_pcell_frame_deopt():
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
         env.update(extra)
-        return subprocess.run([AURA, "--jit"], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        return subprocess.run(
+            [AURA, "--jit"], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
 
     for name, extra in [
         ("default", {}),
@@ -1407,7 +1430,12 @@ def test_jit_invalidation_walltime():
         env.update(extra_env)
         t0 = _time.monotonic()
         r = subprocess.run(
-            [AURA, "--jit-session"], input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=600, env=env
+            [AURA, "--jit-session"],
+            input="\n".join(lines) + "\n",
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(600),
+            env=env,
         )
         wall = _time.monotonic() - t0
         assert r.returncode == 0, r.stderr[-500:]
@@ -1487,7 +1515,7 @@ def test_jit_reuse_lowering():
             input="\n".join(lines) + "\n",
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             env=env,
         )
         assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-500:]}"
@@ -1623,7 +1651,9 @@ def test_jit_l1():
             env["AURA_FORCE_IR"] = "1"
         elif mode == "jit":
             cmd.append("--jit")
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=30, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30), env=env
+        )
         return r.returncode, (r.stdout or "").strip()
 
     quirk = 0
@@ -1640,7 +1670,14 @@ def test_jit_l1():
             env_off = os.environ.copy()
             env_off.update({"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0", "AURA_JIT_L1": "0"})
             env_off.pop("AURA_FORCE_IR", None)
-            r_off = subprocess.run([AURA, "--jit"], input=code, capture_output=True, text=True, timeout=30, env=env_off)
+            r_off = subprocess.run(
+                [AURA, "--jit"],
+                input=code,
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(30),
+                env=env_off,
+            )
             suffix = out_j[len(ir_out) :]
             if (r_off.stdout or "").strip().endswith(suffix):
                 outs["jit"] = (rc_j, ir_out)
@@ -1662,7 +1699,12 @@ def test_jit_l1():
     env["AURA_SANDBOX"] = "off"
     env["AURA_PIPELINE_STRICT"] = "0"
     r = subprocess.run(
-        [AURA, "--jit-session"], input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60, env=env
+        [AURA, "--jit-session"],
+        input="\n".join(lines) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(60),
+        env=env,
     )
     out = r.stdout or ""
     assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
@@ -1757,7 +1799,9 @@ def test_jit_l2():
             env["AURA_FORCE_IR"] = "1"
         elif mode == "jit":
             cmd.append("--jit")
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         return r.returncode, (r.stdout or "").strip()
 
     quirk = 0
@@ -1780,7 +1824,12 @@ def test_jit_l2():
     env["AURA_PIPELINE_STRICT"] = "0"
     lines = [build + walk + "(len (build 3))", ";;ir len"]
     r = subprocess.run(
-        [AURA, "--jit-session"], input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60, env=env
+        [AURA, "--jit-session"],
+        input="\n".join(lines) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(60),
+        env=env,
     )
     out = r.stdout or ""
     assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
@@ -1821,7 +1870,9 @@ def test_jit_general_call():
             env["AURA_FORCE_IR"] = "1"
         elif mode == "jit":
             cmd.append("--jit")
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         return r.returncode, (r.stdout or "").strip(), (r.stderr or "")
 
     # Error arms: the run fails and the error is named on stderr, like --ir.
@@ -1912,7 +1963,9 @@ def test_jit_mixed_compare():
             cmd = [AURA, "--jit"] if mode == "jit" else [AURA]
             if mode == "ir":
                 e["AURA_FORCE_IR"] = "1"
-            r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=30, env=e)
+            r = subprocess.run(
+                cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30), env=e
+            )
             got = (r.stdout or "").strip()
             if r.returncode != 0 or got != str(want):
                 raise Exception(f"({op} {a} {b}) {mode}: rc={r.returncode} got {got!r}, want {want}")
@@ -1946,7 +1999,9 @@ def test_jit_self_call():
             cmd.append("--jit")
         if extra:
             env.update(extra)
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         assert r.returncode == 0, f"{mode} rc={r.returncode}: {r.stderr[-500:]}"
         return r.stdout
 
@@ -1987,7 +2042,14 @@ def test_jit_self_call():
     env = os.environ.copy()
     env["AURA_SANDBOX"] = "off"
     env["AURA_PIPELINE_STRICT"] = "0"
-    r = subprocess.run([AURA, "--jit-session"], input=sess, capture_output=True, text=True, timeout=60, env=env)
+    r = subprocess.run(
+        [AURA, "--jit-session"],
+        input=sess,
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(60),
+        env=env,
+    )
     out = r.stdout or ""
     assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
     assert "define i64 @fib" in out, out[:400]
@@ -2064,7 +2126,7 @@ def test_type_feedback():
         input=code,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=wait_utils.scaled_timeout(30),
         env=env,
     )
     out = r.stdout or ""
@@ -2180,7 +2242,9 @@ def test_jit_call_path():
             env["AURA_FORCE_IR"] = "1"
         elif mode == "jit":
             cmd.append("--jit")
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         return r.returncode, (r.stdout or "").strip()
 
     quirk = 0
@@ -2203,7 +2267,12 @@ def test_jit_call_path():
     env["AURA_PIPELINE_STRICT"] = "0"
     lines = [fib + "(fib 12)", ";;ir fib"]
     r = subprocess.run(
-        [AURA, "--jit-session"], input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60, env=env
+        [AURA, "--jit-session"],
+        input="\n".join(lines) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(60),
+        env=env,
     )
     out = r.stdout or ""
     assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
@@ -2243,7 +2312,9 @@ def test_jit_redefine():
             cmd.append("--jit")
         if extra:
             env.update(extra)
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         assert r.returncode == 0, f"{mode} rc={r.returncode}: {r.stderr[-500:]}"
         return r.stdout
 
@@ -2326,7 +2397,7 @@ def test_jit_redefine():
             input=prog + "\n" + dump + "\n",
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
@@ -2416,7 +2487,9 @@ def test_jit_scalar_pairs():
             env["AURA_FORCE_IR"] = "1"
         elif mode == "jit":
             cmd.append("--jit")
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         return r.returncode, (r.stdout or "").strip()
 
     quirk = 0
@@ -2442,7 +2515,12 @@ def test_jit_scalar_pairs():
     env.pop("AURA_JIT_SR", None)
     lines = [loop + "(g 10)", ";;ir g"]
     r = subprocess.run(
-        [AURA, "--jit-session"], input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60, env=env
+        [AURA, "--jit-session"],
+        input="\n".join(lines) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(60),
+        env=env,
     )
     out = r.stdout or ""
     assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
@@ -2531,7 +2609,9 @@ def test_jit_float_pair_fields():
             env["AURA_FORCE_IR"] = "1"
         elif mode == "jit":
             cmd.append("--jit")
-        r = subprocess.run(cmd, input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         return r.returncode, (r.stdout or "").strip()
 
     quirk = 0
@@ -2573,7 +2653,7 @@ def test_jit_float_pair_fields():
             input="\n".join(lines) + "\n",
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=wait_utils.scaled_timeout(300),
             env=env,
         )
         assert r.returncode == 0, f"--jit-session rc={r.returncode}: {r.stderr[-600:]}"
@@ -2597,7 +2677,7 @@ def test_jit_float_pair_fields():
         input="\n".join([loop, ";;ir g"]) + "\n",
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=wait_utils.scaled_timeout(60),
         env=env,
     )
     out = r.stdout or ""
@@ -2692,7 +2772,9 @@ def test_jit_tier_differential():
         for k in ("AURA_SOFT", "AURA_FORCE_IR", "AURA_JIT_L1", "AURA_JIT_L2", "AURA_JIT_SR"):
             env.pop(k, None)
         env.update(extra)
-        r = subprocess.run([AURA, *args], input=code, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            [AURA, *args], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         return r.returncode, (r.stdout or "").strip()
 
     quirk = 0
@@ -2744,7 +2826,9 @@ def test_cfunc_budget():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=300, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(300), env=env
+        )
     finally:
         os.unlink(path)
     out = (r.stdout or "").strip()
@@ -2777,7 +2861,7 @@ def test_jit_unbound_callee():
     prints 2 and exits 0, so --jit must not invent one.
     """
 
-    def run(code, mode, timeout=30):
+    def run(code, mode, timeout=wait_utils.TIMEOUT_THIRTY):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -2855,7 +2939,7 @@ def test_jit_non_callable_callee():
     eval (the --jit face loads the same lazy oneshot std prelude).
     """
 
-    def run(code, mode, timeout=60):
+    def run(code, mode, timeout=wait_utils.TIMEOUT_ONE_MIN):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -2899,7 +2983,7 @@ def test_nary_map_for_each():
     Non-list arguments and a missing list are explicit errors.
     """
 
-    def run(code, timeout=30):
+    def run(code, timeout=wait_utils.TIMEOUT_THIRTY):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -3027,7 +3111,7 @@ def test_rebind_cascade_linear():
                (time-it 3 (lambda () (mutate :rebind "f" "(lambda (x) (+ x 2))" "r")))))
 (newline)
 """
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=300)
+        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(300))
         assert r.returncode == 0, (r.stderr or "")[-500:]
         line = next(x for x in r.stdout.splitlines() if x.startswith("(R "))
         vals = [int(v) for v in re.findall(r"-?\d+", line)]
@@ -3077,7 +3161,9 @@ def test_tier_jit_default_on():
         env["AURA_TIER_JIT_SYNC"] = "1"
         if val is not None:
             env["AURA_TIER_JIT"] = val
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         assert r.returncode == 0, (r.stderr or "")[-500:]
         assert "(T 610 610)" in r.stdout, r.stdout[-300:]
         return r.stderr
@@ -3120,7 +3206,9 @@ def test_tier_jit_float_self_call():
         env["AURA_SANDBOX"] = "off"
         if val is not None:
             env["AURA_TIER_JIT"] = val
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         assert r.returncode == 0, (r.stderr or "")[-500:]
         return (r.stdout or "").strip(), (r.stderr or "")
 
@@ -3157,7 +3245,9 @@ def test_tier_jit_list_self_call():
         env["AURA_SANDBOX"] = "off"
         if val is not None:
             env["AURA_TIER_JIT"] = val
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         assert r.returncode == 0, (r.stderr or "")[-500:]
         return (r.stdout or "").strip(), (r.stderr or "")
 
@@ -3196,7 +3286,9 @@ def test_tier_jit_list_ref_self_call():
         env["AURA_SANDBOX"] = "off"
         if val is not None:
             env["AURA_TIER_JIT"] = val
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         assert r.returncode == 0, (r.stderr or "")[-500:]
         return (r.stdout or "").strip(), (r.stderr or "")
 
@@ -3229,7 +3321,9 @@ def test_tier_jit_local_cell():
         env["AURA_SANDBOX"] = "off"
         if val is not None:
             env["AURA_TIER_JIT"] = val
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         assert r.returncode == 0, (r.stderr or "")[-500:]
         return (r.stdout or "").strip(), (r.stderr or "")
 
@@ -3308,7 +3402,7 @@ def test_tier_jit_or_nontail_len():
                 [AURA, "--quiet", *argv_extra, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
                 env=env,
             )
             assert r.returncode == 0, (r.stderr or "")[-500:]
@@ -3362,7 +3456,9 @@ def test_tier_jit_file_mode():
             env["AURA_SANDBOX"] = "off"
             if val is not None:
                 env["AURA_TIER_JIT"] = val
-            r = subprocess.run([AURA, str(path)], capture_output=True, text=True, timeout=120, env=env)
+            r = subprocess.run(
+                [AURA, str(path)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+            )
             assert r.returncode == 0, (r.stderr or "")[-500:]
             return (r.stdout or "").strip(), (r.stderr or "")
 
@@ -3401,7 +3497,9 @@ def test_tc_infer_flat_in_rebind_count():
     def run():
         env = dict(os.environ)
         env["AURA_PHASE_STATS"] = "1"
-        r = subprocess.run([AURA], input=prog, capture_output=True, text=True, timeout=300, env=env)
+        r = subprocess.run(
+            [AURA], input=prog, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(300), env=env
+        )
         assert r.returncode == 0, (r.stderr or "")[-500:]
         m = re.search(r"\(EARLY (\d+) LATE (\d+) C 60\)", r.stdout)
         assert m, r.stdout[-300:]
@@ -3460,7 +3558,9 @@ def test_tw_reclaim_ir_frame_roots():
     env["AURA_PIPELINE_STRICT"] = "0"
     env.pop("AURA_SOFT", None)
     env.pop("AURA_FORCE_IR", None)
-    r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=180, env=env)
+    r = subprocess.run(
+        [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(180), env=env
+    )
     out = r.stdout or ""
     err = r.stderr or ""
     assert r.returncode == 0, f"rc={r.returncode} out={out[-400:]!r} err={err[-400:]!r}"
@@ -3522,7 +3622,9 @@ def test_reclaim_live_string():
         env.pop("AURA_GC_RECLAIM_OFF", None)
         env.pop("AURA_JIT", None)
         env.update(extra)
-        r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=180, env=env)
+        r = subprocess.run(
+            [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(180), env=env
+        )
         out = (r.stdout or "").strip()
         err = (r.stderr or "")[-400:]
         assert r.returncode == 0, f"#5784 {name}: rc={r.returncode} out={out!r} err={err!r}"
@@ -3554,7 +3656,7 @@ def test_workspace_set_global():
     AURA_FORCE_IR=1 and --jit and print the expected value.
     """
 
-    def run(code, mode, timeout=60):
+    def run(code, mode, timeout=wait_utils.TIMEOUT_ONE_MIN):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -3725,15 +3827,21 @@ def test_char_literal_form_split():
             f.write(code)
             path = f.name
         try:
-            return subprocess.run([AURA, path], capture_output=True, text=True, timeout=60, env=env)
+            return subprocess.run(
+                [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+            )
         finally:
             os.unlink(path)
 
     def run_pipe(code):
-        return subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=60, env=env)
+        return subprocess.run(
+            [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
 
     def run_eval(code):
-        return subprocess.run([AURA, "-e", code], capture_output=True, text=True, timeout=60, env=env)
+        return subprocess.run(
+            [AURA, "-e", code], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
 
     def row(label, code, expect):
         for mode, run in (("file", run_file), ("pipe", run_pipe), ("-e", run_eval)):
@@ -3803,7 +3911,7 @@ def test_while_when_error_propagation():
     must print the caught error, never "returned".
     """
 
-    def run(code, mode="eval", timeout=30):
+    def run(code, mode="eval", timeout=wait_utils.TIMEOUT_THIRTY):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -3826,7 +3934,7 @@ def test_while_when_error_propagation():
             assert seen[mode] == first, f"{label}: {modes[0]}={first!r} {mode}={seen[mode]!r}"
         assert first == expect, f"{label}: expected {expect!r} got {first!r} ({seen})"
 
-    def hang_row(label, code, expect, modes=("eval", "ir"), timeout=30):
+    def hang_row(label, code, expect, modes=("eval", "ir"), timeout=wait_utils.TIMEOUT_THIRTY):
         # A loop that never ends IS the #4619 symptom: the error value in
         # the test (or in a body form) was read as truthy, so the loop spun
         # on until the external timeout killed it.
@@ -3955,7 +4063,7 @@ def test_ir_call_depth_limit():
     # stops at the depth limit well under the cap.
     CAP_BYTES = 1024 * 1024 * 1024
 
-    def run(code, extra_env=None, timeout=300):
+    def run(code, extra_env=None, timeout=wait_utils.TIMEOUT_FIVE_MIN):
         e = env.copy()
         if extra_env:
             e.update(extra_env)
@@ -4046,7 +4154,7 @@ def test_workspace_rest_params():
     rest-parameter semantics, byte-identical in eval and AURA_FORCE_IR=1.
     """
 
-    def run(code, mode, timeout=60):
+    def run(code, mode, timeout=wait_utils.TIMEOUT_ONE_MIN):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -4257,7 +4365,9 @@ def test_named_let_bind_list_repeat():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(180), env=env
+        )
     finally:
         os.unlink(path)
     out = r.stdout or ""
@@ -4322,7 +4432,9 @@ def test_callback_diagnostic():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
     finally:
         os.unlink(path)
     out = r.stdout or ""
@@ -4460,7 +4572,9 @@ def test_sweep_set_fold_prov_index():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
     finally:
         os.unlink(path)
     out = r.stdout or ""
@@ -4517,7 +4631,9 @@ def test_member_structural_equality():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
     finally:
         os.unlink(path)
     out = r.stdout or ""
@@ -4554,13 +4670,13 @@ def test_member_structural_equality():
         [AURA, "--emit-binary", out_path],
         input=aot_code.encode(),
         capture_output=True,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
         env=env,
     )
     assert os.path.exists(out_path), "aot-member: binary not created"
     os.chmod(out_path, 0o755)
     try:
-        r2 = subprocess.run([out_path], capture_output=True, timeout=30, env=env)
+        r2 = subprocess.run([out_path], capture_output=True, timeout=wait_utils.scaled_timeout(30), env=env)
     finally:
         if os.path.exists(out_path):
             os.remove(out_path)
@@ -4569,7 +4685,7 @@ def test_member_structural_equality():
     print("  ✅ test_member_structural_equality (AOT member matches the evaluator)")
 
 
-def _aot_emit_and_run(code, tag, timeout=300):
+def _aot_emit_and_run(code, tag, timeout=wait_utils.TIMEOUT_FIVE_MIN):
     """Emit a native AOT image for `code` and return its stdout.
 
     Issue #4640: the emit path resolves the stdlib and the runtime
@@ -4588,7 +4704,9 @@ def _aot_emit_and_run(code, tag, timeout=300):
         path = f.name
     out_path = f"/tmp/aura-aot-{tag}"
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         assert r.returncode == 0, f"{tag}: eval failed rc={r.returncode} {r.stdout!r} {r.stderr[-400:]!r}"
         expected = r.stdout
         emit = subprocess.run(
@@ -4601,7 +4719,7 @@ def _aot_emit_and_run(code, tag, timeout=300):
         assert os.path.exists(out_path), f"{tag}: binary not created: {emit.stderr[-400:]!r}"
         os.chmod(out_path, 0o755)
         try:
-            r2 = subprocess.run([out_path], capture_output=True, timeout=60, env=env)
+            r2 = subprocess.run([out_path], capture_output=True, timeout=wait_utils.scaled_timeout(60), env=env)
         finally:
             if os.path.exists(out_path):
                 os.remove(out_path)
@@ -4690,12 +4808,14 @@ def test_aot_deep_tail_no_sigsegv():
             path = f.name
         out_path = f"/tmp/aura-aot-deep-{tag}"
         try:
-            interp = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env)
+            interp = subprocess.run(
+                [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+            )
             emit = subprocess.run(
                 [AURA, "--emit-binary", path, out_path],
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
                 env=env,
             )
             assert emit.returncode == 0 and os.path.exists(out_path), (
@@ -4703,7 +4823,9 @@ def test_aot_deep_tail_no_sigsegv():
             )
             os.chmod(out_path, 0o755)
             try:
-                binary = subprocess.run([out_path], capture_output=True, text=True, timeout=120, env=env)
+                binary = subprocess.run(
+                    [out_path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+                )
             finally:
                 if os.path.exists(out_path):
                     os.remove(out_path)
@@ -4765,14 +4887,16 @@ def test_aot_unimplemented_emit():
         os.remove(nowrite)
 
     def run_interp(path):
-        return subprocess.run([AURA, path], capture_output=True, text=True, timeout=60, env=env)
+        return subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
 
     def run_emit(path, out_path):
         return subprocess.run(
             [AURA, "--emit-binary", path, out_path],
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             env=env,
         )
 
@@ -4823,7 +4947,9 @@ def test_aot_unimplemented_emit():
             )
             os.chmod(out_path, 0o755)
             try:
-                binary = subprocess.run([out_path], capture_output=True, text=True, timeout=60, env=env)
+                binary = subprocess.run(
+                    [out_path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+                )
             finally:
                 if os.path.exists(out_path):
                     os.remove(out_path)
@@ -4942,7 +5068,9 @@ def test_file_mode_pair_list_corruption():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(180), env=env
+        )
     finally:
         os.unlink(path)
     out = r.stdout or ""
@@ -5020,7 +5148,9 @@ def test_file_mode_equal_fresh_list_corruption():
         f.write(code)
         path = f.name
     try:
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env)
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(180), env=env
+        )
     finally:
         os.unlink(path)
     out = r.stdout or ""
@@ -5070,7 +5200,7 @@ def test_workspace_inline_callback():
     same as the set-code face.
     """
 
-    def run(code, timeout=120):
+    def run(code, timeout=wait_utils.TIMEOUT_TWO_MIN):
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
@@ -5167,7 +5297,9 @@ def test_exit_quiesce():
     # compilation, which this program does (leaf_a/leaf_b). Run it enough
     # times that a per-run race would be overwhelmingly likely to show.
     for _ in range(40):
-        r = subprocess.run([AURA, str(suite)], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [AURA, str(suite)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         out = r.stdout or ""
         err = r.stderr or ""
         assert "AURA CRASH" not in out and "AURA CRASH" not in err, (
@@ -5249,7 +5381,14 @@ def test_fiber_result_root():
         # working directory (a run from elsewhere reports a
         # 'cannot resolve std/list' load failure), so pin the invocation root.
         for attempt in range(5):
-            r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env, cwd=str(REPO))
+            r = subprocess.run(
+                [AURA, path],
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(120),
+                env=env,
+                cwd=str(REPO),
+            )
             assert r.returncode == 0, f"#4710 run {attempt}: rc={r.returncode} err={(r.stderr or '')[-400:]!r}"
             lines = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.strip()]
             assert len(lines) >= 4, f"#4710 run {attempt}: short stdout {r.stdout!r}"
@@ -5286,7 +5425,14 @@ def test_fiber_result_root():
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(parallel)
         for attempt in range(3):
-            r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env, cwd=str(REPO))
+            r = subprocess.run(
+                [AURA, path],
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(180),
+                env=env,
+                cwd=str(REPO),
+            )
             out, err = r.stdout or "", r.stderr or ""
             assert r.returncode == 0, f"#4710 parallel run {attempt}: rc={r.returncode} err={err[-400:]!r}"
             assert "unbound variable" not in out and "unbound variable" not in err, (
@@ -5506,7 +5652,7 @@ def test_serve_async_two_fiber_yield_reclaim():
         assert second, "serve-async never answered the two-fiber join request"
         stopped = False
         try:
-            rest, err = proc.communicate(timeout=120)
+            rest, err = proc.communicate(timeout=wait_utils.scaled_timeout(120))
             rc = proc.returncode
         except subprocess.TimeoutExpired:
             # Known base flakiness (documented on
@@ -5515,14 +5661,14 @@ def test_serve_async_two_fiber_yield_reclaim():
             # runner. Both rows we assert are already out, so stop the
             # session and keep the substantive crash assertions.
             proc.kill()
-            rest, err = proc.communicate(timeout=10)
+            rest, err = proc.communicate(timeout=wait_utils.scaled_timeout(10))
             rc = -9
             stopped = True
         out = first + (second or "") + (rest or "")
     finally:
         if proc.poll() is None:
             proc.kill()
-            proc.wait(timeout=10)
+            proc.wait(timeout=wait_utils.scaled_timeout(10))
     if stopped:
         print(
             "  ⚠ test_serve_async_two_fiber_yield_reclaim: session answered "
@@ -5567,7 +5713,7 @@ def test_orch_multi_agent_scope_join():
             [AURA, "--load", path],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             env=env,
             cwd=str(REPO),
         )
@@ -5665,7 +5811,7 @@ def test_fiber_gc_root_registry():
     env.pop("AURA_SOFT", None)
     env.pop("AURA_FORCE_IR", None)
 
-    def session(nfib, timeout=60):
+    def session(nfib, timeout=wait_utils.TIMEOUT_ONE_MIN):
         reqs = [
             defs(),
             f"(define fs (spawn-n {nfib}))",
@@ -5712,7 +5858,14 @@ def test_fiber_gc_root_registry():
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(prog)
-            r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env, cwd=str(REPO))
+            r = subprocess.run(
+                [AURA, path],
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(180),
+                env=env,
+                cwd=str(REPO),
+            )
             return r.returncode, r.stdout or "", r.stderr or "", peak_kb()
         finally:
             os.unlink(path)
@@ -5816,7 +5969,9 @@ def test_fiber_cancel():
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(program)
         t0 = time.monotonic()
-        r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=120, env=env, cwd=str(REPO))
+        r = subprocess.run(
+            [AURA, path], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env, cwd=str(REPO)
+        )
         elapsed = time.monotonic() - t0
     finally:
         os.remove(path)
@@ -5848,7 +6003,7 @@ def test_fiber_cancel():
             input=requests,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             env=env,
         )
         elapsed_s = time.monotonic() - t0
@@ -5891,7 +6046,7 @@ def test_fiber_cancel():
             input=ch_requests,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             env=env,
         )
         elapsed_c = time.monotonic() - t0
@@ -6012,7 +6167,14 @@ def test_fiber_hash_key_survives_rebind():
             fh.write(program)
         # (a) CLI thread backend: 4 fiber threads, one global hash.
         for attempt in range(3):
-            r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env, cwd=str(REPO))
+            r = subprocess.run(
+                [AURA, path],
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(180),
+                env=env,
+                cwd=str(REPO),
+            )
             assert r.returncode == 0, f"#4709 cli run {attempt}: rc={r.returncode} err={(r.stderr or '')[-400:]!r}"
             err = r.stderr or ""
             assert "unbound variable" not in err, (
@@ -6041,7 +6203,7 @@ def test_fiber_hash_key_survives_rebind():
                 input=request,
                 capture_output=True,
                 text=True,
-                timeout=45,
+                timeout=wait_utils.scaled_timeout(45),
                 env=env,
             )
             out, err = r.stdout or "", r.stderr or ""
@@ -6137,7 +6299,7 @@ def test_fiber_parallel_hash_set_env():
                         [AURA, path],
                         capture_output=True,
                         text=True,
-                        timeout=180,
+                        timeout=wait_utils.scaled_timeout(180),
                         env=env,
                         cwd=str(REPO),
                     )
@@ -6256,7 +6418,14 @@ def test_fiber_sibling_define_dispatch():
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(program)
             for attempt in range(3):
-                r = subprocess.run([AURA, path], capture_output=True, text=True, timeout=180, env=env, cwd=str(REPO))
+                r = subprocess.run(
+                    [AURA, path],
+                    capture_output=True,
+                    text=True,
+                    timeout=wait_utils.scaled_timeout(180),
+                    env=env,
+                    cwd=str(REPO),
+                )
                 err = r.stderr or ""
                 assert r.returncode == 0, f"#4712 {label} run {attempt}: rc={r.returncode} err={err[-400:]!r}"
                 assert "invalid closure" not in err, (
@@ -6341,7 +6510,7 @@ def test_fiber_sibling_dispatch_across_rebind_regression():
             [AURA, str(bench_case)],
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             env=env,
             cwd=str(REPO),
         )
@@ -6450,7 +6619,7 @@ def test_fiber_superseded_generation():
             [AURA, "/tmp/aura-4715-superseded.aura"],
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             env=env,
             cwd=str(REPO),
         )
@@ -6676,7 +6845,9 @@ def test_ast_snapshot_no_workspace_warning_pipe_silent():
     env = os.environ.copy()
     env["AURA_PIPELINE_STRICT"] = "0"
     env["AURA_SANDBOX"] = "off"
-    r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=30, env=env)
+    r = subprocess.run(
+        [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30), env=env
+    )
     assert r.returncode == 0, f"#4797 pipe run rc={r.returncode}: {str(r.stderr)[-400:]!r}"
     assert "-1" in (r.stdout or ""), f"#4797 snapshot contract: {r.stdout!r}"
     assert "no-workspace" in (r.stdout or ""), f"#4797 fail reason: {r.stdout!r}"
@@ -6713,7 +6884,9 @@ def test_map_fiber_spawn_capture():
     env["AURA_PIPELINE_STRICT"] = "0"
     for flag in (None, "--ir", "--jit"):
         cmd = [AURA] if flag is None else [AURA, flag]
-        r = subprocess.run(cmd, input=src, capture_output=True, text=True, timeout=60, env=env)
+        r = subprocess.run(
+            cmd, input=src, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60), env=env
+        )
         label = flag or "eval"
         assert r.returncode == 0, f"#5788 {label} exited {r.returncode}: {(r.stderr or '')[-500:]!r}"
         assert r.stdout == expect, f"#5788 {label} stdout {r.stdout!r}"

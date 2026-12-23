@@ -149,7 +149,7 @@ int run_test_gc_defer_reconcile_cas() {
                         // look inconsistent for one load pair under 4×4 stress.
                         for (int s = 0; s < 3; ++s) {
                             std::this_thread::yield();
-                            std::this_thread::sleep_for(std::chrono::microseconds(20));
+                            ::aura::test::pause_for(std::chrono::microseconds(20));
                             const auto ds =
                                 gh::g_gc_defer_pending_panic_depth.load(std::memory_order_acquire);
                             const bool bits = panic_bit_set();

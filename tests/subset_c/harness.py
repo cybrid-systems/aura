@@ -17,6 +17,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 SUBSET = ROOT / "tests" / "subset_c"
 POS = SUBSET / "pos"
@@ -180,7 +182,7 @@ def same_value(interp: str, native: str, ret: str) -> bool:
 def interp_call(src: Path, call: Call, work: Path) -> subprocess.CompletedProcess[str]:
     prog = work / f"{src.stem}__interp.aura"
     prog.write_text(src.read_text() + f"\n(display {call.text})\n(newline)\n")
-    return run([str(AURA_BIN), str(prog)], cwd=work, timeout=60)
+    return run([str(AURA_BIN), str(prog)], cwd=work, timeout=wait_utils.scaled_timeout(60))
 
 
 def build_native(
@@ -210,7 +212,9 @@ def diff_file(src: Path, work: Path, cc: str, extra_cflags: tuple[str, ...] = ()
     problems = []
     for i, call in enumerate(cs):
         ret = sigs[call.name]["ret"]
-        native = subprocess.run([str(exe), str(i)], capture_output=True, text=True, timeout=60)
+        native = subprocess.run(
+            [str(exe), str(i)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+        )
         interp = interp_call(src, call, work)
         i_out = interp.stdout.strip()
         n_out = native.stdout.strip()
@@ -236,5 +240,5 @@ def diff_file(src: Path, work: Path, cc: str, extra_cflags: tuple[str, ...] = ()
 
 
 def nm_undefined(obj: Path) -> set[str]:
-    r = subprocess.run(["nm", "-u", str(obj)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["nm", "-u", str(obj)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
     return {line.split()[-1] for line in r.stdout.splitlines() if line.strip()}

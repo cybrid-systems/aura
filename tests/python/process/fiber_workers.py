@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -32,7 +34,7 @@ class WorkerThreadsBeforeLoad(unittest.TestCase):
                     [str(AURA_BIN), *args],
                     capture_output=True,
                     text=True,
-                    timeout=30,
+                    timeout=wait_utils.scaled_timeout(30),
                     env={
                         **dict(**{k: v for k, v in __import__("os").environ.items()}),
                         "AURA_SANDBOX": "off",

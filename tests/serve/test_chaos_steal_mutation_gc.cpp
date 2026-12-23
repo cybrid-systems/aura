@@ -159,7 +159,7 @@ static void chaos_fiber(ChaosState& st, std::uint64_t seed,
             if (gr) {
                 auto g = std::move(*gr);
                 st.guards.fetch_add(1, std::memory_order_relaxed);
-                std::this_thread::sleep_for(std::chrono::microseconds(rng() % 100));
+                ::aura::test::pause_for(std::chrono::microseconds(rng() % 100));
                 AURA_INVARIANT(f->state() != FiberState::Done);
                 if (op_d(rng) < 30) {
                     bool ok2 = true;
@@ -168,7 +168,7 @@ static void chaos_fiber(ChaosState& st, std::uint64_t seed,
                     if (inner) {
                         auto ig = std::move(*inner);
                         st.guards.fetch_add(1, std::memory_order_relaxed);
-                        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+                        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
                     }
                 }
             }
@@ -283,7 +283,7 @@ static void run_chaos_matrix() {
     const auto watchdog_deadline = deadline + watchdog_slack;
     while (st.fibers_done.load() < k_fibers &&
            std::chrono::steady_clock::now() < watchdog_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
     }
     sched.stop();
     io.join();

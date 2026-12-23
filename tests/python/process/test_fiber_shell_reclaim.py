@@ -27,6 +27,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -118,16 +120,16 @@ def _run(src: str, timeout: float) -> dict[str, object]:
                 while proc.poll() is None:
                     if time.perf_counter() - started > timeout:
                         proc.kill()
-                        proc.wait(timeout=5)
+                        proc.wait(timeout=wait_utils.scaled_timeout(5))
                         raise AssertionError(f"timed out after {timeout:.0f}s")
                     peak = max(peak, _vm_hwm_kb(proc.pid))
-                    time.sleep(0.05)
+                    wait_utils.pause_for(0.05)
                 peak = max(peak, _vm_hwm_kb(proc.pid))
-                proc.wait(timeout=10)
+                proc.wait(timeout=wait_utils.scaled_timeout(10))
             finally:
                 if proc.poll() is None:
                     proc.kill()
-                    proc.wait(timeout=5)
+                    proc.wait(timeout=wait_utils.scaled_timeout(5))
         wall = time.perf_counter() - started
         out = out_path.read_bytes()
         err = err_path.read_bytes()
@@ -149,7 +151,7 @@ def _run(src: str, timeout: float) -> dict[str, object]:
 
 class TestFiberShellReclaim(unittest.TestCase):
     def test_shell_and_command_output_bytes(self) -> None:
-        got = _run(_FUNC, timeout=30)
+        got = _run(_FUNC, timeout=wait_utils.scaled_timeout(30))
         self.assertEqual(got["rc"], 0, str(got["err"])[-800:])
         self.assertEqual(got["out"], "0\n1\nhi\na\nb\n")
 
@@ -166,10 +168,10 @@ class TestFiberShellReclaim(unittest.TestCase):
         self.assertIn(expected, str(run["out"]))
 
     def test_bodies_reclaim_during_shell_wait(self) -> None:
-        join = _run(_program(50000, 4, shell=False), timeout=60)
-        shell = _run(_program(50000, 4, shell=True), timeout=60)
-        join1 = _run(_program(200000, 1, shell=False), timeout=60)
-        shell1 = _run(_program(200000, 1, shell=True), timeout=60)
+        join = _run(_program(50000, 4, shell=False), timeout=wait_utils.scaled_timeout(60))
+        shell = _run(_program(50000, 4, shell=True), timeout=wait_utils.scaled_timeout(60))
+        join1 = _run(_program(200000, 1, shell=False), timeout=wait_utils.scaled_timeout(60))
+        shell1 = _run(_program(200000, 1, shell=True), timeout=wait_utils.scaled_timeout(60))
         print(
             "fiber-shell-reclaim "
             f"join wall={join['wall']:.3f}s rss_kb={join['rss_kb']} gc={join['gc']} "
@@ -204,8 +206,8 @@ class TestFiberShellReclaim(unittest.TestCase):
         ok, message = self._timing(join1, shell1)
         if not ok:
             print(f"fiber-shell-reclaim retry after {message}", flush=True)
-            join1 = _run(_program(200000, 1, shell=False), timeout=60)
-            shell1 = _run(_program(200000, 1, shell=True), timeout=60)
+            join1 = _run(_program(200000, 1, shell=False), timeout=wait_utils.scaled_timeout(60))
+            shell1 = _run(_program(200000, 1, shell=True), timeout=wait_utils.scaled_timeout(60))
             self._assert_run("join1 retry", join1, "(200000)")
             self._assert_run("shell1 retry", shell1, "(200000)")
             ok, message = self._timing(join1, shell1)

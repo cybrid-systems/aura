@@ -8,6 +8,8 @@ from pathlib import Path
 from aot_c_faces import ROOT, bench_env, link_argv
 from pause_bench import AURA
 
+import wait_utils
+
 PRIMITIVE = "(define (prim i acc) (if (= i 0) acc (prim (- i 1) (+ acc (abs (- 0 i))))))"
 FFI = """
 (require "std/ffi" all:)
@@ -33,7 +35,7 @@ def timed_loop(name, count):
 
 
 def timings(command, expected, env):
-    run = subprocess.run(command, env=env, capture_output=True, text=True, timeout=90)
+    run = subprocess.run(command, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(90))
     if run.returncode or "jit not available" in (run.stdout + run.stderr).lower():
         raise ValueError(f"{command[0]} failed ({run.returncode}): {run.stderr[-600:]}")
     result = {}
@@ -81,7 +83,7 @@ def measure_micro(pin_core, details):
             check=True,
             capture_output=True,
             env=env,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         interp = timings([*prefix, AURA, "--quiet", prim], {"prim": n}, env)
         jit = timings([*prefix, AURA, "--jit", "--quiet", prim], {"prim": n}, env)
@@ -93,8 +95,12 @@ def measure_micro(pin_core, details):
             env,
         )
         prim.write_text(PRIMITIVE + timed_loop("prim", aot_n))
-        subprocess.run([AURA, "--emit-c", prim, src], check=True, env=env, timeout=60)
-        subprocess.run(link_argv(os.environ.get("CC", "cc"), ["-O2"], src, binary), check=True, timeout=120)
+        subprocess.run([AURA, "--emit-c", prim, src], check=True, env=env, timeout=wait_utils.scaled_timeout(60))
+        subprocess.run(
+            link_argv(os.environ.get("CC", "cc"), ["-O2"], src, binary),
+            check=True,
+            timeout=wait_utils.scaled_timeout(120),
+        )
         aot = timings([*prefix, binary], {"prim": aot_n}, env)
     details["loop_ns_per_iteration"] = {
         "primitive_interp": interp["prim"] * 1e6,

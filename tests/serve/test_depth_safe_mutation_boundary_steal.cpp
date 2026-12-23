@@ -85,7 +85,7 @@ static void ac1_depth_gt0_never_steal_safe() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!checked.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(checked.load(), "AC1 probe ran");
@@ -130,7 +130,7 @@ static void ac2_depth0_safe_depth_gt0_not() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (phases.load() < 3 && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(phases.load() == 3, "all AC2 phases");
@@ -193,7 +193,7 @@ static void ac4_query_and_metric_bump() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (done.load() < k_victims && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     sched.stop();
     io.join();
     const auto skipped1 = adaptive_steal_stats().steal_skipped_mutation_boundary_total.load(
@@ -235,7 +235,7 @@ static void ac5_guard_held_and_dual_fiber() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!unsafe.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(unsafe.load(), "Guard-held MB yield not steal-safe");

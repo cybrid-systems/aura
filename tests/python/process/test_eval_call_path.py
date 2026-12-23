@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -55,7 +57,11 @@ class CallPath(unittest.TestCase):
             path = Path(tmp) / "call_path.aura"
             path.write_text(src, encoding="utf-8")
             return subprocess.run(
-                [str(AURA_BIN), *flags, str(path)], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), *flags, str(path)],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
 
     def test_special_forms(self) -> None:

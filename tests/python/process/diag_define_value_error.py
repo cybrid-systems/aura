@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -37,7 +39,14 @@ def run_prog(src: str, pipeline: str | None, keep_going: bool = False) -> subpro
             env["AURA_PIPELINE_STRICT"] = pipeline
         if keep_going:
             env["AURA_KEEP_GOING"] = "1"
-        return subprocess.run([str(AURA_BIN), "p.aura"], cwd=d, capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run(
+            [str(AURA_BIN), "p.aura"],
+            cwd=d,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
+        )
 
 
 class DefineValueError(unittest.TestCase):

@@ -266,6 +266,17 @@ inline std::chrono::milliseconds scaled_timeout(std::chrono::milliseconds base) 
     return aura_sanitizer_build() ? base * 4 : base;
 }
 
+inline constexpr auto kPoll5ms = std::chrono::milliseconds(5);
+inline constexpr auto kShortPause10ms = std::chrono::milliseconds(10);
+inline constexpr auto kMediumPause20ms = std::chrono::milliseconds(20);
+inline constexpr auto kLongPause50ms = std::chrono::milliseconds(50);
+inline constexpr auto kSettlePause100ms = std::chrono::milliseconds(100);
+
+template <class Rep, class Period>
+inline void pause_for(std::chrono::duration<Rep, Period> duration) {
+    std::this_thread::sleep_for(duration);
+}
+
 template <std::predicate<> Predicate>
 bool wait_until(Predicate&& predicate,
                 std::chrono::milliseconds timeout = scaled_timeout(kDefaultWaitTimeout),
@@ -282,6 +293,12 @@ bool wait_until(Predicate&& predicate,
         std::this_thread::sleep_for(std::min(poll, remaining));
     }
 }
+
+inline void wait_for_event(std::atomic<bool>& flag, bool expected = true,
+                           std::chrono::milliseconds timeout = scaled_timeout(kDefaultWaitTimeout)) {
+    (void)wait_until([&flag, expected] { return flag.load(std::memory_order_acquire) == expected; }, timeout);
+}
+
 
 inline bool aura_repo_file_exists(std::string_view rel) {
     const auto p = aura_repo_path(rel);

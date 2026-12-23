@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
 
@@ -56,7 +58,7 @@ class ModuleCacheTier(unittest.TestCase):
             text=True,
             env=env,
         )
-        stdout, _ = proc.communicate(timeout=60)
+        stdout, _ = proc.communicate(timeout=wait_utils.scaled_timeout(60))
         text = stdout or ""
         took = re.search(r"took (\d+) ms", text)
         tw = re.search(r"tw-calls=(\d+)", text)
@@ -80,7 +82,7 @@ class ModuleCacheTier(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         text = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 0, text[-1200:])

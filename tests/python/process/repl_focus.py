@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pexpect
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -27,7 +29,14 @@ def env() -> dict[str, str]:
 
 class Prompt(unittest.TestCase):
     def test_focus_names_the_prompt(self) -> None:
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8", codec_errors="replace")
+        child = pexpect.spawn(
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(30),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
+        )
         try:
             child.expect(r"> ")
             child.sendline(":focus guess")
@@ -47,7 +56,7 @@ class Prompt(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertIn("(define guess (lambda () 0))", r.stdout, r.stdout + r.stderr)
 
@@ -58,7 +67,7 @@ class Prompt(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertIn("no-focus", r.stdout)
 
@@ -69,7 +78,7 @@ class Prompt(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         recs = [repl_record(line) for line in r.stdout.splitlines() if line.startswith("(hash")]
         self.assertEqual(len(recs), 2, r.stdout)

@@ -18,6 +18,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -51,7 +53,7 @@ def run_face(case: str, args: tuple[str, ...]) -> subprocess.CompletedProcess[st
         env=_env(),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
         check=False,
     )
 
@@ -155,7 +157,7 @@ class TypeMatrix(unittest.TestCase):
                         env=_env(),
                         capture_output=True,
                         text=True,
-                        timeout=120,
+                        timeout=wait_utils.scaled_timeout(120),
                         check=False,
                     )
                     blob = done.stdout + done.stderr
@@ -176,7 +178,7 @@ class TypeMatrix(unittest.TestCase):
                     env=_env(),
                     capture_output=True,
                     text=True,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                     check=False,
                 )
                 tc_blob = tc.stdout + tc.stderr
@@ -201,7 +203,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
             blob = done.stdout + done.stderr
@@ -214,7 +216,7 @@ class TypeMatrix(unittest.TestCase):
             env=_env(),
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             check=False,
         )
         bad_blob = bad.stdout + bad.stderr
@@ -227,7 +229,7 @@ class TypeMatrix(unittest.TestCase):
             env=_env(),
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             check=False,
         )
         self.assertIn("unbound variable: undefined-thing", undef.stdout + undef.stderr)
@@ -237,7 +239,7 @@ class TypeMatrix(unittest.TestCase):
             env=_env(),
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             check=False,
         )
         self.assertEqual(mono.returncode, 1, mono.stdout + mono.stderr)
@@ -253,7 +255,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -301,7 +303,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -345,7 +347,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=300,
+                timeout=wait_utils.scaled_timeout(300),
                 check=False,
             )
         missing = {
@@ -367,7 +369,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -395,7 +397,7 @@ class TypeMatrix(unittest.TestCase):
             env=_env(),
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             check=False,
         )
         help_blob = help_done.stdout + help_done.stderr
@@ -425,7 +427,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -490,7 +492,7 @@ class TypeMatrix(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -553,7 +555,7 @@ class TypeMatrix(unittest.TestCase):
                     env=e,
                     capture_output=True,
                     text=True,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                     check=False,
                 )
 
@@ -622,7 +624,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -669,7 +671,7 @@ class TypeMatrix(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
             blob = done.stdout + done.stderr
@@ -686,7 +688,7 @@ class TypeMatrix(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
             blob2 = done2.stdout + done2.stderr
@@ -712,7 +714,7 @@ class TypeMatrix(unittest.TestCase):
                 env=run_env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
             self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -740,7 +742,7 @@ class TypeMatrix(unittest.TestCase):
                 env=run_env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
             cblob = done.stdout + done.stderr
@@ -760,7 +762,7 @@ class TypeMatrix(unittest.TestCase):
                 env=run_env,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
             cblob2 = done.stdout + done.stderr
@@ -780,7 +782,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -837,7 +839,7 @@ class TypeMatrix(unittest.TestCase):
                 env=_env(),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 check=False,
             )
 
@@ -879,7 +881,7 @@ class TypeMatrix(unittest.TestCase):
             env=suite_env,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             check=False,
         )
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
@@ -1000,7 +1002,7 @@ class TypeMatrix(unittest.TestCase):
                         env=_env(),
                         capture_output=True,
                         text=True,
-                        timeout=120,
+                        timeout=wait_utils.scaled_timeout(120),
                         check=False,
                     )
                     blob = done.stdout + done.stderr
@@ -1016,7 +1018,7 @@ class TypeMatrix(unittest.TestCase):
                         env=_env(),
                         capture_output=True,
                         text=True,
-                        timeout=120,
+                        timeout=wait_utils.scaled_timeout(120),
                         check=False,
                     )
                     blob = done.stdout + done.stderr
@@ -1083,7 +1085,7 @@ class TypeMatrix(unittest.TestCase):
                         env=_env(),
                         capture_output=True,
                         text=True,
-                        timeout=120,
+                        timeout=wait_utils.scaled_timeout(120),
                         check=False,
                     )
                     blob = done.stdout + done.stderr
@@ -1099,7 +1101,7 @@ class TypeMatrix(unittest.TestCase):
                         env=_env(),
                         capture_output=True,
                         text=True,
-                        timeout=120,
+                        timeout=wait_utils.scaled_timeout(120),
                         check=False,
                     )
                     blob = done.stdout + done.stderr

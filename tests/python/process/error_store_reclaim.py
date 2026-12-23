@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
 
@@ -53,7 +55,7 @@ def run_program(iters: int, extra_env: dict[str, str] | None = None) -> dict[str
             capture_output=True,
             text=True,
             env=env,
-            timeout=300,
+            timeout=wait_utils.scaled_timeout(300),
         )
     finally:
         os.unlink(src)
@@ -132,7 +134,13 @@ class ErrorStore5924(unittest.TestCase):
                 env = dict(os.environ)
                 env.update({"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0", "AURA_PATH": str(ROOT / "lib")})
                 env.update(extra)
-                r = subprocess.run([str(AURA_BIN), "--load", src], capture_output=True, text=True, env=env, timeout=300)
+                r = subprocess.run(
+                    [str(AURA_BIN), "--load", src],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=wait_utils.scaled_timeout(300),
+                )
                 self.assertEqual(r.returncode, 0, r.stderr[-1200:])
                 self.assertIn("ok=20100 fails=0", r.stdout, (extra, r.stdout[-400:]))
         finally:
@@ -164,7 +172,13 @@ class ErrorStore5924(unittest.TestCase):
         env = dict(os.environ)
         env.update({"AURA_SANDBOX": "off", "AURA_PIPELINE_STRICT": "0", "AURA_PATH": str(ROOT / "lib")})
         try:
-            r = subprocess.run([str(AURA_BIN), "--load", src], capture_output=True, text=True, env=env, timeout=300)
+            r = subprocess.run(
+                [str(AURA_BIN), "--load", src],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(300),
+            )
         finally:
             os.unlink(src)
         self.assertEqual(r.returncode, 0, r.stderr[-1200:])

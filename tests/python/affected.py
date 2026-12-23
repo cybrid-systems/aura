@@ -31,6 +31,8 @@ from aura_file_runner import (
 from homes import HOMES, Home, match_homes
 from smoke_cases import load_smoke_cases
 
+import wait_utils
+
 # Editing the harness or the smoke fixture is itself a core run.
 CORE_PATHS = (
     "lib/std/test.aura",
@@ -380,7 +382,7 @@ def _run_smoke(env: dict[str, str]) -> list[CaseRow]:
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=wait_utils.scaled_timeout(30),
                 check=False,
             )
         except subprocess.TimeoutExpired:

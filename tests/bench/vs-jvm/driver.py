@@ -27,6 +27,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import wait_utils
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 AURA = Path(os.environ.get("AURA_BIN", ROOT / "build" / "aura"))
@@ -313,7 +315,7 @@ def _run_measured(cmd: list[str], env: dict[str, str], timeout: float, cwd: Path
         if time.perf_counter() - started > timeout:
             proc.kill()
             break
-        time.sleep(0.02)
+        wait_utils.pause_for(0.02)
     thread.join()
     err_thread.join()
     wall_ms = (time.perf_counter() - started) * 1000.0
@@ -422,7 +424,9 @@ def _host_info() -> str:
     parts = [platform.system(), platform.machine()]
     if java_available():
         try:
-            r = subprocess.run(["java", "-version"], capture_output=True, text=True, timeout=20)
+            r = subprocess.run(
+                ["java", "-version"], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(20)
+            )
             first = (r.stderr or r.stdout).splitlines()
             if first:
                 parts.append(first[0])
@@ -433,7 +437,7 @@ def _host_info() -> str:
             ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=wait_utils.scaled_timeout(10),
         )
         if r.returncode == 0:
             parts.append("commit " + r.stdout.strip())

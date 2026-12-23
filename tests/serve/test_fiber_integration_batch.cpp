@@ -51,7 +51,7 @@ template <typename A> bool wait_for_atomic(const A& counter, int expected, int t
     while (counter.load() < expected) {
         if (std::chrono::steady_clock::now() >= deadline)
             return false;
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     return true;
 }

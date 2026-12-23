@@ -16,6 +16,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -99,7 +101,7 @@ class FiberBackend5919(unittest.TestCase):
                 [str(AURA_BIN), *flags, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 env=_env(),
             )
 
@@ -123,10 +125,10 @@ class FiberBackend5919(unittest.TestCase):
                         peak = n
                     if proc.poll() is not None:
                         break
-                    time.sleep(0.02)
+                    wait_utils.pause_for(0.02)
             finally:
                 try:
-                    out, err = proc.communicate(timeout=120)
+                    out, err = proc.communicate(timeout=wait_utils.scaled_timeout(120))
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     out, err = proc.communicate()
@@ -160,7 +162,7 @@ class FiberBackend5919(unittest.TestCase):
                     [str(AURA_BIN), "--fiber-backend=scheduler", "--worker-threads=1", str(path)],
                     capture_output=True,
                     text=True,
-                    timeout=10,
+                    timeout=wait_utils.scaled_timeout(10),
                     env=_env(),
                 )
             except subprocess.TimeoutExpired as exc:
@@ -196,7 +198,7 @@ class FiberBackend5919(unittest.TestCase):
                 env=_env(),
             )
             try:
-                time.sleep(0.4)
+                wait_utils.pause_for(0.4)
 
                 def _cpu_ticks() -> int:
                     fields = Path(f"/proc/{proc.pid}/stat").read_text().split()
@@ -204,12 +206,12 @@ class FiberBackend5919(unittest.TestCase):
 
                 c1 = _cpu_ticks()
                 t1 = time.monotonic()
-                time.sleep(3.0)
+                wait_utils.pause_for(3.0)
                 c2 = _cpu_ticks()
                 t2 = time.monotonic()
             finally:
                 try:
-                    out, err = proc.communicate(timeout=30)
+                    out, err = proc.communicate(timeout=wait_utils.scaled_timeout(30))
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     out, err = proc.communicate()

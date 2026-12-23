@@ -20,6 +20,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -82,7 +84,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
 (display (list 'second (fiber:join f))) (newline)
 """,
             "--load",
-            timeout=20.0,
+            timeout=wait_utils.scaled_timeout(20.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("(first 7)", proc.stdout)
@@ -98,7 +100,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
 (display (list 'join (try (fiber:join f) (catch (e) (list 'err e))))) (newline)
 """,
             "--load",
-            timeout=20.0,
+            timeout=wait_utils.scaled_timeout(20.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("(cancel #t)", proc.stdout)
@@ -136,12 +138,12 @@ class TestIssueBatch4838To4846(unittest.TestCase):
 (display (fiber:join f)) (newline)
 """,
             "--serve-async-bench",
-            timeout=30.0,
+            timeout=wait_utils.scaled_timeout(30.0),
         )
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertIn("42", ok.stdout)
 
-        bad = _run("(car 5)\n", "--serve-async-bench", timeout=30.0)
+        bad = _run("(car 5)\n", "--serve-async-bench", timeout=wait_utils.scaled_timeout(30.0))
         self.assertNotEqual(bad.returncode, 0, "eval failure must not exit 0")
         self.assertIn("eval error", bad.stderr)
 
@@ -196,7 +198,11 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
             path = f.name
         try:
             strict = subprocess.run(
-                [str(AURA_BIN), "--load", path], capture_output=True, text=True, env=env, timeout=30.0
+                [str(AURA_BIN), "--load", path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(30.0),
             )
         finally:
             os.unlink(path)

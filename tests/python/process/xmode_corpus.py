@@ -31,6 +31,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -78,7 +80,13 @@ def _run(path: Path, strict: str | None, mode: str) -> dict[str, str]:
     else:
         argv = [str(AURA_BIN), str(path)]
     p = subprocess.run(
-        argv, capture_output=True, text=True, env=_env(strict), timeout=120, stdin=subprocess.DEVNULL, cwd=path.parent
+        argv,
+        capture_output=True,
+        text=True,
+        env=_env(strict),
+        timeout=wait_utils.scaled_timeout(120),
+        stdin=subprocess.DEVNULL,
+        cwd=path.parent,
     )
     m = LOC.search(p.stderr or "")
     return {
@@ -179,7 +187,7 @@ def _emit_c_run(
             capture_output=True,
             text=True,
             env=env,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             stdin=subprocess.DEVNULL,
         )
         source = ""
@@ -195,7 +203,9 @@ def _emit_c_run(
                 "source": source,
                 "emit_stderr": emitted.stderr or "",
             }
-        compiled = subprocess.run(_cc_argv(out_c, out_b), capture_output=True, text=True, timeout=120)
+        compiled = subprocess.run(
+            _cc_argv(out_c, out_b), capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120)
+        )
         if compiled.returncode != 0:
             return {
                 "stdout": "",
@@ -205,7 +215,7 @@ def _emit_c_run(
                 "status": "cc-fail",
                 "source": source,
             }
-        ran = subprocess.run([out_b], capture_output=True, text=True, env=env, timeout=60)
+        ran = subprocess.run([out_b], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60))
         return {
             "stdout": ran.stdout or "",
             "rc": str(ran.returncode),
@@ -227,7 +237,7 @@ def _run_aot_c(path: Path) -> dict[str, str]:
             capture_output=True,
             text=True,
             env=_env(None),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             stdin=subprocess.DEVNULL,
             # Same working directory as the interpreter face, so lib/std
             # resolves. A file-directory cwd hides the repo stdlib.
@@ -249,7 +259,7 @@ def _run_aot_c(path: Path) -> dict[str, str]:
             _cc_argv(out_c, out_b),
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         if compiled.returncode != 0:
             return {
@@ -260,7 +270,9 @@ def _run_aot_c(path: Path) -> dict[str, str]:
                 "status": "cc-fail",
                 "source": source,
             }
-        ran = subprocess.run([out_b], capture_output=True, text=True, env=_env(None), timeout=60)
+        ran = subprocess.run(
+            [out_b], capture_output=True, text=True, env=_env(None), timeout=wait_utils.scaled_timeout(60)
+        )
         match = LOC.search(ran.stderr or "")
         return {
             "stdout": ran.stdout or "",
@@ -384,7 +396,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(None),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
             )
             self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
@@ -431,7 +443,7 @@ class CrossModeConsistency(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                     stdin=subprocess.DEVNULL,
                 )
                 faces.append((name, {"stdout": ran.stdout, "rc": str(ran.returncode), "stderr": ran.stderr}))
@@ -449,7 +461,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(None),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
             )
             self.assertEqual(profiled.returncode, 0, profiled.stderr[-400:])
@@ -487,9 +499,9 @@ class CrossModeConsistency(unittest.TestCase):
             out_c.write_text(injected)
             argv = _cc_argv(str(out_c), str(out_b))
             argv.append("-Wno-unused-function")
-            compiled = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+            compiled = subprocess.run(argv, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))
             self.assertEqual(compiled.returncode, 0, compiled.stderr[-400:])
-            ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=60)
+            ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
             self.assertNotEqual(ran.stdout, base["stdout"])
 
     def test_pgo_profile_gates_aot_c(self) -> None:
@@ -511,7 +523,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
             )
             self.assertEqual(jit.returncode, 0, jit.stderr[-800:])
@@ -606,7 +618,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(None),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
             )
             self.assertEqual(emitted.returncode, 0, emitted.stderr[-400:])
@@ -617,10 +629,10 @@ class CrossModeConsistency(unittest.TestCase):
                 _cc_argv(str(out_c), str(out_b)),
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(compiled.returncode, 0, compiled.stderr[-400:])
-            ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=30)
+            ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30))
             base = {"stdout": "3\n", "rc": "0", "loc": "-", "stderr": "", "status": "ran"}
             got = {
                 "stdout": ran.stdout or "",
@@ -697,7 +709,7 @@ class CrossModeConsistency(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=run_env,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                     stdin=subprocess.DEVNULL,
                     cwd=td,
                 )
@@ -827,7 +839,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
                 cwd=td,
             )
@@ -844,7 +856,7 @@ class CrossModeConsistency(unittest.TestCase):
             capture_output=True,
             text=True,
             env=_env(None),
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             stdin=subprocess.DEVNULL,
         )
         aot = _run_aot_c(bounds)
@@ -873,7 +885,7 @@ class CrossModeConsistency(unittest.TestCase):
             capture_output=True,
             text=True,
             env=_env(None),
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             stdin=subprocess.DEVNULL,
         )
         self.assertEqual(jit_mul.returncode, 1, jit_mul.stderr[-400:])
@@ -893,7 +905,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(None),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
             )
             self.assertEqual(emitted.returncode, 0, emitted.stderr[-400:])
@@ -903,9 +915,11 @@ class CrossModeConsistency(unittest.TestCase):
                 argv = _cc_argv(str(src), str(binary))
                 if flag is not None:
                     argv.insert(1, flag)
-                compiled = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+                compiled = subprocess.run(argv, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))
                 self.assertEqual(compiled.returncode, 0, (flag or "builtin") + (compiled.stderr or "")[-500:])
-                ran = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
+                ran = subprocess.run(
+                    [str(binary)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+                )
                 runs.append(ran)
             self.assertEqual(runs[1].returncode, runs[0].returncode)
             self.assertEqual(runs[1].stdout, runs[0].stdout)
@@ -925,7 +939,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
                 stdin=subprocess.DEVNULL,
                 cwd=td,
             )
@@ -944,7 +958,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
                 stdin=subprocess.DEVNULL,
                 cwd=ROOT,
             )
@@ -959,9 +973,11 @@ class CrossModeConsistency(unittest.TestCase):
                 out_b = Path(td) / compiler
                 argv = _cc_argv(str(out_c), str(out_b))
                 argv[0] = binary
-                compiled = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+                compiled = subprocess.run(argv, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))
                 self.assertEqual(compiled.returncode, 0, compiler + (compiled.stderr or "")[-500:])
-                ran = subprocess.run([str(out_b)], capture_output=True, text=True, timeout=30)
+                ran = subprocess.run(
+                    [str(out_b)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+                )
                 self.assertEqual(ran.returncode, 0, ran.stderr[-300:])
                 self.assertEqual(ran.stdout, "3\n")
             native = Path(td) / "native"
@@ -970,16 +986,20 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
                 stdin=subprocess.DEVNULL,
                 cwd=ROOT,
             )
             self.assertEqual(binary_emit.returncode, 0, binary_emit.stderr[-800:])
             self.assertTrue(native.is_file())
-            info = subprocess.run(["readelf", "-h", str(native)], capture_output=True, text=True, timeout=30)
+            info = subprocess.run(
+                ["readelf", "-h", str(native)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(info.returncode, 0, info.stderr[-200:])
             self.assertIn("DYN", info.stdout)
-            ran_native = subprocess.run([str(native)], capture_output=True, text=True, timeout=30)
+            ran_native = subprocess.run(
+                [str(native)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(ran_native.returncode, 0, ran_native.stderr[-300:])
             self.assertEqual(ran_native.stdout, "3\n")
 
@@ -994,7 +1014,7 @@ class CrossModeConsistency(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=blind,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                     stdin=subprocess.DEVNULL,
                     cwd=td,
                 )
@@ -1006,7 +1026,7 @@ class CrossModeConsistency(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=blind,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                     stdin=subprocess.DEVNULL,
                     cwd=ROOT,
                 )
@@ -1021,7 +1041,7 @@ class CrossModeConsistency(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=blind,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                     stdin=subprocess.DEVNULL,
                     cwd=td,
                 )
@@ -1035,7 +1055,7 @@ class CrossModeConsistency(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=blind,
-                    timeout=30,
+                    timeout=wait_utils.scaled_timeout(30),
                     stdin=subprocess.DEVNULL,
                     cwd=td,
                 )
@@ -1247,7 +1267,7 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
                 stdin=subprocess.DEVNULL,
                 cwd=ROOT,
             )
@@ -1417,7 +1437,13 @@ class CrossModeConsistency(unittest.TestCase):
                 env = _env(STRICTS[s]) | {"KIT_STEPS": steps, "KIT_OUT": out}
                 argv = [str(AURA_BIN)] + (["--load"] if d == "load" else []) + ["main.aura"]
                 p = subprocess.run(
-                    argv, cwd=kit, env=env, capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL
+                    argv,
+                    cwd=kit,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=wait_utils.scaled_timeout(900),
+                    stdin=subprocess.DEVNULL,
                 )
                 self.assertEqual(p.returncode, 0, f"{s}/{d}: {p.stderr[-800:]}")
                 summaries[f"{s}/{d}"] = json.loads((Path(out) / "summary.json").read_text())
@@ -1463,23 +1489,25 @@ class CrossModeConsistency(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
                 stdin=subprocess.DEVNULL,
                 cwd=ROOT,
             )
             self.assertEqual(emitted.returncode, 0, emitted.stderr[-800:])
             self.assertIn("emitted binary:", emitted.stdout)
             self.assertFalse(Path(str(native) + ".c").exists())
-            info = subprocess.run(["readelf", "-h", str(native)], capture_output=True, text=True, timeout=30)
+            info = subprocess.run(
+                ["readelf", "-h", str(native)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(info.returncode, 0, info.stderr[-200:])
             self.assertIn("DYN", info.stdout)
-            ran = subprocess.run([str(native)], capture_output=True, text=True, timeout=30)
+            ran = subprocess.run([str(native)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30))
             interp = subprocess.run(
                 [str(AURA_BIN), str(src)],
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
                 stdin=subprocess.DEVNULL,
             )
             self.assertEqual(interp.returncode, 0, interp.stderr[-400:])

@@ -37,6 +37,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from threading import Lock, Thread
 
+import wait_utils
+
 # Issue #1932: allow sibling imports when run as tests/python/run_bundle_tests.py
 _py = str(Path(__file__).resolve().parent)
 if _py not in sys.path:
@@ -184,7 +186,7 @@ def _discover_test_issue_targets_all() -> list[str]:
             ["ninja", "-C", str(BUILD), "-t", "targets", "all"],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
     except subprocess.TimeoutExpired:
         return []
@@ -491,9 +493,9 @@ def _run_streamed(
         rc = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
-        t.join(timeout=2)
+        t.join(timeout=wait_utils.scaled_timeout(2))
         raise
-    t.join(timeout=5)
+    t.join(timeout=wait_utils.scaled_timeout(5))
     return subprocess.CompletedProcess(cmd, rc, "".join(chunks), "")
 
 
@@ -644,7 +646,7 @@ def run_one(bin_name: str, timeout: int) -> tuple[str, int, int, int, str]:
     # Short timeout: if the SO graph is dirty this can take minutes; phase-2
     # serial recovery will rebuild in bulk more efficiently.
     build_targets([bin_name], timeout_s=180)
-    time.sleep(0.05)
+    wait_utils.pause_for(0.05)
     name2, p2, f2, rc2, err2 = _run_one_attempt(bin_name, timeout)
     return name2, p2, f2, rc2, err2
 

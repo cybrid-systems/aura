@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pexpect
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -39,7 +41,7 @@ def run_repl(stdin: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env(),
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 
@@ -79,7 +81,14 @@ class PipeRecords(unittest.TestCase):
 
 class TtyUnchanged(unittest.TestCase):
     def test_tty_prints_the_human_line(self) -> None:
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=60, env=env(), encoding="utf-8", codec_errors="replace")
+        child = pexpect.spawn(
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(60),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
+        )
         try:
             child.expect(r"> ")
             child.sendline("(+ 1 2)")
@@ -94,7 +103,7 @@ class TtyUnchanged(unittest.TestCase):
         child = pexpect.spawn(
             str(AURA_BIN),
             ["repl"],
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env({"AURA_REPL_RECORD": "1"}),
             encoding="utf-8",
             codec_errors="replace",

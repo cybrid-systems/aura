@@ -172,10 +172,10 @@ static void progress_stall_body(ProgressArm& arm, std::atomic<bool>& keep, bool 
 // False when the body never published a progress stamp.
 static bool wait_progress_then_age(ProgressArm& arm, int stall_ms) {
     for (int i = 0; i < 400 && arm.noted.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     if (arm.noted.load(std::memory_order_acquire) == 0)
         return false;
-    std::this_thread::sleep_for(std::chrono::milliseconds(stall_ms + 80));
+    ::aura::test::pause_for(std::chrono::milliseconds(stall_ms + 80));
     return true;
 }
 
@@ -1696,7 +1696,7 @@ int run_test_agent_failure_policy() {
             const auto uaf_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
             while (uaf_done.load(std::memory_order_relaxed) < kThreads * kPerThread &&
                    std::chrono::steady_clock::now() < uaf_deadline) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             }
             if (uaf_done.load(std::memory_order_relaxed) == kThreads * kPerThread)
                 ++rounds_ok;

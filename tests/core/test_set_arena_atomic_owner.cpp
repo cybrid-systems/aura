@@ -177,7 +177,7 @@ static void ac5_dtor_under_allocate() {
     {
         Evaluator ev;
         ev.set_arena(arena.get());
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     } // dtor clears owner while worker allocates
 
     stop.store(true, std::memory_order_relaxed);

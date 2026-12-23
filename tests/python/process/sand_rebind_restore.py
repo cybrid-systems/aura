@@ -22,6 +22,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -86,7 +88,7 @@ class RebindRestore4937(unittest.TestCase):
                     text=True,
                     env=_env(extra),
                     cwd=self.dir,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                     stdin=subprocess.DEVNULL,
                 )
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -102,7 +104,7 @@ class RebindRestore4937(unittest.TestCase):
                     text=True,
                     env=_env(extra),
                     cwd=self.dir,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                     stdin=subprocess.DEVNULL,
                 )
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)

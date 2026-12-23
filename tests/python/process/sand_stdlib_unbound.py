@@ -21,6 +21,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 sys.path.insert(0, str(ROOT / "scripts" / "coverage" / "checks"))
@@ -52,7 +54,7 @@ def run_aura(program: str, *, preset_dev: bool = False, sandbox_off: bool = Fals
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             check=False,
         )
 
@@ -68,7 +70,7 @@ class TestIssue5169StdlibUnbound(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             check=False,
         )
         blob = proc.stdout + proc.stderr

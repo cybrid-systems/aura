@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -101,7 +103,14 @@ class PkgTrial(unittest.TestCase):
         env["HOME"] = str(self.home)
         env["AURA_RUNTIME_DIR"] = str(ROOT)
         env["AURA_PKG_INDEX"] = str(self.index)
-        return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=240)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(240),
+        )
 
     def ok(self, cwd: Path, *args: str) -> str:
         ran = self.aura(cwd, *args)

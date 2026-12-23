@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -67,7 +69,7 @@ class AddNoIndex(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
 
     def test_add_git_fails_and_rolls_back(self) -> None:

@@ -2123,7 +2123,7 @@ static void ac4050_2_long_closure_defers_not_cancels() {
     // Let the injected coop clock age past 2x the window while the body is
     // still running - the body never calls agent_poll, so the watch must
     // read silence as a stall (not as a kill).
-    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    ::aura::test::pause_for(std::chrono::milliseconds(250));
     const auto cancel1 = g_orch_module_stats.keepalive_cancels_total.load();
     AgentFailurePolicy pol;
     pol.on_stall = AgentFailureAction::RestartN;

@@ -22,6 +22,8 @@ from pathlib import Path
 from lsp_protocol import AURA, Client, env
 from lsp_symbols import at
 
+import wait_utils
+
 # display prints without a separator, so each program line ends with an
 # explicit newline: the run output then pins the order the files execute in.
 GEOM = (
@@ -188,7 +190,7 @@ class LspRefactor5260(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env(),
-                    timeout=180,
+                    timeout=wait_utils.scaled_timeout(180),
                 )
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout, PROGRAM_OUTPUT, run.stdout)

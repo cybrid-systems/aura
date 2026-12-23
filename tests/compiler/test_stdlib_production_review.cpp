@@ -61,7 +61,7 @@ static std::int64_t seqlock_torn_reads(CompilerService& cs) {
             seq.store(seq.load(std::memory_order_relaxed) + 1, std::memory_order_release);
             // A data plane publishes a stats block periodically, not in a
             // tight loop; without a gap the reader can starve (bounded tries).
-            std::this_thread::sleep_for(std::chrono::microseconds(20));
+            ::aura::test::pause_for(std::chrono::microseconds(20));
         }
     });
     const auto addr = reinterpret_cast<std::uintptr_t>(&g_shm[0]);

@@ -8,6 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 FUZZ = ROOT / "tests" / "fuzz"
 
@@ -37,7 +39,7 @@ class FuzzInfra1935(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=wait_utils.scaled_timeout(30),
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("corpus", r.stdout)
@@ -49,7 +51,7 @@ class FuzzInfra1935(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=wait_utils.scaled_timeout(30),
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Registered fuzzers", r.stdout)
@@ -60,7 +62,7 @@ class FuzzInfra1935(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=wait_utils.scaled_timeout(30),
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("seeds", r.stdout)

@@ -20,6 +20,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -117,7 +119,7 @@ class StickyMinorLiveObjects(unittest.TestCase):
                 [str(AURA_BIN), "--quiet", str(src)],
                 capture_output=True,
                 text=True,
-                timeout=240,
+                timeout=wait_utils.scaled_timeout(240),
                 env=env,
             )
 

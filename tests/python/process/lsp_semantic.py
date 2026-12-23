@@ -20,6 +20,8 @@ from pathlib import Path
 from lsp_protocol import Client
 from lsp_symbols import at, request
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA = ROOT / "build" / "aura"
 
@@ -59,7 +61,7 @@ def repl_doc(name: str) -> str:
         capture_output=True,
         text=True,
         env=e,
-        timeout=180,
+        timeout=wait_utils.scaled_timeout(180),
     )
     out = r.stdout
     # Drop the banner/echo lines: :doc prints its answer as one line.

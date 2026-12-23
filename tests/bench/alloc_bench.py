@@ -37,6 +37,8 @@ import threading
 import time
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 BENCH = Path(__file__).resolve().parent
 BASELINE_FILE = BENCH / "benchmark_baseline.json"
@@ -365,7 +367,7 @@ def run_s2() -> dict:
     print("alloc-bench: S2 load std", file=sys.stderr)
     path = _write_source(s2_source())
     try:
-        run = run_aura([path], timeout=180)
+        run = run_aura([path], timeout=wait_utils.scaled_timeout(180))
     finally:
         os.unlink(path)
     _note_failure(run, "s2")
@@ -378,7 +380,7 @@ def run_s1(sizes: tuple[int, ...] = S1_SIZES) -> dict:
         print(f"alloc-bench: S1 defines={n}", file=sys.stderr)
         path = _write_source(s1_source(n))
         try:
-            run = run_aura(["--load", path], timeout=300)
+            run = run_aura(["--load", path], timeout=wait_utils.scaled_timeout(300))
         finally:
             os.unlink(path)
         _note_failure(run, f"s1 n={n}")
@@ -431,7 +433,7 @@ def run_s3() -> dict:
     print("alloc-bench: S3 binarytrees B=9", file=sys.stderr)
     path = _write_source(s3_source())
     try:
-        run = run_aura([path], timeout=180, env_extra={"B": "9"}, raise_stack=True)
+        run = run_aura([path], timeout=wait_utils.scaled_timeout(180), env_extra={"B": "9"}, raise_stack=True)
     finally:
         os.unlink(path)
     _note_failure(run, "s3")
@@ -466,7 +468,7 @@ def run_s4() -> dict:
         try:
             run = run_aura(
                 ["--worker-threads", str(n), "--load", path],
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
             )
         finally:
             os.unlink(path)

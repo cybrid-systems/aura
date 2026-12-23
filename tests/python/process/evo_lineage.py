@@ -18,6 +18,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -89,9 +91,13 @@ class EvoLineageLinear(unittest.TestCase):
             write_chain(big, 8000)
             small_dir = root / "s"
             big_dir = root / "b"
-            proc_s, t_small = run_aura(["evo", "report", "--log", str(small), "--html", str(small_dir)], timeout=60)
+            proc_s, t_small = run_aura(
+                ["evo", "report", "--log", str(small), "--html", str(small_dir)], timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(proc_s.returncode, 0, proc_s.stderr)
-            proc_b, t_big = run_aura(["evo", "report", "--log", str(big), "--html", str(big_dir)], timeout=60)
+            proc_b, t_big = run_aura(
+                ["evo", "report", "--log", str(big), "--html", str(big_dir)], timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(proc_b.returncode, 0, proc_b.stderr)
             # Cubic growth is ~64x from 2000 to 8000. Linear is 4x.
             # 12x leaves room for noise and still rejects quadratic (~16x) and cubic.
@@ -108,7 +114,9 @@ class EvoLineageLinear(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             log = Path(d) / "chain.jsonl"
             last = write_chain(log, 8000)
-            proc, elapsed = run_aura(["evo", "log", "--lineage", last, "--log", str(log)], timeout=30)
+            proc, elapsed = run_aura(
+                ["evo", "log", "--lineage", last, "--log", str(log)], timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertLess(elapsed, 0.5, f"8000-record --lineage took {elapsed:.3f}s")
             ids = []
@@ -126,7 +134,9 @@ class EvoLineageLinear(unittest.TestCase):
             log = Path(d) / "three.jsonl"
             write_chain(log, 3)
             out = Path(d) / "html"
-            proc, _ = run_aura(["evo", "report", "--log", str(log), "--html", str(out)], timeout=30)
+            proc, _ = run_aura(
+                ["evo", "report", "--log", str(log), "--html", str(out)], timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             tree = (out / "lineage.svg").read_text()
             self.assertIn('viewBox="0 0 320 186"', tree)

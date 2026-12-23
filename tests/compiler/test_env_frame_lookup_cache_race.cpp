@@ -87,7 +87,7 @@ void ac1_env_frame_reader_guard_blocks_reset() {
         reset_finished.store(true, std::memory_order_release);
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    ::aura::test::pause_for(std::chrono::milliseconds(15));
     CHECK(!reset_finished.load(std::memory_order_acquire),
           "reset blocked while ReaderGuard is active");
     release_guard.store(true, std::memory_order_release);

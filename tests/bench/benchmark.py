@@ -46,6 +46,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import wait_utils
+
 # Issue #1932: this file lives under tests/bench/ (was tests/).
 # Ensure tests/python (fixture_store) and tests/bench are importable when
 # invoked directly (not only via tests/benchmark.py thin entry or build.py).
@@ -180,7 +182,7 @@ def run_aura(
     )
     timed_out = False
     try:
-        stdout, stderr = proc.communicate(code + "\n", timeout=30)
+        stdout, stderr = proc.communicate(code + "\n", timeout=wait_utils.scaled_timeout(30))
     except subprocess.TimeoutExpired:
         timed_out = True
         proc.kill()

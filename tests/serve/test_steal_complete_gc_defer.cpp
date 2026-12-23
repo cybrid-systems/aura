@@ -248,7 +248,7 @@ static void ac4_stress_steals() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (done.load() < k_fibers && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
 
@@ -1272,7 +1272,7 @@ static void ac3988_no_edge_opcode_poll() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "3988: fiber body ran");

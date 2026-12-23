@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Measure Linux RSS and throughput with five long-lived aura-redis client fibers.
 
 Usage: python3 tests/bench/fiber_redis_rss.py /path/to/aura-redis [--aura build/aura]
@@ -14,6 +15,8 @@ import tempfile
 import time
 from contextlib import ExitStack
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -46,16 +49,18 @@ def run(repo, aura, rounds):
         deadline = time.monotonic() + 10
         while True:
             try:
-                first = stack.enter_context(socket.create_connection(address, timeout=10))
+                first = stack.enter_context(socket.create_connection(address, timeout=wait_utils.scaled_timeout(10)))
                 break
             except ConnectionRefusedError:
                 if server.poll() is not None or time.monotonic() >= deadline:
                     log.seek(0)
                     raise RuntimeError(f"Server failed to start\n{log.read()}") from None
-                time.sleep(0.05)
+                wait_utils.pause_for(0.05)
         clients = [first]
         for _ in range(4):
-            clients.append(stack.enter_context(socket.create_connection(address, timeout=10)))
+            clients.append(
+                stack.enter_context(socket.create_connection(address, timeout=wait_utils.scaled_timeout(10)))
+            )
         readers = [stack.enter_context(s.makefile("rb")) for s in clients]
         base = rss_kib(server.pid)
         start = time.monotonic()

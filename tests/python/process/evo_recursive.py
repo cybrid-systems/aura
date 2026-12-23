@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 r"""Regression for #5052: a recursive definition must be installable at runtime.
 
 Before: the recursive call's result type was inferred as Any (the callee is a
@@ -21,6 +22,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -57,7 +60,7 @@ def run(program: str, extra_env: dict[str, str] | None = None) -> subprocess.Com
             capture_output=True,
             text=True,
             env=env,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             stdin=subprocess.DEVNULL,
         )
 

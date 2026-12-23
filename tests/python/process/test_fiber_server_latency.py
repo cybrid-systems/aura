@@ -46,6 +46,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -139,7 +141,7 @@ def _run(
                     except OSError:
                         if time.time() > deadline or proc.poll() is not None:
                             raise AssertionError(f"server did not start: {err.read_text()[-500:]}") from None
-                        time.sleep(0.1)
+                        wait_utils.pause_for(0.1)
                 lat: list[float] = []
                 with socket.create_connection(("127.0.0.1", port)) as s:
                     s.settimeout(10)
@@ -195,7 +197,7 @@ def _start_webhook() -> tuple[subprocess.Popen[str], int, Path]:
 
 def _keepalive(port: int, requests: int) -> list[float]:
     lat: list[float] = []
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=wait_utils.scaled_timeout(20))
     try:
         for _ in range(requests):
             t = time.monotonic()
@@ -240,9 +242,9 @@ class TestFiberServerLatency(unittest.TestCase):
     def test_webhook_idle_and_keepalive_rss(self) -> None:
         proc, port, td = _start_webhook()
         try:
-            time.sleep(0.3)
+            wait_utils.pause_for(0.3)
             idle0 = _rss_kb(proc.pid)
-            time.sleep(2.0)
+            wait_utils.pause_for(2.0)
             idle1 = _rss_kb(proc.pid)
             # Broken: the accept loop's per-turn (range 0 256) list, never
             # collected, grew RSS ~18 MB in 2 s.

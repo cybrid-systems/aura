@@ -664,7 +664,7 @@ static void ac3434_1_production_spawn_stamps_tenant() {
           "3434 AC1: fiber assigned_tenant_id stamped from spec (no test setter)");
     // Wait for the body to finish so SchedRunner dtor is clean.
     for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     (void)aura::orch::join_agent(h, aura::orch::JoinPolicy{.primary_ms = 500, .drain_ms = 50});
     CHECK(g_orch_module_stats.spawn_tenant_required_total.load(std::memory_order_relaxed) == t0,
           "3434 AC1: explicit tenant not denied");
@@ -737,7 +737,7 @@ static void ac3434_4_soft_zero_cost() {
         CHECK(h.fiber->assigned_tenant_id() == aura::serve::kUnsetTenant,
               "3434 AC4: Soft + tenant 0 is unset sentinel (no forced MT tenant)");
     for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     (void)aura::orch::join_agent(h, aura::orch::JoinPolicy{.primary_ms = 500, .drain_ms = 50});
 }
 
@@ -761,7 +761,7 @@ static void ac3434_5_restricted_single_tenant_no_deny() {
     CHECK(g_orch_module_stats.spawn_tenant_required_total.load(std::memory_order_relaxed) == t0,
           "3434 AC5: no tenant-required deny on legacy single-tenant");
     for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     (void)aura::orch::join_agent(h, aura::orch::JoinPolicy{.primary_ms = 500, .drain_ms = 50});
     aura::core::provenance::set_multi_tenant_env_active(false);
     apply_dev_audit_defaults();
@@ -813,7 +813,7 @@ static void ac3494_restricted_mt_tenant_required() {
         CHECK(h.ok && h.fiber, "3494 AC1: Restricted+MT explicit tenant spawn ok");
         CHECK(h.fiber->assigned_tenant_id() == 7, "3494 AC1: fiber stamped from spec");
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         (void)aura::orch::join_agent(h, aura::orch::JoinPolicy{.primary_ms = 500, .drain_ms = 50});
     }
 
@@ -832,7 +832,7 @@ static void ac3494_restricted_mt_tenant_required() {
         CHECK(g_orch_module_stats.spawn_tenant_required_total.load(std::memory_order_relaxed) == t1,
               "3494 AC3: no tenant-required deny without MT");
         for (int i = 0; i < 100 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         (void)aura::orch::join_agent(h, aura::orch::JoinPolicy{.primary_ms = 500, .drain_ms = 50});
     }
 

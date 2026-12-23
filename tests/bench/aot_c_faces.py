@@ -59,6 +59,8 @@ import time
 import zlib
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 5563
 FACE_ORDER = (
@@ -730,7 +732,9 @@ def task_source(hints: list) -> str:
 
 
 def classify_file(label: str, path: Path, dest: Path, interp: str, env: dict[str, str]) -> dict:
-    _elapsed, rc, _out, err = run_cmd([interp, "--emit-c", str(path), str(dest)], timeout=30, env=env)
+    _elapsed, rc, _out, err = run_cmd(
+        [interp, "--emit-c", str(path), str(dest)], timeout=wait_utils.scaled_timeout(30), env=env
+    )
     status = "emitted" if rc == 0 and dest.is_file() else "refused"
     return {
         "kind": label,
@@ -746,7 +750,9 @@ def classify_text(
     if not source.strip():
         return {"kind": kind, "name": name, "status": "no-source", "detail": ""}
     dest_aura.write_text(source)
-    _elapsed, rc, _out, err = run_cmd([interp, "--emit-c", str(dest_aura), str(dest_c)], timeout=30, env=env)
+    _elapsed, rc, _out, err = run_cmd(
+        [interp, "--emit-c", str(dest_aura), str(dest_c)], timeout=wait_utils.scaled_timeout(30), env=env
+    )
     status = "emitted" if rc == 0 and dest_c.is_file() else "refused"
     return {"kind": kind, "name": name, "status": status, "detail": "" if status == "emitted" else first_line(err)}
 
@@ -814,7 +820,7 @@ def string_grow_check(work: Path, interp: str, env: dict[str, str], timeout: flo
 def compiler_version(path: str | None) -> str:
     if not path:
         return ""
-    proc = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=30)
+    proc = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30))
     line = (proc.stdout or proc.stderr or "").splitlines()
     return line[0].strip() if line else ""
 

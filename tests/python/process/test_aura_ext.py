@@ -16,6 +16,8 @@ import unittest
 import zlib
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -96,7 +98,7 @@ def _run(args: list[str], cwd: Path, env: dict[str, str] | None = None) -> subpr
         env=merged,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 
@@ -112,7 +114,7 @@ def _cc(src: Path, dest: Path) -> None:
         "-o",
         str(dest),
     ]
-    built = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    built = subprocess.run(cmd, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
     if built.returncode != 0:
         raise AssertionError(built.stderr)
 
@@ -145,7 +147,9 @@ class AuraExt(unittest.TestCase):
             self.assertEqual(jit.stdout, interp.stdout)
             emitted = _run([*base, "--emit-binary", "demo.aura", "demob"], work)
             self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
-            aot = subprocess.run([str(work / "demob")], capture_output=True, text=True, timeout=60)
+            aot = subprocess.run(
+                [str(work / "demob")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
             self.assertEqual(aot.stdout, interp.stdout)
             self.assertEqual(interp.stdout, f"{HELLO_ADLER}\n7\n1\n")
@@ -487,7 +491,9 @@ class AuraExt(unittest.TestCase):
                 self.assertNotIn("arity mismatch", proc.stdout + proc.stderr)
             emitted = _run([*base, "--emit-binary", "probe.aura", "probebin"], work)
             self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
-            aot = subprocess.run([str(work / "probebin")], capture_output=True, text=True, timeout=60)
+            aot = subprocess.run(
+                [str(work / "probebin")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
             self.assertEqual(aot.stdout, expected, aot.stdout)
             self.assertNotIn("TICK", aot.stdout)

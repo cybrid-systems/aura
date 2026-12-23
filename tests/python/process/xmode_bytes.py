@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -72,7 +74,7 @@ def run_aura(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         cwd=cwd,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=wait_utils.scaled_timeout(300),
         env={**os.environ, "AURA_SANDBOX": "off"},
     )
 
@@ -96,7 +98,9 @@ class BytesFaces(unittest.TestCase):
                 out_bin = work / "bytes_aot"
                 em = run_aura(["--emit-binary", str(prog), str(out_bin)], work)
                 self.assertEqual(em.returncode, 0, (em.stdout, em.stderr[-1200:]))
-                ran = subprocess.run([str(out_bin)], capture_output=True, text=True, timeout=60)
+                ran = subprocess.run(
+                    [str(out_bin)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+                )
                 self.assertEqual(ran.returncode, 0, ran.stderr[-800:])
                 outs["aot"] = ran.stdout
             got = outs["interp"]

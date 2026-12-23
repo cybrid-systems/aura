@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -60,7 +62,7 @@ def run_aura(
             env=env,
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             check=False,
         )
 
@@ -87,11 +89,11 @@ def emit_and_run(src_name: str, work: Path, out_name: str = "out") -> subprocess
         ],
         capture_output=True,
         text=True,
-        timeout=180,
+        timeout=wait_utils.scaled_timeout(180),
     )
     if compiled.returncode != 0:
         raise AssertionError(compiled.stderr[-1000:])
-    return subprocess.run([str(work / out_name)], capture_output=True, text=True, timeout=60)
+    return subprocess.run([str(work / out_name)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
 
 
 class TestAotEmitFixes(unittest.TestCase):
@@ -340,7 +342,9 @@ class TestAotEmitFixes(unittest.TestCase):
                 cwd=work,
             )
             self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
-            aot = subprocess.run([str(work / "flb")], capture_output=True, text=True, timeout=60)
+            aot = subprocess.run(
+                [str(work / "flb")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
             self.assertEqual(aot.stdout, interp.stdout)
             self.assertTrue(aot.stdout.startswith("7\n8\n3.5\n"), aot.stdout)

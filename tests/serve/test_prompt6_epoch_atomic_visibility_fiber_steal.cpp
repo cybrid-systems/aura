@@ -137,13 +137,13 @@ static void run_matrix(CompilerService& cs) {
     std::thread invalidate_worker([&] {
         for (int i = 0; i < 6; ++i) {
             cs.public_invalidate_function("mk-adder");
-            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            ::aura::test::pause_for(std::chrono::milliseconds(3));
         }
     });
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
     while (done.load() < k_fibers && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     sched.stop();
     io.join();

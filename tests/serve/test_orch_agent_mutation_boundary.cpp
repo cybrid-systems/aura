@@ -93,7 +93,7 @@ static void ac1_soft_boundary_visibility() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!checked.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(checked.load(), "body ran");
@@ -130,7 +130,7 @@ static void ac2_pure_reasoning_zero_cost() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!checked.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(checked.load(), "pure body ran");
@@ -177,7 +177,7 @@ static void ac3_nested_no_leak() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!checked.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(checked.load(), "nested probe ran");
@@ -234,7 +234,7 @@ static void ac4085_soft_boundary_real_write_takes_workspace() {
         phase.store(1);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (phase.load() == 1 && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
     };
 
     AgentSpec waiter;
@@ -256,7 +256,7 @@ static void ac4085_soft_boundary_real_write_takes_workspace() {
 
     const auto arm_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (phase.load() == 0 && std::chrono::steady_clock::now() < arm_deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
 
     auto w = spawn_agent_with_mailbox(sched, std::move(waiter));
     CHECK(w.ok, "4085: waiter spawn");
@@ -267,7 +267,7 @@ static void ac4085_soft_boundary_real_write_takes_workspace() {
         waiters = metrics->workspace_mtx_waiters_now.load(std::memory_order_relaxed);
         if (phase.load() == 1 && waiters > 0)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     waiters_seen.store(waiters);
     held_seen.store(aura_process_mutation_boundary_held_count());
@@ -290,7 +290,7 @@ static void ac4085_soft_boundary_real_write_takes_workspace() {
     phase.store(2);
     const auto join_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (waiter_got.load() == 0 && std::chrono::steady_clock::now() < join_deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     sched.stop();
     io.join();
 
@@ -444,7 +444,7 @@ static void ac4721_soft_window_mailbox_usable() {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (flag.load(std::memory_order_acquire) == 0 &&
                std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         return flag.load(std::memory_order_acquire) != 0;
     };
 
@@ -473,7 +473,7 @@ static void ac4721_soft_window_mailbox_usable() {
     const auto join_dl = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (recv_wait.load(std::memory_order_acquire) == -1 &&
            std::chrono::steady_clock::now() < join_dl)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
 
     CHECK(soft_depth.load(std::memory_order_acquire) > 0,
           "4721: body enters with the soft window live (depth>0)");

@@ -17,6 +17,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -57,7 +59,7 @@ class ForkEvoLog(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env_for(log),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
             self.assertTrue(log.is_file(), r.stdout + r.stderr)

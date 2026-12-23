@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -35,7 +37,9 @@ def _run(argv, env_extra, cwd):
     env["AURA_SANDBOX"] = "off"
     env.pop("AURA_PIPELINE_STRICT", None)
     env.update(env_extra)
-    return subprocess.run([str(AURA_BIN), *argv], capture_output=True, text=True, env=env, cwd=cwd, timeout=60)
+    return subprocess.run(
+        [str(AURA_BIN), *argv], capture_output=True, text=True, env=env, cwd=cwd, timeout=wait_utils.scaled_timeout(60)
+    )
 
 
 class TestRelativeRequire4918(unittest.TestCase):

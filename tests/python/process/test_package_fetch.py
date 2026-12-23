@@ -22,6 +22,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -224,7 +226,7 @@ class PackageFetch(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
 
     def test_empty_cache_fetches_two_packages_and_vendor_runs_offline(self) -> None:
@@ -417,7 +419,7 @@ except BlockingIOError:
 os.ftruncate(fd, 0)
 os.write(fd, str(os.getpid()).encode() + b"\n")
 print("ready", flush=True)
-time.sleep(120)
+wait_utils.pause_for(120)
 """
 
 
@@ -491,7 +493,7 @@ class PackageCacheAdmin(unittest.TestCase):
             return
         if holder.poll() is None:
             holder.kill()
-            holder.wait(timeout=5)
+            holder.wait(timeout=wait_utils.scaled_timeout(5))
         if holder.stdout is not None:
             holder.stdout.close()
         if holder.stderr is not None:
@@ -582,11 +584,11 @@ class PackageCacheAdmin(unittest.TestCase):
         finished: list[tuple[int, str, str, int]] = []
         try:
             for index, proc in enumerate(procs):
-                stdout, stderr = proc.communicate(timeout=90)
+                stdout, stderr = proc.communicate(timeout=wait_utils.scaled_timeout(90))
                 finished.append((index, stdout, stderr, proc.returncode))
         finally:
             stop.set()
-            thread.join(timeout=2)
+            thread.join(timeout=wait_utils.scaled_timeout(2))
             for proc in procs:
                 if proc.poll() is None:
                     proc.kill()
@@ -624,7 +626,7 @@ class PackageCacheAdmin(unittest.TestCase):
         ]
         outputs: list[tuple[str, str, int]] = []
         for proc in procs:
-            stdout, stderr = proc.communicate(timeout=90)
+            stdout, stderr = proc.communicate(timeout=wait_utils.scaled_timeout(90))
             outputs.append((stdout, stderr, proc.returncode))
         for stdout, stderr, code in outputs:
             self.assertEqual(code, 0, stdout + stderr)
@@ -723,13 +725,13 @@ class PackageCacheAdmin(unittest.TestCase):
         assert self.holder.stdout is not None
         ready = self.holder.stdout.readline().strip()
         self.assertEqual(ready, "ready", self.holder.stderr.read() if self.holder.poll() else ready)
-        busy = self.aura(project, "add", "greeter", timeout=40)
+        busy = self.aura(project, "add", "greeter", timeout=wait_utils.scaled_timeout(40))
         self.assertNotEqual(busy.returncode, 0, busy.stdout + busy.stderr)
         self.assertIn("lock busy", busy.stderr)
         self.assertIn(str(self.holder.pid), busy.stderr)
         holder_pid = self.holder.pid
         os.kill(holder_pid, signal.SIGKILL)
-        self.holder.wait(timeout=5)
+        self.holder.wait(timeout=wait_utils.scaled_timeout(5))
         self.stop_holder()
         self.ok(project, "add", "greeter")
         text = (project / "aura.lock").read_text()

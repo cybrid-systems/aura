@@ -174,7 +174,7 @@ bool test_scheduler_fiber_yield_concurrent() {
                            .count();
         if (elapsed > 30000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();

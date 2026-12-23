@@ -9,9 +9,10 @@ import os
 import shutil
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 RESOLVE = ROOT / "scripts" / "tools" / "resolve_git_sha.sh"
@@ -149,7 +150,7 @@ class BuildInfoHeader(unittest.TestCase):
             _git(repo, "add", "seed.txt")
             _git(repo, "commit", "-q", "-m", "c2")
             second = _git(repo, "rev-parse", "HEAD")
-            time.sleep(0.01)
+            wait_utils.pause_for(0.01)
             r = _generate(repo, header)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(_header_sha(header), second)
@@ -276,7 +277,7 @@ class BuildInfoHeader(unittest.TestCase):
             self.assertEqual(sha, second)
             self.assertNotEqual(obj.stat().st_mtime_ns, obj_mtime)
             obj_mtime = obj.stat().st_mtime_ns
-            time.sleep(0.01)
+            wait_utils.pause_for(0.01)
             sha, obj = build_and_run()
             self.assertEqual(sha, second)
             self.assertEqual(obj.stat().st_mtime_ns, obj_mtime)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """
 Aura Agent 变异循环 (Mutation Loop)
 
@@ -39,6 +40,8 @@ from pathlib import Path
 
 from _aura_harness import AURA_BIN as AURA
 from _aura_harness import ROOT, B, C, G, N, R, Y
+
+import wait_utils
 
 BENCH = ROOT / "tests" / "benchmark.py"
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -183,7 +186,7 @@ def benchmark_check() -> bool:
         [sys.executable, str(BENCH), "--check"],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
     return result.returncode == 0
 
@@ -194,7 +197,7 @@ def benchmark_update():
         [sys.executable, str(BENCH), "--update"],
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 

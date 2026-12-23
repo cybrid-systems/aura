@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -61,7 +63,7 @@ def _run_short_soak(env_extra: dict[str, str] | None = None):
         "--output",
         str(outdir),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120)
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120))
     return proc, outdir
 
 
@@ -126,7 +128,9 @@ class MixedSoakGate(unittest.TestCase):
         env["AURA_PIPELINE_STRICT"] = "0"
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
-            proc = subprocess.run([str(AURA_BIN), path], capture_output=True, text=True, env=env, timeout=120)
+            proc = subprocess.run(
+                [str(AURA_BIN), path], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+            )
         finally:
             os.unlink(path)
         self.assertEqual(proc.returncode, 0, proc.stderr[-1500:])

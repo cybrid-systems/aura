@@ -92,7 +92,7 @@ int run_test_structural_metadata_lock_order() {
 
         std::thread t1(worker, a, 1);
         std::thread t2(worker, b, 2);
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         t1.join();
         t2.join();
@@ -135,7 +135,7 @@ int run_test_structural_metadata_lock_order() {
             }
         });
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         structural.join();
         metadata.join();

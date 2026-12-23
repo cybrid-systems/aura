@@ -262,14 +262,14 @@ static void ac6183_peer_hold_is_not_panic_residual() {
         peer_ok.store(static_cast<bool>(g) && ok, std::memory_order_release);
         peer_entered.store(1, std::memory_order_release);
         while (!release_peer.load(std::memory_order_acquire))
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         if (g.has_value())
             g.value().reset();
     });
     const auto peer_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (peer_entered.load(std::memory_order_acquire) == 0 &&
            std::chrono::steady_clock::now() < peer_deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(peer_entered.load(std::memory_order_acquire) == 1, "#6183: peer Guard entered");
     CHECK(peer_ok.load(std::memory_order_acquire),
           std::format("#6183: peer Guard acquired ({})", peer_err));

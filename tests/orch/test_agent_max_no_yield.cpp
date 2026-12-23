@@ -200,7 +200,7 @@ int run_test_agent_max_no_yield() {
         auto h = spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok, "AC3: spawn ok");
         // Let body enter poll loop.
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
         if (h.fiber)
             h.fiber->request_cancel();
         auto jr = join_agent(h, std::optional<std::uint64_t>{2000});
@@ -357,7 +357,7 @@ int run_test_agent_max_no_yield() {
             // that — so the test is just that the spawn applied the default
             // and the body completes.
             for (int i = 0; i < 100; ++i) {
-                std::this_thread::sleep_for(std::chrono::microseconds(100));
+                ::aura::test::pause_for(std::chrono::microseconds(100));
             }
             done.store(true, std::memory_order_relaxed);
         };

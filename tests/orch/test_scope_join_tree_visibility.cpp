@@ -552,7 +552,7 @@ __PREFIX__
         // window (3 IO ticks) before spawning anything else.
         const auto warm = idle_run();
         std::println("  #4726 warm -> {}", warm);
-        std::this_thread::sleep_for(std::chrono::milliseconds(3600));
+        ::aura::test::pause_for(std::chrono::milliseconds(3600));
         const auto after_idle = idle_run();
         std::println("  #4726 after idle gap -> {}", after_idle);
         CHECK(warm == "ok:dddddd", "4726 AC2: waiters run before the idle gap");

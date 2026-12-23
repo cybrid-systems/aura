@@ -474,7 +474,7 @@ int run_subtree_counter() {
             }
         });
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        ::aura::test::pause_for(std::chrono::milliseconds(80));
         stop.store(true, std::memory_order_relaxed);
         for (auto& t : thr)
             t.join();

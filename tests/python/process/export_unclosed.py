@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -38,7 +40,7 @@ def _run(source: str, *, load: bool) -> subprocess.CompletedProcess[str]:
     env["AURA_PATH"] = str(ROOT / "lib")
     cmd = [str(AURA_BIN), "--load", path] if load else [str(AURA_BIN), path]
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60)
+        return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60))
     finally:
         os.unlink(path)
 

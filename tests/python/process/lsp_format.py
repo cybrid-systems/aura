@@ -19,6 +19,8 @@ from urllib.parse import quote
 
 from lsp_protocol import Client, env
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA = ROOT / "build" / "aura"
 
@@ -87,7 +89,9 @@ def apply_edits(text: str, edits: list[dict]) -> str:
 
 
 def run_file(path: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(AURA), str(path)], capture_output=True, text=True, env=env(), timeout=60)
+    return subprocess.run(
+        [str(AURA), str(path)], capture_output=True, text=True, env=env(), timeout=wait_utils.scaled_timeout(60)
+    )
 
 
 class FmtClient(Client):
@@ -163,7 +167,7 @@ class LspFormat5263(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env(),
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(cli.returncode, 0, cli.stderr)
             self.assertEqual(path.read_text(encoding="utf-8"), applied)
@@ -178,7 +182,7 @@ class LspFormat5263(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(cli.returncode, 0, cli.stderr)
         expected = cli.stdout

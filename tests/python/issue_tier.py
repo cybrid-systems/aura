@@ -22,6 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import wait_utils
+
 # Issue #1932: lives under tests/python/
 # parents[0]=tests/python's parent=tests, parents[1]=repo root
 _SCRIPT_DIR = Path(__file__).resolve().parent  # tests/python
@@ -80,7 +82,7 @@ def _git_diff_names(root: Path) -> list[str]:
                 capture_output=True,
                 text=True,
                 cwd=root,
-                timeout=30,
+                timeout=wait_utils.scaled_timeout(30),
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired):

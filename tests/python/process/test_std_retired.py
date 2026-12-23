@@ -13,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -112,7 +114,7 @@ class StdRetired(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
 
     def test_synthesize_holds_the_merged_surface(self) -> None:
@@ -201,7 +203,14 @@ class StdRetired(unittest.TestCase):
         )
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
-        r = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [str(AURA_BIN), "run"],
+            cwd=str(proj),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(60),
+        )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.strip().endswith("#t#t"), r.stdout)
         self.assertNotIn("is leaving", r.stderr)
@@ -235,7 +244,14 @@ class StdRetired(unittest.TestCase):
         (proj / "main.aura").write_text('(require "aura-kir/kir-sched" all:)\n(display "kir-ok")\n', encoding="utf-8")
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
-        r = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [str(AURA_BIN), "run"],
+            cwd=str(proj),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(60),
+        )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.strip().endswith("kir-ok"), r.stdout)
         self.assertNotIn("is leaving", r.stderr)
@@ -259,7 +275,14 @@ class StdRetired(unittest.TestCase):
         )
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
-        r = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [str(AURA_BIN), "run"],
+            cwd=str(proj),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(60),
+        )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.strip().endswith("mcp-client"), r.stdout)
         self.assertIn('capabilities = ["exec", "io-write"]', (proj / "aura.lock").read_text(encoding="utf-8"))
@@ -314,7 +337,7 @@ class StdRetired(unittest.TestCase):
             env=flag_env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertNotEqual(flagged.returncode, 0, flagged.stderr)
         self.assertIn("is leaving", flagged.stdout + flagged.stderr)
@@ -360,7 +383,7 @@ class StdRetired(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(report.returncode, 1, report.stderr)
         self.assertRegex(report.stdout, r"main\.aura:\d+:\d+: std/pso -> aura-evo-algos/pso")
@@ -374,7 +397,7 @@ class StdRetired(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(wrote.returncode, 0, wrote.stderr)
         text = (proj / "main.aura").read_text(encoding="utf-8")
@@ -392,7 +415,14 @@ class StdRetired(unittest.TestCase):
         self.assertIn("/lib/contrib/aura-evo-algos", toml.replace("\\", "/"))
         self.assertNotIn("version = ", toml)
 
-        ran = subprocess.run([str(AURA_BIN), "run"], cwd=str(proj), env=env, capture_output=True, text=True, timeout=90)
+        ran = subprocess.run(
+            [str(AURA_BIN), "run"],
+            cwd=str(proj),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(90),
+        )
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertTrue(ran.stdout.strip().endswith("#t#t"), ran.stdout)
         self.assertNotIn("is leaving", ran.stderr)
@@ -405,7 +435,7 @@ class StdRetired(unittest.TestCase):
             env=env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertNotIn("std/pso ->", again.stdout)
@@ -427,7 +457,7 @@ class StdRetired(unittest.TestCase):
             env=keep_env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(kept_write.returncode, 0, kept_write.stderr)
         self.assertEqual((kept / "aura.toml").read_text(encoding="utf-8"), original_toml)
@@ -456,7 +486,7 @@ class StdRetired(unittest.TestCase):
             env=index_env,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(indexed_write.returncode, 0, indexed_write.stderr)
         indexed_toml = (indexed / "aura.toml").read_text(encoding="utf-8")
@@ -470,7 +500,9 @@ class StdRetired(unittest.TestCase):
         self.assertIn("AURA_STD_LEAVING=deny", doc)
         self.assertIn("--deny-std-leaving", doc)
         script = ROOT / "scripts" / "coverage" / "checks" / "check_domain_misc.py"
-        clean = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=30)
+        clean = subprocess.run(
+            [sys.executable, str(script)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+        )
         self.assertEqual(clean.returncode, 0, clean.stderr)
 
         hh_src = (ROOT / "src" / "compiler" / "std_retired.hh").read_text(encoding="utf-8")
@@ -488,7 +520,7 @@ class StdRetired(unittest.TestCase):
             [sys.executable, str(script), "--hh", str(fixture_hh), "--doc", str(fixture_doc)],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=wait_utils.scaled_timeout(30),
         )
         self.assertNotEqual(due.returncode, 0, due.stdout)
         self.assertIn("std/pso removed_in 0.3.9 is due (current 0.3.13); delete the forward", due.stderr)

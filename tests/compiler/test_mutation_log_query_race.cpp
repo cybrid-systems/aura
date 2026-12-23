@@ -100,7 +100,7 @@ bool test_ac1_concurrent_no_ub() {
                    std::ref(max_size));
     std::thread tb(thread_mutate_loop, std::ref(cs), std::ref(done), std::ref(mutation_count));
 
-    std::this_thread::sleep_for(3s);
+    ::aura::test::pause_for(3s);
     done.store(true, std::memory_order_release);
 
     ta.join();
@@ -171,7 +171,7 @@ bool test_ac3_multi_query_no_deadlock() {
         threads.emplace_back(query_worker);
     }
 
-    std::this_thread::sleep_for(2s);
+    ::aura::test::pause_for(2s);
     done.store(true, std::memory_order_release);
 
     for (auto& t : threads)

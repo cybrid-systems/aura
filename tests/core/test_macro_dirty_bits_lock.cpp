@@ -129,7 +129,7 @@ int run_test_macro_dirty_bits_lock() {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

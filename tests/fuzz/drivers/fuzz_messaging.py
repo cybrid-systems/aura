@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Inter-Agent Messaging Stress Fuzz — test send/recv across sessions.
 
 Strategy:
@@ -16,6 +17,8 @@ Usage:
 import sys as _sys
 from pathlib import Path as _Path
 
+import wait_utils
+
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
     _sys.path.insert(0, str(_FUZZ))
@@ -25,7 +28,6 @@ import datetime
 import random
 import subprocess
 import sys
-import time
 
 from common import AURA_BIN as _AURA_BIN  # noqa: E402
 from common import REPO as _REPO
@@ -63,7 +65,7 @@ def send(proc, cmd):
             return None
         proc.stdin.write(cmd + "\n")
         proc.stdin.flush()
-        time.sleep(0.005)
+        wait_utils.pause_for(0.005)
         line = proc.stdout.readline()
     except (BrokenPipeError, OSError):
         return None
@@ -80,7 +82,7 @@ def run_session():
         stderr=subprocess.PIPE,
         text=True,
     )
-    time.sleep(0.15)
+    wait_utils.pause_for(0.15)
 
     stats = {"ok": 0, "error": 0, "crash": 0}
 
@@ -95,7 +97,7 @@ def run_session():
         elif resp is None:
             stats["crash"] += 1
             break
-        time.sleep(0.03)
+        wait_utils.pause_for(0.03)
 
     if stats["crash"]:
         with contextlib.suppress(Exception):
@@ -114,7 +116,7 @@ def run_session():
                 if resp is None:
                     stats["crash"] += 1
                     break
-                time.sleep(0.01)
+                wait_utils.pause_for(0.01)
                 resp = send(proc, "(display (my-id))")
                 if resp is None:
                     stats["crash"] += 1
@@ -137,7 +139,7 @@ def run_session():
             if resp is None:
                 stats["crash"] += 1
                 break
-            time.sleep(0.01)
+            wait_utils.pause_for(0.01)
 
             # Send message
             resp = send(proc, f'(display (send "{dst}" "{msg}"))')
@@ -156,7 +158,7 @@ def run_session():
             if resp is None:
                 stats["crash"] += 1
                 break
-            time.sleep(0.01)
+            wait_utils.pause_for(0.01)
 
             # Try to recv (with short timeout)
             resp = send(proc, "(display (recv 50))")
@@ -176,7 +178,7 @@ def run_session():
 
     try:
         proc.kill()
-        proc.wait(timeout=3)
+        proc.wait(timeout=wait_utils.scaled_timeout(3))
     except Exception:
         pass
     return stats

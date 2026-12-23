@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -80,7 +82,7 @@ _FLOATS_OUT = "1\n32\n1\n6\n1\n-1\n-1\n1\n12\n1\n3\n-1\n0\n"
 def _cc(dest: Path) -> None:
     cmd = ["gcc", "-shared", "-fPIC", "-O2", "-I", str(ROOT / "include")]
     cmd += [str(ROOT / "examples" / "aura-ext" / "demo.c"), "-o", str(dest)]
-    built = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    built = subprocess.run(cmd, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
     if built.returncode != 0:
         raise AssertionError(built.stderr)
 
@@ -88,7 +90,9 @@ def _cc(dest: Path) -> None:
 def _run(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.pop("AURA_PKG_INDEX", None)
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 class ExtBytes(unittest.TestCase):
@@ -113,7 +117,9 @@ class ExtBytes(unittest.TestCase):
             self.assertEqual(jit.stdout, _THREE_OUT)
             emitted = _run([*base, "--emit-binary", "case.aura", "caseb"], work)
             self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
-            aot = subprocess.run([str(work / "caseb")], capture_output=True, text=True, timeout=60)
+            aot = subprocess.run(
+                [str(work / "caseb")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
             self.assertEqual(aot.stdout, _THREE_OUT)
 
@@ -153,7 +159,9 @@ class ExtBytes(unittest.TestCase):
             self.assertEqual(jit.stdout, _FLOATS_OUT)
             emitted = _run([*base, "--emit-binary", "case.aura", "caseb"], work)
             self.assertEqual(emitted.returncode, 0, emitted.stdout + emitted.stderr[-800:])
-            aot = subprocess.run([str(work / "caseb")], capture_output=True, text=True, timeout=60)
+            aot = subprocess.run(
+                [str(work / "caseb")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual(aot.returncode, 0, aot.stdout + aot.stderr[-800:])
             self.assertEqual(aot.stdout, _FLOATS_OUT)
 

@@ -131,7 +131,7 @@ static void run_matrix(CompilerService& cs) {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (done.load() < 8 && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     sched.stop();
     io.join();

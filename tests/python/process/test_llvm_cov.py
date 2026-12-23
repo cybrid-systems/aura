@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -86,7 +88,7 @@ class LlvmCov1933(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("coverage", r.stdout.lower() + r.stderr.lower())

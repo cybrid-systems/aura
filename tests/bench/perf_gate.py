@@ -18,6 +18,8 @@ import pause_bench as pause
 from heartbeat_bench import measure_heartbeat
 from perf_micro import measure_micro
 
+import wait_utils
+
 PAUSE_KEYS = ("p99_to_ref", "max_to_ref", "pause_fraction")
 REQUEST_KEYS = ("request_p99_pause_to_ref", "collections_per_request")
 METERED_KEYS = ("s2.metered_p99_ms", "s2.gc_cpu_overrun_windows", "s2.lbo_cpu_ratio")
@@ -200,7 +202,7 @@ def measure_adaptive():
             [pause.AURA, "--quiet", "--preset", "dev", str(bench_dir / script)],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         if proc.returncode != 0:

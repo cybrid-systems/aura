@@ -28,6 +28,8 @@ import threading
 import time
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 AURA = Path(os.environ.get("AURA_BIN") or ROOT / "build" / "aura")
 TEST_PMR = ROOT / "build" / "test_pmr_alloc_fiber_safe"
@@ -80,10 +82,10 @@ def bench_module64() -> dict:
         main_path.write_text(main, encoding="utf-8")
         # Warm the content-addressed module cache once before measurement so
         # the median reflects hot-start, not a cold disk fill.
-        _run_child([str(AURA), str(main_path)], timeout=120)
+        _run_child([str(AURA), str(main_path)], timeout=wait_utils.scaled_timeout(120))
         runs: list[dict] = []
         for _ in range(3):
-            rc, out, err, wall, rss_kb = _run_child([str(AURA), str(main_path)], timeout=120)
+            rc, out, err, wall, rss_kb = _run_child([str(AURA), str(main_path)], timeout=wait_utils.scaled_timeout(120))
             gc_match = re.search(r"gc-pause-count=(\d+)", out)
             gc_count = int(gc_match.group(1)) if gc_match else -1
             runs.append(
@@ -112,7 +114,7 @@ def bench_module64() -> dict:
 def bench_steady_1000() -> dict:
     if not TEST_PMR.is_file():
         return {"ok": False, "error": f"missing {TEST_PMR} (build test_pmr_alloc_fiber_safe)"}
-    rc, out, err, wall, rss_kb = _run_child([str(TEST_PMR)], timeout=300)
+    rc, out, err, wall, rss_kb = _run_child([str(TEST_PMR)], timeout=wait_utils.scaled_timeout(300))
     delta_match = re.search(r"6113: FlatAST 1000-round dense-edit rss_delta_kb=(-?\d+)", out)
     epoch_match = re.search(r"6113: module epoch 1000 revisions created=(\d+) released=(\d+)", out)
     summary_match = re.search(r"=== #2651/#2997: (\d+) passed, (\d+) failed ===", out)
@@ -167,7 +169,9 @@ def bench_rebind_1000() -> dict:
     with tempfile.TemporaryDirectory(prefix="aura-memory-rebind-") as td:
         path = Path(td) / "rebind.aura"
         path.write_text(script, encoding="utf-8")
-        rc, out, err, wall, rss_kb = _run_child([str(AURA), "--preset", "dev", str(path)], timeout=180)
+        rc, out, err, wall, rss_kb = _run_child(
+            [str(AURA), "--preset", "dev", str(path)], timeout=wait_utils.scaled_timeout(180)
+        )
         match = re.search(r"rebind-ms=(\d+)", out)
         ok = rc == 0 and match is not None
         return {
@@ -184,7 +188,7 @@ def bench_rebind_1000() -> dict:
 def bench_chaos() -> dict:
     if not TEST_HEAP.is_file():
         return {"ok": False, "error": f"missing {TEST_HEAP} (build test_region_heap_alloc)"}
-    rc, out, err, wall, rss_kb = _run_child([str(TEST_HEAP)], timeout=120)
+    rc, out, err, wall, rss_kb = _run_child([str(TEST_HEAP)], timeout=wait_utils.scaled_timeout(120))
     chaos_ok = "PASS: chaos" in out and "PASS: StartupBumpArena" in out
     return {
         "ok": rc == 0 and chaos_ok,

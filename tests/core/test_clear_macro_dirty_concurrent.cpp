@@ -128,7 +128,7 @@ int run_test_clear_macro_dirty_concurrent() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();
@@ -179,7 +179,7 @@ int run_test_clear_macro_dirty_concurrent() {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

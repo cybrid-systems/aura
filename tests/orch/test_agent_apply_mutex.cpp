@@ -82,12 +82,12 @@ template <class F> bool finished_while_mutex_held(std::mutex& mu, int hold_ms, F
     std::thread holder([&] {
         std::scoped_lock<std::mutex> lock(mu);
         holding.store(1, std::memory_order_release);
-        std::this_thread::sleep_for(std::chrono::milliseconds(hold_ms));
+        ::aura::test::pause_for(std::chrono::milliseconds(hold_ms));
         finished_while_held.store(done.load(std::memory_order_acquire), std::memory_order_release);
     });
     const auto arm = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (holding.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < arm) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     body();
     done.store(1, std::memory_order_release);
@@ -112,7 +112,7 @@ bool finished_while_region_held(Ev& ev, std::uint64_t key, int hold_ms, F&& body
                 const auto deadline =
                     std::chrono::steady_clock::now() + std::chrono::milliseconds(hold_ms);
                 while (std::chrono::steady_clock::now() < deadline)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    ::aura::test::pause_for(::aura::test::kPoll5ms);
                 finished_while_held.store(done.load(std::memory_order_acquire),
                                           std::memory_order_release);
             },
@@ -120,7 +120,7 @@ bool finished_while_region_held(Ev& ev, std::uint64_t key, int hold_ms, F&& body
     });
     const auto arm = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (holding.load(std::memory_order_acquire) == 0 && std::chrono::steady_clock::now() < arm) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     body();
     done.store(1, std::memory_order_release);
@@ -142,7 +142,7 @@ void hold_apply_mu(std::mutex& mu, int hold_ms, std::atomic<int>* inflight = nul
         while (now > seen && !peak->compare_exchange_weak(seen, now, std::memory_order_relaxed)) {
         }
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(hold_ms));
+    ::aura::test::pause_for(std::chrono::milliseconds(hold_ms));
     if (inflight != nullptr)
         inflight->fetch_sub(1, std::memory_order_acq_rel);
 }
@@ -690,7 +690,7 @@ int run_test_agent_apply_mutex() {
             while (now > prev &&
                    !max_in.compare_exchange_weak(prev, now, std::memory_order_relaxed)) {
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(80));
+            ::aura::test::pause_for(std::chrono::milliseconds(80));
             in_apply.fetch_sub(1, std::memory_order_acq_rel);
         };
         auto on_lock = [&](std::uint64_t) { locks.fetch_add(1, std::memory_order_relaxed); };
@@ -711,7 +711,7 @@ int run_test_agent_apply_mutex() {
             while (now > prev &&
                    !max2.compare_exchange_weak(prev, now, std::memory_order_relaxed)) {
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(80));
+            ::aura::test::pause_for(std::chrono::milliseconds(80));
             in2.fetch_sub(1, std::memory_order_acq_rel);
         };
         auto on_lock2 = [&](std::uint64_t) { locks2.fetch_add(1, std::memory_order_relaxed); };
@@ -953,7 +953,7 @@ int run_test_agent_apply_mutex() {
         // orch_sched from earlier spawn-agent may still be in run(). Wait
         // for its idle-stop so this block owns the only scheduler.
         for (int i = 0; i < 50 && aura::serve::g_scheduler != nullptr; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            ::aura::test::pause_for(::aura::test::kSettlePause100ms);
 
         struct OwnedRun {
             Scheduler sched;
@@ -979,7 +979,7 @@ int run_test_agent_apply_mutex() {
             owned.start();
             live = &owned.sched;
             for (int i = 0; i < 100 && aura::serve::g_scheduler != live; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
         CHECK(live != nullptr && aura::serve::g_scheduler == live,
               "4424: one scheduler is published");
@@ -987,7 +987,7 @@ int run_test_agent_apply_mutex() {
         if (live != nullptr && aura::serve::g_scheduler == live) {
             Scheduler nested(1);
             std::thread nested_io([&nested] { nested.run(); });
-            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            ::aura::test::pause_for(std::chrono::milliseconds(40));
             CHECK(aura::serve::g_scheduler == live,
                   "4424: nested Scheduler::run does not replace g_scheduler");
             nested.stop();
@@ -1054,11 +1054,11 @@ int run_test_agent_apply_mutex() {
             std::atomic<int> swapped{0};
             std::thread sampler([&] {
                 while (phase.load(std::memory_order_acquire) == 0)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 while (phase.load(std::memory_order_acquire) == 1) {
                     if (aura::serve::g_scheduler != live)
                         swapped.store(1, std::memory_order_relaxed);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 }
             });
             const auto jr = Fiber::join(agent, std::optional<std::uint64_t>{15000});

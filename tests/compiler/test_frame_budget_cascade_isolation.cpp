@@ -163,7 +163,7 @@ int run_test_frame_budget_cascade_isolation() {
                 cs.public_mark_define_dirty("noise-b");
             }
             // Small hold to simulate present work.
-            std::this_thread::sleep_for(std::chrono::microseconds(50));
+            ::aura::test::pause_for(std::chrono::microseconds(50));
             cs.evaluator().exit_render_hotpath();
             cs.public_flush_frame_budget_deferred();
         }

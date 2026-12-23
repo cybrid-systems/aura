@@ -116,7 +116,7 @@ int run_test_mailbox_bp_admit_default() {
         ::aura::config::test_setenv("AURA_ORCH_BP_ADMIT_THRESHOLD", "1", 1);
         ::aura::config::test_setenv("AURA_ORCH_BP_WINDOW_MS", "5", 1);
         aura::orch::note_mailbox_bp_recent_event();
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         Scheduler sched(1);
         SchedRunner runner(sched);
         AgentSpec s;

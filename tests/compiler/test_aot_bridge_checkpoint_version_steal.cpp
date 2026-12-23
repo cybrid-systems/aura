@@ -155,7 +155,7 @@ static void run_matrix(CompilerService& cs) {
     std::thread reload_worker([&] {
         for (int i = 0; i < 15; ++i) {
             (void)aura_reload_aot_module("/tmp/aura_653_stress.so", static_cast<std::uint64_t>(i));
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
     });
     for (int f = 0; f < k_fibers; ++f) {
@@ -181,7 +181,7 @@ static void run_matrix(CompilerService& cs) {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
     while (done.load() < k_fibers && std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     sched.stop();
     io.join();

@@ -17,6 +17,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -61,7 +63,7 @@ class TestDefineScale(unittest.TestCase):
         lines.append("(set! rebound (+ rebound 1))")
         lines.append("(display (read-rebound))")
         lines.append("(newline)")
-        proc, _wall = _run("\n".join(lines) + "\n", load=True, timeout=60)
+        proc, _wall = _run("\n".join(lines) + "\n", load=True, timeout=wait_utils.scaled_timeout(60))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), "10000")
 
@@ -75,8 +77,8 @@ class TestDefineScale(unittest.TestCase):
             return "\n".join(lines) + "\n"
 
         small_n, large_n = 20000, 50000
-        small, t_small = _best(program(small_n), load=True, timeout=60)
-        large, t_large = _best(program(large_n), load=True, timeout=90)
+        small, t_small = _best(program(small_n), load=True, timeout=wait_utils.scaled_timeout(60))
+        large, t_large = _best(program(large_n), load=True, timeout=wait_utils.scaled_timeout(90))
         self.assertEqual(small.returncode, 0, small.stderr)
         self.assertEqual(large.returncode, 0, large.stderr)
         self.assertEqual(small.stdout.strip(), f"0 {small_n // 2} {small_n - 1}")
@@ -94,8 +96,8 @@ class TestDefineScale(unittest.TestCase):
         lines.append(f"(display (f{n - 1} 1))")
         lines.append("(newline)")
         source = "\n".join(lines) + "\n"
-        loaded, t_load = _best(source, load=True, timeout=60)
-        filed, t_file = _best(source, load=False, timeout=60)
+        loaded, t_load = _best(source, load=True, timeout=wait_utils.scaled_timeout(60))
+        filed, t_file = _best(source, load=False, timeout=wait_utils.scaled_timeout(60))
         self.assertEqual(loaded.returncode, 0, loaded.stderr)
         self.assertEqual(filed.returncode, 0, filed.stderr)
         self.assertEqual(loaded.stdout, filed.stdout)

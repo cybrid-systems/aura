@@ -12,11 +12,12 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 import pexpect
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -40,7 +41,7 @@ def run_repl(stdin: str, cwd: str | None = None) -> subprocess.CompletedProcess[
         text=True,
         env=env(),
         cwd=cwd,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 
@@ -85,7 +86,14 @@ class Propose(unittest.TestCase):
         self.assertEqual(defined[-1], "(define guess 0)", r.stdout)
 
     def test_ctrl_c_during_the_candidate_rolls_back(self) -> None:
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8", codec_errors="replace")
+        child = pexpect.spawn(
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(30),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
+        )
         try:
             child.expect(r"> ")
             child.sendline('(set-code "(define guess 0)")')
@@ -93,7 +101,7 @@ class Propose(unittest.TestCase):
             child.sendline(":fuel 100000000")
             child.expect(r"> ")
             child.sendline(':propose guess "(define guess (let loop ((i 0)) (loop i)))"')
-            time.sleep(1.0)
+            wait_utils.pause_for(1.0)
             child.kill(signal.SIGINT)
             child.expect("ROLLBACK")
             child.expect(r"> ")
@@ -112,7 +120,14 @@ class Propose(unittest.TestCase):
         self.assertEqual(last.get("wrote"), '("guess")', last)
 
     def test_focus_prompt_counts_a_decision(self) -> None:
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8", codec_errors="replace")
+        child = pexpect.spawn(
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(30),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
+        )
         try:
             child.expect(r"> ")
             child.sendline(":focus guess")

@@ -143,7 +143,7 @@ int run_test_region_dense_atomic() {
                 reads.load(std::memory_order_relaxed) > 0 &&
                 hits.load(std::memory_order_relaxed) > 0)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
@@ -191,7 +191,7 @@ int run_test_region_dense_atomic() {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

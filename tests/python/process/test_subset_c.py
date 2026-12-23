@@ -33,6 +33,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "subset_c"))
 
@@ -220,9 +222,9 @@ class TestSubsetC(unittest.TestCase):
         exe = self.work / "regions" / "cap"
         r = sh([self.cc, *h.CFLAGS, str(c_path), str(drv), "-o", str(exe)], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stderr)
-        fits = subprocess.run([str(exe), "4"], capture_output=True, text=True, timeout=60)
+        fits = subprocess.run([str(exe), "4"], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
         self.assertEqual((fits.returncode, fits.stdout.strip()), (0, "4"))  # 4 x 16-byte Acc in 64 bytes
-        over = subprocess.run([str(exe), "5"], capture_output=True, text=True, timeout=60)
+        over = subprocess.run([str(exe), "5"], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
         self.assertNotEqual(over.returncode, 0, "region exhaustion must trap (code 7)")
         c_text = (self.work / "regions" / "regions.c").read_text()
         self.assertNotRegex(c_text, r"\b(malloc|calloc|realloc|free)\s*\(")
@@ -270,7 +272,9 @@ class TestSubsetC(unittest.TestCase):
         self.assertLessEqual(undefined, {"abort", "__stack_chk_fail", "__stack_chk_guard"}, undefined)
         r = sh([self.cc, "-std=c17", "-Wall", "-Wextra", "-Werror", "ringbuf.o", "main.c", "-o", "rb"], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stderr)
-        run = subprocess.run([str(self.work / "rb")], capture_output=True, text=True, timeout=30)
+        run = subprocess.run(
+            [str(self.work / "rb")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+        )
         self.assertEqual(run.stdout.strip(), "ringbuf ok count=15 next=3")
         cxx = shutil.which("g++") or shutil.which("clang++")
         if cxx:
@@ -284,7 +288,9 @@ class TestSubsetC(unittest.TestCase):
                 cwd=self.work,
             )
             self.assertEqual(r.returncode, 0, r.stderr)
-            run = subprocess.run([str(self.work / "usecpp")], capture_output=True, text=True, timeout=30)
+            run = subprocess.run(
+                [str(self.work / "usecpp")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(run.stdout.strip(), "1 5")
         # pointer parameters and Bool cross as declared in the header
         hdr = (self.work / "ringbuf.h").read_text()
@@ -335,7 +341,7 @@ class TestSubsetC(unittest.TestCase):
         env["AURA_PATH"] = f"{h.LIB}:{self.work}"
         env.pop("AURA_SANDBOX", None)
         via = subprocess.run([str(h.AURA_BIN), "--grant", "ffi", "via_c.aura"], cwd=self.work, env=env,
-                             capture_output=True, text=True, timeout=60)  # fmt: skip
+                             capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))  # fmt: skip
         ref = sh([str(h.AURA_BIN), "interp.aura"], cwd=self.work)
         self.assertEqual(via.returncode, 0, via.stderr)
         self.assertEqual(via.stdout.split()[:3], ["14", "77", "1.75"], via.stdout)
@@ -375,7 +381,7 @@ class TestSubsetC(unittest.TestCase):
         env["AURA_PATH"] = f"{h.LIB}:{self.work}"
         env.pop("AURA_SANDBOX", None)
         via = subprocess.run([str(h.AURA_BIN), "--grant", "ffi", "via_c.aura"], cwd=self.work, env=env,
-                             capture_output=True, text=True, timeout=60)  # fmt: skip
+                             capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))  # fmt: skip
         ref = sh([str(h.AURA_BIN), "interp.aura"], cwd=self.work)
         want = ["4611686018427387903", "trapped", "trapped", "trapped", "42", "3", "after-trap"]
         self.assertEqual(via.returncode, 0, via.stderr[-2000:])
@@ -386,7 +392,7 @@ class TestSubsetC(unittest.TestCase):
             '(require "mathk.bridge")\n(try (qdiv 1 0) (catch (e) (display e)))(newline)\n'
         )
         msg = subprocess.run([str(h.AURA_BIN), "--grant", "ffi", "msg.aura"], cwd=self.work, env=env,
-                             capture_output=True, text=True, timeout=60)  # fmt: skip
+                             capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))  # fmt: skip
         self.assertIn("trap 3", msg.stdout + msg.stderr)
         self.assertIn("qdiv", msg.stdout + msg.stderr)
 
@@ -404,7 +410,10 @@ class TestSubsetC(unittest.TestCase):
         probe.write_text("int main(void) { return 0; }\n")
         san = ("-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-g")
         r = sh([self.cc, *san, str(probe), "-o", str(self.work / "probe")], cwd=self.work)
-        if r.returncode != 0 or subprocess.run([str(self.work / "probe")], timeout=30).returncode != 0:
+        if (
+            r.returncode != 0
+            or subprocess.run([str(self.work / "probe")], timeout=wait_utils.scaled_timeout(30)).returncode != 0
+        ):
             self.skipTest("ASan/UBSan not usable with this compiler")
         for src in CORPUS:
             problems = h.diff_file(src, self.work / ("san_" + src.stem), self.cc, extra_cflags=san)
@@ -430,7 +439,7 @@ class TestSubsetC(unittest.TestCase):
         )
         r = sh([self.cc, "-std=c17", "checksum.o", "host.c", "-o", "host"], cwd=ck)
         self.assertEqual(r.returncode, 0, r.stderr)
-        out = subprocess.run([str(ck / "host")], capture_output=True, text=True, timeout=30)
+        out = subprocess.run([str(ck / "host")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30))
         self.assertEqual(out.stdout.strip(), "300286872")  # adler32("Wikipedia") = 0x11E60398
 
     # -- #5628 ---------------------------------------------------------
@@ -442,7 +451,7 @@ class TestSubsetC(unittest.TestCase):
                 c_path = self.emit_ok(src, out, *mode)
                 files += [str(c_path), str(c_path.with_suffix(".h"))]
         r = subprocess.run([sys.executable, str(MISRA), "--json", "--cc", self.cc, *files],
-                           capture_output=True, text=True, timeout=300)  # fmt: skip
+                           capture_output=True, text=True, timeout=wait_utils.scaled_timeout(300))  # fmt: skip
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr)
         report = json.loads(r.stdout)
         self.assertEqual(report["undocumented"], [])
@@ -453,7 +462,10 @@ class TestSubsetC(unittest.TestCase):
         target = Path(files[0])
         target.write_text(target.read_text() + "\nunion aura_sub_u { int64_t a; double b; };\n")
         r = subprocess.run(
-            [sys.executable, str(MISRA), "--no-compile", str(target)], capture_output=True, text=True, timeout=120
+            [sys.executable, str(MISRA), "--no-compile", str(target)],
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("R19.2", r.stdout)
@@ -464,7 +476,7 @@ class TestSubsetC(unittest.TestCase):
         dev_file.write_text(json.dumps(devs))
         clean = self.work / "ringbuf" / "ringbuf.c"
         r = subprocess.run([sys.executable, str(MISRA), "--no-compile", "--deviations", str(dev_file), str(clean)],
-                           capture_output=True, text=True, timeout=120)  # fmt: skip
+                           capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))  # fmt: skip
         self.assertEqual(r.returncode, 1, r.stdout)
 
     # -- #5765 ---------------------------------------------------------
@@ -505,7 +517,9 @@ class TestSubsetC(unittest.TestCase):
         )
         r = sh([self.cc, *h.CFLAGS, str(ca), str(self.work / "modb.c"), str(main), "-o", "both"], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stderr)
-        out = subprocess.run([str(self.work / "both")], capture_output=True, text=True, timeout=30)
+        out = subprocess.run(
+            [str(self.work / "both")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+        )
         self.assertEqual(out.stdout.split(), ["22", "34", "16"])  # 3*6+4, 5*6+4
         # the interpreter accepts (c-prefix ...)
         r = sh([str(h.AURA_BIN), str(a)], cwd=self.work)
@@ -539,7 +553,9 @@ class TestSubsetC(unittest.TestCase):
         r = sh([self.cc, *h.CFLAGS, str(app), "-L", str(lib), "-lmod", "-o", "app"], cwd=self.work)
         self.assertEqual(r.returncode, 0, r.stderr)
         env = {**h.env(), "LD_LIBRARY_PATH": str(lib)}
-        out = subprocess.run([str(self.work / "app")], capture_output=True, text=True, timeout=30, env=env)
+        out = subprocess.run(
+            [str(self.work / "app")], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30), env=env
+        )
         self.assertEqual(out.stdout.split(), ["22", "1000"], out.stderr)
 
     # -- #5769 ---------------------------------------------------------
@@ -559,14 +575,14 @@ class TestSubsetC(unittest.TestCase):
             with self.subTest(label):
                 base.write_text(clean + "\n" + code)
                 r = subprocess.run([sys.executable, str(MISRA), "--no-compile", str(base)],
-                                   capture_output=True, text=True, timeout=120)  # fmt: skip
+                                   capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))  # fmt: skip
                 self.assertEqual(r.returncode, 1, f"{label}: {r.stdout}")
                 self.assertIn(label.split()[0], r.stdout, label)
         # the implicit conversion is also a compiler-checked failure
         base.write_text(clean + "\n" + cases["R11.5 implicit"] + "int64_t inj_use(void *p);\n"
                         "int64_t inj_use(void *p) { return *inj_impl(p); }\n")  # fmt: skip
         r = subprocess.run([sys.executable, str(MISRA), "--json", "--cc", self.cc, str(base)],
-                           capture_output=True, text=True, timeout=120)  # fmt: skip
+                           capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))  # fmt: skip
         report = json.loads(r.stdout)
         self.assertIn("compiler", {f["rule"] for f in report["undocumented"]}, r.stdout[-2000:])
         # #5768: the bundle layout (share/subset-c/ with the script and the
@@ -577,7 +593,7 @@ class TestSubsetC(unittest.TestCase):
         shutil.copy(ROOT / "docs" / "subset-c-misra-deviations.json", share)
         base.write_text(clean)
         r = subprocess.run([sys.executable, str(share / MISRA.name), "--no-compile", str(base)],
-                           capture_output=True, text=True, timeout=120)  # fmt: skip
+                           capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))  # fmt: skip
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("covered by", r.stdout)
         self.assertIn("subset_c_misra.py", (ROOT / "scripts" / "tools" / "bundle.sh").read_text())
@@ -698,7 +714,9 @@ class TestSubsetC(unittest.TestCase):
         asan = sh([self.cc, "-std=c17", "-g", "-O0", "-fsanitize=address", "-DAURA_SUB_NO_BOUNDS_CHECKS",
                    str(c_path), "m.c", "-o", "pka"], cwd=self.work)  # fmt: skip
         if asan.returncode == 0:
-            run = subprocess.run([str(self.work / "pka"), "4"], capture_output=True, text=True, timeout=60)
+            run = subprocess.run(
+                [str(self.work / "pka"), "4"], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             if "AddressSanitizer" in run.stderr:
                 self.assertRegex(run.stderr, r"in peek \S*peek\.aura:7")
 
@@ -731,14 +749,16 @@ class TestSubsetC(unittest.TestCase):
             cwd=self.work,
         )
         self.assertEqual(r.returncode, 0, r.stderr)
-        out = subprocess.run([str(rec)], capture_output=True, text=True, timeout=60)
+        out = subprocess.run([str(rec)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
         self.assertEqual(out.stdout, golden.read_text(), "the recorder must reproduce golden.txt")
         rows = [tuple(int(x) for x in line.split()) for line in golden.read_text().splitlines()[1:]]
         outs = [row[2] for row in rows]
         self.assertIn(10000, outs)  # stimulus reaches both actuator limits
         self.assertIn(0, outs)
         exe = self.build_pid(PID / "pid.aura", self.work / "aura")
-        run = subprocess.run([str(exe), str(golden)], capture_output=True, text=True, timeout=60)
+        run = subprocess.run(
+            [str(exe), str(golden)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+        )
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assertEqual(run.stdout.strip(), f"replay ok {len(rows)} steps")
         # the interpreter runs the same pid.aura on the same rows
@@ -752,7 +772,7 @@ class TestSubsetC(unittest.TestCase):
             + "(display (go rows 0))(newline)\n"
         )
         (self.work / "interp_pid.aura").write_text(driver)
-        ir = sh([str(h.AURA_BIN), "interp_pid.aura"], cwd=self.work, timeout=300)
+        ir = sh([str(h.AURA_BIN), "interp_pid.aura"], cwd=self.work, timeout=wait_utils.scaled_timeout(300))
         self.assertEqual(ir.returncode, 0, ir.stderr[-800:])
         self.assertEqual(ir.stdout.strip().splitlines()[0], "0", ir.stdout[-400:])
         # speed and size, reproducible method; numbers go to the log
@@ -760,7 +780,7 @@ class TestSubsetC(unittest.TestCase):
         r = sh([self.cc, "-std=c17", "-O2", "-I", str(PID), "-I", str(self.work / "aura"), str(PID / "legacy_pid.c"),
                 str(self.work / "aura" / "pid.c"), str(PID / "bench.c"), "-o", str(bench)], cwd=self.work)  # fmt: skip
         self.assertEqual(r.returncode, 0, r.stderr)
-        b = subprocess.run([str(bench)], capture_output=True, text=True, timeout=120)
+        b = subprocess.run([str(bench)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))
         self.assertEqual(b.returncode, 0, b.stdout)
         self.assertIn("same-output yes", b.stdout)
         sizes = []
@@ -792,7 +812,12 @@ class TestSubsetC(unittest.TestCase):
             src = d / "pid.aura"
             src.write_text(body)
             exe = self.build_pid(src, d / "out")
-            run = subprocess.run([str(exe), str(PID / "golden.txt")], capture_output=True, text=True, timeout=60)
+            run = subprocess.run(
+                [str(exe), str(PID / "golden.txt")],
+                capture_output=True,
+                text=True,
+                timeout=wait_utils.scaled_timeout(60),
+            )
             self.assertEqual(run.returncode, 1, f"{name}: {run.stdout}")
             self.assertIn("replay FAILED", run.stdout)
 

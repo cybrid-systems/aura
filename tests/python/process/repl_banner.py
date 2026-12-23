@@ -16,6 +16,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -34,21 +36,32 @@ def env() -> dict[str, str]:
 
 
 def version_token() -> str:
-    r = subprocess.run([str(AURA_BIN), "--version"], capture_output=True, text=True, env=env(), timeout=120)
+    r = subprocess.run(
+        [str(AURA_BIN), "--version"], capture_output=True, text=True, env=env(), timeout=wait_utils.scaled_timeout(120)
+    )
     m = re.match(r"^aura (\S+)", r.stdout)
     assert m, r.stdout + r.stderr
     return m.group(1)
 
 
 def help_first_line() -> str:
-    r = subprocess.run([str(AURA_BIN), "--help"], capture_output=True, text=True, env=env(), timeout=120)
+    r = subprocess.run(
+        [str(AURA_BIN), "--help"], capture_output=True, text=True, env=env(), timeout=wait_utils.scaled_timeout(120)
+    )
     return (r.stdout or r.stderr).splitlines()[0]
 
 
 class Banner(unittest.TestCase):
     def test_tty_banner_matches_version_and_help(self) -> None:
         expected = f"aura {version_token()} \u2014 {TAGLINE}"
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=60, env=env(), encoding="utf-8", codec_errors="replace")
+        child = pexpect.spawn(
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(60),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
+        )
         try:
             child.expect(re.escape(expected))
         finally:
@@ -65,7 +78,7 @@ class Banner(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         combined = r.stdout + r.stderr
         self.assertNotIn(TAGLINE, combined)

@@ -80,7 +80,7 @@ static void stub_mutate_workspace(std::uint64_t seed, std::uint32_t iter_count,
         if (wait_ns > STUCK_THRESHOLD_NS)
             state.stuck = true;
         // Hold for a small random duration to create contention.
-        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
         state.completed_iters.fetch_add(1);
     }
 }
@@ -100,7 +100,7 @@ static void stub_env_frames_only(std::uint64_t seed, std::uint32_t iter_count, T
         }
         if (wait_ns > STUCK_THRESHOLD_NS)
             state.stuck = true;
-        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
         state.completed_iters.fetch_add(1);
     }
 }
@@ -121,7 +121,7 @@ static void stub_workspace_env_frames(std::uint64_t seed, std::uint32_t iter_cou
         }
         if (wait_ns > STUCK_THRESHOLD_NS)
             state.stuck = true;
-        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
         state.completed_iters.fetch_add(1);
     }
 }
@@ -142,7 +142,7 @@ static void stub_full_chain(std::uint64_t seed, std::uint32_t iter_count, Thread
         }
         if (wait_ns > STUCK_THRESHOLD_NS)
             state.stuck = true;
-        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
         state.completed_iters.fetch_add(1);
     }
 }
@@ -236,7 +236,7 @@ static void stub_reverse_pattern(std::uint64_t seed, std::uint32_t iter_count, T
             deadlock_detected = true;
             return;
         }
-        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
         state.completed_iters.fetch_add(1);
     }
 }
@@ -247,7 +247,7 @@ static void stub_reverse_pattern_alt(std::uint64_t seed, std::uint32_t iter_coun
     for (std::uint32_t i = 0; i < iter_count; ++i) {
         // Opposite order: mutate FIRST, then env_frames.
         std::scoped_lock lk(stub_mutate_mtx, stub_env_frames_mtx);
-        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
         (void)seed;
         (void)state;
         state.completed_iters.fetch_add(1);

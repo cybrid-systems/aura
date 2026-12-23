@@ -22,6 +22,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -224,7 +226,7 @@ class PackageNative(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=90,
+            timeout=wait_utils.scaled_timeout(90),
         )
 
     def check(self, index: Path) -> subprocess.CompletedProcess[str]:
@@ -232,7 +234,7 @@ class PackageNative(unittest.TestCase):
             [sys.executable, str(CHECKER), str(index)],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
 
     def init_package(self, repo: Path, name: str, version: str, value: int, manifest: str) -> None:
@@ -315,7 +317,7 @@ class PackageNative(unittest.TestCase):
             run = ["qemu-aarch64", "-L", "/usr/aarch64-linux-gnu", str(caller), str(objects[0]), symbol]
         compiled = subprocess.run(cc, capture_output=True, text=True, check=False)
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
-        ran = subprocess.run(run, capture_output=True, text=True, check=False, timeout=30)
+        ran = subprocess.run(run, capture_output=True, text=True, check=False, timeout=wait_utils.scaled_timeout(30))
         self.assertEqual(ran.returncode, 0, ran.stderr)
         return ran.stdout
 

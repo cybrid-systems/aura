@@ -129,7 +129,7 @@ void test_published_snapshot_deferred_reclamation() {
         writer_done.store(true, std::memory_order_release);
     });
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    ::aura::test::pause_for(std::chrono::milliseconds(15));
     CHECK(!v1_destroyed.load(std::memory_order_acquire), "v1 still alive before reader releases");
     CHECK(!writer_done.load(std::memory_order_acquire), "publish blocked until reader drains");
     release_reader.store(true, std::memory_order_release);

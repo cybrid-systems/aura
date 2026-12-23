@@ -20,6 +20,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 sys.path.insert(0, str(ROOT / "tests" / "subset_c"))
@@ -54,7 +56,9 @@ def run_aura(args: list[str], cwd: Path, sandbox_off: bool = False) -> subproces
         env["AURA_SANDBOX"] = "off"
     env["AURA_RUNTIME_DIR"] = str(ROOT)
     env["AURA_PATH"] = str(ROOT / "lib")
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 class TestLoadedMacroModes(unittest.TestCase):

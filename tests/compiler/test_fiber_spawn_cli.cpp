@@ -388,7 +388,7 @@ static bool wait_executed(pid_t pid, int deadline_ms) {
             if (exe.compare(exe.size() - 5, 5, "/aura") == 0)
                 return true;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     }
     return false;
 }
@@ -402,7 +402,7 @@ static int term_and_reap(pid_t pid, int deadline_ms) {
         int st = 0;
         if (::waitpid(pid, &st, WNOHANG) == pid)
             return WIFSIGNALED(st) ? WTERMSIG(st) : 0;
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        ::aura::test::pause_for(std::chrono::milliseconds(25));
     }
     ::kill(pid, SIGKILL);
     ::waitpid(pid, nullptr, 0);
@@ -416,7 +416,7 @@ static int wait_exit(pid_t pid, int deadline_ms) {
         int st = 0;
         if (::waitpid(pid, &st, WNOHANG) == pid)
             return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
-        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        ::aura::test::pause_for(std::chrono::milliseconds(25));
     }
     ::kill(pid, SIGKILL);
     ::waitpid(pid, nullptr, 0);
@@ -440,7 +440,7 @@ static void ac9_oneshot_sigterm_inherited_ignore() {
     CHECK(wait_executed(pid, 15000), "AC9: child reached the aura image (SIG_IGN inherited)");
     // Settle past the exec→first-statement window so the TERM lands after
     // main's disposition reset (the reset is what the AC exercises).
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    ::aura::test::pause_for(std::chrono::milliseconds(200));
     const int sig = term_and_reap(pid, 8000);
     CHECK(sig == SIGTERM, "AC9: SIGTERM reclaimed the oneshot (bounded, no SIGKILL)");
 }
@@ -478,7 +478,7 @@ static void ac11_oneshot_sigterm_default_still_prompt() {
     if (pid <= 0)
         return;
     CHECK(wait_executed(pid, 15000), "AC11: child reached the aura image");
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    ::aura::test::pause_for(std::chrono::milliseconds(200));
     const int sig = term_and_reap(pid, 8000);
     CHECK(sig == SIGTERM, "AC11: TERM still prompt without inherited ignore");
 }
@@ -627,7 +627,7 @@ static void ac13_serial_pin_two_cpu_bound_fibers() {
             started = true;
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
     CHECK(started, "AC13: both fiber workers live + a body runnable (valid window)");
 
@@ -692,7 +692,7 @@ static void ac14_sampler_control_two_runnable() {
     while ((tids[0].load(std::memory_order_acquire) == 0 ||
             tids[1].load(std::memory_order_acquire) == 0) &&
            std::chrono::steady_clock::now() < deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     const std::vector<long> pair{tids[0].load(std::memory_order_acquire),
                                  tids[1].load(std::memory_order_acquire)};

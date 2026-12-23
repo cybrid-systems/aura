@@ -39,6 +39,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -264,7 +266,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
 (display "capture ")
 (display ((eval '(let ((y 10)) (lambda (x) (+ x y)))) 5)) (newline)
 """,
-            timeout=60.0,
+            timeout=wait_utils.scaled_timeout(60.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         out = proc.stdout
@@ -283,7 +285,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
 (gc-heap)
 (display "after-gc2 ") (display (f 1)) (newline)
 """,
-            timeout=60.0,
+            timeout=wait_utils.scaled_timeout(60.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         self.assertIn("after-gc 42", proc.stdout)
@@ -296,7 +298,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
 (eval '(defmacro (twice x) (list (quote +) x x)))
 (display "macro ") (display (twice 21)) (newline)
 """,
-            timeout=60.0,
+            timeout=wait_utils.scaled_timeout(60.0),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         self.assertIn("macro 42", proc.stdout)

@@ -239,7 +239,7 @@ static void chaos_fiber(ChaosState& st, std::uint64_t seed, int max_steps,
                 auto g = std::move(*gr);
                 st.guards.fetch_add(1, std::memory_order_relaxed);
                 // Brief hold (µs) — keep under hold SLO; Soft sandbox in CI.
-                std::this_thread::sleep_for(std::chrono::microseconds(rng() % 200));
+                ::aura::test::pause_for(std::chrono::microseconds(rng() % 200));
                 if (op_d(rng) < 30) {
                     // Nested Guard under outer.
                     bool ok2 = true;
@@ -248,7 +248,7 @@ static void chaos_fiber(ChaosState& st, std::uint64_t seed, int max_steps,
                     if (inner) {
                         auto ig = std::move(*inner);
                         st.guards.fetch_add(1, std::memory_order_relaxed);
-                        std::this_thread::sleep_for(std::chrono::microseconds(rng() % 50));
+                        ::aura::test::pause_for(std::chrono::microseconds(rng() % 50));
                     }
                 }
             }
@@ -493,7 +493,7 @@ static long run_chaos_pass(const char* label, int workers, int n_fibers, int dur
                 }
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.resume_from_gc();
     (void)sched.maybe_reap_orphans_on_tick();
@@ -2226,7 +2226,7 @@ static void ac3620_1_guard_held_mailbox_no_edge_hold_windows() {
                std::chrono::steady_clock::now() < clear_deadline) {
             (void)aura::serve::aura_hold_budget_poll_busy_path();
             (void)aura::serve::aura_hold_budget_poll_inbody_window();
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
     }
 
@@ -2327,7 +2327,7 @@ static void ac3620_1_guard_held_mailbox_no_edge_hold_windows() {
         while (!guard_held.load(std::memory_order_acquire) &&
                !body_done.load(std::memory_order_acquire) &&
                std::chrono::steady_clock::now() < guard_deadline)
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            ::aura::test::pause_for(std::chrono::microseconds(100));
     }
     peer_ready.store(true, std::memory_order_release);
 
@@ -2345,7 +2345,7 @@ static void ac3620_1_guard_held_mailbox_no_edge_hold_windows() {
             if (aura::serve::aura_mutation_hold_no_edge_still_held() != 0)
                 no_edge_probe_seen.fetch_add(1, std::memory_order_relaxed);
         }
-        std::this_thread::sleep_for(std::chrono::microseconds(200));
+        ::aura::test::pause_for(std::chrono::microseconds(200));
     }
 
     // Post-window: wrapper/inbody poll — depth==0 && !held (#3620 Goal).

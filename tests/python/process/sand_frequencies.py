@@ -19,6 +19,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -39,7 +41,7 @@ def _run(source: str) -> subprocess.CompletedProcess[str]:
             capture_output=True,
             text=True,
             env=env,
-            timeout=90,
+            timeout=wait_utils.scaled_timeout(90),
         )
     finally:
         os.unlink(path)

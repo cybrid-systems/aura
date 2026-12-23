@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """EDSL Mutation Fuzz — use Aura's own EDSL via --serve to stress-test the compiler.
 
 Strategy: start with a valid program via set-code, then apply thousands of
@@ -17,6 +18,8 @@ Usage:
 # --- paths patched for tests/fuzz layout (#1935) ---
 import sys as _sys
 from pathlib import Path as _Path
+
+import wait_utils
 
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
@@ -159,7 +162,7 @@ def send(proc, cmd, reader=None, deadline=None):
         proc.stdin.write(cmd + "\n")
         proc.stdin.flush()
         # No sleep — the response line is the synchronization primitive
-        # here. The previous `time.sleep(0.005)` was vestigial
+        # here. The previous `wait_utils.pause_for(0.005)` was vestigial
         # (a relic from when readline wasn't blocking, back when
         # the subprocess used unbuffered stdout).
         line = proc.stdout.readline() if reader is None else reader.readline(_remaining(deadline))
@@ -212,7 +215,7 @@ def run_fuzz_session(n_ops, soft_deadline_s=60.0):
     Issue #280 follow-up: added `soft_deadline_s` to bail out of a
     session that's running too slow (e.g. CI resource contention).
     Pre-#280, the fuzz test had no internal deadline and relied on
-    the outer `subprocess.run(timeout=90)` in test_regression.py
+    the outer `subprocess.run(timeout=wait_utils.scaled_timeout(90))` in test_regression.py
     to kill it — which manifested as a flake under load (90s
     timeout hit on `test_fuzz_edsl` in p0). The soft deadline
     returns the partial stats instead of letting the session run
@@ -331,7 +334,7 @@ def run_fuzz_session(n_ops, soft_deadline_s=60.0):
     try:
         proc.stdin.close()
         proc.kill()
-        proc.wait(timeout=3)
+        proc.wait(timeout=wait_utils.scaled_timeout(3))
     except Exception:
         pass
     return stats
@@ -353,7 +356,7 @@ def main():
     n_ops = 100 if QUICK else 2000
 
     # Per-session soft deadline — see run_fuzz_session() for why.
-    # Set well under the outer `subprocess.run(timeout=90)` so
+    # Set well under the outer `subprocess.run(timeout=wait_utils.scaled_timeout(90))` so
     # we get partial stats instead of being killed.
     soft_deadline_s = 60.0
 

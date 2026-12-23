@@ -344,7 +344,7 @@ void ac9_concurrent_rearm_soak() {
         // full for THIS define + cascade to remaining via
         // rearm_observed_mid_loop flag).
         std::thread worker([&cs] {
-            std::this_thread::sleep_for(std::chrono::microseconds(50));
+            ::aura::test::pause_for(std::chrono::microseconds(50));
             for (int k = 0; k < 32; ++k) {
                 cs.public_record_dependency("a", "d");
             }

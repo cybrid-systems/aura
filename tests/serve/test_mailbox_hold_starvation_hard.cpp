@@ -901,7 +901,7 @@ static void ac2932_1_force_safepoint_fail_closed() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC1: fiber body ran");
@@ -961,7 +961,7 @@ static void ac2932_2_soft_metric_only() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC2: Soft fiber ran");
@@ -1092,7 +1092,7 @@ static void ac2999_1_dtor_consume_fail_closed() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC1: fiber body ran");
@@ -1143,7 +1143,7 @@ static void ac2999_2_soft_observe_only() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC2: Soft fiber ran");
@@ -1197,7 +1197,7 @@ static void ac2999_3_nested_outermost_only() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC3: nested body ran");
@@ -1301,7 +1301,7 @@ static void ac3035_1_forced_unlock_dual_restore() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC1: fiber body ran");
@@ -1347,7 +1347,7 @@ static void ac3035_2_soft_metric_only() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC2: Soft fiber ran");
@@ -1386,7 +1386,7 @@ static void ac3035_3_happy_path_zero_force() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC3: happy fiber ran");
@@ -1498,7 +1498,7 @@ static void ac3071_1_production_inbody_window() {
             f->request_hold_budget_cancel();
             ready.store(1, std::memory_order_release);
             for (int i = 0; i < 400 && go_edge.load(std::memory_order_acquire) == 0; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             // Cooperative edge after host poll re-armed force-safepoint.
             Fiber::check_gc_safepoint();
             ran.store(1, std::memory_order_relaxed);
@@ -1507,9 +1507,9 @@ static void ac3071_1_production_inbody_window() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ready.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     CHECK(ready.load() == 1, "AC1: holder entered Guard + armed cancel");
-    std::this_thread::sleep_for(std::chrono::milliseconds(5)); // past 1 ms bound
+    ::aura::test::pause_for(::aura::test::kPoll5ms); // past 1 ms bound
     const int polled = aura::serve::aura_hold_budget_poll_inbody_window();
     still_held_after_poll.store(aura::compiler::mutation_hold_live_snapshot().held ? 1 : 0,
                                 std::memory_order_relaxed);
@@ -1520,7 +1520,7 @@ static void ac3071_1_production_inbody_window() {
           "AC1: holder still outermost-held after poll (no unlock)");
     go_edge.store(1, std::memory_order_release);
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC1: fiber reached safepoint after poll");
@@ -1570,15 +1570,15 @@ static void ac3071_2_no_unlock_soft_observe() {
                 f->request_hold_budget_cancel();
             ready.store(1, std::memory_order_release);
             for (int i = 0; i < 400 && go.load(std::memory_order_acquire) == 0; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             ran.store(1, std::memory_order_relaxed);
         }
         ok_flag.store(ok ? 1 : 0, std::memory_order_relaxed);
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ready.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
+    ::aura::test::pause_for(::aura::test::kPoll5ms);
     const int polled = aura::serve::aura_hold_budget_poll_inbody_window();
     CHECK(polled == 0, "AC2: Soft poll returns 0 (observe only)");
     CHECK(aura::compiler::mutation_hold_budget_inbody_window_exceeded_total_v_read() > ex0,
@@ -1588,7 +1588,7 @@ static void ac3071_2_no_unlock_soft_observe() {
           "AC2: forced-unlock not advanced");
     go.store(1, std::memory_order_release);
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC2: Soft fiber ran");
@@ -1642,7 +1642,7 @@ static void ac3071_3_nested_and_happy() {
                 f->request_hold_budget_cancel();
             ready.store(1, std::memory_order_release);
             for (int i = 0; i < 400 && go.load(std::memory_order_acquire) == 0; ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             nested_pending.store((f && f->peek_hold_budget_cancel()) ? 1 : 0,
                                  std::memory_order_relaxed);
             ran.store(1, std::memory_order_relaxed);
@@ -1650,14 +1650,14 @@ static void ac3071_3_nested_and_happy() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ready.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
+    ::aura::test::pause_for(::aura::test::kPoll5ms);
     (void)aura::serve::aura_hold_budget_poll_inbody_window();
     CHECK(aura::compiler::mutation_hold_live_snapshot().held,
           "AC3: nested hold still live after poll (no independent force)");
     go.store(1, std::memory_order_release);
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "AC3: nested fiber ran");
@@ -1761,7 +1761,7 @@ static void ac3118_1_force_unlock_depth_clear() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "3118 AC1: fiber body ran");
@@ -2905,7 +2905,7 @@ static void ac3588_1_busy_all_workers_edge_free() {
             // helper is the 2×SLO watchdog (same shape as #3325 AC1).
             volatile std::uint64_t sink = 0;
             const auto t0 = std::chrono::steady_clock::now();
-            while (std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(5))
+            while (std::chrono::steady_clock::now() - t0 < ::aura::test::kPoll5ms)
                 sink += 1;
             (void)sink;
             polled.store(aura::serve::aura_hold_budget_poll_busy_path(), std::memory_order_relaxed);
@@ -2919,7 +2919,7 @@ static void ac3588_1_busy_all_workers_edge_free() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "3588 AC1: holder body ran");
@@ -3014,7 +3014,7 @@ static void ac3613_1_holder_send_bp_before_lock() {
     });
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(ran.load() == 1, "3613 AC1: fiber body ran");
@@ -3070,7 +3070,7 @@ static void ac3613_2_peer_send_still_defers() {
     });
     peer.join();
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(peer_push_bp.load() == 1, "3613 AC3: peer push still BP under holder Guard");
@@ -3123,7 +3123,7 @@ static void ac3692_peer_recv_does_not_fail_holder() {
     });
     peer.join();
     for (int i = 0; i < 200 && ran.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(peer_empty.load() == 8, "3692: peer recv ×8 all empty");
@@ -3293,11 +3293,11 @@ static void ac3764_2_no_edge_holder_disposed() {
         for (int i = 0; i < 400 && body_done.load(std::memory_order_acquire) == 0; ++i) {
             if (guard_held.load(std::memory_order_acquire) != 0)
                 (void)aura::serve::aura_hold_budget_poll_busy_path();
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "3764 AC2: holder entered or finished");
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
     CHECK(jr.status == JoinStatus::Reclaimed || jr.status == JoinStatus::Cancelled ||
@@ -3305,7 +3305,7 @@ static void ac3764_2_no_edge_holder_disposed() {
               aura_evaluator_mutation_boundary_depth() == 0,
           "3764 AC2: join did not hang; holder Done/Reclaimed or unlocked");
     for (int i = 0; i < 200 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     peer.join();
     sched.stop();
     io.join();
@@ -3355,10 +3355,10 @@ static void ac3764_3_mutation_hold_released() {
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 80 && body_done.load() == 0; ++i) {
         (void)aura::serve::aura_hold_budget_poll_busy_path();
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     for (int i = 0; i < 200 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(body_done.load() == 1, "3764 AC3: holder body returned (Guard dtor ran)");
@@ -3468,11 +3468,11 @@ static void ac3826_1_edge_free_peer_poll_gate() {
                 if (d == StealSafetyDecision::Ok)
                     mid_steal_ok.store(1, std::memory_order_relaxed);
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "3826 AC1: holder entered or finished");
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
     const bool join_ok = jr.status == JoinStatus::Reclaimed || jr.status == JoinStatus::Cancelled ||
@@ -3480,7 +3480,7 @@ static void ac3826_1_edge_free_peer_poll_gate() {
                          holder->is_reclaimed() || aura_evaluator_mutation_boundary_depth() == 0;
     CHECK(join_ok, "3826 AC1: join Reclaimed/Done or unlocked (no hang)");
     for (int i = 0; i < 400 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     peer.join();
     sched.stop();
     io.join();
@@ -3533,10 +3533,10 @@ static void ac3826_2_defer_clear_after_body() {
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 80 && body_done.load() == 0; ++i) {
         (void)aura::serve::aura_hold_budget_poll_busy_path();
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     for (int i = 0; i < 200 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(body_done.load() == 1, "3826 AC2: holder body returned (Guard dtor ran)");
@@ -3685,7 +3685,7 @@ static void ac3791_1_mailbox_depth_zero_after_attach_push() {
     CHECK(w != nullptr, "3791 AC1: worker spawned");
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 400 && worker_done.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     sched.stop();
     io.join();
     CHECK(worker_done.load() == 1, "3791 AC1: worker body ran");
@@ -3793,7 +3793,7 @@ static void ac3791_3_no_edge_holder_fail_closed() {
                 break;
             }
         }
-        std::this_thread::sleep_for(std::chrono::microseconds(200));
+        ::aura::test::pause_for(std::chrono::microseconds(200));
     }
     CHECK(past_two_slo, "3791 AC3: no-edge holder live past 2xSLO");
     // Worker-run-loop contract: busy-path poll arms cancel → inbody no-edge
@@ -3801,7 +3801,7 @@ static void ac3791_3_no_edge_holder_fail_closed() {
     // window so the door itself cannot hang the soak.
     for (int i = 0; i < 40 && !holder->is_reclaimed(); ++i) {
         (void)aura::serve::aura_hold_budget_poll_busy_path();
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     const bool spinning = guard_held.load(std::memory_order_acquire) != 0;
     CHECK(!spinning || holder->is_reclaimed() ||
@@ -3811,7 +3811,7 @@ static void ac3791_3_no_edge_holder_fail_closed() {
     CHECK(jr.status != JoinStatus::Timeout,
           "3791 AC3: join disposed no-edge holder (no forever-held Timeout)");
     for (int i = 0; i < 400 && body_done.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(body_done.load() == 1, "3791 AC3: bounded no-edge body returned (Guard dtor ran)");
@@ -4017,11 +4017,11 @@ static void ac4032_1_exotic_no_poll_ready_or_reclaimed() {
                 if (d == StealSafetyDecision::Ok)
                     mid_steal_ok.store(1, std::memory_order_relaxed);
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "4032 AC2: holder entered or finished");
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
     const bool join_ok = jr.status == JoinStatus::Reclaimed || jr.status == JoinStatus::Cancelled ||
@@ -4029,7 +4029,7 @@ static void ac4032_1_exotic_no_poll_ready_or_reclaimed() {
                          holder->is_reclaimed() || aura_evaluator_mutation_boundary_depth() == 0;
     CHECK(join_ok, "4032 AC2: join Reclaimed/Done or unlocked (no hang)");
     for (int i = 0; i < 400 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     peer.join();
     sched.stop();
     io.join();
@@ -4199,7 +4199,7 @@ static void ac4158_2_quarantine_dispose_runtime() {
     // the first exceeded poll. armed_fiber must match the live holder.
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "4158 AC2: holder entered or finished");
     // Arm the cancel clock ONLY AFTER the holder has entered the Guard:
     // a scheduler poll in the arming→entry gap sees held=false and takes
@@ -4232,7 +4232,7 @@ static void ac4158_2_quarantine_dispose_runtime() {
                 if (aura::serve::steal_safety_transaction(&probe) == StealSafetyDecision::Ok)
                     mid_steal_ok.store(1, std::memory_order_relaxed);
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
@@ -4240,7 +4240,7 @@ static void ac4158_2_quarantine_dispose_runtime() {
               jr.status == JoinStatus::Ok || holder->is_done() || holder->is_reclaimed(),
           "4158 AC2: bounded quarantine — join did not hang");
     for (int i = 0; i < 300 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     peer.join();
     sched.stop();
     io.join();
@@ -4320,7 +4320,7 @@ static void ac4158_3_admit_refuse_structured() {
     CHECK(holder != nullptr, "4158 AC3: holder spawned");
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     // Arm AFTER entry — see the AC2 rationale (window-end consume race).
     aura::compiler::g_hold_budget_cancel_armed_ns.store(1, std::memory_order_release);
     aura::compiler::g_hold_budget_cancel_armed_fiber.store(holder->id(), std::memory_order_release);
@@ -4337,11 +4337,11 @@ static void ac4158_3_admit_refuse_structured() {
                 (void)aura::serve::aura_hold_budget_poll_inbody_window();
             if (aura::compiler::hold_budget_no_edge_quarantine_total_v_read() > 0)
                 face_live.store(1, std::memory_order_release);
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     for (int i = 0; i < 1000 && face_live.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     if (face_live.load(std::memory_order_acquire) == 0)
         std::println(
             "4158 DIAG AC3: exceeded={} force={} qtotal={} first_seen={} armed_ns={} "
@@ -4365,7 +4365,7 @@ static void ac4158_3_admit_refuse_structured() {
               g1.error().message.find("edge-free-hold-unsupported") != std::string::npos,
           "4158 AC3: structured AdmissionRejected: edge-free-hold-unsupported");
     for (int i = 0; i < 300 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     peer.join();
     sched.stop();
     io.join();
@@ -4524,7 +4524,7 @@ static void ac4160_2_face_bounds_holder_runtime() {
     CHECK(holder != nullptr, "4160 AC2: holder spawned");
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "4160 AC2: holder entered or finished");
     std::thread peer([&]() {
         for (int i = 0; i < 900 && body_done.load(std::memory_order_acquire) == 0; ++i) {
@@ -4541,7 +4541,7 @@ static void ac4160_2_face_bounds_holder_runtime() {
                 if (aura::serve::steal_safety_transaction(&probe) == StealSafetyDecision::Ok)
                     mid_steal_ok.store(1, std::memory_order_relaxed);
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
@@ -4549,7 +4549,7 @@ static void ac4160_2_face_bounds_holder_runtime() {
               jr.status == JoinStatus::Ok || holder->is_done() || holder->is_reclaimed(),
           "4160 AC2: holder bounded — join did not hang");
     for (int i = 0; i < 300 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     peer.join();
     sched.stop();
     io.join();
@@ -4650,7 +4650,7 @@ static void ac4160_3_no_latch_no_unlock_contract() {
     CHECK(holder != nullptr, "4160 AC3: holder spawned");
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "4160 AC3: holder entered or finished");
     std::thread peer([&]() {
         for (int i = 0; i < 900 && body_done.load(std::memory_order_acquire) == 0; ++i) {
@@ -4666,14 +4666,14 @@ static void ac4160_3_no_latch_no_unlock_contract() {
                     body_done.load(std::memory_order_acquire) == 0 && holder->is_reclaimed())
                     disposed_mid.store(1, std::memory_order_release);
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
         }
     });
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
     CHECK(jr.status == JoinStatus::Ok || holder->is_done() || holder->is_reclaimed(),
           "4160 AC3: holder finished normally (no foreign dispose, join bounded)");
     for (int i = 0; i < 300 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     peer.join();
     sched.stop();
     io.join();
@@ -4749,7 +4749,7 @@ static void ac4160_4_quarantine_sticky_admit_tie() {
     CHECK(holder != nullptr, "4160 AC4: holder spawned");
     std::thread io([&]() { sched.run(); });
     for (int i = 0; i < 200 && guard_held.load(std::memory_order_acquire) == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     CHECK(guard_held.load() == 1 || body_done.load() == 1, "4160 AC4: holder entered or finished");
     // Deterministic unit pins (the real firing paths are proven by the
     // #3859/#4158 ACs): a no-edge force HAS fired and the #3859 quarantine
@@ -4772,7 +4772,7 @@ static void ac4160_4_quarantine_sticky_admit_tie() {
               g1.error().message.find("edge-free-hold-unsupported") != std::string::npos,
           "4160 AC4: structured AdmissionRejected: edge-free-hold-unsupported");
     for (int i = 0; i < 300 && body_done.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     const auto jr = Fiber::join(holder, std::optional<std::uint64_t>{200});
     CHECK(jr.status == JoinStatus::Ok || holder->is_done() || holder->is_reclaimed(),
           "4160 AC4: holder finished (join bounded)");

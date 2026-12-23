@@ -21,6 +21,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -232,14 +234,14 @@ class PackageIndex(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
 
     def check(self, index: Path, base: Path | None = None) -> subprocess.CompletedProcess[str]:
         cmd = [sys.executable, str(CHECKER), str(index)]
         if base is not None:
             cmd.extend(["--base", str(base)])
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
 
     def test_local_index_resolves_the_lowest_match(self) -> None:
         base = self.root / "repos" / "basepkg"
@@ -360,7 +362,7 @@ class PackageIndex(unittest.TestCase):
             ["git", "clone", "--quiet", "--branch", "v1.0.0", str(repo), str(clone)],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(cloned.returncode, 0, cloned.stderr)
         clone_tree = canonical_tree_hash(clone)

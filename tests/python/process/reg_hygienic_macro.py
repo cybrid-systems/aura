@@ -28,6 +28,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -76,7 +78,7 @@ def _run(args: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=_env(),
-        timeout=90,
+        timeout=wait_utils.scaled_timeout(90),
     )
 
 
@@ -126,7 +128,7 @@ class TestIssue4857(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(),
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         self._assert_linear("eval", proc.stdout)
@@ -144,7 +146,7 @@ class TestIssue4857(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(),
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         self._assert_linear("mixed eval", proc.stdout)

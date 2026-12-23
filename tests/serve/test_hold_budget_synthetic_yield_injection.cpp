@@ -619,7 +619,7 @@ int run_test_hold_budget_inbody_force_release() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3194 AC1: fiber body ran");
@@ -773,7 +773,7 @@ int run_test_hold_budget_inbody_force_unlock() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3222 AC1: fiber body ran");
@@ -925,7 +925,7 @@ int run_test_hold_budget_cross_fiber_urgent_inbody_poll() {
                 holder_id.store(f->id(), std::memory_order_release);
                 ready.store(1, std::memory_order_release);
                 for (int i = 0; i < 400 && go.load(std::memory_order_acquire) == 0; ++i)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 Fiber::check_gc_safepoint();
                 held_after.store(cs.evaluator().mutation_boundary_held() ? 1 : 0,
                                  std::memory_order_relaxed);
@@ -937,16 +937,16 @@ int run_test_hold_budget_cross_fiber_urgent_inbody_poll() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ready.load(std::memory_order_acquire) == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         CHECK(ready.load() == 1, "3223 AC1: holder entered Guard");
         const auto fid = holder_id.load(std::memory_order_acquire);
         CHECK(fid != 0, "3223 AC1: holder id published");
         // Host thread: g_current_fiber is null → cross-fiber force_degrade.
         aura::serve::aura_evaluator_force_degrade_outermost_holder(fid);
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
         go.store(1, std::memory_order_release);
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3223 AC1: holder body ran");
@@ -1093,7 +1093,7 @@ int run_test_hold_budget_noncoop_force_edge() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3254 AC1: fiber body ran");
@@ -1142,7 +1142,7 @@ int run_test_hold_budget_noncoop_force_edge() {
                 holder_id.store(f->id(), std::memory_order_release);
                 ready.store(1, std::memory_order_release);
                 for (int i = 0; i < 400 && go.load(std::memory_order_acquire) == 0; ++i)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 // Consume the runtime-injected edge via poll, not
                 // accidental check_gc_safepoint. Stamp arm in the past so
                 // a scheduler idle re-arm cannot shrink elapsed below bound.
@@ -1158,7 +1158,7 @@ int run_test_hold_budget_noncoop_force_edge() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ready.load(std::memory_order_acquire) == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         CHECK(ready.load() == 1, "3254 AC2: holder entered Guard");
         const auto fid = holder_id.load(std::memory_order_acquire);
         CHECK(fid != 0, "3254 AC2: holder id published");
@@ -1168,7 +1168,7 @@ int run_test_hold_budget_noncoop_force_edge() {
               "3254 AC2: foreign thread did not force-unlock");
         go.store(1, std::memory_order_release);
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3254 AC2: holder body ran");
@@ -1388,7 +1388,7 @@ int run_test_hold_budget_no_edge_force() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3325 AC1: fiber body ran");
@@ -1443,7 +1443,7 @@ int run_test_hold_budget_no_edge_force() {
                 holder_id.store(f->id(), std::memory_order_release);
                 ready.store(1, std::memory_order_release);
                 for (int i = 0; i < 400 && go.load(std::memory_order_acquire) == 0; ++i)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 aura::compiler::g_hold_budget_cancel_armed_ns.store(1, std::memory_order_release);
                 (void)aura::serve::aura_hold_budget_poll_inbody_window();
                 held_after.store(cs.evaluator().mutation_boundary_held() ? 1 : 0,
@@ -1456,7 +1456,7 @@ int run_test_hold_budget_no_edge_force() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ready.load(std::memory_order_acquire) == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         CHECK(ready.load() == 1, "3325 AC2: holder entered Guard");
         const auto fid = holder_id.load(std::memory_order_acquire);
         CHECK(fid != 0, "3325 AC2: holder id published");
@@ -1471,7 +1471,7 @@ int run_test_hold_budget_no_edge_force() {
               "3325 AC2: hold_budget_no_edge_force_total bumped on idle poll");
         go.store(1, std::memory_order_release);
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3325 AC2: holder body ran");
@@ -1651,7 +1651,7 @@ int run_test_hold_budget_add_mutate_inbody_poll() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3480 AC1: fiber body ran");
@@ -1812,7 +1812,7 @@ int run_test_hold_budget_eval_flat_safepoint() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3693 AC1: fiber body ran");
@@ -2089,7 +2089,7 @@ int run_test_hold_budget_safepoint_force_release() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3825 AC1: fiber body ran");
@@ -2141,7 +2141,7 @@ int run_test_hold_budget_safepoint_force_release() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3825 AC2: Soft fiber ran");
@@ -2362,7 +2362,7 @@ int run_test_hold_budget_no_edge_quarantine() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3859 AC1: fiber body ran");
@@ -2444,7 +2444,7 @@ int run_test_hold_budget_no_edge_quarantine() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 200 && ran.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(ran.load() == 1, "3859 AC3: fiber body ran");
@@ -2522,7 +2522,7 @@ extern "C" int64_t aura4407_hold_budget_native(int64_t* /*locals*/, uint32_t /*a
     while (std::chrono::steady_clock::now() < deadline) {
         if (g4407_peer_in.load(std::memory_order_acquire) != 0)
             g4407_overlap.store(1, std::memory_order_release);
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     if (g4407_peer_in.load(std::memory_order_acquire) != 0)
         g4407_overlap.store(1, std::memory_order_release);
@@ -2698,7 +2698,7 @@ int run_test_hold_budget_dispatch_force_release() {
             const auto go_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
             while (go.load(std::memory_order_acquire) == 0 &&
                    std::chrono::steady_clock::now() < go_deadline) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             }
             if (go.load(std::memory_order_acquire) == 0) {
                 peer_done.store(1, std::memory_order_release);
@@ -2720,7 +2720,7 @@ int run_test_hold_budget_dispatch_force_release() {
                     peer_done.store(1, std::memory_order_release);
                     return;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             peer_done.store(1, std::memory_order_release);
         });
@@ -2777,7 +2777,7 @@ int run_test_hold_budget_dispatch_force_release() {
                                              std::memory_order_relaxed);
                             for (int i = 0;
                                  i < 400 && peer_done.load(std::memory_order_acquire) == 0; ++i) {
-                                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                                ::aura::test::pause_for(::aura::test::kShortPause10ms);
                             }
                             int threw = 0;
                             try {
@@ -2800,7 +2800,7 @@ int run_test_hold_budget_dispatch_force_release() {
         });
         std::thread io([&]() { sched.run(); });
         for (int i = 0; i < 1500 && ran.load(std::memory_order_acquire) == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
         sched.stop();
         io.join();
         if (peer.joinable())

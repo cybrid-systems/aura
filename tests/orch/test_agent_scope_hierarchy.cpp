@@ -83,7 +83,7 @@ static bool wait_all_done(std::span<const AgentHandle> hs, int max_ms = 5000) {
         }
         if (all)
             return true;
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     return false;
 }
@@ -169,7 +169,7 @@ static void ac2_cancel_order_and_dtor() {
                           }});
 
     // Let bodies schedule.
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    ::aura::test::pause_for(::aura::test::kMediumPause20ms);
     root.cancel_all();
 
     // All three levels should observe cancel without holding forever.
@@ -236,7 +236,7 @@ static void ac5_tree_cancel_reclaim() {
         CHECK(c0.size() == 2 && c1.size() == 2, "AC5: each child 2 agents");
         CHECK(root.child_count() == 2, "AC5: two child scopes");
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        ::aura::test::pause_for(std::chrono::milliseconds(15));
         root.cancel_all();
 
         // Explicit join_all on each level after cancel (no hang).
@@ -264,7 +264,7 @@ static void ac5_tree_cancel_reclaim() {
         auto& child = root.spawn_child();
         root.spawn(hold_body(hold));
         child.spawn(hold_body(hold));
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
         // Falling out of scope: ~AgentScope cancels tree + drains.
     }
     CHECK(true, "AC5: dtor-only hierarchy path completed without hang");
@@ -306,7 +306,7 @@ static void ac2781_hierarchy_cancel_no_misuse() {
         root.spawn(hold_body(hold));
         child.spawn(hold_body(hold));
         grand.spawn(hold_body(hold));
-        std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        ::aura::test::pause_for(std::chrono::milliseconds(15));
 
         // Parent cancel walks children unlocked (#2781) — misuse stays 0.
         root.cancel_all();
@@ -364,7 +364,7 @@ static void ac2781_stress_deep_cancel() {
         for (int i = 0; i < 4; ++i)
             branch.spawn(hold_body(hold));
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
         for (int n = 0; n < 50; ++n)
             root.cancel_all(); // idempotent; hierarchy unlocked walk
 
@@ -480,7 +480,7 @@ static void ac3444_hard_deny_stub() {
         while (!stop_body.load(std::memory_order_acquire)) {
             if (aura::serve::g_current_fiber && aura::serve::g_current_fiber->is_cancel_requested())
                 return;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
     };
     hang.attach_mailbox = false;
@@ -505,7 +505,7 @@ static void ac3444_hard_deny_stub() {
             std::this_thread::yield();
         while (!join_entered.load(std::memory_order_acquire))
             std::this_thread::yield();
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
         auto& child = scope.spawn_child();
         got_stub.store(&child == &scope, std::memory_order_release);
     });

@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -84,7 +86,7 @@ class JsonDepth5152(unittest.TestCase):
             text=True,
             env=_env(),
             cwd=self.dir,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             stdin=subprocess.DEVNULL,
         )
         blob = p.stdout + p.stderr
@@ -122,7 +124,7 @@ class JsonDepth5152(unittest.TestCase):
             text=True,
             env=_env(),
             cwd=self.dir,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             stdin=subprocess.DEVNULL,
         )
         blob = p.stdout + p.stderr

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Gradual Guarantee verifier — annotated code produces same result as erased code.
 
 Prefer: python3 tests/run.py gradual  (#1961)
@@ -8,6 +9,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+import wait_utils
 
 AURA = os.environ.get("AURA_BIN", str(Path(__file__).resolve().parents[2] / "build" / "aura"))
 
@@ -66,7 +69,9 @@ def _test_env():
 def run(code):
     cmd = [str(AURA)]
     try:
-        r = subprocess.run(cmd, input=code.encode(), capture_output=True, timeout=5, env=_test_env())
+        r = subprocess.run(
+            cmd, input=code.encode(), capture_output=True, timeout=wait_utils.scaled_timeout(5), env=_test_env()
+        )
         return r.stdout.decode().strip(), r.returncode
     except subprocess.TimeoutExpired:
         return "<TIMEOUT>", -1

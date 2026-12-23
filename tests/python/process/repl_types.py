@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pexpect
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -32,7 +34,12 @@ def env(term: str = "dumb") -> dict[str, str]:
 class TypedResults(unittest.TestCase):
     def setUp(self) -> None:
         self.child = pexpect.spawn(
-            str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8", codec_errors="replace"
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(30),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
         )
         self.child.expect(r"> ")
 
@@ -65,7 +72,7 @@ class TypedResults(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         rec = repl_record(r.stdout.splitlines()[0])
         self.assertEqual(rec.get("type"), "Int", rec)
@@ -75,7 +82,9 @@ class TypedResults(unittest.TestCase):
 class Hints(unittest.TestCase):
     # Hints are drawn through the terminfo path, so a real TERM is needed.
     def spawn(self):
-        child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=30, env=env("xterm-256color"), encoding="utf-8")
+        child = pexpect.spawn(
+            str(AURA_BIN), ["repl"], timeout=wait_utils.scaled_timeout(30), env=env("xterm-256color"), encoding="utf-8"
+        )
         child.expect(r"> ")
         return child
 
@@ -94,7 +103,7 @@ class Hints(unittest.TestCase):
         try:
             child.send("(zzzq")
             with self.assertRaises(pexpect.TIMEOUT):
-                child.expect("zzzq/", timeout=1.0)
+                child.expect("zzzq/", timeout=wait_utils.scaled_timeout(1.0))
         finally:
             child.sendline("")
             child.sendline("(quit)")

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Type Soundness Fuzz — verify type invariants survive arbitrary mutation sequences.
 
 Strategy: start with a well-typed program, apply random mutation operations through
@@ -17,6 +18,8 @@ Usage:
 # --- paths patched for tests/fuzz layout (#1935) ---
 import sys as _sys
 from pathlib import Path as _Path
+
+import wait_utils
 
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
@@ -197,7 +200,7 @@ def run_test(num_ops):
         input=full_input,
         capture_output=True,
         text=True,
-        timeout=60,
+        timeout=wait_utils.scaled_timeout(60),
     )
 
     out = proc.stdout

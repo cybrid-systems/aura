@@ -19,6 +19,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -59,7 +61,7 @@ def run_aura(
             env=env,
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=wait_utils.scaled_timeout(180),
             check=False,
         )
 
@@ -112,7 +114,7 @@ class TestEmitPaths(unittest.TestCase):
             self.assertEqual(src.read_text(), body)
             binary = work / "prog"
             self.assertTrue(binary.is_file(), ran.stdout + ran.stderr)
-            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60)
+            run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
             self.assertEqual(run.returncode, 0, run.stderr[-400:])
             self.assertEqual(run.stdout.strip(), "3")
 
@@ -148,7 +150,7 @@ class TestEmitPaths(unittest.TestCase):
                 env={**os.environ, **env},
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
             )
             self.assertEqual(ran.returncode, 0, ran.stderr[-1200:])
             self.assertNotIn("coverage table not found", ran.stderr)
@@ -169,7 +171,7 @@ class TestEmitPaths(unittest.TestCase):
                 env={**os.environ, **env},
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
             )
             self.assertNotEqual(ran.returncode, 0)
             self.assertIn("coverage table not found", ran.stderr)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Aura Compiler Fuzz Tests — random/structure/edge fuzzing, no LLM.
 
 Usage:
@@ -33,6 +34,8 @@ Output:
 # --- paths patched for tests/fuzz layout (#1935) ---
 import sys as _sys
 from pathlib import Path as _Path
+
+import wait_utils
 
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
@@ -435,7 +438,7 @@ def run_serve_fuzz(code):
             input=code + "\n",
             capture_output=True,
             text=True,
-            timeout=3,
+            timeout=wait_utils.scaled_timeout(3),
         )
     except subprocess.TimeoutExpired:
         return

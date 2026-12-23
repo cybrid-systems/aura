@@ -105,7 +105,7 @@ int run_test_incoming_parent_dirty_atomic() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : flag_threads)
             th.join();

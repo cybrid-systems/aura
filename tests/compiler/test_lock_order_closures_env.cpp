@@ -133,7 +133,7 @@ static void ac4_concurrent_probes() {
     const auto t0 = std::chrono::steady_clock::now();
     while (ops.load(std::memory_order_relaxed) < 150 &&
            std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : thr)
@@ -171,7 +171,7 @@ static void ac5_with_apply() {
     const auto t0 = std::chrono::steady_clock::now();
     while (ops.load(std::memory_order_relaxed) < 100 &&
            std::chrono::steady_clock::now() - t0 < std::chrono::seconds(5)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     stop.store(true, std::memory_order_relaxed);
     probe.join();
@@ -212,7 +212,7 @@ static void ac6_stress() {
     const auto t0 = std::chrono::steady_clock::now();
     while (total.load(std::memory_order_relaxed) < 500 &&
            std::chrono::steady_clock::now() - t0 < std::chrono::seconds(8)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : thr)
@@ -344,13 +344,13 @@ static void ac8_concurrent_truncate_compact_vs_scan() {
     const auto t0 = steady_clock::now();
     const auto run_for = milliseconds(1500);
     while (steady_clock::now() - t0 < run_for)
-        std::this_thread::sleep_for(milliseconds(5));
+        ::aura::test::pause_for(milliseconds(5));
     stop.store(true, std::memory_order_relaxed);
     // Watchdog: a lock-order deadlock parks two threads forever. Fail loudly
     // instead of hanging the runner.
     const auto deadline = steady_clock::now() + seconds(60);
     while (finished.load(std::memory_order_relaxed) < 3 && steady_clock::now() < deadline)
-        std::this_thread::sleep_for(milliseconds(10));
+        ::aura::test::pause_for(milliseconds(10));
     if (finished.load(std::memory_order_relaxed) < 3) {
         std::println("FAIL: 4542 AC8: workers wedged (structure={} scan={} reg={}) — "
                      "closures/env lock-order deadlock",

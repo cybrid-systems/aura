@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -20,7 +22,9 @@ from _aura_harness import AURA_BIN  # noqa: E402
 def run(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["AURA_SANDBOX"] = "off"
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 def last_json(stderr: str) -> dict:
@@ -92,7 +96,7 @@ class DiagJson(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                 )
                 self.assertNotEqual(r.returncode, 0)
                 obj = last_json(r.stderr)
@@ -103,7 +107,12 @@ class DiagJson(unittest.TestCase):
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         p = subprocess.run(
-            [str(AURA_BIN), "--serve"], input="(car 5)\n", capture_output=True, text=True, env=env, timeout=120
+            [str(AURA_BIN), "--serve"],
+            input="(car 5)\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
         )
         replies = [json.loads(ln) for ln in p.stdout.splitlines() if ln.strip()]
         self.assertTrue(replies, p.stderr)
@@ -122,7 +131,7 @@ class DiagJson(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         replies = [json.loads(ln) for ln in p.stdout.splitlines() if ln.strip()]
         self.assertTrue(replies, p.stderr)
@@ -211,7 +220,9 @@ class DiagJson(unittest.TestCase):
         self.assertEqual(run(["-e", "(car 5)"]).returncode, 1)  # runtime
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
-        empty = subprocess.run([str(AURA_BIN)], input="", capture_output=True, text=True, env=env, timeout=120)
+        empty = subprocess.run(
+            [str(AURA_BIN)], input="", capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+        )
         self.assertEqual(empty.returncode, 2)  # usage
 
     def test_exit_code_usage_errors(self) -> None:
@@ -270,7 +281,12 @@ class DiagJson(unittest.TestCase):
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         proc = subprocess.run(
-            [str(AURA_BIN), "--serve"], input="(car 5)\n", capture_output=True, text=True, env=env, timeout=120
+            [str(AURA_BIN), "--serve"],
+            input="(car 5)\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
         )
         obj = [json.loads(ln) for ln in proc.stdout.splitlines() if ln.strip()][-1]
         self.assertEqual(obj["status"], "error")
@@ -306,7 +322,7 @@ class DiagJson(unittest.TestCase):
                 input=b"".join(frame(m) for m in msgs),
                 capture_output=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             diags = [
                 f["params"] for f in read_frames(proc.stdout) if f.get("method") == "textDocument/publishDiagnostics"

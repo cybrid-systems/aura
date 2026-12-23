@@ -36,6 +36,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 
 # The growth the curves may show over the whole run, in the unit of the
@@ -180,7 +182,7 @@ class Process:
         if self.proc.poll() is None:
             self.proc.send_signal(signal.SIGKILL)
             with contextlib.suppress(subprocess.TimeoutExpired):
-                self.proc.wait(timeout=10)
+                self.proc.wait(timeout=wait_utils.scaled_timeout(10))
 
     def pid(self) -> int:
         return self.proc.pid
@@ -240,7 +242,7 @@ def run(minutes: float, image_bytes: int, workspace: int) -> dict:
                 raise SystemExit(
                     f"bus_soak: the worker died at round {rounds}: {errors.strip()}\n  stdout: {worker.pending.strip()}"
                 ) from None
-            time.sleep(ROUND_SECONDS)
+            wait_utils.pause_for(ROUND_SECONDS)
             if "round-ok|" not in answer:
                 failures.append(answer.strip().splitlines()[-1] if answer else "no answer")
             if rounds == next_kill:

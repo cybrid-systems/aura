@@ -114,7 +114,7 @@ bool test_steal_deferred_accessor_reachable() {
                                                                   t0)
                 .count() > 10000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -168,10 +168,10 @@ bool test_high_concurrency_yield_safepoint() {
     // the broadcast + wait + resume path.
     std::thread gc_thread([&]() {
         for (int i = 0; i < 5; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             int arrived = sched.request_gc_safepoint();
             (void)arrived;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
             bool ok = sched.wait_for_safepoint(50);
             (void)ok;
             sched.resume_from_gc();
@@ -186,7 +186,7 @@ bool test_high_concurrency_yield_safepoint() {
                            .count();
         if (elapsed > 60000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -235,7 +235,7 @@ bool test_per_fiber_yield_and_gc_pause_metrics() {
                                                                   t0)
                 .count() > 10000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -279,9 +279,9 @@ bool test_gc_safepoint_round_trip() {
     // guarantees the safepoint executes even on fast hosts.
     std::thread safepoint_thread([&]() {
         for (int i = 0; i < 3; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
             int arrived = sched.request_gc_safepoint();
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
             bool ok = sched.wait_for_safepoint(50);
             sched.resume_from_gc();
             std::println("  safepoint round {}: arrived={} waited={}", i + 1, arrived, ok);
@@ -296,7 +296,7 @@ bool test_gc_safepoint_round_trip() {
                            .count();
         if (elapsed > 30000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
     sched.stop();
     io_thread.join();
@@ -350,7 +350,7 @@ bool test_fiber_resume_mixed_yields() {
                                                                   t0)
                 .count() > 15000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -391,7 +391,7 @@ bool test_affinity_distribution() {
                                                                   t0)
                 .count() > 10000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -427,10 +427,10 @@ bool test_10k_iter_stress() {
     // Periodic GC safepoint during the 10k stress.
     std::thread gc_thread([&]() {
         for (int i = 0; i < 10; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
             int arrived = sched.request_gc_safepoint();
             (void)arrived;
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
             bool ok = sched.wait_for_safepoint(20);
             (void)ok;
             sched.resume_from_gc();
@@ -445,7 +445,7 @@ bool test_10k_iter_stress() {
                            .count();
         if (elapsed > 60000)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -505,7 +505,7 @@ bool test_happy_path_regression() {
                     std::chrono::steady_clock::now() - t0)
                     .count() > 10000)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
         sched.stop();
         io_thread.join();

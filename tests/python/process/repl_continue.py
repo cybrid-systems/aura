@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pexpect
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -33,7 +35,12 @@ def env() -> dict[str, str]:
 class Continuation(unittest.TestCase):
     def setUp(self) -> None:
         self.child = pexpect.spawn(
-            str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8", codec_errors="replace"
+            str(AURA_BIN),
+            ["repl"],
+            timeout=wait_utils.scaled_timeout(30),
+            env=env(),
+            encoding="utf-8",
+            codec_errors="replace",
         )
         self.child.expect(r"> ")
 
@@ -72,7 +79,7 @@ class PipeUnchanged(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env(),
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual([repl_value(line) for line in r.stdout.splitlines()], ["3", "7"])
 

@@ -232,7 +232,7 @@ bool test_gc_during_mutation() {
     // the GC handles in-flight mutations without crash.
     std::thread gc_thread([&]() {
         for (int i = 0; i < 3; ++i) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             std::scoped_lock<std::mutex> lk(cs_eval_mutex());
             (void)cs.eval("(gc-heap)");
         }
@@ -333,7 +333,7 @@ bool test_scheduler_fiber_yield_metrics() {
                            .count();
         if (elapsed > 30000)
             break; // 30s budget
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     sched.stop();
     io_thread.join();
@@ -397,7 +397,7 @@ bool test_happy_path_regression() {
                                .count();
             if (elapsed > 10000)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
         sched.stop();
         io_thread.join();
@@ -448,7 +448,7 @@ static bool test_lifetime_pin_concurrent_compact() {
     // main thread simulates concurrent compact_sweep via invalidate_all
     for (int i = 0; i < 50 && !done.load(std::memory_order_relaxed); ++i) {
         invalidate_all_pins_for_arena(0);
-        std::this_thread::sleep_for(std::chrono::microseconds(100));
+        ::aura::test::pause_for(std::chrono::microseconds(100));
     }
     done.store(true, std::memory_order_relaxed);
     for (auto& th : threads)

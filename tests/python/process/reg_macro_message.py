@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
 
@@ -18,7 +20,7 @@ SOURCE = """
 """
 
 
-def _run(sandbox, soft=False, timeout=60.0, load=True):
+def _run(sandbox, soft=False, timeout=wait_utils.TIMEOUT_ONE_MIN, load=True):
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(SOURCE)
         path = f.name

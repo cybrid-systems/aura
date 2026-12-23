@@ -22,6 +22,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 sys.path.insert(0, str(ROOT / "tests" / "subset_c"))
@@ -147,7 +149,7 @@ class TestSubsetMmio(unittest.TestCase):
         built = subprocess.run(
             [self.cc, "-std=c17", "-Wall", "-Wextra", "-Werror", "-pedantic", "-O2", "-I.",
              "-DAURA_SUB_USER_TRAP", "uart.c", "board.c", "driver.c", "-o", str(exe)],
-            cwd=self.work, capture_output=True, text=True, timeout=120,
+            cwd=self.work, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120),
         )  # fmt: skip
         self.assertEqual(built.returncode, 0, built.stderr)
         return exe
@@ -162,7 +164,9 @@ class TestSubsetMmio(unittest.TestCase):
         c = (self.work / "uart.c").read_text()
         self.assertIn('#include "board.h"', c)
         self.assertIn("volatile", c)
-        ran = subprocess.run([str(exe)], cwd=self.work, capture_output=True, text=True, timeout=60)
+        ran = subprocess.run(
+            [str(exe)], cwd=self.work, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+        )
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout.split(), EXPECTED)
         (self.work / "drive.aura").write_text(DRIVE_AURA)
@@ -173,7 +177,9 @@ class TestSubsetMmio(unittest.TestCase):
     def test_mmio_traps(self) -> None:
         exe = self.build()
         for mode, code in (("unaligned", 2), ("wide", 1)):
-            ran = subprocess.run([str(exe), mode], cwd=self.work, capture_output=True, text=True, timeout=60)
+            ran = subprocess.run(
+                [str(exe), mode], cwd=self.work, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+            )
             self.assertEqual((ran.returncode, ran.stdout.strip()), (0, f"trap {code}"), mode)
         for body, needle in (
             ("(init (+ base 2) 1)", "(trap 2)"),
@@ -211,13 +217,13 @@ class TestSubsetMmio(unittest.TestCase):
         fs = self.work / "fs"
         built = subprocess.run(
             [self.cc, "-std=c17", "-ffreestanding", "-Wall", "-Wextra", "-Werror", "-I.", "-c", "uart.c"],
-            cwd=fs, capture_output=True, text=True, timeout=120,
+            cwd=fs, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120),
         )  # fmt: skip
         self.assertEqual(built.returncode, 0, built.stderr)
         undefined = h.nm_undefined(fs / "uart.o")
         self.assertLessEqual(undefined, {"aura_sub_trap", "board_attach_rx"}, undefined)
         r = subprocess.run([sys.executable, str(MISRA), "--json", "--cc", self.cc, *files],
-                           capture_output=True, text=True, timeout=300)  # fmt: skip
+                           capture_output=True, text=True, timeout=wait_utils.scaled_timeout(300))  # fmt: skip
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr)
         self.assertEqual(json.loads(r.stdout)["undocumented"], [])
 

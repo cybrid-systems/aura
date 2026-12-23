@@ -83,7 +83,7 @@ int main() {
         CHECK(sched.orphan_count() == 10, "AC5: 10 orphans noted");
 
         // Wait past the deadline.
-        std::this_thread::sleep_for(std::chrono::milliseconds(kSleepAfterDeadlineMs));
+        ::aura::test::pause_for(std::chrono::milliseconds(kSleepAfterDeadlineMs));
 
         // Reap. No-op bodies are Done by now. Issue #4041 erases those
         // entries (quota already released by on_fiber_done) instead of
@@ -101,7 +101,7 @@ int main() {
         for (auto* f : fibers) {
             (void)f;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        ::aura::test::pause_for(std::chrono::milliseconds(150));
     }
 
     // ── AC1+AC2+AC3+AC4: cancel-storm stress test (N=100) ───────
@@ -165,17 +165,17 @@ int main() {
         // note_orphan_fiber only blocks for the brief Phase 1 (iterate +
         // extract).
         std::thread reaper([&]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            ::aura::test::pause_for(::aura::test::kLongPause50ms);
             while (!stop.load(std::memory_order_acquire)) {
                 const auto r = sched.reap_orphans_now();
                 total_reap_calls.fetch_add(1, std::memory_order_relaxed);
                 (void)r;
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
         });
 
         // Run for ~200ms (enough for thousands of note + reap calls).
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        ::aura::test::pause_for(std::chrono::milliseconds(200));
         stop.store(true, std::memory_order_release);
         for (auto& t : noters)
             t.join();
@@ -208,7 +208,7 @@ int main() {
 
         // Drain orphans before SchedRunner destructor.
         sched.reap_orphans_now();
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
     }
 
     std::println("\n=== Issue #2469: reap_orphans_now() lock window ACs complete ===");
@@ -233,7 +233,7 @@ int main() {
             for (int i = 0;
                  i < 200 && f && !f->is_done() && f->state() != aura::serve::FiberState::Waiting;
                  ++i) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
         };
 
@@ -261,7 +261,7 @@ int main() {
                       "4041: tenant slot held");
                 CHECK(q.used(Dimension::Fibers) == before_p + 1, "4041: process slot held");
                 sched.note_orphan_fiber(f, /*hard_deadline_ms=*/1);
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
                 const auto reaped = sched.reap_orphans_now();
                 CHECK(reaped >= 1, "4041: reaped the live orphan");
                 CHECK(q.tenant_used(7, Dimension::Fibers) == before_t,
@@ -271,7 +271,7 @@ int main() {
                 Fiber* again = sched.spawn([] {});
                 CHECK(again != nullptr, "4041: second tenant-7 spawn at the same limit");
                 for (int i = 0; i < 200 && again && !again->is_done(); ++i)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 finish.store(true, std::memory_order_release);
             }
             CHECK(q.tenant_used(7, Dimension::Fibers) == before_t,
@@ -298,7 +298,7 @@ int main() {
                 }
                 sched.note_orphan_fiber(f, /*hard_deadline_ms=*/60'000);
                 for (int w = 0; w < 200 && !f->is_done(); ++w)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
                 (void)sched.reap_orphans_now();
                 if (sched.orphan_count() != 0)
                     grew = true;
@@ -330,7 +330,7 @@ int main() {
                 wait_parked(orphan);
                 CHECK(q.used(Dimension::Fibers) == before_p + 2, "4041: both process slots held");
                 sched.note_orphan_fiber(orphan, /*hard_deadline_ms=*/1);
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
                 CHECK(sched.reap_orphans_now() >= 1, "4041: reaped one tenant-0 orphan");
                 CHECK(q.used(Dimension::Fibers) == before_p + 1,
                       "4041: exactly one process decrement");

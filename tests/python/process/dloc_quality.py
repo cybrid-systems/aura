@@ -20,6 +20,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -135,7 +137,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
             capture_output=True,
             text=True,
             env=_env(),
-            timeout=30.0,
+            timeout=wait_utils.scaled_timeout(30.0),
         )
         self.assertIn("in <, argument 2", proc.stderr)
 

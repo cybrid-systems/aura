@@ -19,6 +19,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -50,7 +52,9 @@ class TestRunWorkflowNoStall4898(unittest.TestCase):
             for entry in ("direct", "load"):
                 for run in range(RUNS):
                     argv = [str(AURA_BIN)] + (["--load", path] if entry == "load" else [path])
-                    p = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=120)
+                    p = subprocess.run(
+                        argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+                    )
                     tag = f"{entry} run {run}: {p.stdout!r} {p.stderr[-400:]!r}"
                     self.assertEqual(p.returncode, 0, tag)
                     m = re.search(r"\(slow-of-10 (\d+) worst-ms (\d+)\)", p.stdout)

@@ -23,6 +23,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -66,7 +68,7 @@ class TestIssue4862(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(),
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(
                 0,
@@ -86,7 +88,7 @@ class TestIssue4862(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=_env(),
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertRegex(
                 loaded.stdout,

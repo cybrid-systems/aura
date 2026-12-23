@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -20,7 +22,9 @@ from _aura_harness import AURA_BIN  # noqa: E402
 def run(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["AURA_SANDBOX"] = "off"
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 class ParseSplitter(unittest.TestCase):
@@ -53,7 +57,12 @@ class ParseSplitter(unittest.TestCase):
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         p = subprocess.run(
-            [str(AURA_BIN), "--serve"], input='(display "abc)\n', capture_output=True, text=True, env=env, timeout=120
+            [str(AURA_BIN), "--serve"],
+            input='(display "abc)\n',
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
         )
         replies = [json.loads(ln) for ln in p.stdout.splitlines() if ln.strip()]
         self.assertTrue(replies, p.stderr)
@@ -73,7 +82,12 @@ class ParseSplitter(unittest.TestCase):
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         p = subprocess.run(
-            [str(AURA_BIN), "repl"], input="(define (k x)\n", capture_output=True, text=True, env=env, timeout=120
+            [str(AURA_BIN), "repl"],
+            input="(define (k x)\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
         )
         rec = [ln for ln in p.stdout.splitlines() if ln.startswith("(hash")]
         self.assertTrue(rec, p.stdout + p.stderr)

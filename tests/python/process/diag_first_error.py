@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -42,12 +44,21 @@ def _run(args, src, strict=None, env_extra=None, stdin=False):
         env["AURA_PIPELINE_STRICT"] = strict
     env.update(env_extra or {})
     if stdin:
-        return subprocess.run([str(AURA_BIN), *args], input=src, capture_output=True, text=True, env=env, timeout=60)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            input=src,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(60),
+        )
     with tempfile.NamedTemporaryFile("w", suffix=".aura", delete=False) as f:
         f.write(src)
         path = f.name
     try:
-        return subprocess.run([str(AURA_BIN), *args, path], capture_output=True, text=True, env=env, timeout=60)
+        return subprocess.run(
+            [str(AURA_BIN), *args, path], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60)
+        )
     finally:
         os.unlink(path)
 

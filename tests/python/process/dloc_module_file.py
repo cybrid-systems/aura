@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -44,7 +46,7 @@ def _run(argv_extra, extra_env, cwd, target):
         text=True,
         env=env,
         cwd=cwd,
-        timeout=60,
+        timeout=wait_utils.scaled_timeout(60),
     )
 
 
@@ -96,7 +98,7 @@ class TestModuleDiagLocation4916(unittest.TestCase):
                     text=True,
                     cwd=str(self.dir),
                     env={k: v for k, v in {**os.environ, **env2}.items() if k != "AURA_SANDBOX"},
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                 )
                 self.assertNotEqual(p.returncode, 0, p.stderr)
                 self.assertIn("d.aura:3:2: effect-denied", p.stderr)

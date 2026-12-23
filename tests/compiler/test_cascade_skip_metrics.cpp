@@ -278,7 +278,7 @@ static void ac3264_4_quiet_empty_zero_extra() {
     const auto t0 = std::chrono::steady_clock::now();
     while (ops.load(std::memory_order_relaxed) < 40 &&
            std::chrono::steady_clock::now() - t0 < std::chrono::seconds(3)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : thr)

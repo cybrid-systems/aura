@@ -12,6 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 from _aura_harness import AURA_BIN  # noqa: E402
@@ -65,7 +67,7 @@ def main() -> None:
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=180,
+                timeout=wait_utils.scaled_timeout(180),
                 env=env,
             )
         print(r.stdout.strip() or r.stderr.strip())

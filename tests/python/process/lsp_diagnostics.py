@@ -19,6 +19,8 @@ from pathlib import Path
 
 from lsp_protocol import AURA, ROOT, Client, env, last_publication
 
+import wait_utils
+
 MEMQ = "(display (memq 1 (list 1 2)))\n"
 ARITY = "(define (f x) x)\n(display (f))\n"
 PARSE = "(display (+ 1 2)\n"
@@ -57,14 +59,18 @@ def assert_message_line_matches_range(test: unittest.TestCase, diag: dict) -> tu
 
 
 def run_aura(args: list[str], cwd: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(AURA), *args], cwd=cwd, capture_output=True, text=True, env=env(), timeout=120)
+    return subprocess.run(
+        [str(AURA), *args], cwd=cwd, capture_output=True, text=True, env=env(), timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 def run_with_std(args: list[str], cwd: str) -> subprocess.CompletedProcess[str]:
     # Same search path the LSP client below is given, so a require of std/string
     # is the file the server splices in.
     e = env({"AURA_PATH": str(ROOT / "lib"), "AURA_SANDBOX": "off"})
-    return subprocess.run([str(AURA), *args], cwd=cwd, capture_output=True, text=True, env=e, timeout=120)
+    return subprocess.run(
+        [str(AURA), *args], cwd=cwd, capture_output=True, text=True, env=e, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 def last_json(text: str) -> dict:
@@ -279,7 +285,7 @@ class LspDiagnostics5262(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env(),
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             ).stdout.splitlines()[-1]
         )
         self.assertEqual(served["status"], "error")

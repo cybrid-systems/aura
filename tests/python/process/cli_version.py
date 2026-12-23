@@ -13,6 +13,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -25,7 +27,9 @@ class Version(unittest.TestCase):
     def test_both_spellings(self) -> None:
         outs = []
         for flag in ("--version", "-V"):
-            r = subprocess.run([str(AURA_BIN), flag], capture_output=True, text=True, timeout=30)
+            r = subprocess.run(
+                [str(AURA_BIN), flag], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+            )
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stderr, "")
             self.assertRegex(r.stdout.strip(), LINE)

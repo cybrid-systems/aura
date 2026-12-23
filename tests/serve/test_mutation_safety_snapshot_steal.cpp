@@ -130,7 +130,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "AC5 body ran");
@@ -170,7 +170,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
         while (finished.load() < k_fibers && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
         sched.stop();
         io.join();
         CHECK(finished.load() == k_fibers, "all stress fibers done");
@@ -311,7 +311,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "AC2: body ran");
@@ -336,7 +336,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (fibers_finished.load() < k_fibers && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(fibers_finished.load() == k_fibers, "AC3: all happy-path fibers done");
@@ -400,7 +400,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "AC1: body ran");
@@ -435,7 +435,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "AC2: body ran");
@@ -462,7 +462,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
         while (finished.load() < k && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(finished.load() == k, "AC3: all fibers finished");
@@ -530,7 +530,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "2956 AC1: fiber ran");
@@ -567,7 +567,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "2956 AC1b: fiber ran");
@@ -649,7 +649,7 @@ int run_test_mutation_safety_snapshot_steal() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
         while (!done.load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(done.load(), "2956 happy: ran");

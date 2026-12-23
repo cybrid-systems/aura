@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -47,9 +49,22 @@ class WalkerDepth(unittest.TestCase):
             p.write_text(PROG)
             if stdin_mode:
                 return subprocess.run(
-                    [str(AURA_BIN)], input=PROG, capture_output=True, text=True, env=env, cwd=td, timeout=120
+                    [str(AURA_BIN)],
+                    input=PROG,
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    cwd=td,
+                    timeout=wait_utils.scaled_timeout(120),
                 )
-            return subprocess.run([str(AURA_BIN), str(p)], capture_output=True, text=True, env=env, cwd=td, timeout=120)
+            return subprocess.run(
+                [str(AURA_BIN), str(p)],
+                capture_output=True,
+                text=True,
+                env=env,
+                cwd=td,
+                timeout=wait_utils.scaled_timeout(120),
+            )
 
     def test_each_line_once(self):
         for strict in (None, "0", "1"):

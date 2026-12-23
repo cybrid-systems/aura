@@ -183,7 +183,7 @@ static void ac6_concurrent_steal_gc_pressure() {
     auto invalidate_thread = std::thread([&]() {
         for (std::size_t i = 0; i < kIterations / 2; ++i) {
             invalidate_closure_lifetime(closures[i % kClosures]);
-            std::this_thread::sleep_for(std::chrono::microseconds(10));
+            ::aura::test::pause_for(std::chrono::microseconds(10));
         }
     });
 

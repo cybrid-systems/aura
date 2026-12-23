@@ -42,6 +42,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 from _aura_harness import AURA_BIN  # noqa: E402
@@ -244,7 +246,7 @@ class ConcurrentRebind(unittest.TestCase):
         # fails every attempt.
         for _ in range(5):
             for attempt in range(3):
-                run = self.run_program(LOCK_ORDER_PROGRAM, timeout=90)
+                run = self.run_program(LOCK_ORDER_PROGRAM, timeout=wait_utils.scaled_timeout(90))
                 if self.lost_pending_body(run):
                     if attempt == 2:
                         self.fail(f"fiber:spawn lost the body on every attempt: {run.stderr[-600:]}")
@@ -265,7 +267,7 @@ class ConcurrentRebind(unittest.TestCase):
         # attempt.
         for _ in range(40):
             for attempt in range(3):
-                run = self.run_program(RELOAD_PROGRAM, timeout=30)
+                run = self.run_program(RELOAD_PROGRAM, timeout=wait_utils.scaled_timeout(30))
                 if self.lost_pending_body(run):
                     if attempt == 2:
                         self.fail(f"fiber:spawn lost the body on every attempt: {run.stderr[-600:]}")
@@ -281,7 +283,7 @@ class ConcurrentRebind(unittest.TestCase):
         # Issue #5477 follow-up: the caller now finishes successfully while
         # the sibling keeps rebinding. It must never run the wrong node.
         for _ in range(15):
-            run = self.run_program(RACE_PROGRAM, timeout=45, jit=True)
+            run = self.run_program(RACE_PROGRAM, timeout=wait_utils.scaled_timeout(45), jit=True)
             out = (run.stdout or "") + (run.stderr or "")
             self.assertEqual(run.returncode, 0, run.stderr[-600:])
             self.assertNotIn("expected Int, got Closure", out, out[-600:])
@@ -293,7 +295,7 @@ class ConcurrentRebind(unittest.TestCase):
     def test_rebind_and_eval_current_storm(self) -> None:
         # Issues #5472 / #5473: no hang, no crash, the key and its value survive.
         for _ in range(40):
-            run = self.run_program(STORM_PROGRAM, timeout=30)
+            run = self.run_program(STORM_PROGRAM, timeout=wait_utils.scaled_timeout(30))
             self.assertEqual(run.returncode, 0, run.stderr[-600:])
             lines = [ln.strip() for ln in run.stdout.splitlines() if ln.strip()]
             last = lines[-1] if lines else ""

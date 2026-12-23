@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
 
@@ -73,7 +75,7 @@ def run_aura(mode: str, extra_env: dict[str, str] | None = None) -> str:
         if mode:
             args.append(mode)
         args.append(path)
-        proc = subprocess.run(args, capture_output=True, text=True, timeout=90, env=env)
+        proc = subprocess.run(args, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(90), env=env)
     finally:
         os.unlink(path)
     if proc.returncode != 0:
@@ -93,7 +95,7 @@ def run_program(program: str, extra_env: dict[str, str]) -> subprocess.Completed
             [str(AURA_BIN), "--quiet", "--preset", "dev", path],
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=wait_utils.scaled_timeout(90),
             env=env,
         )
     finally:

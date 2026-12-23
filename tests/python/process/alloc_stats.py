@@ -11,10 +11,11 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 import urllib.request
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -90,7 +91,7 @@ class AllocStats(unittest.TestCase):
     def setUpClass(cls) -> None:
         if not AURA_BIN.exists():
             raise unittest.SkipTest(f"{AURA_BIN} not built")
-        proc = _run(_MOVE, timeout=180)
+        proc = _run(_MOVE, timeout=wait_utils.scaled_timeout(180))
         if proc.returncode != 0:
             raise AssertionError(proc.stderr[-2000:] + proc.stdout[-500:])
         docs = _json_lines(proc.stdout)
@@ -130,7 +131,7 @@ class AllocStats(unittest.TestCase):
             lines.append(f'(require "{rel.as_posix()}" all:)')
         lines.append('(display (stats:get "engine:alloc-stats"))')
         lines.append("(newline)")
-        proc = _run("\n".join(lines) + "\n", timeout=180)
+        proc = _run("\n".join(lines) + "\n", timeout=wait_utils.scaled_timeout(180))
         self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
         docs = _json_lines(proc.stdout)
         self.assertGreaterEqual(len(docs), 1, proc.stdout[-1500:])
@@ -156,7 +157,7 @@ class AllocStats(unittest.TestCase):
         self.assertEqual(tiny.returncode, 0, tiny.stderr[-800:])
         big = _run(
             '(require "std/list" all:)\n(display (stats:get "engine:alloc-stats"))\n(newline)\n',
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(big.returncode, 0, big.stderr[-800:])
         a = _sub(_json_lines(tiny.stdout)[-1], "ast_arena", "capacity")
@@ -181,7 +182,7 @@ class AllocStats(unittest.TestCase):
         self.assertEqual(before.returncode, 0, before.stderr[-800:])
         after = _run(
             '(begin (define (f x) (+ x 1)) (eval-current :jit) (display (stats:get "engine:alloc-stats")) (newline))\n',
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
         )
         self.assertEqual(after.returncode, 0, after.stderr[-800:])
         self.assertGreater(
@@ -272,7 +273,9 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         env["AURA_GC_TRACE"] = "1"
         try:
-            r = subprocess.run([str(AURA_BIN), path], capture_output=True, text=True, env=env, timeout=60)
+            r = subprocess.run(
+                [str(AURA_BIN), path], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60)
+            )
         finally:
             os.unlink(path)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
@@ -332,7 +335,13 @@ class AllocStats(unittest.TestCase):
         env["AURA_S2_FIBERS"] = "2"
         env["AURA_S2_REQS"] = "40"
         try:
-            r = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=120)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(120),
+            )
             trace_text = Path(trace_path).read_text()
         finally:
             os.unlink(src_path)
@@ -397,7 +406,7 @@ class AllocStats(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
         finally:
             os.unlink(src_path)
@@ -455,16 +464,18 @@ class AllocStats(unittest.TestCase):
                 env=env,
             )
             for _ in range(40):
-                time.sleep(0.05)
+                wait_utils.pause_for(0.05)
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=1.0) as resp:
+                    with urllib.request.urlopen(
+                        f"http://127.0.0.1:{port}/metrics", timeout=wait_utils.scaled_timeout(1.0)
+                    ) as resp:
                         body = resp.read().decode("utf-8", errors="replace")
                         if 'prim="fiber:sleep"' in body:
                             prom_body = body
                             break
                 except Exception:
                     pass
-            out, err = proc.communicate(timeout=30)
+            out, err = proc.communicate(timeout=wait_utils.scaled_timeout(30))
         finally:
             os.unlink(src_path)
         self.assertEqual(proc.returncode, 0, err[-800:])
@@ -545,7 +556,13 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         env["AURA_ARENA_POISON"] = "1"
         try:
-            r = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=60)
+            r = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
+            )
         finally:
             os.unlink(src_path)
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
@@ -602,22 +619,38 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         env["AURA_ARENA_POISON"] = "1"
         try:
-            r_interp = subprocess.run([str(AURA_BIN), src_path], capture_output=True, text=True, env=env, timeout=60)
+            r_interp = subprocess.run(
+                [str(AURA_BIN), src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
+            )
             r_ir = subprocess.run(
-                [str(AURA_BIN), "--ir", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--ir", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_jit = subprocess.run(
-                [str(AURA_BIN), "--jit", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--jit", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_emit = subprocess.run(
                 [str(AURA_BIN), "--emit-binary", src_path, bin_path],
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
             self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
-            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
+            r_aot = subprocess.run(
+                [bin_path], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60)
+            )
         finally:
             os.unlink(src_path)
             if os.path.exists(bin_path):
@@ -646,7 +679,7 @@ class AllocStats(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=e,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             sum_lines = [ln for ln in r.stdout.splitlines() if ln.startswith("SUMMARY ")]
@@ -817,7 +850,11 @@ class AllocStats(unittest.TestCase):
         env["AURA_GC_SLICE_US"] = "250"
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(120),
             )
         finally:
             os.unlink(src_path)
@@ -907,7 +944,7 @@ class AllocStats(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
         finally:
             os.unlink(src_path)
@@ -947,7 +984,7 @@ class AllocStats(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
                 events = [json.loads(ln) for ln in trace_path.read_text().splitlines() if ln.strip().startswith("{")]
@@ -1041,7 +1078,11 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(120),
             )
         finally:
             os.unlink(src_path)
@@ -1091,23 +1132,37 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
             r_interp = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_ir = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--ir", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--quiet", "--ir", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_jit = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--jit", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--quiet", "--jit", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_emit = subprocess.run(
                 [str(AURA_BIN), "--emit-binary", src_path, bin_path],
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
             self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
-            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
+            r_aot = subprocess.run(
+                [bin_path], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60)
+            )
         finally:
             os.unlink(src_path)
             if os.path.exists(bin_path):
@@ -1204,7 +1259,7 @@ class AllocStats(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=120,
+                    timeout=wait_utils.scaled_timeout(120),
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr[-800:])
                 lines = [ln for ln in proc.stdout.splitlines() if ln.startswith("OK=1")]
@@ -1257,7 +1312,11 @@ class AllocStats(unittest.TestCase):
             env_off = dict(env)
             env_off["AURA_GC_PACE"] = "off"
             proc_off = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env_off, timeout=120
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env_off,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(proc_off.returncode, 0, proc_off.stderr[-800:])
             lines_off = [ln for ln in proc_off.stdout.splitlines() if ln.startswith("OK=1")]
@@ -1356,7 +1415,7 @@ class AllocStats(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
         finally:
             os.unlink(src_path)
@@ -1470,7 +1529,11 @@ class AllocStats(unittest.TestCase):
         env["AURA_GC_REGION_KB"] = "128"
         try:
             proc = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=120
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(120),
             )
         finally:
             os.unlink(src_path)
@@ -1529,23 +1592,37 @@ class AllocStats(unittest.TestCase):
         env["AURA_PATH"] = str(ROOT / "lib")
         try:
             r_interp = subprocess.run(
-                [str(AURA_BIN), "--quiet", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--quiet", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_ir = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--ir", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--quiet", "--ir", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_jit = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--jit", src_path], capture_output=True, text=True, env=env, timeout=60
+                [str(AURA_BIN), "--quiet", "--jit", src_path],
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_emit = subprocess.run(
                 [str(AURA_BIN), "--emit-binary", src_path, bin_path],
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
             self.assertEqual(r_emit.returncode, 0, r_emit.stderr[-800:])
-            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env, timeout=60)
+            r_aot = subprocess.run(
+                [bin_path], capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60)
+            )
         finally:
             os.unlink(src_path)
             if os.path.exists(bin_path):
@@ -1650,14 +1727,14 @@ class AllocStats(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env_on,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             dump_off = subprocess.run(
                 [str(AURA_BIN), "--dump-ir", full_path],
                 capture_output=True,
                 text=True,
                 env=env_off,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(dump_on.returncode, 0, dump_on.stderr[-600:])
             self.assertEqual(dump_off.returncode, 0, dump_off.stderr[-600:])
@@ -1695,7 +1772,7 @@ class AllocStats(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env_on,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(r_emit_c.returncode, 0, r_emit_c.stderr[-600:])
             c_src = Path(c_path).read_text(encoding="utf-8")
@@ -1705,23 +1782,37 @@ class AllocStats(unittest.TestCase):
 
             # Verify 4-mode parity (interp / --ir / --jit / --emit-binary).
             r_interp = subprocess.run(
-                [str(AURA_BIN), "--quiet", par_path], capture_output=True, text=True, env=env_on, timeout=60
+                [str(AURA_BIN), "--quiet", par_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_ir = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--ir", par_path], capture_output=True, text=True, env=env_on, timeout=60
+                [str(AURA_BIN), "--quiet", "--ir", par_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_jit = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--jit", par_path], capture_output=True, text=True, env=env_on, timeout=60
+                [str(AURA_BIN), "--quiet", "--jit", par_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_emit_bin = subprocess.run(
                 [str(AURA_BIN), "--emit-binary", par_path, bin_path],
                 capture_output=True,
                 text=True,
                 env=env_on,
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
             self.assertEqual(r_emit_bin.returncode, 0, r_emit_bin.stderr[-800:])
-            r_aot = subprocess.run([bin_path], capture_output=True, text=True, env=env_on, timeout=60)
+            r_aot = subprocess.run(
+                [bin_path], capture_output=True, text=True, env=env_on, timeout=wait_utils.scaled_timeout(60)
+            )
         finally:
             for path in (full_path, par_path, c_path, bin_path):
                 if os.path.exists(path):
@@ -1811,16 +1902,32 @@ class AllocStats(unittest.TestCase):
             fb_path = f_fb.name
         try:
             r_s2_off = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--ir", s2_path], capture_output=True, text=True, env=env_off, timeout=60
+                [str(AURA_BIN), "--quiet", "--ir", s2_path],
+                capture_output=True,
+                text=True,
+                env=env_off,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_s2_on = subprocess.run(
-                [str(AURA_BIN), "--quiet", "--ir", s2_path], capture_output=True, text=True, env=env_on, timeout=60
+                [str(AURA_BIN), "--quiet", "--ir", s2_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_fb_off = subprocess.run(
-                [str(AURA_BIN), "--quiet", fb_path], capture_output=True, text=True, env=env_off, timeout=60
+                [str(AURA_BIN), "--quiet", fb_path],
+                capture_output=True,
+                text=True,
+                env=env_off,
+                timeout=wait_utils.scaled_timeout(60),
             )
             r_fb_on = subprocess.run(
-                [str(AURA_BIN), "--quiet", fb_path], capture_output=True, text=True, env=env_on, timeout=60
+                [str(AURA_BIN), "--quiet", fb_path],
+                capture_output=True,
+                text=True,
+                env=env_on,
+                timeout=wait_utils.scaled_timeout(60),
             )
         finally:
             os.unlink(s2_path)
@@ -1884,7 +1991,7 @@ class Issue5736WriteBarrierTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=90,
+                timeout=wait_utils.scaled_timeout(90),
             )
         finally:
             os.unlink(src_path)
@@ -1974,7 +2081,7 @@ class Issue5742HeapBudgetTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
         finally:
             os.unlink(src_path)
@@ -2024,7 +2131,7 @@ class Issue5742HeapBudgetTests(unittest.TestCase):
         env.update(extra_env)
         cmd = [str(AURA_BIN), *(argv_prefix or []), src_path]
         try:
-            return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+            return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(180))
         finally:
             os.unlink(src_path)
 
@@ -2038,7 +2145,9 @@ class Issue5742HeapBudgetTests(unittest.TestCase):
         r = self._run_oom({}, ["--heap-max", "128M"])
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         self.assertIn("heap budget exceeded", r.stdout, r.stdout[-400:])
-        helped = subprocess.run([str(AURA_BIN), "--help"], capture_output=True, text=True, timeout=60)
+        helped = subprocess.run(
+            [str(AURA_BIN), "--help"], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+        )
         self.assertIn("--heap-max", helped.stdout + helped.stderr)
 
 
@@ -2065,7 +2174,7 @@ class Issue5744StickyEvalTests(unittest.TestCase):
             capture_output=True,
             text=True,
             env=env,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual(r.returncode, 0, r.stderr[-800:])
         for line in r.stdout.splitlines():
@@ -2105,7 +2214,7 @@ class Issue5744StickyEvalTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             for line in r.stdout.splitlines():
@@ -2292,7 +2401,7 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
             env.update(extra_env)
         cmd = [str(AURA_BIN), *(argv_prefix or []), "--load", src_path]
         try:
-            return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+            return subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(180))
         finally:
             os.unlink(src_path)
 
@@ -2600,7 +2709,7 @@ class Issue6086GcObservabilityTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
                 check=False,
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
@@ -2615,7 +2724,7 @@ class Issue6086GcObservabilityTests(unittest.TestCase):
                 [sys.executable, str(script_path), "--json", str(trace_path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=wait_utils.scaled_timeout(30),
                 check=False,
             )
             self.assertEqual(off_r.returncode, 0, off_r.stderr[-800:])
@@ -2706,7 +2815,7 @@ class Issue6087DeferredSweepTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
         finally:
             os.unlink(src_path)
@@ -2757,7 +2866,7 @@ class Issue6094MovingDensifyDecoupleTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
         finally:
             os.unlink(src_path)
@@ -2866,7 +2975,7 @@ class Issue6089RootScanDedupTests(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=90,
+                    timeout=wait_utils.scaled_timeout(90),
                 )
                 self.assertEqual(proc.returncode, 0, f"verify={verify_flag}: {proc.stderr[-800:]}")
                 kv = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
@@ -2901,7 +3010,7 @@ class Issue6088StickyDefaultTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             out: dict[str, int] = {}
@@ -2989,7 +3098,7 @@ class Issue6090AllocSiteProfileTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             out: dict[str, int] = {}
@@ -3070,7 +3179,7 @@ class Issue6091SloAdaptivePacerTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=120,
+                timeout=wait_utils.scaled_timeout(120),
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             out: dict[str, int] = {}
@@ -3134,7 +3243,7 @@ class Issue6095RequestArenaStringLiteralTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 env=env,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(r.returncode, 0, r.stderr[-800:])
             return r.stdout

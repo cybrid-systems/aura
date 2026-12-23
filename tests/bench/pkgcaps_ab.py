@@ -30,6 +30,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 MULTI4 = ROOT / "tests" / "bench" / "pkgcaps" / "multi4.aura"
 sys.path.insert(0, str(ROOT / "tests" / "bench"))
@@ -44,7 +46,13 @@ def multi4_max_pause_ms(aura: Path, private_heap: str) -> float:
     with tempfile.TemporaryDirectory() as tmp:
         trace = Path(tmp) / "gc.jsonl"
         env = dict(os.environ, AURA_SANDBOX="off", AURA_GC_TRACE=str(trace), AURA_FIBER_PRIVATE_HEAP=private_heap)
-        done = subprocess.run([str(aura), "--quiet", str(MULTI4)], env=env, capture_output=True, text=True, timeout=600)
+        done = subprocess.run(
+            [str(aura), "--quiet", str(MULTI4)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(600),
+        )
         if done.returncode != 0:
             raise RuntimeError(f"{aura} multi4 failed: {done.stderr[-2000:]}")
         worst = 0.0

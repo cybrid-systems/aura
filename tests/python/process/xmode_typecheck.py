@@ -29,6 +29,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -56,7 +58,7 @@ def run_aura(args: list[str], cwd: Path, text: str = "") -> subprocess.Completed
         env=_env(),
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
         check=False,
     )
 

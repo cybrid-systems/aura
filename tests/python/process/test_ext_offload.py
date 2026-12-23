@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -91,7 +93,7 @@ _PRELUDE = """
 def _build_demo(dest: Path) -> None:
     cmd = ["gcc", "-shared", "-fPIC", "-O2", "-I", str(ROOT / "include")]
     cmd += [str(ROOT / "examples" / "aura-ext" / "demo.c"), "-o", str(dest)]
-    built = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    built = subprocess.run(cmd, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
     if built.returncode != 0:
         raise AssertionError(built.stderr)
 
@@ -111,7 +113,14 @@ def _run(work: Path, body: str, bench: bool = True, workers: int = 1) -> subproc
         args = ["--serve-async-bench", str(path), f"--worker-threads={workers}"]
     else:
         args = ["--quiet", "--preset", "dev", "--grant", "ffi", str(path)]
-    return subprocess.run([str(AURA_BIN), *args], cwd=work, env=env, capture_output=True, text=True, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=wait_utils.scaled_timeout(120),
+    )
 
 
 def _values(stdout: str) -> dict[str, str]:
@@ -393,7 +402,7 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
                 ],
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(built.returncode, 0, built.stderr)
 
@@ -446,7 +455,7 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self._ok(proc)
             vals = _values(proc.stdout)
@@ -546,7 +555,7 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
                 ],
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
             )
             self.assertEqual(built.returncode, 0, built.stderr)
 
@@ -588,7 +597,7 @@ int aura_ext_init(const aura_host_api* host, void (*reg)(const aura_prim_desc*))
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                 )
                 self._ok(proc)
                 vals = _values(proc.stdout)

@@ -136,7 +136,7 @@ int run_test_get_nodeview_snapshot() {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();
@@ -199,7 +199,7 @@ int run_test_get_nodeview_snapshot() {
                 observed_int.store(v.int_value, std::memory_order_release);
                 done.store(true, std::memory_order_release);
             });
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            ::aura::test::pause_for(::aura::test::kLongPause50ms);
             CHECK(flat.soa_write_epoch() % 2 == 1, "AC5: writer section holds epoch odd");
             // guard dtor closes the section (odd→even); the parked
             // reader's get_soa_safe fallback then completes against the
@@ -258,7 +258,7 @@ int run_test_get_nodeview_snapshot() {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        ::aura::test::pause_for(std::chrono::milliseconds(60));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

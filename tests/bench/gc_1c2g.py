@@ -38,6 +38,8 @@ import threading
 import time
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 BENCH = Path(__file__).resolve().parent
 FIXTURES = ROOT / "tests" / "fixtures" / "gc_1c2g"
@@ -190,7 +192,7 @@ def build_image(runtime: str, image: str, build_dir: Path, network: str | None) 
     if network:
         cmd.extend(["--network", network])
     cmd.append(str(tarball.parent))
-    proc = run(cmd, timeout=1800)
+    proc = run(cmd, timeout=wait_utils.scaled_timeout(1800))
     if proc.returncode != 0:
         raise SystemExit(f"gc_1c2g: image build failed\n{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}")
 
@@ -261,7 +263,9 @@ def cold_start_direct(repeats: int) -> dict[str, float]:
     inproc: list[float] = []
     rss: list[int] = []
     for _ in range(repeats):
-        rc, marks, err = run_timed([str(AURA_BIN), str(FIXTURES / "cold_start.aura")], timeout=30)
+        rc, marks, err = run_timed(
+            [str(AURA_BIN), str(FIXTURES / "cold_start.aura")], timeout=wait_utils.scaled_timeout(30)
+        )
         if rc != 0:
             raise SystemExit(f"gc_1c2g: cold start rc={rc}\n{err[-1000:]}")
         ready_ms = first_mark(marks, "READY")
@@ -287,7 +291,7 @@ def cold_start_container(runtime: str, image: str, memory: str, cpus: str, repea
     rss: list[int] = []
     for _ in range(repeats):
         cmd = container_command(runtime, image, memory, cpus, str(FIXTURES / "cold_start.aura"))
-        rc, marks, err = run_timed(cmd, timeout=60)
+        rc, marks, err = run_timed(cmd, timeout=wait_utils.scaled_timeout(60))
         if rc != 0:
             raise SystemExit(f"gc_1c2g: container cold start rc={rc}\n{err[-1000:]}")
         ready_ms = first_mark(marks, "READY")

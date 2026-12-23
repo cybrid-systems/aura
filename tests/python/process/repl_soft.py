@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 r"""Regression for #5056: soft REPL no longer reports false type warnings.
 
 Three separate defects, all visible only through the REPL's soft face:
@@ -24,6 +25,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -40,7 +43,7 @@ def run_repl(lines: list[str]) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 
@@ -53,7 +56,7 @@ def eval_expr(expr: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
         stdin=subprocess.DEVNULL,
     )
 

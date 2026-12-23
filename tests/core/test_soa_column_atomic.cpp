@@ -150,7 +150,7 @@ int run_test_soa_column_atomic() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();
@@ -207,7 +207,7 @@ int run_test_soa_column_atomic() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

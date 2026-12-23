@@ -156,7 +156,7 @@ int run_test_fiber_native_keepalive() {
                 saw = 1;
                 break;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         CHECK(saw == 1, "AC2: emit observed");
         CHECK(g_orch_module_stats.keepalive_emitted_total.load() > ka0,
@@ -171,19 +171,19 @@ int run_test_fiber_native_keepalive() {
                 saw_payload = true;
                 break;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
         CHECK(saw_payload, "AC2: keepalive payload in mailbox");
 
         hold.store(false, std::memory_order_relaxed);
         // Wait for body to exit before join so helper sees body_done cleanly.
         for (int i = 0; i < 200 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         // Stop helper and wait for Done before join_agent (join still re-joins).
         if (h.keepalive_helper) {
             stop_keepalive_helper(h);
             for (int i = 0; i < 200 && h.keepalive_helper && !h.keepalive_helper->is_done(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         // De-flake: 3s join budget expired under full-machine saturation
         // (2-worker scheduler starved by competing load → Timeout);
@@ -191,7 +191,7 @@ int run_test_fiber_native_keepalive() {
         auto jr = join_agent(h, std::optional<std::uint64_t>{10000});
         CHECK(jr.status == JoinStatus::Ok || jr.status == JoinStatus::Cancelled, "AC2: join body");
         // Drain a few ms so any finishing trampoline completes before next AC.
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
         CHECK(h.keepalive_helper == nullptr, "AC2: helper cleared after join");
         CHECK(!h.keepalive_active, "AC2: not active after join");
     }
@@ -219,19 +219,19 @@ int run_test_fiber_native_keepalive() {
         CHECK(h.ok && h.keepalive_helper, "AC3: helper fiber live");
         Fiber* helper = h.keepalive_helper;
         for (int i = 0; i < 300 && h.liveness && h.liveness->emitted.load() < 1; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(h.liveness && h.liveness->emitted.load() >= 1, "AC3: at least one emit");
         hold.store(false, std::memory_order_relaxed);
         for (int i = 0; i < 200 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         stop_keepalive_helper(h);
         for (int i = 0; i < 200 && helper && !helper->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         // De-flake (same as AC2): 3s join budget can expire under heavy
         // load before the starved 2-worker scheduler finishes the body →
         // Timeout FAILs "join ok". 10s budget, AC intent unchanged.
         auto jr = join_agent(h, std::optional<std::uint64_t>{10000});
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
         CHECK(jr.status == JoinStatus::Ok || jr.status == JoinStatus::Cancelled, "AC3: join ok");
         CHECK(helper->is_done(), "AC3: helper fiber is_done after join");
         CHECK(g_orch_module_stats.keepalive_helpers_joined_total.load() > joined0,
@@ -266,14 +266,14 @@ int run_test_fiber_native_keepalive() {
         CHECK(h.ok && h.keepalive_active, "AC4: spawn with helper");
         CHECK(h.keepalive_helper != nullptr, "AC4: helper Fiber*");
         for (int i = 0; i < 300 && h.liveness && h.liveness->emitted.load() < 1; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(h.liveness && h.liveness->emitted.load() >= 1, "AC4: at least one emit");
         std::println("  AC4: emit ok, stopping helper for stall sim");
 
         // Stop helper without finishing the body (simulate silent agent).
         // Cooperative helper_stop only — wait fixed wall time for 1ms poll loop.
         stop_keepalive_helper(h);
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         CHECK(h.liveness && h.liveness->helper_stop.load(), "AC4: helper_stop set");
 
         // Age out last pulse so watch sees a stale clock.
@@ -292,16 +292,16 @@ int run_test_fiber_native_keepalive() {
               "AC4: cancels advanced");
         CHECK(h.fiber && h.fiber->is_cancel_requested(), "AC4: body fiber cancel requested");
         for (int i = 0; i < 200 && !saw_cancel.load(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(saw_cancel.load() || (h.fiber && h.fiber->is_cancel_requested()),
               "AC4: body cancel observed or requested");
 
         body_running.store(false, std::memory_order_relaxed);
         for (int i = 0; i < 200 && h.fiber && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         (void)join_agent(h, std::optional<std::uint64_t>{3000});
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         CHECK(h.keepalive_helper == nullptr, "AC4: helper cleared after join");
     }
 
@@ -331,7 +331,7 @@ int run_test_fiber_native_keepalive() {
             CHECK(agents.back().ok, std::format("AC5: spawn {}", i).c_str());
         }
         // Let helpers emit under multi-worker steal.
-        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        ::aura::test::pause_for(std::chrono::milliseconds(120));
         std::uint64_t emits = 0;
         for (auto& a : agents) {
             if (a.liveness)
@@ -341,17 +341,17 @@ int run_test_fiber_native_keepalive() {
         hold.store(false, std::memory_order_relaxed);
         for (auto& a : agents) {
             for (int i = 0; i < 200 && a.fiber && !a.fiber->is_done(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             stop_keepalive_helper(a);
             for (int i = 0; i < 200 && a.keepalive_helper && !a.keepalive_helper->is_done(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             auto jr = join_agent(a, std::optional<std::uint64_t>{5000});
             CHECK(jr.status == JoinStatus::Ok || jr.status == JoinStatus::Cancelled ||
                       jr.status == JoinStatus::Timeout || jr.status == JoinStatus::Reclaimed,
                   "AC5: join clean");
             CHECK(a.keepalive_helper == nullptr, "AC5: helper cleared");
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
     }
 
     // ── AC6: ProgressClock unchanged (no helper fiber) ──
@@ -389,7 +389,7 @@ int run_test_fiber_native_keepalive() {
               "AC6: helpers_spawned unchanged");
         // Body entry seeds last_keepalive_us; wait for baseline.
         for (int i = 0; i < 100 && h.liveness->last_keepalive_us.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(h.liveness->last_keepalive_us.load() > 0, "AC6: ProgressClock baseline seed");
         auto wr = watch_agent_liveness(h, /*stall_timeout_ms=*/200, /*cancel_on_stall=*/false);
         CHECK(wr.status == KeepaliveWatchStatus::Alive || wr.status == KeepaliveWatchStatus::Done,
@@ -427,7 +427,7 @@ int run_test_fiber_native_keepalive() {
         Fiber* helper = h.keepalive_helper;
 
         // Let helper schedule and emit at least once.
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         CHECK(h.liveness && !h.liveness->body_done.load(std::memory_order_acquire),
               "ac2783: body_done still false before reclaim");
 
@@ -438,7 +438,7 @@ int run_test_fiber_native_keepalive() {
         CHECK(h.fiber->is_reclaimed(), "ac2783: body marked reclaimed");
 
         for (int i = 0; i < 300 && helper && !helper->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         CHECK(helper && helper->is_done(),
               "ac2783: helper exits after body is_reclaimed (no infinite park)");
         const auto reclaim_exit1 =
@@ -514,7 +514,7 @@ int run_test_fiber_native_keepalive() {
                     .keepalive_interval_ms = 15});
         CHECK(h.ok && h.liveness, "3954: spawn ok");
         for (int i = 0; i < 200 && h.liveness->emitted.load() < 1; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(h.liveness->emitted.load() >= 1, "3954: helper emitted");
         // De-race (CI red 2026-10-22, run 39734211332): the body entry stamps
         // body_progress_us when the body fiber first runs. Under load that
@@ -523,7 +523,7 @@ int run_test_fiber_native_keepalive() {
         // before freezing (same pattern as the ProgressClock AC below).
         for (int i = 0;
              i < 500 && h.liveness->body_progress_us.load(std::memory_order_acquire) == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(h.liveness->body_progress_us.load(std::memory_order_acquire) != 0,
               "3954: body entry stamped before clock freeze");
         h.liveness->body_progress_us.store(1, std::memory_order_release);
@@ -566,7 +566,7 @@ int run_test_fiber_native_keepalive() {
                     .keepalive_interval_ms = 20});
         self = &h;
         for (int i = 0; i < 100 && h.liveness && h.liveness->body_progress_us.load() == 0; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         auto wr = watch_agent_liveness(h, /*stall_timeout_ms=*/80, /*cancel_on_stall=*/false);
         CHECK(wr.status == KeepaliveWatchStatus::Alive || wr.status == KeepaliveWatchStatus::Done,
               "3954: touching ProgressClock Alive");

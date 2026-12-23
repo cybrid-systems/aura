@@ -643,7 +643,7 @@ static void ac4086_cross_thread_mask_overlap_rejects() {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (hold.load(std::memory_order_acquire) == 1 &&
                std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
         g->reset();
         Evaluator::clear_parallel_task_cone_mask();
@@ -652,7 +652,7 @@ static void ac4086_cross_thread_mask_overlap_rejects() {
     const auto live_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (holder_ok.load(std::memory_order_acquire) == 0 &&
            std::chrono::steady_clock::now() < live_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
 
     std::atomic<int> peer{0};
@@ -722,7 +722,7 @@ static void ac4086_same_key_shard_serializes() {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (hold.load(std::memory_order_acquire) == 1 &&
                std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
         g->reset();
         Evaluator::clear_parallel_task_cone_mask();
@@ -730,7 +730,7 @@ static void ac4086_same_key_shard_serializes() {
     const auto live_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (holder_ok.load(std::memory_order_acquire) == 0 &&
            std::chrono::steady_clock::now() < live_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
 
     std::atomic<int> peer_entered{0};
@@ -753,9 +753,9 @@ static void ac4086_same_key_shard_serializes() {
     const auto entered_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (peer_entered.load(std::memory_order_acquire) == 0 &&
            std::chrono::steady_clock::now() < entered_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    ::aura::test::pause_for(::aura::test::kLongPause50ms);
     const int done_while_held = peer_done.load(std::memory_order_acquire);
     hold.store(0);
     peer_th.join();
@@ -794,14 +794,14 @@ static void ac4086_host_undeclared_is_global_exclusive() {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (hold.load(std::memory_order_acquire) == 1 &&
                std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
         aura_orch_agent_body_release_guard();
     });
     const auto live_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (holder_rc.load(std::memory_order_acquire) == -99 &&
            std::chrono::steady_clock::now() < live_deadline) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
 
     std::atomic<int> peer_rc{-99};
@@ -821,7 +821,7 @@ static void ac4086_host_undeclared_is_global_exclusive() {
         }
         if (peer_rc.load(std::memory_order_acquire) != -99)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     hold.store(0);
     peer.join();

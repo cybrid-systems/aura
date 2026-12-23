@@ -368,7 +368,7 @@ static void chaos_fiber(ChaosState& st, std::uint64_t seed, int max_steps,
             if (gr) {
                 auto g = std::move(*gr);
                 st.guards.fetch_add(1, std::memory_order_relaxed);
-                std::this_thread::sleep_for(std::chrono::microseconds(rng() % 100));
+                ::aura::test::pause_for(std::chrono::microseconds(rng() % 100));
             }
         } else if (op < 55) {
             Fiber::yield(YieldReason::Explicit);
@@ -394,7 +394,7 @@ static void chaos_fiber(ChaosState& st, std::uint64_t seed, int max_steps,
                 if (gr) {
                     auto g = std::move(*gr);
                     st.guards.fetch_add(1, std::memory_order_relaxed);
-                    std::this_thread::sleep_for(std::chrono::microseconds(50 + (rng() % 200)));
+                    ::aura::test::pause_for(std::chrono::microseconds(50 + (rng() % 200)));
                 }
             }
         }
@@ -525,7 +525,7 @@ int run_test_chaos_soak_production_gate() {
             m.payload = "host";
             (void)mailbox.push(std::move(m));
             // Brief sleep so we don't starve the scheduler.
-            std::this_thread::sleep_for(std::chrono::milliseconds(10 + (rng() % 20)));
+            ::aura::test::pause_for(std::chrono::milliseconds(10 + (rng() % 20)));
         }
     });
 

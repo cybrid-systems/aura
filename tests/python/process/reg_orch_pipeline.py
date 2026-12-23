@@ -16,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -67,7 +69,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
                     proc = _run(
                         source,
                         "--load",
-                        timeout=60.0,
+                        timeout=wait_utils.scaled_timeout(60.0),
                         pipeline_strict=strict,
                     )
                     self.assertEqual(proc.returncode, 0, f"run {run}/{strict}: {proc.stderr}")
@@ -100,7 +102,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
 (display (hash-ref (orch:agent-join "s" :timeout-ms 3000) "error")) (newline)
 """,
             "--load",
-            timeout=60.0,
+            timeout=wait_utils.scaled_timeout(60.0),
             pipeline_strict="0",
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -121,7 +123,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
 (display "set! pending+churn committed: ") (write (mutate :overlay-get "b" 'none)) (newline)
 """,
             "--load",
-            timeout=180.0,
+            timeout=wait_utils.scaled_timeout(180.0),
             pipeline_strict="0",
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -142,7 +144,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
                (hash-ref r "restart-ok") (hash-ref r "restart-exhausted"))) (newline)
 """,
             "--load",
-            timeout=60.0,
+            timeout=wait_utils.scaled_timeout(60.0),
             pipeline_strict="0",
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -157,7 +159,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
 (display (orch:scope-join-all :timeout-ms 2000 :on-join-fail "cancle")) (newline)
 """,
             "--load",
-            timeout=30.0,
+            timeout=wait_utils.scaled_timeout(30.0),
             pipeline_strict="0",
         )
         self.assertNotEqual(proc.returncode, 0)
@@ -182,7 +184,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
                (hash-ref r "cancelled-count"))) (newline)
 """,
             "--load",
-            timeout=30.0,
+            timeout=wait_utils.scaled_timeout(30.0),
             pipeline_strict="0",
         )
         elapsed = time.monotonic() - started
@@ -217,7 +219,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
 (display order) (newline)
 """,
             "--load",
-            timeout=30.0,
+            timeout=wait_utils.scaled_timeout(30.0),
             pipeline_strict="0",
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)

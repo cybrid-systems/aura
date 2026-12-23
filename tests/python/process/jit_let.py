@@ -15,9 +15,10 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -125,8 +126,8 @@ class TestIssue5175JitLetBinding(unittest.TestCase):
                                 break
                 except OSError:
                     pass
-                time.sleep(0.01)
-            out, err = proc.communicate(timeout=30)
+                wait_utils.pause_for(0.01)
+            out, err = proc.communicate(timeout=wait_utils.scaled_timeout(30))
         self.assertEqual(proc.returncode, 0, err[-800:])
         self.assertEqual(out.strip(), "19", err[-800:])
         self.assertLess(peak_kb, 160 * 1024, f"JIT string pool VmHWM={peak_kb} KiB")
@@ -198,7 +199,7 @@ class TestIssue5175JitLetBinding(unittest.TestCase):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
                 check=False,
             )
         self.assertEqual(res.returncode, 0, res.stderr[-800:])

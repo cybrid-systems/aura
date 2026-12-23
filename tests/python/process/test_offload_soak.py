@@ -16,6 +16,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -91,7 +93,7 @@ class TestOffloadLongLoop(unittest.TestCase):
             input=payload,
             text=True,
             capture_output=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]
@@ -120,7 +122,7 @@ class TestOffloadSoak(unittest.TestCase):
             input=payload,
             text=True,
             capture_output=True,
-            timeout=900,
+            timeout=wait_utils.scaled_timeout(900),
             env=env,
         )
         rows = [json.loads(line) for line in proc.stdout.splitlines() if line.startswith("{")]

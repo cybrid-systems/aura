@@ -206,7 +206,7 @@ int run_test_gc_defer_arm_fetch_or() {
                 }
             }
         });
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

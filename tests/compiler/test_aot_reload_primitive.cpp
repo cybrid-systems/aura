@@ -898,11 +898,11 @@ static void ac4074_dlclose_waits_for_native() {
         g_mu_a.lock_shared();
         holding.store(1, std::memory_order_release);
         while (release.load(std::memory_order_acquire) == 0)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         g_mu_a.unlock_shared();
     });
     while (holding.load(std::memory_order_acquire) == 0)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     std::thread reloader([&] {
         const bool ok = aura_reload_aot_module_for_eval(&cs.evaluator(), so2.c_str(), 0);
         reload_rc.store(ok ? 1 : 2, std::memory_order_release);
@@ -910,7 +910,7 @@ static void ac4074_dlclose_waits_for_native() {
     const auto blocked_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
     while (reload_rc.load(std::memory_order_acquire) == 0 &&
            std::chrono::steady_clock::now() < blocked_until)
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
     CHECK(reload_rc.load(std::memory_order_acquire) == 0,
           "4074: reload still in flight while native holds the read lock");
     CHECK(g_unloaded.load(std::memory_order_acquire) == 0, "4074: old .so destructor has not run");

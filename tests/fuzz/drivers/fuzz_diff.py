@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Differential Fuzz — run same program through tree-walk / IR / JIT, compare outputs.
 
 Any difference between backends indicates a compiler bug.
@@ -12,6 +13,8 @@ Usage:
 # --- paths patched for tests/fuzz layout (#1935) ---
 import sys as _sys
 from pathlib import Path as _Path
+
+import wait_utils
 
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
@@ -185,7 +188,7 @@ def run(name, code):
                 input=code,
                 capture_output=True,
                 text=True,
-                timeout=10,
+                timeout=wait_utils.scaled_timeout(10),
             )
             if r.returncode < 0:
                 sig = -r.returncode

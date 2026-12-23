@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -116,7 +118,7 @@ class TestForceSoaCells4865(unittest.TestCase):
 (display (list (channel:try-recv out) (channel:try-recv out))) (newline)
 (display (list 'outer-status (hash-ref jp "status"))) (newline)
 """
-        p = _run(src, direct=True, timeout=90)
+        p = _run(src, direct=True, timeout=wait_utils.scaled_timeout(90))
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("k1-ran", p.stdout)
         self.assertIn("(outer-status ok)", p.stdout)

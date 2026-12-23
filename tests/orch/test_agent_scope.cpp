@@ -158,7 +158,7 @@ static void ac1_spawn_join_cancel() {
                        scope.handles().begin(), scope.handles().end(),
                        [](const AgentHandle& h) { return h.fiber && !h.fiber->is_done(); });
          ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
     }
     auto jr = scope.join_all(std::optional<std::uint64_t>{5});
     CHECK(jr.status == JoinStatus::Timeout, "join_all timed out (short timeout)");
@@ -171,7 +171,7 @@ static void ac1_spawn_join_cancel() {
                         scope.handles().begin(), scope.handles().end(),
                         [](const AgentHandle& h) { return h.fiber && !h.fiber->is_done(); });
          ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
     // Residual after the non-Ok join: under CI preemption a body can miss
     // both the first join's 2s drain and this poll; join_agents then arms
@@ -192,7 +192,7 @@ static void ac1_spawn_join_cancel() {
         }
     }
     if (residual) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         (void)sched.reap_orphans_now();
     }
     auto jr2 = scope.join_all(std::optional<std::uint64_t>{5000});
@@ -379,7 +379,7 @@ static void ac2161_watch_all_batch() {
 
     // Wait for ProgressClock baseline + done agent to finish.
     for (int i = 0; i < 100 && pc->liveness && pc->liveness->last_keepalive_us.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     bool done_soon_finished = false;
     for (int i = 0; i < 200; ++i) {
         done_soon_finished = true;
@@ -389,7 +389,7 @@ static void ac2161_watch_all_batch() {
         }
         if (done_soon_finished)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
     // Scheduling lag under hold+ProgressClock load can leave done-soon Ready
     // on some hosts (pre-existing flake). Soft-observe rather than hard-fail.
@@ -407,7 +407,7 @@ static void ac2161_watch_all_batch() {
     // Stall ProgressClock: stop touches first (avoid race with note_agent_progress),
     // then age the shared clock so watch sees a stale pulse.
     touch.store(false, std::memory_order_relaxed);
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    ::aura::test::pause_for(::aura::test::kMediumPause20ms);
     CHECK(pc->liveness != nullptr, "liveness still live");
     pc->liveness->last_keepalive_us.store(1, std::memory_order_release);
     pc->liveness->body_progress_us.store(1, std::memory_order_release);
@@ -518,7 +518,7 @@ static void ac2399_concurrent_detect() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
         hang.attach_mailbox = false;
@@ -545,7 +545,7 @@ static void ac2399_concurrent_detect() {
             // Wait until join_all has almost certainly entered.
             while (!join_entered.load(std::memory_order_acquire))
                 std::this_thread::yield();
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             AgentSpec spec;
             spec.name = "2399-ct-spawn";
             spec.body = [] {};
@@ -679,7 +679,7 @@ static void ac2946_production_hard_deny() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
         hang.attach_mailbox = false;
@@ -705,7 +705,7 @@ static void ac2946_production_hard_deny() {
                 std::this_thread::yield();
             while (!join_entered.load(std::memory_order_acquire))
                 std::this_thread::yield();
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             AgentSpec spec;
             spec.name = "2946-ct-spawn";
             spec.body = [] {};
@@ -868,7 +868,7 @@ static void ac2777_read_apis_guarded() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
         hang.attach_mailbox = false;
@@ -893,7 +893,7 @@ static void ac2777_read_apis_guarded() {
                 std::this_thread::yield();
             while (!join_entered.load(std::memory_order_acquire))
                 std::this_thread::yield();
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             (void)scope.directory_snapshot();
             snap_done.store(true, std::memory_order_release);
         });
@@ -992,7 +992,7 @@ static void ac3216_handoff_directory_hard_deny() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
         hang.attach_mailbox = true;
@@ -1029,7 +1029,7 @@ static void ac3216_handoff_directory_hard_deny() {
                 std::this_thread::yield();
             while (!join_entered.load(std::memory_order_acquire))
                 std::this_thread::yield();
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             (void)scope.directory_snapshot();
             snap_done.store(true, std::memory_order_release);
         });
@@ -1099,7 +1099,7 @@ static void ac2782_scheduler_destroyed_before_scope() {
                               }
                           }});
     CHECK(h.ok, "ac2782: spawn ok while sched alive");
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    ::aura::test::pause_for(std::chrono::milliseconds(15));
 
     // Tear down runner then Scheduler (observer fires → nulls sched_/fibers).
     delete runner;
@@ -1666,7 +1666,7 @@ static void ac4238_region_key_admit_deny() {
                 if (aura::serve::g_current_fiber &&
                     aura::serve::g_current_fiber->is_cancel_requested())
                     return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
             }
         };
     };
@@ -2007,11 +2007,11 @@ static void ac4281_restart_region_key_recheck() {
                                    (count == 1 || a1.noted.load(std::memory_order_acquire) == 1);
                 if (ready)
                     break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
             }
             f.progressed = a0.noted.load(std::memory_order_acquire) == 1 &&
                            (count == 1 || a1.noted.load(std::memory_order_acquire) == 1);
-            std::this_thread::sleep_for(std::chrono::milliseconds(180));
+            ::aura::test::pause_for(std::chrono::milliseconds(180));
             set_prod(prod_at_watch);
             Fiber* p0 = hs[0].fiber;
             Fiber* p1 = count > 1 ? hs[1].fiber : nullptr;

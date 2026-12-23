@@ -31,6 +31,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -133,7 +135,9 @@ def run(src: str, private_heap: str, jit: bool = False) -> tuple[int, str, str]:
         # the incremental path keeps its own coverage elsewhere.
         env["AURA_GC_INCREMENTAL"] = "0"
         argv = [str(AURA_BIN)] + (["--jit"] if jit else []) + [str(path)]
-        r = subprocess.run(argv, cwd=td, env=env, capture_output=True, text=True, timeout=150)
+        r = subprocess.run(
+            argv, cwd=td, env=env, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(150)
+        )
         return r.returncode, r.stdout, r.stderr
 
 

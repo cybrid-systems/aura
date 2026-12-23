@@ -18,6 +18,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -36,7 +38,7 @@ def _run(source: str, direct: bool, strict: str):
         env.pop("AURA_PIPELINE_STRICT", None)
     argv = [str(AURA_BIN)] + ([] if direct else ["--load"]) + [path]
     try:
-        return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60)
+        return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(60))
     finally:
         os.unlink(path)
 

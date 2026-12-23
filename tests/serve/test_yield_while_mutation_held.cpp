@@ -136,7 +136,7 @@ static void ac1_yield_rejected_under_guard() {
         std::thread io([&sched]() { sched.run(); });
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (phase.load() == 0 && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         sched.stop();
         io.join();
         CHECK(phase.load() == 1 || phase.load() == 9, "fiber completed or setup fail");
@@ -196,7 +196,7 @@ static void ac3_no_stealable_park() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (done.load() == 0 && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(done.load() == 1 || done.load() == 9, "fiber finished");

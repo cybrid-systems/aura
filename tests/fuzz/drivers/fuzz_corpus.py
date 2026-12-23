@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Aura Parser Fuzz Corpus — seed-driven fuzz testing.
 
 Usage:
@@ -16,6 +17,8 @@ The seed corpus is in fuzz_seed_corpus/ and contains:
 # --- paths patched for tests/fuzz layout (#1935) ---
 import sys as _sys
 from pathlib import Path as _Path
+
+import wait_utils
 
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
@@ -48,7 +51,9 @@ def run_seed(path, validate_only=False):
     if validate_only:
         # Parse check: run --ir and check for parse error exit code
         try:
-            r = subprocess.run([AURA, "--ir", code], capture_output=True, text=True, timeout=10)
+            r = subprocess.run(
+                [AURA, "--ir", code], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+            )
             if r.returncode == 0:
                 PASS += 1
             else:
@@ -63,7 +68,9 @@ def run_seed(path, validate_only=False):
     else:
         # Eval: run aura directly, check for crashes (not errors)
         try:
-            r = subprocess.run([AURA], input=code, capture_output=True, text=True, timeout=10)
+            r = subprocess.run(
+                [AURA], input=code, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(10)
+            )
             if r.returncode >= 128:  # signal = crash
                 print(f"  CRASH {name}: returncode={r.returncode}")
                 FAIL += 1

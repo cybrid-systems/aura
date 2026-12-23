@@ -141,9 +141,9 @@ int run_test_subtree_gen_atomic() {
         while ((bump_ops.load(std::memory_order_relaxed) == 0 ||
                 valid_ops.load(std::memory_order_relaxed) == 0) &&
                std::chrono::steady_clock::now() < deadline) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ::aura::test::pause_for(::aura::test::kShortPause10ms);
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

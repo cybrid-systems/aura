@@ -185,7 +185,7 @@ int main() {
         });
 
         // Give the waiter time to enter cv.wait_for.
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         CHECK(!waiter_done.load(),
               "Issue #1987: wait_for_safepoint must block when no safepoint active");
 

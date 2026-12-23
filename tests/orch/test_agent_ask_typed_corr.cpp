@@ -326,7 +326,7 @@ int run_test_agent_ask_typed_corr() {
                 n.payload = std::format("noise-{}", i);
                 n.to_fiber = b.id;
                 (void)b.mailbox->push(std::move(n));
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
         });
 
@@ -640,7 +640,7 @@ int run_test_agent_ask_typed_corr() {
         CHECK(b4049.ok && b4049.mailbox != nullptr, "4049 AC5: B spawned");
         if (b4049.fiber) {
             for (int i = 0; i < 400 && !b4049.fiber->is_done(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
 
         std::atomic<bool> running4049{true};
@@ -690,7 +690,7 @@ int run_test_agent_ask_typed_corr() {
             r4049 = agent_ask(b4049, "stale-ping-4049", /*timeout_ms=*/10000);
             stale_seen4049 = std::string_view(r4049.status) == "handoff-required";
             if (!stale_seen4049)
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                ::aura::test::pause_for(::aura::test::kPoll5ms);
         }
         CHECK(stale_seen4049 && !r4049.ok,
               std::format("4049 AC5: stale held_ref reply → handoff-required (status={})",
@@ -771,7 +771,7 @@ int run_test_agent_ask_typed_corr() {
                     }
                 }
                 if (!stamped4384.load(std::memory_order_relaxed))
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
         });
         auto asked4384 = agent_ask(ask_target4384, "scope-stamp", /*timeout_ms=*/200);
@@ -1393,7 +1393,7 @@ int run_test_agent_ask_typed_corr() {
                     parked4506d = true;
                     break;
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             CHECK(parked4506d && dest4506d,
                   "4506 AC4: reply mailbox registered + asker parked (Waiting)");
@@ -1417,7 +1417,7 @@ int run_test_agent_ask_typed_corr() {
                 (void)::write(evfd4506d, &one4506d, sizeof(one4506d));
             }
             for (int i = 0; i < 10000 && !ask_done4506d.load(std::memory_order_relaxed); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             CHECK(ask_done4506d.load(std::memory_order_acquire),
                   "4506 AC4: ask returned after the steal");
             CHECK(std::string_view(r4506d.status) == "handoff-required",

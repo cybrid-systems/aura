@@ -19,6 +19,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -42,7 +44,7 @@ def _run(src: str, soft: bool) -> subprocess.CompletedProcess[str]:
         path = f.name
     try:
         args = [str(AURA_BIN), "soft", path] if soft else [str(AURA_BIN), path]
-        return subprocess.run(args, capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run(args, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120))
     finally:
         os.unlink(path)
 

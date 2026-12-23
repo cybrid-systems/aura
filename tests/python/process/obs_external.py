@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -53,7 +55,9 @@ class PerfMap(unittest.TestCase):
             )
             perf_map = Path("/tmp") / f"perf-{proc.pid}.map"
             perf_map.unlink(missing_ok=True)
-            out, err = proc.communicate("(begin (define (hot x) (+ x x)) (hot 21))\n", timeout=120)
+            out, err = proc.communicate(
+                "(begin (define (hot x) (+ x x)) (hot 21))\n", timeout=wait_utils.scaled_timeout(120)
+            )
             self.assertEqual(proc.returncode, 0, err[-800:])
             self.assertIn("42", out, err[-800:])
             self.assertTrue(perf_map.is_file(), f"missing {perf_map}")
@@ -77,7 +81,7 @@ class PerfMap(unittest.TestCase):
             )
             existing = Path("/tmp") / f"perf-{proc.pid}.map"
             existing.unlink(missing_ok=True)
-            proc.communicate("(display (+ 1 2))\n", timeout=120)
+            proc.communicate("(display (+ 1 2))\n", timeout=wait_utils.scaled_timeout(120))
             self.assertEqual(proc.returncode, 0)
             self.assertFalse(existing.exists())
 
@@ -87,7 +91,9 @@ class Usdt(unittest.TestCase):
         readelf = shutil.which("readelf")
         if not readelf:
             self.skipTest("readelf not installed")
-        r = subprocess.run([readelf, "-n", str(AURA)], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [readelf, "-n", str(AURA)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60)
+        )
         self.assertEqual(r.returncode, 0, r.stderr[-400:])
         for needle in (
             "Provider: aura",
@@ -109,6 +115,6 @@ class Usdt(unittest.TestCase):
         nm = shutil.which("nm")
         if not nm:
             self.skipTest("nm not installed")
-        r = subprocess.run([nm, "-D", str(AURA)], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([nm, "-D", str(AURA)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(60))
         self.assertEqual(r.returncode, 0, r.stderr[-400:])
         self.assertIn("eval_flat_body", r.stdout)

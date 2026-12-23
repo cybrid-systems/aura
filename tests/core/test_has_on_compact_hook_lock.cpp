@@ -127,7 +127,7 @@ static void ac2_concurrent_set_has() {
         });
     }
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    ::aura::test::pause_for(::aura::test::kLongPause50ms);
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : thr)
         t.join();

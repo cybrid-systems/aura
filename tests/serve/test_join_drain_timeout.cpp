@@ -162,7 +162,7 @@ int run_test_join_drain_timeout() {
         // Wait until body is on a worker.
         const auto wait_enter = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (!entered.load() && std::chrono::steady_clock::now() < wait_enter)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(entered.load(), "body entered spin");
 
         const auto residual0 = g_orch_module_stats.join_drain_residual_total.load();
@@ -209,7 +209,7 @@ int run_test_join_drain_timeout() {
 
         const auto wait_enter = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         while (!entered.load() && std::chrono::steady_clock::now() < wait_enter)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(entered.load(), "entered");
 
         const auto residual0 = g_orch_module_stats.join_drain_residual_total.load();

@@ -267,7 +267,7 @@ static void run_chaos_happy() {
             sched.resume_from_gc();
             sample_defuse(st, cs.evaluator());
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     // Ensure any in-flight safepoint is released before stop (defensive).
     sched.resume_from_gc();

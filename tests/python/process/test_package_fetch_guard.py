@@ -18,6 +18,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -149,7 +151,7 @@ class FetchGuard(unittest.TestCase):
             self.assertIn("timed out after 2s", ran.stderr)
             self.assertIn("AURA_PKG_TIMEOUT", ran.stderr)
             self.assertLess(elapsed, 20.0, ran.stderr)
-            time.sleep(0.3)
+            wait_utils.pause_for(0.3)
             self.assertEqual(processes_mentioning(f"127.0.0.1:{port}"), [])
         finally:
             stop.set()

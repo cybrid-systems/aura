@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -82,7 +84,14 @@ def run_prog(src: str) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
         for k in ("AURA_SANDBOX", "AURA_PRESET", "AURA_PIPELINE_STRICT", "AURA_KEEP_GOING", "AURA_GRANT"):
             env.pop(k, None)
-        return subprocess.run([str(AURA_BIN), "p.aura"], cwd=d, capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run(
+            [str(AURA_BIN), "p.aura"],
+            cwd=d,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
+        )
 
 
 class Snapshots(unittest.TestCase):

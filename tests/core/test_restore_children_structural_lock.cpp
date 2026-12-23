@@ -106,7 +106,7 @@ int run_test_restore_children_structural_lock() {
             if (restores.load(std::memory_order_relaxed) > 0 &&
                 reads.load(std::memory_order_relaxed) > 0)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         stop.store(true, std::memory_order_release);
         writer.join();
@@ -219,7 +219,7 @@ int run_test_restore_children_structural_lock() {
             if (restores.load(std::memory_order_relaxed) > 0 &&
                 reads.load(std::memory_order_relaxed) > 0)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         stop.store(true, std::memory_order_release);
         writer.join();

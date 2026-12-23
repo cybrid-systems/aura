@@ -24,6 +24,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -251,7 +253,14 @@ class IndexClient(unittest.TestCase):
         env["HOME"] = str(cls.home)
         env["AURA_RUNTIME_DIR"] = str(ROOT)
         env.update(extra)
-        return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
+        )
 
     def aura(self, cwd: Path, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
         return self._run(cwd, *args, **extra)
@@ -302,7 +311,7 @@ class IndexClient(unittest.TestCase):
                 with socket.create_connection(("127.0.0.1", server.server_address[1]), 0.2):
                     return server
             except OSError:
-                time.sleep(0.05)
+                wait_utils.pause_for(0.05)
         self.stop(server)
         self.fail(f"{server.url} did not accept a connection")
         return server
@@ -310,7 +319,7 @@ class IndexClient(unittest.TestCase):
     def stop(self, server: IndexHTTPServer) -> None:
         server.shutdown()
         server.server_close()
-        server.thread.join(timeout=5)
+        server.thread.join(timeout=wait_utils.scaled_timeout(5))
 
     def stock(self, root: Path) -> tuple[subprocess.Popen[str], str]:
         last = "server did not start"
@@ -343,7 +352,7 @@ class IndexClient(unittest.TestCase):
                         up = True
                         break
                 except OSError:
-                    time.sleep(0.05)
+                    wait_utils.pause_for(0.05)
             if up:
                 return proc, f"http://127.0.0.1:{port}"
             err = ""
@@ -353,7 +362,7 @@ class IndexClient(unittest.TestCase):
                 except Exception:
                     err = ""
             proc.kill()
-            proc.wait(timeout=3)
+            proc.wait(timeout=wait_utils.scaled_timeout(3))
             last = err or last
         self.fail(last)
         raise AssertionError(last)
@@ -362,7 +371,7 @@ class IndexClient(unittest.TestCase):
         if proc.poll() is None:
             proc.terminate()
         try:
-            _out, err = proc.communicate(timeout=3)
+            _out, err = proc.communicate(timeout=wait_utils.scaled_timeout(3))
         except subprocess.TimeoutExpired:
             proc.kill()
             _out, err = proc.communicate()
@@ -372,7 +381,10 @@ class IndexClient(unittest.TestCase):
         index = self.copied_index()
         write_config(index, [KEY_A], ["aura-extra"])
         checked = subprocess.run(
-            [sys.executable, str(CHECKER), str(index)], capture_output=True, text=True, timeout=120
+            [sys.executable, str(CHECKER), str(index)],
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         proc, url = self.stock(index)

@@ -21,6 +21,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -67,7 +69,14 @@ class ForceSoaClosureLeak(unittest.TestCase):
             env.pop("AURA_PIPELINE_STRICT", None)
             if pipeline:
                 env["AURA_PIPELINE_STRICT"] = pipeline
-            r = subprocess.run([str(AURA_BIN), "m.aura"], cwd=d, capture_output=True, text=True, env=env, timeout=300)
+            r = subprocess.run(
+                [str(AURA_BIN), "m.aura"],
+                cwd=d,
+                capture_output=True,
+                text=True,
+                env=env,
+                timeout=wait_utils.scaled_timeout(300),
+            )
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         rows = []
         for line in r.stdout.splitlines():

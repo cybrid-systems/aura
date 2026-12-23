@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -22,7 +24,9 @@ def _run(program: str, count: int) -> tuple[list[str], str]:
         env = os.environ.copy()
         env["AURA_SANDBOX"] = "off"
         env["AURA_PIPELINE_STRICT"] = "0"
-        r = subprocess.run([str(AURA_BIN), str(p)], capture_output=True, text=True, timeout=120, env=env)
+        r = subprocess.run(
+            [str(AURA_BIN), str(p)], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120), env=env
+        )
         if r.returncode != 0:
             raise AssertionError(f"aura rc={r.returncode}\n{r.stdout}\n{r.stderr}")
         blocks: list[str] = []

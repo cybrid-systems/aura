@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -89,7 +91,14 @@ class SelfRequire(unittest.TestCase):
         index = self.root / "no-index"
         index.mkdir(exist_ok=True)
         env["AURA_PKG_INDEX"] = str(index)
-        return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=60)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(60),
+        )
 
     def test_own_tree_file(self) -> None:
         ran = self.aura(self.pkg, "--quiet", "use-by-pkg.aura")

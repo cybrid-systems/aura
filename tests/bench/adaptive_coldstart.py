@@ -16,6 +16,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 AURA = ROOT / "build" / "aura"
 WORKLOAD = ROOT / "tests" / "bench" / "adaptive_coldstart.aura"
@@ -44,7 +46,7 @@ def run_once(cache_dir: Path) -> tuple[float, float, dict[str, int]]:
             [str(AURA), "--quiet", "--preset", "dev", path],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=env,
         )
         elapsed = time.perf_counter() - t0

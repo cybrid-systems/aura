@@ -13,6 +13,8 @@ import unittest
 import urllib.request
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -61,13 +63,15 @@ class TestOffloadMetrics(unittest.TestCase):
             # offload pool; keep polling until the offload series appears.
             while time.time() < deadline:
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=2) as r:
+                    with urllib.request.urlopen(
+                        f"http://127.0.0.1:{port}/metrics", timeout=wait_utils.scaled_timeout(2)
+                    ) as r:
                         body = r.read().decode()
                     if "aura_offload_submitted_total" in body:
                         break
                 except OSError:
                     pass
-                time.sleep(0.2)
+                wait_utils.pause_for(0.2)
             self.assertIn("aura_offload_submitted_total", body, body[-500:])
             self.assertIn('aura_offload_completed_total{status="done"}', body, body[-500:])
             self.assertIn("aura_offload_queue_depth 0", body, body[-500:])
@@ -79,7 +83,7 @@ class TestOffloadMetrics(unittest.TestCase):
             # Python 3.13 communicate() flushes a closed stdin and raises
             # ValueError; detach it after the explicit close.
             proc.stdin = None
-            out, err = proc.communicate(timeout=60)
+            out, err = proc.communicate(timeout=wait_utils.scaled_timeout(60))
         finally:
             if proc.poll() is None:
                 proc.kill()

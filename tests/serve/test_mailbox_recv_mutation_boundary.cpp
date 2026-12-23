@@ -243,7 +243,7 @@ static void ac4_fiber_holds_guard_recv() {
     std::thread io([&sched]() { sched.run(); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!done.load() && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     sched.stop();
     io.join();
     CHECK(done.load(), "fiber body completed");
@@ -853,7 +853,7 @@ static void ac2849_3_chaos_no_mid_mutation_recv() {
             });
         }
         // Brief concurrent window.
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         // Receiver during hold must not see mid-mutation payload.
         auto mid_recv = mb.recv(/*wait=*/false, /*timeout_ms=*/0);
         if (mid_recv.has_value() && mid_recv->payload == "mid-mutation-chaos-2849")
@@ -1512,7 +1512,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
                     std::memory_order_relaxed);
                 holder_held.store(true, std::memory_order_release);
                 while (!holder_release.load(std::memory_order_acquire))
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    ::aura::test::pause_for(std::chrono::milliseconds(1));
             }
             holder_done.store(true, std::memory_order_release);
         },
@@ -1525,7 +1525,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     const auto t_hold = std::chrono::steady_clock::now();
     while (!holder_held.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() - t_hold < std::chrono::seconds(5))
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     CHECK(holder_held.load(), "4514 AC1: holder outermost Guard live");
 
     // Peer P (worker 1): this-fiber depth 0, empty-queue recv(wait=true).
@@ -1557,7 +1557,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     const auto t_park = std::chrono::steady_clock::now();
     while (!peer_parking.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() - t_park < std::chrono::seconds(5))
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     CHECK(peer_parking.load(), "4514 AC1: peer reached recv");
 
     // Ready sibling S on the peer's worker: must run BEFORE the guard
@@ -1575,7 +1575,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     const auto t_sib = std::chrono::steady_clock::now();
     while (!sibling_done.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() - t_sib < std::chrono::seconds(9))
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     CHECK(sibling_done.load(), "4514 AC1: Ready sibling ran while peer blocked in recv");
     CHECK(sibling_under_hold.load() == 1, "4514 AC1: sibling ran under live process-held");
     CHECK(sibling_saw_peer_done.load() == 0,
@@ -1588,7 +1588,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     const auto t_exit = std::chrono::steady_clock::now();
     while (!holder_done.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() - t_exit < std::chrono::seconds(5))
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     CHECK(holder_done.load(), "4514 AC1: holder exited Guard");
 
     // While the Guard was live, push stayed Backpressure (#3692/#3732);
@@ -1601,7 +1601,7 @@ static void ac4514_1_peer_recv_parks_sibling_runs_first() {
     const auto t_wake = std::chrono::steady_clock::now();
     while (!peer_done.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() - t_wake < std::chrono::seconds(6))
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     CHECK(peer_delivered.load() == 1, "4514 AC1: parked peer woke and delivered");
     CHECK(peer_held_at_delivery.load() == 0, "4514 AC1: delivery observed after guard exit");
     CHECK(g_mf_mailbox_stats.recv_rejected_in_mutation_boundary.load(std::memory_order_relaxed) ==
@@ -1794,7 +1794,7 @@ static void ac2903_1_wait_recorded_after_exit_deliver() {
     CHECK(g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) >= 1,
           "AC1: depth open after defer");
     // Simulate long hold under boundary.
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    ::aura::test::pause_for(::aura::test::kPoll5ms);
     note_mailbox_outermost_exit_drain();
     // Drain → window close samples under-boundary wait.
     std::uint64_t guard = 64;
@@ -1895,7 +1895,7 @@ static void ac2903_4_chaos_lite_long_vs_short_hold() {
     // Long hold path (multi-fiber style: N holds + concurrent "send" defers).
     note_mailbox_mutation_hold_defer();
     note_mailbox_mutation_hold_defer();
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    ::aura::test::pause_for(::aura::test::kMediumPause20ms);
     note_mailbox_outermost_exit_drain();
     while (g_mf_mailbox_stats.mailbox_deferred_depth.load(std::memory_order_relaxed) > 0)
         note_mailbox_push_ok_drain_progress();

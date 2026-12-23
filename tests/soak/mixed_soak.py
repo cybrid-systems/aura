@@ -35,6 +35,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 SOAK = Path(__file__).resolve().parent
 
@@ -279,7 +281,7 @@ def main() -> int:
         poll = max(0.1, min(args.sample_seconds, 60.0) / 2)
         try:
             while proc.poll() is None and time.monotonic() < deadline:
-                time.sleep(poll)
+                wait_utils.pause_for(poll)
                 status = read_status(proc.pid)
                 if not status:
                     continue
@@ -317,7 +319,7 @@ def main() -> int:
             proc.send_signal(signal.SIGINT)
         finally:
             try:
-                proc.wait(timeout=30)
+                proc.wait(timeout=wait_utils.scaled_timeout(30))
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()

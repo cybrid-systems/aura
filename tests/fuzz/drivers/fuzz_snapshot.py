@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 """Snapshot/Restore/Diff Stress Fuzz — stress-test snapshot pipeline under mutation.
 
 Strategy:
@@ -16,6 +17,8 @@ Usage:
 import sys as _sys
 from pathlib import Path as _Path
 
+import wait_utils
+
 _FUZZ = _Path(__file__).resolve().parent.parent
 if str(_FUZZ) not in _sys.path:
     _sys.path.insert(0, str(_FUZZ))
@@ -26,7 +29,6 @@ import json
 import random
 import subprocess
 import sys
-import time
 
 from common import AURA_BIN as _AURA_BIN  # noqa: E402
 from common import REPO as _REPO
@@ -100,7 +102,7 @@ def send(proc, cmd):
             return None
         proc.stdin.write(cmd + "\n")
         proc.stdin.flush()
-        time.sleep(0.005)
+        wait_utils.pause_for(0.005)
         line = proc.stdout.readline()
     except (BrokenPipeError, OSError):
         return None
@@ -134,7 +136,7 @@ def run_session(n_cycles):
         stderr=subprocess.PIPE,
         text=True,
     )
-    time.sleep(0.15)
+    wait_utils.pause_for(0.15)
 
     stats = {"ok": 0, "error": 0, "crash": 0, "restore_pass": 0, "restore_fail": 0}
 
@@ -267,7 +269,7 @@ def run_session(n_cycles):
     try:
         proc.stdin.close()
         proc.kill()
-        proc.wait(timeout=3)
+        proc.wait(timeout=wait_utils.scaled_timeout(3))
     except Exception:
         pass
     return stats

@@ -486,7 +486,7 @@ int run_test_stable_ref_export_validate() {
                     cs.eval(R"((hash-ref (orch:agent-send "ac2848-agent" "ready-ping") "ok"))");
                 agent_ready = ping && is_bool(*ping) && as_bool(*ping);
                 if (!agent_ready)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                    ::aura::test::pause_for(std::chrono::milliseconds(25));
             }
             CHECK(agent_ready, "2848 AC1: agent deliverable before StableNodeRef send");
             bool send_ok = false;
@@ -496,7 +496,7 @@ int run_test_stable_ref_export_validate() {
                     nid));
                 send_ok = send && is_bool(*send) && as_bool(*send);
                 if (!send_ok)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                    ::aura::test::pause_for(std::chrono::milliseconds(25));
             }
             CHECK(send_ok, "2848 AC1: agent-send StableNodeRef auto handoff → ok");
 

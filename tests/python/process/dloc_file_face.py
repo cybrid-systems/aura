@@ -24,6 +24,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -65,14 +67,14 @@ class TestIssue4864(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                 )
                 loaded = subprocess.run(
                     [str(AURA_BIN), "--load", str(path)],
                     capture_output=True,
                     text=True,
                     env=env,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                 )
                 self.assertNotIn(
                     "tree-walker fallback forbidden",

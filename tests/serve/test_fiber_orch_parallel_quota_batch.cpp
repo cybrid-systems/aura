@@ -421,7 +421,7 @@ namespace {
             std::vector<TaskSpec> tasks;
             for (int i = 0; i < N; ++i) {
                 tasks.push_back(TaskSpec{.body = [] {
-                    std::this_thread::sleep_for(std::chrono::microseconds(1500));
+                    ::aura::test::pause_for(std::chrono::microseconds(1500));
                     return TaskResult{.ok = true, .value = "w"};
                 }});
             }
@@ -1432,7 +1432,7 @@ int run_orch_quota_integration() {
                 // Intentionally no join — ~AgentHandle must release.
             }
             // Brief yield so any in-flight body finishes under scheduler.
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ::aura::test::pause_for(::aura::test::kMediumPause20ms);
             CHECK(pq.agent_arena_usage_bytes.load() == usage0, "usage back after scope exit");
             CHECK(pq.agent_arena_release_total.load() > rel0, "release counter advanced");
         }
@@ -1497,7 +1497,7 @@ int run_orch_quota_integration() {
             const auto held = static_cast<std::uint64_t>(live.size());
             // Drop all without join — RAII must reclaim every reservation.
             live.clear();
-            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            ::aura::test::pause_for(std::chrono::milliseconds(30));
             CHECK(pq.agent_arena_usage_bytes.load() == usage0,
                   "stress: usage returned to baseline (no leak)");
             CHECK(pq.agent_arena_release_total.load() >= rel0 + held,
@@ -2277,7 +2277,7 @@ int run_orch_quota_structured() {
                     }});
         // Brief wait so both bodies enter their yield loop and hold their slots.
         for (int i = 0; i < 8 && !(b1.load() && b2.load()); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         AgentHandle h3 = aura::orch::spawn_agent_with_mailbox(
             sched, {.name = "blk3", .body = [] { Fiber::yield(YieldReason::Explicit); }});
         CHECK(h1.ok && h2.ok, "first two spawns ok");
@@ -2505,7 +2505,7 @@ int run_join_timeout() {
 
         // Brief wait so the body is in its loop.
         for (int i = 0; i < 32 && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
 
         // Short timeout forces non-Ok outcome → cancel + drain path.
         auto jr = aura::orch::join_agent(h, std::optional<std::uint64_t>{10});
@@ -2517,7 +2517,7 @@ int run_join_timeout() {
         // Allow the cancelled fiber to finish; release_reservation is
         // already called inside join_agent (#2082 contract).
         for (int i = 0; i < 200 && !h.fiber->is_done(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         CHECK(h.reserved_memory_bytes == 0, "reservation released after cancel+drain");
         CHECK(pq.agent_arena_usage_bytes.load() <= arena0 + h.reserved_memory_bytes,
               "arena usage returns toward baseline");
@@ -2599,7 +2599,7 @@ int run_join_timeout() {
                     any_alive = true;
             if (any_alive)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
         }
         auto jr = aura::orch::join_agents(hs, std::optional<std::uint64_t>{5});
         CHECK(jr.status == JoinStatus::Timeout || jr.status == JoinStatus::Ok,
@@ -2614,7 +2614,7 @@ int run_join_timeout() {
                     any_alive = true;
             if (!any_alive)
                 break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            ::aura::test::pause_for(std::chrono::milliseconds(2));
         }
         // All reservations should be released.
         std::uint64_t total_reserved = 0;

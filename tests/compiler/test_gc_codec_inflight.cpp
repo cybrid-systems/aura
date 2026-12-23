@@ -87,10 +87,10 @@ void ac5928_registered_frame_does_not_starve() {
         aura::compiler::codec_inflight_roots::push_hash_slot(frame.id(), 42);
         ready.store(true, std::memory_order_release);
         while (!stop.load(std::memory_order_acquire))
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            ::aura::test::pause_for(std::chrono::milliseconds(1));
     });
     while (!ready.load(std::memory_order_acquire))
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        ::aura::test::pause_for(std::chrono::milliseconds(1));
 
     CHECK(aura::compiler::codec_inflight_roots::active(),
           "5928: the decode frame is visible process-wide");
@@ -515,7 +515,7 @@ void ac6001_vector_heap_read_under_alloc_lock() {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
             while (!done.load(std::memory_order_acquire) &&
                    std::chrono::steady_clock::now() < deadline)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                ::aura::test::pause_for(std::chrono::milliseconds(1));
             CHECK(!done.load(std::memory_order_acquire),
                   "6001: " + label + " blocks while alloc_storage_lock_ is held");
             hold.unlock();

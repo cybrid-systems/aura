@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[2]
 RT = ROOT / "lib" / "rt"
 HARNESS = ROOT / "tests" / "rt" / "test_aura_rt.c"
@@ -69,9 +71,11 @@ class AuraRt(unittest.TestCase):
                         "-o",
                         binary,
                     ]
-                    built = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    built = subprocess.run(cmd, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))
                     self.assertEqual(built.returncode, 0, f"{compiler} {extra}: {built.stderr[-800:]}")
-                    ran = subprocess.run([binary], capture_output=True, text=True, timeout=30)
+                    ran = subprocess.run(
+                        [binary], capture_output=True, text=True, timeout=wait_utils.scaled_timeout(30)
+                    )
                     self.assertEqual(ran.returncode, 0, f"{compiler} {extra}: {ran.stderr[-800:]}")
                     self.assertIn("ok", ran.stdout)
 

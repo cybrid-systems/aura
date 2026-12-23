@@ -45,7 +45,7 @@ bool wait_flag(const std::atomic<int>& flag, int want, int timeout_ms = 5000) {
     while (std::chrono::steady_clock::now() < deadline) {
         if (flag.load() >= want)
             return true;
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
     }
     return flag.load() >= want;
 }

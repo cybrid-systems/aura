@@ -128,7 +128,7 @@ void ac1_park_and_reclaim() {
         bodies_other = aura_fiber_bodies_running_other();
         if (parked_now >= 1 && walkers_other == 0 && bodies_other == 0)
             break;
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     }
     CHECK(aura_tw_plain_park_total() > 0, "AC1: the park bracket engaged");
     CHECK(parked_now >= 1, "AC1: the blocked body's plain segment is markable");

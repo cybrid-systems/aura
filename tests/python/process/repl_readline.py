@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pexpect
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -38,7 +40,9 @@ def env() -> dict[str, str]:
 
 class Keys(unittest.TestCase):
     def setUp(self) -> None:
-        self.child = pexpect.spawn(str(AURA_BIN), ["repl"], timeout=30, env=env(), encoding="utf-8")
+        self.child = pexpect.spawn(
+            str(AURA_BIN), ["repl"], timeout=wait_utils.scaled_timeout(30), env=env(), encoding="utf-8"
+        )
         self.child.expect(r"> ")
 
     def tearDown(self) -> None:

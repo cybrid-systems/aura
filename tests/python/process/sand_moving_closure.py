@@ -37,6 +37,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -139,7 +141,7 @@ class MovingClosureVoid(unittest.TestCase):
                         text=True,
                         env=_env(strict, extra),
                         cwd=self.dir,
-                        timeout=180,
+                        timeout=wait_utils.scaled_timeout(180),
                         stdin=subprocess.DEVNULL,
                     )
                     self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -156,7 +158,7 @@ class MovingClosureVoid(unittest.TestCase):
                         text=True,
                         env=_env(strict, extra),
                         cwd=self.dir,
-                        timeout=180,
+                        timeout=wait_utils.scaled_timeout(180),
                         stdin=subprocess.DEVNULL,
                     )
                     self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -175,7 +177,7 @@ class MovingClosureVoid(unittest.TestCase):
                     text=True,
                     env=_env(strict, {}),
                     cwd=self.dir,
-                    timeout=180,
+                    timeout=wait_utils.scaled_timeout(180),
                 )
                 self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
                 lines = [ln.strip() for ln in p.stdout.splitlines() if ln.strip().startswith("(p")]

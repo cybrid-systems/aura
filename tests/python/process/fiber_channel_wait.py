@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -68,7 +70,7 @@ class FiberChannelWait5921(unittest.TestCase):
                 [str(AURA_BIN), "--quiet", *flags, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=wait_utils.scaled_timeout(60),
                 env=_env(),
             )
 
@@ -176,7 +178,7 @@ class FiberChannelString6004(unittest.TestCase):
             ],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             env=env,
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr[-1200:])
@@ -192,7 +194,7 @@ class FiberChannelFloat5993(unittest.TestCase):
             [str(AURA_BIN), "--quiet", "-e", FLOAT_PAYLOAD_SRC],
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=wait_utils.scaled_timeout(60),
             env=_env(),
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

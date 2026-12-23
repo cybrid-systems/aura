@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA = ROOT / "build" / "aura"
 PROCESS_THEME = "jit"
@@ -53,7 +55,7 @@ def run_aura(cache_dir: Path) -> subprocess.CompletedProcess[str]:
             [str(AURA), "--quiet", "--preset", "dev", path],
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=wait_utils.scaled_timeout(90),
             env=env,
         )
     finally:
@@ -91,7 +93,7 @@ class AdaptiveCache(unittest.TestCase):
                     for _ in range(4)
                 ]
                 for p in ps:
-                    out, err = p.communicate(timeout=90)
+                    out, err = p.communicate(timeout=wait_utils.scaled_timeout(90))
                     if p.returncode != 0:
                         raise AssertionError(f"concurrent aura failed: {err[-400:]}")
                     results.append(subprocess.CompletedProcess(p.args, p.returncode, out, err))
@@ -153,10 +155,18 @@ class AdaptiveCache(unittest.TestCase):
             env["AURA_JIT_CACHE_DIR"] = str(cache)
             try:
                 r1 = subprocess.run(
-                    [str(AURA), "--quiet", "--preset", "dev", pa], capture_output=True, text=True, timeout=90, env=env
+                    [str(AURA), "--quiet", "--preset", "dev", pa],
+                    capture_output=True,
+                    text=True,
+                    timeout=wait_utils.scaled_timeout(90),
+                    env=env,
                 )
                 r2 = subprocess.run(
-                    [str(AURA), "--quiet", "--preset", "dev", pb], capture_output=True, text=True, timeout=90, env=env
+                    [str(AURA), "--quiet", "--preset", "dev", pb],
+                    capture_output=True,
+                    text=True,
+                    timeout=wait_utils.scaled_timeout(90),
+                    env=env,
                 )
             finally:
                 os.unlink(pa)
@@ -171,7 +181,7 @@ class AdaptiveCache(unittest.TestCase):
             [sys.executable, str(ROOT / "tests" / "bench" / "adaptive_coldstart.py"), "--gate"],
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr[-400:])
 

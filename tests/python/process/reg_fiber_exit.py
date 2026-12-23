@@ -18,6 +18,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 from _aura_harness import AURA_BIN  # noqa: E402
@@ -70,7 +72,7 @@ class StuckBodyExit(unittest.TestCase):
                     [str(AURA_BIN), *argv, str(path)],
                     capture_output=True,
                     text=True,
-                    timeout=60,
+                    timeout=wait_utils.scaled_timeout(60),
                     env=env,
                 )
             except subprocess.TimeoutExpired:

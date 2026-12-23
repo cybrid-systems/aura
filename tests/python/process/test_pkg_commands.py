@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -104,7 +106,14 @@ class PkgCommands(unittest.TestCase):
         env.update(extra)
         if not index:
             env.pop("AURA_PKG_INDEX", None)
-        return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
+        )
 
     def ok(self, cwd: Path, *args: str, **extra: str) -> str:
         ran = self.aura(cwd, *args, **extra)
@@ -216,7 +225,10 @@ class PkgCommands(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text(line)
         ran = subprocess.run(
-            [sys.executable, str(CHECKER), str(self.index)], capture_output=True, text=True, timeout=120
+            [sys.executable, str(CHECKER), str(self.index)],
+            capture_output=True,
+            text=True,
+            timeout=wait_utils.scaled_timeout(120),
         )
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 

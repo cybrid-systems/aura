@@ -125,10 +125,10 @@ int main() {
         });
 
         // Give the reader a head start so it's spinning when we clear.
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
         flat->clear();
         // Let the reader observe the post-clear 0 at least once.
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ::aura::test::pause_for(::aura::test::kPoll5ms);
         stop.store(true, std::memory_order_release);
         reader.join();
 
@@ -167,9 +167,9 @@ int main() {
             }
         });
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
         flat->clear();
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
         stop.store(true, std::memory_order_release);
         adder.join();
 
@@ -254,7 +254,7 @@ int main() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();
@@ -339,7 +339,7 @@ int main() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();
@@ -421,7 +421,7 @@ int main() {
             });
         }
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::aura::test::pause_for(std::chrono::milliseconds(40));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();
@@ -501,7 +501,7 @@ int main() {
                 }
             });
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        ::aura::test::pause_for(std::chrono::milliseconds(30));
         stop.store(true, std::memory_order_release);
         for (auto& th : threads)
             th.join();

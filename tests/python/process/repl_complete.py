@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 import unittest
 from pathlib import Path
 
 import pexpect
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -39,7 +40,7 @@ class Completion(unittest.TestCase):
         self.child = pexpect.spawn(
             str(AURA_BIN),
             ["repl"],
-            timeout=30,
+            timeout=wait_utils.scaled_timeout(30),
             env=env(),
             cwd=str(ROOT),
             encoding="utf-8",
@@ -55,8 +56,8 @@ class Completion(unittest.TestCase):
         for ch in text:
             self.child.send(ch)
         self.child.send(TAB)
-        time.sleep(0.3)
-        out = self.child.read_nonblocking(size=2000, timeout=2)
+        wait_utils.pause_for(0.3)
+        out = self.child.read_nonblocking(size=2000, timeout=wait_utils.scaled_timeout(2))
         self.child.send(C_U)
         return out
 

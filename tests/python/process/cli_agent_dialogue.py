@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+
 r"""Regression for #5024: \`aura new agent\` prints the two roles' dialogue.
 
 Before: the workflow computed three squares and printed only
@@ -13,6 +14,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import wait_utils
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -30,7 +33,7 @@ def run(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         env=env,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
         stdin=subprocess.DEVNULL,
     )
 

@@ -22,6 +22,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 AURA_BIN = ROOT / "build" / "aura"
 
@@ -214,7 +216,7 @@ class Concurrency5476(unittest.TestCase):
                     cwd=td,
                     capture_output=True,
                     text=True,
-                    timeout=90,
+                    timeout=wait_utils.scaled_timeout(90),
                     env=env,
                 )
                 self.assertEqual(proc.returncode, 0, proc.stderr[-800:])

@@ -224,7 +224,7 @@ static Round run_sibling_round(std::int64_t rows, std::int64_t step, std::int64_
     if (!simultaneous) {
         const auto start_deadline = std::chrono::steady_clock::now() + kHoldStartBudget;
         while (a_beg.load() == 0 && std::chrono::steady_clock::now() < start_deadline)
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            ::aura::test::pause_for(std::chrono::microseconds(200));
     }
 
     sched.spawn([&] {
@@ -242,7 +242,7 @@ static Round run_sibling_round(std::int64_t rows, std::int64_t step, std::int64_
     const auto deadline = std::chrono::steady_clock::now() + kRoundBudget;
     while ((a_state.load() == 0 || b_state.load() == 0) &&
            std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
 
     sched.stop();
     io.join();

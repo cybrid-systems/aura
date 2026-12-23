@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -22,7 +24,12 @@ def serve(lines: list[str]) -> tuple[subprocess.CompletedProcess[str], list[dict
     env["AURA_SANDBOX"] = "off"
     env.pop("AURA_PIPELINE_STRICT", None)
     p = subprocess.run(
-        [str(AURA_BIN), "--serve"], input="\n".join(lines) + "\n", capture_output=True, text=True, env=env, timeout=120
+        [str(AURA_BIN), "--serve"],
+        input="\n".join(lines) + "\n",
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=wait_utils.scaled_timeout(120),
     )
     replies = [json.loads(ln) for ln in p.stdout.splitlines() if ln.strip()]
     return p, replies
@@ -38,7 +45,7 @@ def serve_async(lines: list[str]) -> tuple[subprocess.CompletedProcess[str], lis
         capture_output=True,
         text=True,
         env=env,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
     replies = [json.loads(ln) for ln in p.stdout.splitlines() if ln.strip()]
     return p, replies
@@ -47,7 +54,9 @@ def serve_async(lines: list[str]) -> tuple[subprocess.CompletedProcess[str], lis
 def run_file(args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["AURA_SANDBOX"] = "off"
-    return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+    return subprocess.run(
+        [str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=wait_utils.scaled_timeout(120)
+    )
 
 
 class Diag5234(unittest.TestCase):
@@ -124,7 +133,12 @@ class Diag5234(unittest.TestCase):
         env = dict(os.environ)
         env["AURA_SANDBOX"] = "off"
         p = subprocess.run(
-            [str(AURA_BIN), "repl"], input="(car 1)\n", capture_output=True, text=True, env=env, timeout=120
+            [str(AURA_BIN), "repl"],
+            input="(car 1)\n",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
         )
         records = [ln for ln in p.stdout.splitlines() if ln.startswith("(hash")]
         self.assertTrue(records, p.stdout + p.stderr)

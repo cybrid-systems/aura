@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -28,7 +30,13 @@ def run(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     for k in ("AURA_SANDBOX", "AURA_PRESET", "AURA_KEEP_GOING", "AURA_PATH"):
         env.pop(k, None)
     return subprocess.run(
-        [str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL
+        [str(AURA_BIN), *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=wait_utils.scaled_timeout(60),
+        stdin=subprocess.DEVNULL,
     )
 
 

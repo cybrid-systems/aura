@@ -1217,7 +1217,7 @@ static void ac4393_live_name_reuse() {
         if (second.fiber)
             (void)aura::serve::Fiber::join(second.fiber, std::optional<std::uint64_t>{2000});
         for (int i = 0; i < 50 && active() != n_active; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            ::aura::test::pause_for(::aura::test::kShortPause10ms);
         CHECK(active() == n_active, "4393 AC1: refused spawn released its agents_active");
         if (slot)
             stop_handle(*slot);

@@ -214,7 +214,7 @@ int run_test_agent_ask() {
         b_spec.mutation_boundary = false;
         b_spec.body = [] {};
         b_handle = spawn_agent_with_mailbox(sched, std::move(b_spec));
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        ::aura::test::pause_for(::aura::test::kMediumPause20ms);
 
         const auto timeout_before =
             g_orch_module_stats.agent_ask_timeout_total.load(std::memory_order_relaxed);
@@ -569,7 +569,7 @@ int run_test_agent_ask() {
                 ask_done.store(true, std::memory_order_release);
             });
             for (int i = 0; i < 3000 && !ask_done.load(std::memory_order_acquire); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                ::aura::test::pause_for(std::chrono::milliseconds(2));
 
             std::println("  fiber-responder status={} ok={} payload='{}' corr={} answered={}",
                          r.status, r.ok, r.payload, r.correlation_id, answered.load());
@@ -719,13 +719,13 @@ int run_test_agent_ask() {
         auto h = spawn_agent_with_mailbox(sched, std::move(spec));
         CHECK(h.ok, "5053: gated spawn ok");
         // The gate is NOT released yet: the body must not have run.
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        ::aura::test::pause_for(::aura::test::kLongPause50ms);
         CHECK(!body_ran.load(std::memory_order_acquire),
               "5053: the body waits until the handle is published");
         // Release: the body may run now.
         gate->release(true);
         for (int i = 0; i < 200 && !body_ran.load(std::memory_order_acquire); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ::aura::test::pause_for(::aura::test::kPoll5ms);
         CHECK(body_ran.load(std::memory_order_acquire),
               "5053: the body runs after the gate is released");
         // A cancelled gate must keep the body from running at all.
@@ -742,7 +742,7 @@ int run_test_agent_ask() {
             auto h2 = spawn_agent_with_mailbox(sched, std::move(spec2));
             CHECK(h2.ok, "5053: cancelled spawn ok");
             gate2->release(false);
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            ::aura::test::pause_for(::aura::test::kLongPause50ms);
             CHECK(!body2_ran.load(std::memory_order_acquire),
                   "5053: a cancelled spawn never runs its body");
         }

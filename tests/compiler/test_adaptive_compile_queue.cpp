@@ -22,7 +22,7 @@ int main() {
     for (int i = 0; i < kJobs; ++i) {
         const bool accepted = queue.submit([&ran]() {
             ran.fetch_add(1, std::memory_order_relaxed);
-            std::this_thread::sleep_for(1ms);
+            ::aura::test::pause_for(1ms);
         });
         CHECK(accepted, "compile queue accepts task");
     }

@@ -23,6 +23,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -53,7 +55,7 @@ class TestIssue4880(unittest.TestCase):
                 input=payload,
                 text=True,
                 capture_output=True,
-                timeout=30,
+                timeout=wait_utils.scaled_timeout(30),
                 env=env,
             )
         except subprocess.TimeoutExpired:
@@ -127,7 +129,7 @@ class TestTopLevelSleep5435(unittest.TestCase):
             assert proc.stdin is not None
             proc.stdin.write(b'{"cmd":"session","action":"create","name":"b"}\n')
             proc.stdin.write(b'{"cmd":"exec","code":"(fiber:sleep 1500)"}\n')
-            time.sleep(0.5)
+            wait_utils.pause_for(0.5)
             proc.stdin.write(b'{"cmd":"exec","session":"b","code":"(+ 1 2)"}\n')
             created = _next_reply(proc, buf, 5.0)
             self.assertEqual((created or {}).get("status"), "created")
@@ -154,10 +156,10 @@ class TestTopLevelSleep5435(unittest.TestCase):
             if proc.stdin is not None:
                 proc.stdin.close()
             try:
-                proc.wait(timeout=10)
+                proc.wait(timeout=wait_utils.scaled_timeout(10))
             except subprocess.TimeoutExpired:
                 proc.kill()
-                proc.wait(timeout=10)
+                proc.wait(timeout=wait_utils.scaled_timeout(10))
 
 
 if __name__ == "__main__":

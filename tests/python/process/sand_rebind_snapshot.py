@@ -25,6 +25,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -126,7 +128,7 @@ class RebindSnapshotMember(unittest.TestCase):
             text=True,
             env=_env(strict, extra),
             cwd=self.dir,
-            timeout=120,
+            timeout=wait_utils.scaled_timeout(120),
             stdin=subprocess.DEVNULL,
         )
 

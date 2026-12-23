@@ -1735,7 +1735,7 @@ static void ac3629_3_seqlock_hammer_and_reset() {
         }
     });
     for (int i = 0; i < 50 && bad.load() == 0; ++i)
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        ::aura::test::pause_for(std::chrono::milliseconds(2));
     stop.store(true, std::memory_order_relaxed);
     w1.join();
     w2.join();

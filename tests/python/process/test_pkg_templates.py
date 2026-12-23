@@ -15,6 +15,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -89,7 +91,14 @@ class PkgTemplates(unittest.TestCase):
         env["HOME"] = str(self.home)
         env["AURA_RUNTIME_DIR"] = str(ROOT)
         env.update(extra)
-        return subprocess.run([str(AURA_BIN), *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run(
+            [str(AURA_BIN), *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=wait_utils.scaled_timeout(120),
+        )
 
     def ok(self, cwd: Path, *args: str, **extra: str) -> str:
         ran = self.aura(cwd, *args, **extra)
@@ -100,7 +109,7 @@ class PkgTemplates(unittest.TestCase):
         cmd = [sys.executable, str(CHECKER), str(index)]
         if base is not None:
             cmd += ["--base", str(base)]
-        ran = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        ran = subprocess.run(cmd, capture_output=True, text=True, timeout=wait_utils.scaled_timeout(120))
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 
     def app(self, name: str, dep: str, allow: bool = False) -> Path:

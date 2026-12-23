@@ -14,6 +14,8 @@ import time
 import unittest
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -87,7 +89,7 @@ def run(root: Path, source: str | None = None, timing: bool = False) -> subproce
         capture_output=True,
         text=True,
         env=env,
-        timeout=120,
+        timeout=wait_utils.scaled_timeout(120),
     )
 
 

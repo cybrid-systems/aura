@@ -24,6 +24,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import wait_utils
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tests" / "python"))
 
@@ -69,7 +71,7 @@ class TestIssue4860(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     env=_env(),
-                    timeout=180,
+                    timeout=wait_utils.scaled_timeout(180),
                 )
 
             with ThreadPoolExecutor(max_workers=3) as pool:
