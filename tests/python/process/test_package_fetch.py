@@ -419,7 +419,7 @@ except BlockingIOError:
 os.ftruncate(fd, 0)
 os.write(fd, str(os.getpid()).encode() + b"\n")
 print("ready", flush=True)
-wait_utils.pause_for(120)
+time.sleep(120)
 """
 
 
