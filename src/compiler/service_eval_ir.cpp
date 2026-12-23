@@ -371,7 +371,10 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             if (std::this_thread::get_id() != owner_tid) {
                 if (auto ir_define = dispatch_ir_define_closure(cid, args))
                     return ir_define;
-                return std::optional<types::EvalValue>{};
+                // IR runtime closures minted by this temporary interpreter
+                // (e.g. parallel-intend thunks or fiber callbacks) are not in
+                // the define registry; fall through to inspect this bridge's
+                // own interpreter below.
             }
             auto snap = ir_interp->inspect_closure(cid);
             if (!snap) {
