@@ -5874,6 +5874,8 @@ add_dependencies(all_domain_test_targets test_current_source_roundtrip)
 add_executable(test_cow_column tests/core/test_cow_column.cpp)
 target_include_directories(test_cow_column PRIVATE src)
 target_compile_features(test_cow_column PUBLIC cxx_std_26)
+target_sources(test_cow_column PRIVATE src/core/contract_handler.cpp)
+set_source_files_properties(src/core/contract_handler.cpp PROPERTIES COMPILE_FLAGS "${AURA_CONTRACT_INCLUDE_FLAGS}")
 add_test(NAME test_cow_column_verification COMMAND ./test_cow_column)
 add_dependencies(all_domain_test_targets test_cow_column)
 

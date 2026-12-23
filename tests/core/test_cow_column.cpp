@@ -3,12 +3,17 @@
 // O(changed chunks) instead of an O(workspace) deep copy. Header-only, no
 // modules: exercises the soundness rules documented in the header.
 #include "core/cow_column.hh"
+#include "core/paged_column.hh"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <memory_resource>
+#include <numeric>
 #include <random>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -170,12 +175,147 @@ static void tracked_map() {
     CHECK(m.equals_image(i1), "map restore");
 }
 
+class CountingResource final : public std::pmr::memory_resource {
+public:
+    [[nodiscard]] std::size_t live_bytes() const noexcept {
+        return live_.load(std::memory_order_relaxed);
+    }
+
+private:
+    void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+        live_.fetch_add(bytes, std::memory_order_relaxed);
+        return std::pmr::new_delete_resource()->allocate(bytes, alignment);
+    }
+    void do_deallocate(void* p, std::size_t bytes, std::size_t alignment) override {
+        live_.fetch_sub(bytes, std::memory_order_relaxed);
+        std::pmr::new_delete_resource()->deallocate(p, bytes, alignment);
+    }
+    [[nodiscard]] bool do_is_equal(const memory_resource& other) const noexcept override {
+        return this == &other;
+    }
+    std::atomic<std::size_t> live_{0};
+};
+
+static void paged_atomic_column_basics() {
+    std::puts("--- AtomicPagedColumn basics + concepts ---");
+    using AtomicCol = cow::AtomicPagedColumn<std::uint32_t, 10>;
+    static_assert(cow::AddressStableColumn<AtomicCol>);
+    static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<std::uint32_t>>);
+    static_assert(!cow::AddressStableColumn<Col>);
+
+    AtomicCol col;
+    for (std::uint32_t i = 0; i < 5000; ++i)
+        col.push_back(i);
+    CHECK(col.size() == 5000, "atomic paged size");
+    CHECK(col[0] == 0 && col[4096] == 4096 && col[4999] == 4999, "atomic paged reads across pages");
+    col[17] = 777;
+    CHECK(col.load(17) == 777, "atomic store visible");
+    CHECK(col.fetch_or(17, 8u) == 777, "fetch_or returns previous");
+    CHECK(col[17] == (777u | 8u), "fetch_or updates cell");
+
+    auto img0 = col.capture(nullptr);
+    col[3] = 99;
+    auto img1 = col.capture(&img0);
+    CHECK(img0.at(3) == 3 && img1.at(3) == 99, "atomic capture snapshots immutable");
+    col.restore_from(img0, &img1);
+    CHECK(col.equals_image(img0) && col[3] == 3, "atomic restore exact");
+
+    AtomicCol fill;
+    fill.bind_readonly_fill(42u, 6000);
+    CHECK(fill.size() == 6000 && fill[0] == 42u && fill[5999] == 42u, "readonly fill view reads");
+    fill.store(10, 7u);
+    CHECK(fill.size() == 6000 && fill[10] == 7u && fill[11] == 42u,
+          "first write materializes readonly fill view");
+}
+
+static void paged_atomic_concurrent_append_and_read() {
+    std::puts("--- AtomicPagedColumn concurrent append/read ---");
+    using AtomicCol = cow::AtomicPagedColumn<std::uint32_t, 9>;
+    AtomicCol col;
+    constexpr std::uint32_t kStable = 2048;
+    for (std::uint32_t i = 0; i < kStable; ++i)
+        col.push_back(i);
+    std::atomic<bool> stop{false};
+    std::atomic<std::uint64_t> bad{0};
+    std::vector<std::thread> readers;
+    for (int t = 0; t < 4; ++t) {
+        readers.emplace_back([&]() {
+            while (!stop.load(std::memory_order_acquire)) {
+                for (std::uint32_t i = 0; i < kStable; ++i)
+                    if (col.load(i) != i)
+                        bad.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+    for (std::uint32_t i = kStable; i < 60000; ++i)
+        col.push_back(i);
+    stop.store(true, std::memory_order_release);
+    for (auto& th : readers)
+        th.join();
+    CHECK(bad.load() == 0, "concurrent paged reads never observe torn cells");
+    CHECK(col.size() == 60000 && col[59999] == 59999, "concurrent append publishes tail");
+
+    std::puts("--- AtomicPagedColumn readonly materialization race ---");
+    std::vector<std::uint32_t> backing(kStable);
+    std::iota(backing.begin(), backing.end(), 0u);
+    AtomicCol ro;
+    ro.bind_readonly(backing.data(), backing.size());
+    std::atomic<bool> stop2{false};
+    std::atomic<std::uint64_t> bad2{0};
+    std::vector<std::thread> ro_readers;
+    for (int t = 0; t < 4; ++t) {
+        ro_readers.emplace_back([&]() {
+            while (!stop2.load(std::memory_order_acquire)) {
+                for (std::uint32_t i = 0; i < kStable; ++i)
+                    if (ro[i] != i)
+                        bad2.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+    for (std::uint32_t i = 0; i < 64; ++i)
+        ro.push_back(kStable + i);
+    stop2.store(true, std::memory_order_release);
+    for (auto& th : ro_readers)
+        th.join();
+    CHECK(bad2.load() == 0, "readonly bind materialization has no half-built view");
+    CHECK(ro.size() == kStable + 64 && ro[kStable + 63] == kStable + 63,
+          "materialized tail appended");
+}
+
+static void paged_atomic_memory_reduction() {
+    std::puts("--- AtomicPagedColumn memory reduction vs deque mirror ---");
+    constexpr std::uint32_t kN = 100000;
+    CountingResource new_res;
+    {
+        cow::AtomicPagedColumn<std::uint32_t> col(&new_res);
+        for (std::uint32_t i = 0; i < kN; ++i)
+            col.push_back(i);
+        const std::size_t new_bytes =
+            new_res.live_bytes() + (kN / cow::AtomicPagedColumn<std::uint32_t>::kImageChunk) + 1;
+        CountingResource old_res;
+        {
+            cow::TrackedColumn<std::uint32_t> store{
+                std::pmr::polymorphic_allocator<std::uint32_t>{&old_res}};
+            for (std::uint32_t i = 0; i < kN; ++i)
+                store.push_back(i);
+            const std::size_t old_bytes = old_res.live_bytes() +
+                                          kN * sizeof(std::atomic<std::uint32_t>) +
+                                          (kN / 512 + 1) * sizeof(void*);
+            CHECK(new_bytes * 100 <= old_bytes * 65,
+                  "AtomicPagedColumn single-copy storage is >=35% smaller than store+deque");
+        }
+    }
+}
+
 int main() {
     capture_shares_untouched_chunks();
     restore_is_delta_and_exact();
     wholesale_writes_fall_back_to_compare();
     randomized_oracle();
     tracked_map();
+    paged_atomic_column_basics();
+    paged_atomic_concurrent_append_and_read();
+    paged_atomic_memory_reduction();
     if (g_fail) {
         std::fprintf(stderr, "test_cow_column: %d failure(s)\n", g_fail);
         return 1;

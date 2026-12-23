@@ -105,6 +105,45 @@ int run_test_flatast_add_node_lock() {
         CHECK(flat.size() == 0, "AC4: clear empties");
     }
 
+    // ── AC5 (#6194): concurrent page-crossing append vs lock-free reads ──
+    {
+        std::println("\n--- #6194 AC5: concurrent add_node pages + lock-free reads ---");
+        FlatAST flat;
+        constexpr int kStable = 256;
+        for (int i = 0; i < kStable; ++i) {
+            const auto id = flat.add_node(NodeTag::LiteralInt);
+            flat.set_int(id, static_cast<std::int64_t>(i) * 7);
+            flat.set_loc(id, static_cast<std::uint32_t>(i + 1), static_cast<std::uint32_t>(i + 2));
+            flat.set_type(id, static_cast<std::uint32_t>(i + 3));
+            flat.mark_dirty(id, 1);
+        }
+        std::atomic<bool> stop{false};
+        std::atomic<std::uint64_t> bad{0};
+        std::vector<std::thread> readers;
+        for (int t = 0; t < 4; ++t) {
+            readers.emplace_back([&flat, &stop, &bad]() {
+                while (!stop.load(std::memory_order_acquire)) {
+                    for (aura::ast::NodeId id = 0; id < kStable; ++id) {
+                        if (flat.tag(id) != NodeTag::LiteralInt ||
+                            flat.int_val(id) != static_cast<std::int64_t>(id) * 7 ||
+                            flat.line(id) != id + 1 || flat.col(id) != id + 2 ||
+                            flat.type_id(id) != id + 3 || flat.dirty_reasons(id) != 1 ||
+                            flat.node_gen_for(id) == 0 || flat.node_slot_generation(id) == 0)
+                            bad.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            });
+        }
+        for (int i = 0; i < 12000; ++i)
+            (void)flat.add_node(NodeTag::Variable);
+        stop.store(true, std::memory_order_release);
+        for (auto& th : readers)
+            th.join();
+        CHECK(bad.load() == 0, "AC5: no silent read under concurrent page growth");
+        CHECK(flat.size() == static_cast<std::size_t>(kStable + 12000),
+              "AC5: all appended nodes published");
+    }
+
     std::println("\n=== results: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

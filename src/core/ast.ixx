@@ -28,9 +28,8 @@ module;
 #include <vector>
 #include "core/alloc_account.hh"
 #include "core/persistent_child_vector.hh"
-#include "core/atomic_column.hh" // Issue #5476: atomically readable node metadata
-#include "core/cow_column.hh"    // Issue #4772: chunk-tracked COW columns
-#include "core/paged_column.hh"  // concurrent-reader-safe paged SoA columns
+#include "core/cow_column.hh"   // Issue #4772: chunk-tracked COW columns
+#include "core/paged_column.hh" // concurrent-reader-safe paged SoA columns
 #include "core/cpp26_contract_stats.h"
 #include "core/published_snapshot.hh"   // Issue #6136: PublishedSnapshot & GenerationalHandle
 #include "core/provenance_tracker.hh"   // #2125: maybe_stamp_stable_ref_isolation_tenant
@@ -2120,7 +2119,7 @@ public:
         // the old buffer moves to the graveyard — alive for in-flight
         // readers, reclaimed at ~FlatAST / cap-erase under this exclusive
         // section.
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         if (id < children_.size())
             children_[id] = PersistentChildVector<NodeId>{};
@@ -2244,7 +2243,7 @@ public:
     // structural_mtx_ as documented in FlatAST #2413 — not every
     // column access takes flatast_mutex_. Do not assume lock-free
     // concurrent add_node vs tag_[id] (reallocation race).
-    cow::AtomicTrackedColumn<NodeTag> tag_;
+    cow::AtomicPagedColumn<NodeTag> tag_;
     cow::PagedTrackedColumn<std::int64_t> int_val_;
     cow::PagedTrackedColumn<double> float_val_;
     cow::PagedTrackedColumn<SymId> sym_id_;
@@ -2265,42 +2264,78 @@ public:
     // Issue #6100 (I2): optional zero-copy read-only view over an mmapped .abfc v7
     // cache. Pinned by cache_pin_; any structural write materializes children_.
     std::shared_ptr<const void> cache_pin_;
-    std::span<const std::uint32_t> ro_child_offsets_{};
-    std::span<const std::uint32_t> ro_child_counts_{};
-    std::span<const NodeId> ro_child_data_{};
-    std::size_t ro_child_node_count_ = 0;
-    std::size_t ro_total_children_ = 0;
+    // Issue #6194: one immutable publication for the read-only children view.
+    // Readers load the pointer with acquire; bind publishes release after the
+    // snapshot is complete, and materialization publishes nullptr release only
+    // after children_ is fully rebuilt. Old snapshots stay owned until
+    // destruction, so an in-flight reader holding the pointer remains valid.
+    struct RoChildSnapshot {
+        std::span<const std::uint32_t> offsets;
+        std::span<const std::uint32_t> counts;
+        std::span<const NodeId> data;
+        std::size_t node_count = 0;
+        std::size_t total_children = 0;
+    };
+    std::atomic<const RoChildSnapshot*> ro_children_{nullptr};
+    std::vector<std::unique_ptr<RoChildSnapshot>> ro_children_owned_;
+    [[nodiscard]] const RoChildSnapshot* ro_children() const noexcept {
+        return ro_children_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool has_ro_children_() const noexcept { return ro_children() != nullptr; }
+    void publish_ro_children_(std::span<const std::uint32_t> offsets,
+                              std::span<const std::uint32_t> counts, std::span<const NodeId> data,
+                              std::size_t node_count, std::size_t total_children) {
+        auto snap = std::make_unique<RoChildSnapshot>();
+        snap->offsets = offsets;
+        snap->counts = counts;
+        snap->data = data;
+        snap->node_count = node_count;
+        snap->total_children = total_children;
+        const RoChildSnapshot* raw = snap.get();
+        ro_children_owned_.push_back(std::move(snap));
+        ro_children_.store(raw, std::memory_order_release);
+    }
+    void clear_ro_children_() noexcept { ro_children_.store(nullptr, std::memory_order_release); }
+    void copy_ro_children_from_(const FlatAST& other) {
+        if (const RoChildSnapshot* src = other.ro_children()) {
+            auto snap = std::make_unique<RoChildSnapshot>(*src);
+            const RoChildSnapshot* raw = snap.get();
+            ro_children_owned_.push_back(std::move(snap));
+            ro_children_.store(raw, std::memory_order_release);
+        } else {
+            ro_children_.store(nullptr, std::memory_order_release);
+        }
+    }
     [[nodiscard]] std::size_t children_col_size_() const noexcept {
-        return ro_child_node_count_ > 0 ? ro_child_node_count_ : children_.size();
+        if (const RoChildSnapshot* ro_snap = ro_children())
+            return ro_snap->node_count;
+        return children_.size();
     }
     [[nodiscard]] std::span<const NodeId> node_children_span_(NodeId node_id) const noexcept {
-        if (ro_child_node_count_ > 0) {
-            if (node_id >= ro_child_node_count_)
+        if (const RoChildSnapshot* ro_snap = ro_children()) {
+            if (node_id >= ro_snap->node_count)
                 return {};
-            return ro_child_data_.subspan(ro_child_offsets_[node_id], ro_child_counts_[node_id]);
+            return ro_snap->data.subspan(ro_snap->offsets[node_id], ro_snap->counts[node_id]);
         }
         if (node_id >= children_.size())
             return {};
         return {children_[node_id].data(), children_[node_id].size()};
     }
     void materialize_ro_children_() {
-        if (ro_child_node_count_ == 0)
+        const RoChildSnapshot* ro_snap = ro_children();
+        if (ro_snap == nullptr)
             return;
-        children_.resize(ro_child_node_count_);
-        for (std::size_t idx = 0; idx < ro_child_node_count_; ++idx) {
-            const auto off = ro_child_offsets_[idx];
-            const auto cnt = ro_child_counts_[idx];
-            if (cnt > 0 && static_cast<std::size_t>(off) + cnt <= ro_child_data_.size()) {
-                const auto child_slice = ro_child_data_.subspan(off, cnt);
+        children_.resize(ro_snap->node_count);
+        for (std::size_t idx = 0; idx < ro_snap->node_count; ++idx) {
+            const auto off = ro_snap->offsets[idx];
+            const auto cnt = ro_snap->counts[idx];
+            if (cnt > 0 && static_cast<std::size_t>(off) + cnt <= ro_snap->data.size()) {
+                const auto child_slice = ro_snap->data.subspan(off, cnt);
                 children_[idx] =
                     PersistentChildVector<NodeId>(child_slice.begin(), child_slice.end());
             }
         }
-        ro_child_offsets_ = {};
-        ro_child_counts_ = {};
-        ro_child_data_ = {};
-        ro_child_node_count_ = 0;
-        ro_total_children_ = 0;
+        ro_children_.store(nullptr, std::memory_order_release);
     }
     // Issue #2959 fix: graveyard for children_ buffers swapped out by
     // restore_children_locked. Lock-free get() readers copy PCV handles
@@ -2445,10 +2480,10 @@ public:
     // mark_dirty under StructuralMutationGuard cannot deadlock.
     // LOCK ORDER if combined with structural: structural → dirty_column.
     mutable OwnedSharedMutex dirty_column_mtx_;
-    cow::AtomicTrackedColumn<std::uint8_t> dirty_;
+    cow::AtomicPagedColumn<std::uint8_t> dirty_;
     // Issue #277: per-node PPA dirty bitmask (orthogonal to DirtyReason
     // which is full at 8 bits). OR'd with kPpaHintDirty on dirty_ when set.
-    cow::AtomicTrackedColumn<std::uint8_t> ppa_dirty_;
+    cow::AtomicPagedColumn<std::uint8_t> ppa_dirty_;
     // Issue #437: per-node verification dirty bitmask (orthogonal to
     // DirtyReason which is full at 8 bits). Bit definitions:
     //   0x01 = Assertion (assertion failed)
@@ -2459,7 +2494,7 @@ public:
     // is_dirty() callers still see "this node needs work".
     // Issue #2440: mutable so const accessors can atomic_ref load;
     // concurrent RMW under dirty_column_mtx_ + atomic_ref (#2439/#2440).
-    mutable cow::AtomicTrackedColumn<std::uint8_t> verify_dirty_;
+    mutable cow::AtomicPagedColumn<std::uint8_t> verify_dirty_;
     // Issue #469: verification_dirty_ column. Mirrors
     // verify_dirty_'s pattern; populated by
     // apply_verification_dirty_bits (called from
@@ -2468,7 +2503,7 @@ public:
     //   kCoverageFeedbackDirty = 0x01
     //   kAssertFailureDirty = 0x02
     // Issue #2440: mutable for atomic_ref in const readers.
-    mutable cow::AtomicTrackedColumn<std::uint8_t> verification_dirty_;
+    mutable cow::AtomicPagedColumn<std::uint8_t> verification_dirty_;
     // Issue #290: macro_dirty_ column. Mirrors
     // verification_dirty_'s pattern; populated by
     // apply_macro_dirty_bits (called from clone_macro_body
@@ -2481,10 +2516,10 @@ public:
     //                            node)
     // Issue #2441: mutable for atomic_ref in const readers;
     // concurrent RMW under dirty_column_mtx_ + fetch_or.
-    mutable cow::AtomicTrackedColumn<std::uint8_t> macro_dirty_;
+    mutable cow::AtomicPagedColumn<std::uint8_t> macro_dirty_;
     // Issue #339: per-node occurrence-narrowing staleness
     // column. When a mutation affects a predicate or a
-    cow::AtomicTrackedColumn<std::uint32_t> type_id_;
+    cow::AtomicPagedColumn<std::uint32_t> type_id_;
     // Issue #412: per-node type cache generation. Parallel to
     // type_id_; stores the type_cache_generation_ at the time
     // the cache entry was populated. On cache hit, the
@@ -2497,7 +2532,7 @@ public:
     // a polymorphic type that still has TYPE_VAR children but
     // the binding structure didn't change). 0 = no cache
     // entry yet (matches type_id_ == 0 semantics).
-    cow::AtomicTrackedColumn<std::uint32_t> type_cache_gen_;
+    cow::AtomicPagedColumn<std::uint32_t> type_cache_gen_;
     // Issue #412 follow-up #1: per-binding generation
     // column. Parallel to type_cache_gen_; stores the
     // gen of THE SPECIFIC BINDING the cache entry is
@@ -2511,7 +2546,7 @@ public:
     // matches → entry is fresh. This is finer-grained
     // than the global gen alone (which over-invalidates
     // when a different binding mutates).
-    cow::AtomicTrackedColumn<std::uint32_t> type_cache_binding_gen_;
+    cow::AtomicPagedColumn<std::uint32_t> type_cache_binding_gen_;
     // Issue #390: per-node schema cache column.
     // Parallel to type_id_; stores the pre-computed
     // type for nodes whose schema was determined by
@@ -2519,7 +2554,7 @@ public:
     // schema (the type checker will infer normally).
     // Non-zero = the type checker can use this as a
     // cache hit signal (avoids re-inference).
-    cow::AtomicTrackedColumn<std::uint32_t> schema_cache_;
+    cow::AtomicPagedColumn<std::uint32_t> schema_cache_;
     // Issue #412 follow-up #1: per-binding generation
     // map. SymId → uint32_t. Each binding has its own
     // gen counter that bumps only when THAT binding's
@@ -2868,7 +2903,7 @@ public:
     // compares != any real mutation_epoch_ >= 1).
     // Issue #2440: mutable + atomic_ref load/store (no torn
     // 64-bit reads); resize under dirty_column_mtx_.
-    mutable std::pmr::vector<std::uint64_t> last_seen_epoch_;
+    mutable cow::PagedTrackedColumn<std::uint64_t> last_seen_epoch_;
     // Issue #339: per-node occurrence-narrowing
     // staleness column. (Declared after last_seen_epoch_
     // to match the init-list order in all 3 ctors;
@@ -2882,14 +2917,14 @@ public:
     // helper: 1 = stale (must re-analyze before use),
     // 0 = fresh.
     // Issue #2440: mutable + atomic_ref; resize under dirty_column_mtx_.
-    mutable std::pmr::vector<std::uint8_t> occ_stale_;
+    mutable cow::PagedTrackedColumn<std::uint8_t> occ_stale_;
     // Issue #5659: per-Let bind-kind cache. 0 = unknown, 1 = bind the value
     // directly, 2 = bind a cell. The cell packs the kind in the low two bits
     // and let_bind_ticket_ in the upper bits. A content or structural write
     // bumps the ticket, so every cell minted before it reads as unknown.
     // Lets with no enclosing Define are never cached as 1 (their content
     // writes do not reach mint_define_ver); they read as 2.
-    std::vector<std::uint64_t> let_bind_cells_;
+    cow::PagedTrackedColumn<std::uint64_t> let_bind_cells_;
     std::atomic<std::uint64_t> let_bind_ticket_{0};
     std::uint64_t next_mutation_id_ = 1;
     // Issue #4717: publish_layout_stamp / is_valid read the generation from
@@ -2905,11 +2940,11 @@ public:
     std::uint64_t name_res_uid_ = next_flat_name_res_uid();
     // Issue #5476: atomically readable; readers use the stable-address
     // mirror, writes still mark the COW dirty chunk for image capture.
-    cow::AtomicTrackedColumn<std::uint16_t> node_gen_;
+    cow::AtomicPagedColumn<std::uint16_t> node_gen_;
     // Issue #6136: per-slot monotonic generation bumped on every free-slot reuse
     // so stale FlatAstNodeHandle references fail with GenerationalError even when
     // the whole-AST generation_ has not changed.
-    cow::AtomicTrackedColumn<std::uint32_t> slot_generation_;
+    cow::AtomicPagedColumn<std::uint32_t> slot_generation_;
     // Issue #5529: generation_ last published by a full restamp. 0 until
     // that restamp runs. A later boundary whose generation did not move
     // skips the O(N) walk. Explicit restamp_all_node_generations() still
@@ -2956,7 +2991,7 @@ public:
     // atomic_ref; resize exclusive under subtree_gen_mtx_.
     // LOCK ORDER if combined with structural: structural → subtree_gen.
     mutable OwnedSharedMutex subtree_gen_mtx_;
-    mutable cow::TrackedColumn<std::uint32_t> subtree_gen_;
+    mutable cow::PagedTrackedColumn<std::uint32_t> subtree_gen_;
     // Issue #4792: per-top-level-Define CONTENT version stamp. Unlike
     // subtree_gen_ (a per-define u16 counter that operator= / restore do
     // not mirror), define_ver_ is a mirrored column: images capture it,
@@ -4214,11 +4249,8 @@ public:
         , sym_id_(std::move(other.sym_id_))
         , children_(std::move(other.children_))
         , cache_pin_(std::move(other.cache_pin_))
-        , ro_child_offsets_(std::exchange(other.ro_child_offsets_, {}))
-        , ro_child_counts_(std::exchange(other.ro_child_counts_, {}))
-        , ro_child_data_(std::exchange(other.ro_child_data_, {}))
-        , ro_child_node_count_(std::exchange(other.ro_child_node_count_, 0))
-        , ro_total_children_(std::exchange(other.ro_total_children_, 0))
+        , ro_children_(other.ro_children_.exchange(nullptr, std::memory_order_relaxed))
+        , ro_children_owned_(std::move(other.ro_children_owned_))
         , children_retired_(std::move(other.children_retired_))
         , parent_(std::move(other.parent_))
         , incoming_parent_edges_(std::move(other.incoming_parent_edges_))
@@ -4352,11 +4384,9 @@ public:
             sym_id_ = std::move(other.sym_id_);
             children_ = std::move(other.children_);
             cache_pin_ = std::move(other.cache_pin_);
-            ro_child_offsets_ = std::exchange(other.ro_child_offsets_, {});
-            ro_child_counts_ = std::exchange(other.ro_child_counts_, {});
-            ro_child_data_ = std::exchange(other.ro_child_data_, {});
-            ro_child_node_count_ = std::exchange(other.ro_child_node_count_, 0);
-            ro_total_children_ = std::exchange(other.ro_total_children_, 0);
+            ro_children_.store(other.ro_children_.exchange(nullptr, std::memory_order_relaxed),
+                               std::memory_order_release);
+            ro_children_owned_ = std::move(other.ro_children_owned_);
             children_retired_ = std::move(other.children_retired_);
             parent_ = std::move(other.parent_);
             incoming_parent_edges_ = std::move(other.incoming_parent_edges_);
@@ -4497,11 +4527,6 @@ public:
         , sym_id_(other.sym_id_)
         , children_(other.children_)
         , cache_pin_(other.cache_pin_)
-        , ro_child_offsets_(other.ro_child_offsets_)
-        , ro_child_counts_(other.ro_child_counts_)
-        , ro_child_data_(other.ro_child_data_)
-        , ro_child_node_count_(other.ro_child_node_count_)
-        , ro_total_children_(other.ro_total_children_)
         , parent_(other.parent_)
         , incoming_parent_edges_(other.incoming_parent_edges_)
         , incoming_parent_index_dirty_(
@@ -4594,6 +4619,7 @@ public:
         , root(other.root)
         , bump_generation_suppressed_(other.bump_generation_suppressed_)
         , atomic_batch_bumps_saved_(other.atomic_batch_bumps_saved_) {
+        copy_ro_children_from_(other);
         let_bind_ticket_.store(other.let_bind_ticket_.load(std::memory_order_acquire),
                                std::memory_order_release);
         // Issue #4598: the columns were copied wholesale — mirror the counts
@@ -4629,6 +4655,8 @@ public:
     // Issue #4772: every non-column member operator= mirrors (verbatim from
     // the pre-#4772 body; the column assigns moved to the X-macro list).
     void copy_scalars_from_(const FlatAST& other) {
+        cache_pin_ = other.cache_pin_;
+        copy_ro_children_from_(other);
         incoming_parent_index_dirty_.store(
             other.incoming_parent_index_dirty_.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
@@ -4995,9 +5023,12 @@ public:
         , last_seen_epoch_(alloc)
         // Issue #339: per-node occurrence-staleness column.
         , occ_stale_(alloc)
+        , let_bind_cells_(alloc)
         , node_gen_(alloc)
         , slot_generation_(alloc)
-        , free_list_(alloc) {}
+        , free_list_(alloc)
+        , subtree_gen_(alloc)
+        , define_ver_(alloc) {}
     // Issue #300 follow-up #1: release the children_ column before
     // the rest of ~FlatAST runs. Aliased PCV slots can share one
     // heap control block with a corrupted use_count (ASAN UAF after
@@ -6549,8 +6580,8 @@ public:
         children_safe_view_count_.fetch_add(1, std::memory_order_relaxed);
         pcv_pin_count_.fetch_add(1, std::memory_order_relaxed);
         children_column_soa_hits_.fetch_add(1, std::memory_order_relaxed);
-        if (ro_child_node_count_ > 0) {
-            if (id >= ro_child_node_count_)
+        if (const RoChildSnapshot* ro_snap = ro_children()) {
+            if (id >= ro_snap->node_count)
                 return {};
             const auto child_span = node_children_span_(id);
             const auto ng = (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
@@ -6673,12 +6704,12 @@ public:
     void sync_dense_columns_from_pcv() const {
         dense_columns_pcv_sync_total_.fetch_add(1, std::memory_order_relaxed);
         child_data_.clear();
-        if (ro_child_node_count_ > 0) {
-            child_begin_.assign(ro_child_offsets_.begin(), ro_child_offsets_.end());
-            child_count_.assign(ro_child_counts_.begin(), ro_child_counts_.end());
-            child_cap_.assign(ro_child_counts_.begin(), ro_child_counts_.end());
-            child_data_.assign(ro_child_data_.begin(), ro_child_data_.end());
-            dense_child_live_ = ro_total_children_;
+        if (const RoChildSnapshot* ro_snap = ro_children()) {
+            child_begin_.assign(ro_snap->offsets.begin(), ro_snap->offsets.end());
+            child_count_.assign(ro_snap->counts.begin(), ro_snap->counts.end());
+            child_cap_.assign(ro_snap->counts.begin(), ro_snap->counts.end());
+            child_data_.assign(ro_snap->data.begin(), ro_snap->data.end());
+            dense_child_live_ = ro_snap->total_children;
             dense_dirty_ = false;
             return;
         }
@@ -6926,7 +6957,7 @@ public:
     // mutation, use insert_child / remove_child / set_child
     // (which return a new PCV and assign back to children_[id]).
     std::span<const NodeId> children_mutable(NodeId id) {
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         if (id >= children_.size())
             return {};
@@ -7369,7 +7400,7 @@ public:
     // and flatast_locked_move_out_cow_total bumps (#2906 AC3 correctness).
     void set_child_locked(NodeId id, std::uint32_t idx, NodeId child, bool keep_caller_edge = false)
         pre(id < children_col_size_()) {
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         contract_assert(id < children_.size());
         auto list = std::move(children_[id]);
@@ -7437,7 +7468,7 @@ public:
         }
     }
     void insert_child_locked(NodeId id, std::uint32_t idx, NodeId child) {
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         auto pos = std::min(static_cast<std::uint32_t>(children_[id].size()), idx);
         // Issue #1689: shift indices of edges at/after pos before insert
@@ -7490,7 +7521,7 @@ public:
         }
     }
     void remove_child_locked(NodeId id, std::uint32_t idx) {
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         if (idx >= children_[id].size())
             return;
@@ -7653,13 +7684,13 @@ public:
         // wholesale) — same reader discipline as get_soa_safe. Single-
         // threaded callers pay one uncontended shared lock.
         SoAReadGuard guard(this);
-        if (ro_child_node_count_ > 0) {
-            std::vector<PersistentChildVector<NodeId>> out(ro_child_node_count_);
-            for (std::size_t idx = 0; idx < ro_child_node_count_; ++idx) {
-                const auto off = ro_child_offsets_[idx];
-                const auto cnt = ro_child_counts_[idx];
-                if (cnt > 0 && static_cast<std::size_t>(off) + cnt <= ro_child_data_.size()) {
-                    const auto child_slice = ro_child_data_.subspan(off, cnt);
+        if (const RoChildSnapshot* ro_snap = ro_children()) {
+            std::vector<PersistentChildVector<NodeId>> out(ro_snap->node_count);
+            for (std::size_t idx = 0; idx < ro_snap->node_count; ++idx) {
+                const auto off = ro_snap->offsets[idx];
+                const auto cnt = ro_snap->counts[idx];
+                if (cnt > 0 && static_cast<std::size_t>(off) + cnt <= ro_snap->data.size()) {
+                    const auto child_slice = ro_snap->data.subspan(off, cnt);
                     out[idx] =
                         PersistentChildVector<NodeId>(child_slice.begin(), child_slice.end());
                 }
@@ -7710,7 +7741,7 @@ public:
     // bidirectional canary) before the lock is released by the outer
     // StructuralMutationGuard.
     void restore_children_locked(std::vector<PersistentChildVector<NodeId>>&& snapshot) {
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         // Issue #487: pad the snapshot up to children_'s current
         // size before the move. Without padding, if the in-flight
@@ -7777,8 +7808,9 @@ public:
             macro_dirty_;
     };
     [[nodiscard]] DirtySoaSnapshot snapshot_dirty_soa() const {
-        return DirtySoaSnapshot{dirty_.view(), ppa_dirty_.view(), verify_dirty_.view(),
-                                verification_dirty_.view(), macro_dirty_.view()};
+        return DirtySoaSnapshot{dirty_.to_pmr_vector(), ppa_dirty_.to_pmr_vector(),
+                                verify_dirty_.to_pmr_vector(), verification_dirty_.to_pmr_vector(),
+                                macro_dirty_.to_pmr_vector()};
     }
     void restore_dirty_soa(DirtySoaSnapshot&& snap) {
         if (snap.dirty_.empty())
@@ -7820,8 +7852,9 @@ public:
         std::pmr::vector<std::uint32_t> schema_cache;
     };
     [[nodiscard]] TypeColumnSnapshot snapshot_type_columns() const {
-        return TypeColumnSnapshot{true, type_id_.view(), type_cache_gen_.view(),
-                                  type_cache_binding_gen_.view(), schema_cache_.view()};
+        return TypeColumnSnapshot{true, type_id_.to_pmr_vector(), type_cache_gen_.to_pmr_vector(),
+                                  type_cache_binding_gen_.to_pmr_vector(),
+                                  schema_cache_.to_pmr_vector()};
     }
     void restore_type_columns(TypeColumnSnapshot&& snap) noexcept {
         if (!snap.captured)
@@ -8035,8 +8068,8 @@ public:
         std::pmr::vector<std::uint8_t> macro_dirty;
     };
     [[nodiscard]] MetadataColumnsSnapshot snapshot_metadata_columns() const {
-        return {marker_.to_pmr_vector(), provenance_.to_pmr_vector(), dirty_.view(),
-                macro_dirty_.view()};
+        return {marker_.to_pmr_vector(), provenance_.to_pmr_vector(), dirty_.to_pmr_vector(),
+                macro_dirty_.to_pmr_vector()};
     }
     void restore_metadata_columns(MetadataColumnsSnapshot&& snapshot) noexcept {
         marker_ = std::move(snapshot.marker);
@@ -8644,7 +8677,7 @@ public:
         error_kind_ = std::move(new_error_kind);
         node_first_mutation_ = std::move(new_node_first_mutation);
         const std::size_t compacted_count = new_node_gen.size();
-        cow::AtomicTrackedColumn<std::uint32_t> new_slot_gen(alloc);
+        cow::AtomicPagedColumn<std::uint32_t> new_slot_gen(alloc);
         new_slot_gen.reserve(compacted_count);
         for (std::size_t idx = 0; idx < compacted_count; ++idx) {
             const std::uint32_t prev_gen = (idx < slot_generation_.size())
@@ -8781,11 +8814,7 @@ public:
         int_val_.clear();
         float_val_.clear();
         sym_id_.clear();
-        ro_child_offsets_ = {};
-        ro_child_counts_ = {};
-        ro_child_data_ = {};
-        ro_child_node_count_ = 0;
-        ro_total_children_ = 0;
+        clear_ro_children_();
         cache_pin_.reset();
         children_.clear();
         // Issue #3402: drop the dense mirror; next children_columnar
@@ -9323,17 +9352,12 @@ public:
         // Children: zero-copy read-only mmap view when pinned, else PCV build.
         if (zero_copy) {
             children_.clear();
-            ro_child_offsets_ = std::span<const std::uint32_t>(data.child_offsets, count);
-            ro_child_counts_ = std::span<const std::uint32_t>(data.child_counts, count);
-            ro_child_data_ = std::span<const NodeId>(data.child_data, data.total_children);
-            ro_child_node_count_ = count;
-            ro_total_children_ = data.total_children;
+            publish_ro_children_(std::span<const std::uint32_t>(data.child_offsets, count),
+                                 std::span<const std::uint32_t>(data.child_counts, count),
+                                 std::span<const NodeId>(data.child_data, data.total_children),
+                                 count, data.total_children);
         } else {
-            ro_child_offsets_ = {};
-            ro_child_counts_ = {};
-            ro_child_data_ = {};
-            ro_child_node_count_ = 0;
-            ro_total_children_ = 0;
+            clear_ro_children_();
             children_.resize(count);
             const std::span<const std::uint32_t> counts_span(data.child_counts, count);
             const std::span<const NodeId> child_data_span(data.child_data, data.total_children);
@@ -9769,23 +9793,22 @@ public:
     // modernization issue; concrete pass-level
     // adoption (query :pattern, mark_dirty_upward_fast,
     // IRFunctionSoA scans) is follow-up work.
-    [[nodiscard]] std::span<const std::uint8_t> dirty_view() const noexcept {
-        return std::span<const std::uint8_t>(dirty_.data(), dirty_.size());
+    [[nodiscard]] std::pmr::vector<std::uint8_t> dirty_view() const {
+        return dirty_.to_pmr_vector();
     }
-    [[nodiscard]] std::span<const std::uint8_t> ppa_dirty_view() const noexcept {
-        return std::span<const std::uint8_t>(ppa_dirty_.data(), ppa_dirty_.size());
+    [[nodiscard]] std::pmr::vector<std::uint8_t> ppa_dirty_view() const {
+        return ppa_dirty_.to_pmr_vector();
     }
     // Issue #320: per-node epoch column view.
-    [[nodiscard]] std::span<const std::uint64_t> last_seen_epoch_view() const noexcept {
-        return std::span<const std::uint64_t>(last_seen_epoch_.data(), last_seen_epoch_.size());
+    [[nodiscard]] std::pmr::vector<std::uint64_t> last_seen_epoch_view() const {
+        return last_seen_epoch_.to_pmr_vector();
     }
     // Issue #456: dirty column accessor (the main dirty_).
-    [[nodiscard]] std::span<const std::uint8_t> verify_dirty_view() const noexcept {
-        return std::span<const std::uint8_t>(verify_dirty_.data(), verify_dirty_.size());
+    [[nodiscard]] std::pmr::vector<std::uint8_t> verify_dirty_view() const {
+        return verify_dirty_.to_pmr_vector();
     }
-    [[nodiscard]] std::span<const std::uint8_t> verification_dirty_view() const noexcept {
-        return std::span<const std::uint8_t>(verification_dirty_.data(),
-                                             verification_dirty_.size());
+    [[nodiscard]] std::pmr::vector<std::uint8_t> verification_dirty_view() const {
+        return verification_dirty_.to_pmr_vector();
     }
     // Issue #346: mutation_log view (most-recent first).
     // Non-owning span over the log. The vector grows
@@ -9814,8 +9837,8 @@ public:
     // observability/aggregation. Used by the (dirty:counts)
     // primitive to walk all nodes in O(n) without a per-node
     // accessor call.
-    [[nodiscard]] const std::pmr::vector<std::uint8_t>& dirty_column() const noexcept {
-        return dirty_.view();
+    [[nodiscard]] std::pmr::vector<std::uint8_t> dirty_column() const {
+        return dirty_.to_pmr_vector();
     }
     // Issue #277: PPA dirty accessors (orthogonal column).
     void mark_ppa_dirty(NodeId id, std::uint8_t ppa_reasons);
@@ -9827,8 +9850,8 @@ public:
     }
     void clear_ppa_dirty(NodeId id);
     void clear_ppa_dirty_for(NodeId id, std::uint8_t ppa_mask);
-    [[nodiscard]] const std::pmr::vector<std::uint8_t>& ppa_dirty_column() const noexcept {
-        return ppa_dirty_.view();
+    [[nodiscard]] std::pmr::vector<std::uint8_t> ppa_dirty_column() const {
+        return ppa_dirty_.to_pmr_vector();
     }
     // Issue #190: read-only view of the marker column for
     // observability/aggregation. Used by the (syntax-marker-counts)
@@ -10530,7 +10553,7 @@ public:
         int_val_.resize(keep_size);
         float_val_.resize(keep_size);
         sym_id_.resize(keep_size);
-        if (ro_child_node_count_ > 0)
+        if (has_ro_children_())
             materialize_ro_children_();
         children_.resize(keep_size);
         param_begin_.resize(keep_size);
@@ -13090,4 +13113,23 @@ static_assert(aura::core::SoAColumnarFull<PersistentChildVector<NodeId>>,
               "Issue #2614: PersistentChildVector must satisfy SoAColumnarFull");
 static_assert(aura::core::ChildrenColumnarProvider<FlatAST, NodeId>,
               "Issue #2614: FlatAST must provide children_columnar → ChildColumnar");
+// Issue #6194: every concurrently-readable FlatAST column must prove its
+// storage is address-stable across appends (paged, lock-free page directory).
+// Contiguous relocatable columns are rejected at compile time.
+static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<NodeTag>>);
+static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<std::uint8_t>>);
+static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<std::uint16_t>>);
+static_assert(cow::AddressStableColumn<cow::AtomicPagedColumn<std::uint32_t>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<std::int64_t>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<double>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<SymId>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<NodeId>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<std::uint32_t>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<std::uint64_t>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<std::uint8_t>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<SyntaxMarker>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<PersistentChildVector<NodeId>>>);
+static_assert(cow::AddressStableColumn<cow::PagedTrackedColumn<MatchClauseInfo>>);
+static_assert(!cow::AddressStableColumn<cow::TrackedColumn<std::int64_t>>);
+static_assert(!cow::AddressStableColumn<cow::TrackedColumn<std::uint8_t>>);
 } // namespace aura::ast

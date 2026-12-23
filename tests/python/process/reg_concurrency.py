@@ -126,17 +126,18 @@ class Concurrency5476(unittest.TestCase):
         self.assertIn("const CellHeap& cells() const", ev)
 
         ast = read("src/core/ast.ixx")
-        self.assertIn("core/atomic_column.hh", ast)
-        self.assertIn("cow::AtomicTrackedColumn<std::uint16_t> node_gen_;", ast)
+        self.assertIn("core/paged_column.hh", ast)
+        self.assertIn("cow::AtomicPagedColumn<std::uint16_t> node_gen_;", ast)
         for col in ("dirty_", "ppa_dirty_", "verify_dirty_", "verification_dirty_", "macro_dirty_"):
-            self.assertIn(f"cow::AtomicTrackedColumn<std::uint8_t> {col};", ast)
-        self.assertIn("cow::AtomicTrackedColumn<NodeTag> tag_;", ast)
+            self.assertIn(f"cow::AtomicPagedColumn<std::uint8_t> {col};", ast)
+        self.assertIn("cow::AtomicPagedColumn<NodeTag> tag_;", ast)
         for col in ("type_id_", "type_cache_gen_", "type_cache_binding_gen_", "schema_cache_"):
-            self.assertIn(f"cow::AtomicTrackedColumn<std::uint32_t> {col};", ast)
-        atomic = read("src/core/atomic_column.hh")
-        self.assertIn("std::deque<std::atomic<T>> mirror_;", atomic)
-        self.assertIn("std::atomic<size_type> mirror_size_{0};", atomic)
-        self.assertIn("memory_order_acquire", atomic)
+            self.assertIn(f"cow::AtomicPagedColumn<std::uint32_t> {col};", ast)
+        paged = read("src/core/paged_column.hh")
+        self.assertIn("class AtomicPagedColumn", paged)
+        self.assertIn("concept AddressStableColumn", paged)
+        self.assertNotIn("std::deque<std::atomic<T>> mirror_;", paged)
+        self.assertIn("memory_order_acquire", paged)
 
         tcstate = read("src/compiler/evaluator_typecheck.cpp")
         self.assertIn("std::scoped_lock state_lock(typecheck_state_mtx_)", tcstate)

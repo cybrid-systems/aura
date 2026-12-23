@@ -73,6 +73,10 @@ public:
     static constexpr unsigned kPageShift = PageShift;
     static constexpr std::size_t kPageSize = std::size_t{1} << kPageShift;
     static constexpr std::size_t kPageMask = kPageSize - 1;
+    // Issue #6194: compile-time marker consumed by AddressStableColumn.
+    // Published pages never move or get freed before column destruction, so a
+    // lock-free reader may retain an element reference across appends.
+    static constexpr bool kAddressStableOnAppend = true;
     static constexpr std::size_t kImageShift = image_type::kShift;
     static constexpr std::size_t kImageChunk = image_type::kChunk;
     // First 32 pages are inline (one atomic load on the hot path). Columns
@@ -293,11 +297,18 @@ public:
     void reserve(size_type) noexcept {}
     void shrink_to_fit() noexcept {}
 
-    [[nodiscard]] const_reference operator[](size_type i) const noexcept {
+    [[nodiscard]] const_reference operator[](size_type i) const noexcept pre(i < size()) {
         const Page* page = read_page_(i >> kPageShift);
+        contract_assert(page != nullptr);
         if (page == nullptr) [[unlikely]]
             std::abort();
         return slot_ptr_(const_cast<Page*>(page))[i & kPageMask];
+    }
+    // Issue #6194: lock-free page-directory read interface (zero locks, zero
+    // virtual dispatch). Used by AddressStableColumn to prove the storage is
+    // paged rather than a relocatable contiguous vector.
+    [[nodiscard]] const void* read_page_ptr(std::size_t page_index) const noexcept {
+        return read_page_(page_index);
     }
     [[nodiscard]] reference operator[](size_type i) noexcept { return at_mutable_(i); }
     [[nodiscard]] const_reference at(size_type i) const {
@@ -341,9 +352,12 @@ public:
 
     template <class U> void push_back(U&& v) {
         const auto i = size_.load(std::memory_order_relaxed);
+        contract_assert(i <= size_.load(std::memory_order_relaxed));
         Page* page = ensure_page_(i >> kPageShift);
+        contract_assert(page != nullptr);
         write_forward_(i, std::forward<U>(v), page);
         size_.store(i + 1, std::memory_order_release);
+        contract_assert(size_.load(std::memory_order_relaxed) == i + 1);
     }
     template <class... A> reference emplace_back(A&&... a) {
         const auto i = size_.load(std::memory_order_relaxed);
@@ -692,7 +706,8 @@ private:
             return;
         if constexpr (!std::is_trivially_destructible_v<T>) {
             T* base = slot_ptr_(page);
-            for (std::size_t i = 0; i < page->constructed; ++i)
+            const auto constructed_n = static_cast<std::size_t>(page->constructed);
+            for (std::size_t i = 0; i < constructed_n; ++i)
                 std::destroy_at(base + i);
         }
         page->~Page();
@@ -847,17 +862,17 @@ private:
 
     void mark_(std::size_t i) noexcept {
         const auto c = i >> kImageShift;
-        if (c >= dirty_.size())
-            dirty_.resize(c + 1, std::uint8_t{1});
-        std::atomic_ref<std::uint8_t>(dirty_[c]).store(1, std::memory_order_relaxed);
+        // Issue #6194: concurrent writers mark cells on an already-published
+        // column. Never resize the bitmap here; chunks newer than the last
+        // capture are treated as dirty by capture() (resize(..., 1)).
+        if (c < dirty_.size())
+            std::atomic_ref<std::uint8_t>(dirty_[c]).store(1, std::memory_order_relaxed);
     }
     void mark_range_(std::size_t lo, std::size_t hi) noexcept {
         if (lo >= hi)
             return;
-        const auto need = ((hi - 1) >> kImageShift) + 1;
-        if (dirty_.size() < need)
-            dirty_.resize(need, std::uint8_t{1});
-        for (auto c = lo >> kImageShift; c <= ((hi - 1) >> kImageShift); ++c)
+        const auto last = (hi - 1) >> kImageShift;
+        for (auto c = lo >> kImageShift; c <= last && c < dirty_.size(); ++c)
             std::atomic_ref<std::uint8_t>(dirty_[c]).store(1, std::memory_order_relaxed);
     }
     [[nodiscard]] bool exchange_bit_(std::size_t c) noexcept {
@@ -895,6 +910,678 @@ private:
     std::vector<std::uint8_t> dirty_;
     bool all_dirty_ = true;
 };
+
+// Issue #6194: single-copy atomically readable paged column.
+//
+// Replaces AtomicTrackedColumn's (pmr::vector store + std::deque mirror)
+// dual-storage design. Every element lives in one address-stable page; reads
+// go straight through the page directory plus std::atomic_ref (lock-free for
+// the scalar/enum metadata types used by FlatAST), writes mark the COW chunk
+// and publish through the same atomic cell. Fixed directories never
+// reallocate; old pages are retained until column destruction so a concurrent
+// append (or a read-only mmap materialization) can never free storage a reader
+// is dereferencing.
+template <class T, unsigned PageBits = 12> class AtomicPagedColumn {
+public:
+    static_assert(std::is_trivially_copyable_v<T>,
+                  "AtomicPagedColumn requires a trivially copyable cell");
+    static_assert(std::atomic_ref<T>::is_always_lock_free,
+                  "AtomicPagedColumn requires lock-free atomic_ref<T>");
+    using value_type = T;
+    using size_type = std::size_t;
+    using difference_type = std::ptrdiff_t;
+    using reference = T;
+    using const_reference = T;
+    using pointer = T*;
+    using const_pointer = const T*;
+    using image_type = ColumnImage<T>;
+    using allocator_type = std::pmr::polymorphic_allocator<T>;
+
+    static constexpr unsigned kPageShift = PageBits;
+    static constexpr std::size_t kPageSize = std::size_t{1} << kPageShift;
+    static constexpr std::size_t kPageMask = kPageSize - 1;
+    static constexpr bool kAddressStableOnAppend = true;
+    static constexpr std::size_t kImageShift = image_type::kShift;
+    static constexpr std::size_t kImageChunk = image_type::kChunk;
+    static constexpr std::size_t kInlinePages = 32;
+    static constexpr std::size_t kExtMids = 8;
+    static constexpr std::size_t kExtLeavesPerMid = 64;
+    static constexpr std::size_t kExtPagesPerLeaf = 256;
+    static constexpr std::size_t kExtPagesPerMid = kExtLeavesPerMid * kExtPagesPerLeaf;
+    static constexpr std::size_t kMaxPages = kInlinePages + kExtMids * kExtPagesPerMid;
+
+    struct Page {
+        alignas(T) std::byte bytes[kPageSize * sizeof(T)];
+        std::atomic<std::size_t> constructed{0};
+    };
+    struct LeafDir {
+        std::array<std::atomic<Page*>, kExtPagesPerLeaf> pages{};
+    };
+    struct MidDir {
+        std::array<std::atomic<LeafDir*>, kExtLeavesPerMid> leaves{};
+    };
+    struct ReadOnlyView {
+        const T* ptr = nullptr;
+        T fill{};
+        std::size_t count = 0;
+        bool is_fill = false;
+    };
+
+    AtomicPagedColumn() noexcept
+        : resource_(std::pmr::get_default_resource()) {
+        init_dirs_();
+    }
+    explicit AtomicPagedColumn(std::pmr::memory_resource* resource) noexcept
+        : resource_(resource != nullptr ? resource : std::pmr::get_default_resource()) {
+        init_dirs_();
+    }
+    template <class A>
+        requires requires(const A& a) { a.resource(); }
+    explicit AtomicPagedColumn(const A& alloc) noexcept
+        : resource_(alloc.resource()) {
+        init_dirs_();
+    }
+    AtomicPagedColumn(const AtomicPagedColumn& o)
+        : resource_(o.resource_) {
+        init_dirs_();
+        copy_from_(o);
+    }
+    AtomicPagedColumn(AtomicPagedColumn&& o) noexcept
+        : resource_(o.resource_) {
+        init_dirs_();
+        steal_from_(o);
+    }
+    ~AtomicPagedColumn() { release_all_pages_(); }
+
+    AtomicPagedColumn& operator=(const AtomicPagedColumn& o) {
+        if (this != &o)
+            copy_from_(o);
+        return *this;
+    }
+    AtomicPagedColumn& operator=(AtomicPagedColumn&& o) noexcept {
+        if (this != &o) {
+            release_all_pages_();
+            ro_owned_.clear();
+            ro_view_.store(nullptr, std::memory_order_relaxed);
+            resource_ = o.resource_;
+            steal_from_(o);
+        }
+        return *this;
+    }
+    template <class Vec>
+        requires(!std::same_as<std::remove_cvref_t<Vec>, AtomicPagedColumn> &&
+                 requires(Vec&& v) {
+                     v.begin();
+                     v.end();
+                 })
+    AtomicPagedColumn& operator=(Vec&& v) {
+        std::size_t i = 0;
+        for (auto&& elem : v)
+            store_raw_(i++, static_cast<T>(elem));
+        size_.store(i, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        all_dirty_ = true;
+        return *this;
+    }
+
+    [[nodiscard]] allocator_type get_allocator() const noexcept {
+        return allocator_type{resource_};
+    }
+    [[nodiscard]] std::pmr::memory_resource* resource() const noexcept { return resource_; }
+    [[nodiscard]] size_type size() const noexcept {
+        if (const ReadOnlyView* ro = ro_view_.load(std::memory_order_acquire))
+            return ro->count;
+        return size_.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] bool empty() const noexcept { return size() == 0; }
+    [[nodiscard]] size_type capacity() const noexcept { return size(); }
+    void reserve(size_type) noexcept {}
+    void shrink_to_fit() noexcept {}
+
+    [[nodiscard]] const void* read_page_ptr(std::size_t page_index) const noexcept {
+        return read_page_(page_index);
+    }
+
+    [[nodiscard]] T operator[](size_type i) const noexcept pre(i < size()) {
+        const ReadOnlyView* ro = ro_view_.load(std::memory_order_acquire);
+        if (ro != nullptr) {
+            contract_assert(i < ro->count);
+            return ro->is_fill ? ro->fill : ro->ptr[i];
+        }
+        return load_page_slot_(i, std::memory_order_acquire);
+    }
+    [[nodiscard]] T at(size_type i) const {
+        if (i >= size())
+            throw std::out_of_range("AtomicPagedColumn::at");
+        return (*this)[i];
+    }
+    [[nodiscard]] T front() const noexcept pre(size() > 0) { return (*this)[0]; }
+    [[nodiscard]] T back() const noexcept pre(size() > 0) { return (*this)[size() - 1]; }
+
+    class Ref {
+    public:
+        Ref(AtomicPagedColumn& col, size_type i) noexcept
+            : col_(&col)
+            , i_(i) {}
+        operator T() const noexcept {
+            return static_cast<const AtomicPagedColumn*>(col_)->load(i_);
+        }
+        Ref& operator=(T v) {
+            col_->store(i_, v);
+            return *this;
+        }
+        Ref& operator=(const Ref& o) { return *this = static_cast<T>(o); }
+        Ref& operator|=(T v) {
+            (void)col_->fetch_or(i_, v);
+            return *this;
+        }
+        Ref& operator&=(T v) {
+            const T prev = col_->load(i_, std::memory_order_acquire);
+            col_->store(i_, static_cast<T>(prev & v));
+            return *this;
+        }
+
+    private:
+        AtomicPagedColumn* col_;
+        size_type i_;
+    };
+    [[nodiscard]] Ref operator[](size_type i) noexcept pre(i < size()) { return Ref(*this, i); }
+    [[nodiscard]] Ref at(size_type i) {
+        if (i >= size())
+            throw std::out_of_range("AtomicPagedColumn::at");
+        return Ref(*this, i);
+    }
+    [[nodiscard]] Ref front() noexcept pre(size() > 0) { return Ref(*this, 0); }
+    [[nodiscard]] Ref back() noexcept pre(size() > 0) { return Ref(*this, size() - 1); }
+
+    [[nodiscard]] T load(size_type i,
+                         std::memory_order order = std::memory_order_acquire) const noexcept {
+        const ReadOnlyView* ro = ro_view_.load(std::memory_order_acquire);
+        if (ro != nullptr) {
+            contract_assert(i < ro->count);
+            return ro->is_fill ? ro->fill : ro->ptr[i];
+        }
+        contract_assert(i < size_.load(std::memory_order_acquire));
+        return load_page_slot_(i, order);
+    }
+    void store(size_type i, T v, std::memory_order order = std::memory_order_release) {
+        materialize_ro_();
+        contract_assert(i < size_.load(std::memory_order_acquire));
+        T* const slot = ensure_slot_(i);
+        std::atomic_ref<T>(*slot).store(v, order);
+        mark_(i);
+    }
+    [[nodiscard]] T fetch_or(size_type i, T v,
+                             std::memory_order order = std::memory_order_acq_rel) {
+        materialize_ro_();
+        contract_assert(i < size_.load(std::memory_order_acquire));
+        T* const slot = ensure_slot_(i);
+        mark_(i);
+        return std::atomic_ref<T>(*slot).fetch_or(v, order);
+    }
+
+    template <class U> void push_back(U&& v) {
+        materialize_ro_();
+        const auto i = size_.load(std::memory_order_relaxed);
+        T* const slot = ensure_slot_(i);
+        std::atomic_ref<T>(*slot).store(static_cast<T>(std::forward<U>(v)),
+                                        std::memory_order_relaxed);
+        mark_(i);
+        size_.store(i + 1, std::memory_order_release);
+        contract_assert(size_.load(std::memory_order_relaxed) == i + 1);
+    }
+    void pop_back() noexcept {
+        const auto n = size();
+        if (n == 0)
+            return;
+        mark_(n - 1);
+        size_.store(n - 1, std::memory_order_release);
+    }
+    void clear() noexcept {
+        ro_view_.store(nullptr, std::memory_order_release);
+        size_.store(0, std::memory_order_release);
+        all_dirty_ = true;
+    }
+    void resize(size_type n) {
+        materialize_ro_();
+        const auto old = size();
+        for (std::size_t i = old; i < n; ++i) {
+            T* const slot = ensure_slot_(i);
+            std::atomic_ref<T>(*slot).store(T{}, std::memory_order_relaxed);
+            mark_(i);
+        }
+        mark_range_(std::min(old, n), std::max(old, n));
+        size_.store(n, std::memory_order_release);
+    }
+    void resize(size_type n, T v) {
+        materialize_ro_();
+        const auto old = size();
+        for (std::size_t i = old; i < n; ++i) {
+            T* const slot = ensure_slot_(i);
+            std::atomic_ref<T>(*slot).store(v, std::memory_order_relaxed);
+            mark_(i);
+        }
+        mark_range_(std::min(old, n), std::max(old, n));
+        size_.store(n, std::memory_order_release);
+    }
+    void assign_from_raw(const T* p, size_type n) {
+        for (std::size_t i = 0; i < n; ++i)
+            store_raw_(i, p[i]);
+        size_.store(n, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        all_dirty_ = true;
+    }
+    template <class It>
+        requires requires(It it) {
+            *it;
+            ++it;
+        }
+    void assign(It first, It last) {
+        std::size_t i = 0;
+        for (; first != last; ++first)
+            store_raw_(i++, static_cast<T>(*first));
+        size_.store(i, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        all_dirty_ = true;
+    }
+    void assign(size_type n, T v) {
+        for (std::size_t i = 0; i < n; ++i)
+            store_raw_(i, v);
+        size_.store(n, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        all_dirty_ = true;
+    }
+
+    void bind_readonly(const T* ptr, size_type count) {
+        auto view = std::make_unique<ReadOnlyView>();
+        view->count = count;
+        if (ptr == nullptr) {
+            view->is_fill = true;
+            view->fill = T{};
+        } else {
+            view->ptr = ptr;
+        }
+        publish_view_(std::move(view));
+    }
+    void bind_readonly_fill(T val, size_type count) {
+        auto view = std::make_unique<ReadOnlyView>();
+        view->count = count;
+        view->is_fill = true;
+        view->fill = val;
+        publish_view_(std::move(view));
+    }
+
+    [[nodiscard]] std::vector<T> snapshot() const {
+        const auto count = size();
+        std::vector<T> out;
+        out.reserve(count);
+        for (std::size_t i = 0; i < count; ++i)
+            out.push_back(load(i, std::memory_order_acquire));
+        return out;
+    }
+    [[nodiscard]] std::pmr::vector<T> to_pmr_vector() const {
+        const auto count = size();
+        std::pmr::vector<T> out(get_allocator());
+        out.reserve(count);
+        for (std::size_t i = 0; i < count; ++i)
+            out.push_back(load(i, std::memory_order_acquire));
+        return out;
+    }
+
+    [[nodiscard]] bool clean() const noexcept {
+        if (all_dirty_)
+            return false;
+        if (dirty_.size() < ((size() + kImageChunk - 1) >> kImageShift))
+            return false;
+        for (const auto& b : dirty_) {
+            if (std::atomic_ref<std::uint8_t>(const_cast<std::uint8_t&>(b))
+                    .load(std::memory_order_relaxed) != 0)
+                return false;
+        }
+        return true;
+    }
+    void mark_all_dirty() noexcept { all_dirty_ = true; }
+
+    [[nodiscard]] image_type capture(const image_type* base, std::size_t* fresh_out = nullptr,
+                                     std::size_t* total_out = nullptr) {
+        materialize_ro_();
+        image_type img;
+        const auto n = size();
+        const auto nc = (n + kImageChunk - 1) >> kImageShift;
+        img.size = n;
+        img.chunks.resize(nc);
+        if (dirty_.size() < nc)
+            dirty_.resize(nc, 1);
+        const bool bits_valid = base != nullptr && !all_dirty_;
+        auto& st = cow_stats();
+        std::uint64_t shared = 0, copied = 0, bytes = 0;
+        for (std::size_t c = 0; c < nc; ++c) {
+            const auto lo = c << kImageShift;
+            const auto hi = std::min(n, lo + kImageChunk);
+            const bool was_dirty = exchange_bit_(c);
+            const bool base_ok = base != nullptr && c < base->chunks.size() &&
+                                 base->chunks[c] != nullptr && base->chunks[c]->size() == hi - lo;
+            if (base_ok && bits_valid && !was_dirty) {
+                img.chunks[c] = base->chunks[c];
+                ++shared;
+            } else if (base_ok && same_as_chunk_(*base->chunks[c], lo)) {
+                img.chunks[c] = base->chunks[c];
+                ++shared;
+            } else {
+                auto v = std::make_shared<std::vector<T>>();
+                v->reserve(hi - lo);
+                for (std::size_t i = lo; i < hi; ++i)
+                    v->push_back(load(i, std::memory_order_acquire));
+                img.chunks[c] = std::shared_ptr<const std::vector<T>>(std::move(v));
+                ++copied;
+                bytes += (hi - lo) * sizeof(T);
+            }
+        }
+        dirty_.resize(nc);
+        all_dirty_ = false;
+        st.chunks_shared.fetch_add(shared, std::memory_order_relaxed);
+        st.chunks_copied.fetch_add(copied, std::memory_order_relaxed);
+        st.bytes_copied.fetch_add(bytes, std::memory_order_relaxed);
+        if (fresh_out)
+            *fresh_out += copied;
+        if (total_out)
+            *total_out += nc;
+        return img;
+    }
+
+    void restore_from(const image_type& img, const image_type* base) {
+        const bool can_skip = base != nullptr && !all_dirty_;
+        const auto old_n = size();
+        const auto nc = img.chunks.size();
+        if (dirty_.size() < nc)
+            dirty_.resize(nc, 1);
+        auto& st = cow_stats();
+        std::uint64_t skipped = 0, copied = 0;
+        for (std::size_t c = 0; c < nc; ++c) {
+            const auto lo = c << kImageShift;
+            const bool was_dirty = exchange_bit_(c);
+            const bool same = can_skip && !was_dirty && c < base->chunks.size() &&
+                              base->chunks[c] == img.chunks[c] &&
+                              lo + img.chunks[c]->size() <= old_n;
+            if (same) {
+                ++skipped;
+                continue;
+            }
+            const auto& chunk = *img.chunks[c];
+            for (std::size_t j = 0; j < chunk.size(); ++j) {
+                T* const slot = ensure_slot_(lo + j);
+                std::atomic_ref<T>(*slot).store(chunk[j], std::memory_order_release);
+                mark_(lo + j);
+            }
+            ++copied;
+        }
+        size_.store(img.size, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        dirty_.resize(nc);
+        std::fill(dirty_.begin(), dirty_.end(), std::uint8_t{0});
+        all_dirty_ = false;
+        st.restore_chunks_skipped.fetch_add(skipped, std::memory_order_relaxed);
+        st.restore_chunks_copied.fetch_add(copied, std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] bool equals_image(const image_type& img) const {
+        if (img.size != size())
+            return false;
+        for (std::size_t i = 0; i < img.size; ++i)
+            if (!(load(i, std::memory_order_acquire) == img.at(i)))
+                return false;
+        return true;
+    }
+
+private:
+    void init_dirs_() noexcept {
+        for (auto& p : inline_pages_)
+            p.store(nullptr, std::memory_order_relaxed);
+        for (auto& m : ext_mids_)
+            m.store(nullptr, std::memory_order_relaxed);
+    }
+
+    [[nodiscard]] static T* slot_ptr_(Page* page) noexcept {
+        return std::launder(reinterpret_cast<T*>(page->bytes));
+    }
+    [[nodiscard]] Page* alloc_page_() {
+        void* mem = resource_->allocate(sizeof(Page), alignof(Page));
+        return ::new (mem) Page();
+    }
+    [[nodiscard]] static LeafDir* alloc_leaf_(std::pmr::memory_resource* resource) {
+        void* mem = resource->allocate(sizeof(LeafDir), alignof(LeafDir));
+        return ::new (mem) LeafDir();
+    }
+    [[nodiscard]] static MidDir* alloc_mid_(std::pmr::memory_resource* resource) {
+        void* mem = resource->allocate(sizeof(MidDir), alignof(MidDir));
+        return ::new (mem) MidDir();
+    }
+    void release_page_(Page* page) noexcept {
+        if (page == nullptr)
+            return;
+        if constexpr (!std::is_trivially_destructible_v<T>) {
+            T* base = slot_ptr_(page);
+            const auto constructed_n = static_cast<std::size_t>(page->constructed);
+            for (std::size_t i = 0; i < constructed_n; ++i)
+                std::destroy_at(base + i);
+        }
+        page->~Page();
+        resource_->deallocate(page, sizeof(Page), alignof(Page));
+    }
+    void release_all_pages_() noexcept {
+        for (auto& slot : inline_pages_) {
+            Page* page = slot.exchange(nullptr, std::memory_order_relaxed);
+            release_page_(page);
+        }
+        for (auto& mslot : ext_mids_) {
+            MidDir* mid = mslot.exchange(nullptr, std::memory_order_relaxed);
+            if (mid == nullptr)
+                continue;
+            for (auto& lslot : mid->leaves) {
+                LeafDir* leaf = lslot.exchange(nullptr, std::memory_order_relaxed);
+                if (leaf == nullptr)
+                    continue;
+                for (auto& pslot : leaf->pages) {
+                    Page* page = pslot.exchange(nullptr, std::memory_order_relaxed);
+                    release_page_(page);
+                }
+                leaf->~LeafDir();
+                resource_->deallocate(leaf, sizeof(LeafDir), alignof(LeafDir));
+            }
+            mid->~MidDir();
+            resource_->deallocate(mid, sizeof(MidDir), alignof(MidDir));
+        }
+        size_.store(0, std::memory_order_relaxed);
+        dirty_.clear();
+    }
+
+    template <class X, class Make>
+    [[nodiscard]] X* ensure_dir_slot_(std::atomic<X*>& slot, Make&& make) {
+        X* current = slot.load(std::memory_order_acquire);
+        if (current != nullptr)
+            return current;
+        X* fresh = make();
+        X* expected = nullptr;
+        if (slot.compare_exchange_strong(expected, fresh, std::memory_order_release,
+                                         std::memory_order_acquire))
+            return fresh;
+        fresh->~X();
+        resource_->deallocate(fresh, sizeof(X), alignof(X));
+        return expected;
+    }
+    [[nodiscard]] Page* read_page_(std::size_t page_index) const noexcept {
+        if (page_index < kInlinePages)
+            return inline_pages_[page_index].load(std::memory_order_acquire);
+        const std::size_t q = page_index - kInlinePages;
+        const std::size_t mid_i = q / kExtPagesPerMid;
+        if (mid_i >= kExtMids)
+            return nullptr;
+        const MidDir* mid = ext_mids_[mid_i].load(std::memory_order_acquire);
+        if (mid == nullptr)
+            return nullptr;
+        const std::size_t leaf_i = (q / kExtPagesPerLeaf) % kExtLeavesPerMid;
+        const LeafDir* leaf = mid->leaves[leaf_i].load(std::memory_order_acquire);
+        if (leaf == nullptr)
+            return nullptr;
+        return leaf->pages[q % kExtPagesPerLeaf].load(std::memory_order_acquire);
+    }
+    [[nodiscard]] Page* ensure_page_(std::size_t page_index) {
+        if (page_index >= kMaxPages)
+            std::abort();
+        if (page_index < kInlinePages)
+            return ensure_dir_slot_(inline_pages_[page_index], [&] { return alloc_page_(); });
+        const std::size_t q = page_index - kInlinePages;
+        const std::size_t mid_i = q / kExtPagesPerMid;
+        MidDir* mid = ensure_dir_slot_(ext_mids_[mid_i], [&] { return alloc_mid_(resource_); });
+        const std::size_t leaf_i = (q / kExtPagesPerLeaf) % kExtLeavesPerMid;
+        LeafDir* leaf =
+            ensure_dir_slot_(mid->leaves[leaf_i], [&] { return alloc_leaf_(resource_); });
+        return ensure_dir_slot_(leaf->pages[q % kExtPagesPerLeaf], [&] { return alloc_page_(); });
+    }
+    [[nodiscard]] T* ensure_slot_(size_type i) {
+        Page* page = ensure_page_(i >> kPageShift);
+        const auto off = i & kPageMask;
+        T* base = slot_ptr_(page);
+        std::size_t constructed = page->constructed.load(std::memory_order_acquire);
+        while (constructed < off) {
+            std::construct_at(base + constructed);
+            ++constructed;
+        }
+        if (off >= constructed) {
+            std::construct_at(base + off);
+            constructed = off + 1;
+            page->constructed.store(constructed, std::memory_order_release);
+        }
+        return base + off;
+    }
+    [[nodiscard]] T load_page_slot_(size_type i, std::memory_order order) const noexcept {
+        const Page* page = read_page_(i >> kPageShift);
+        contract_assert(page != nullptr);
+        if (page == nullptr) [[unlikely]]
+            std::abort();
+        T* const slot = slot_ptr_(const_cast<Page*>(page)) + (i & kPageMask);
+        return std::atomic_ref<T>(*slot).load(order);
+    }
+    void store_raw_(size_type i, T v) {
+        T* const slot = ensure_slot_(i);
+        std::atomic_ref<T>(*slot).store(v, std::memory_order_release);
+        mark_(i);
+    }
+    void materialize_ro_() {
+        const ReadOnlyView* ro = ro_view_.load(std::memory_order_acquire);
+        if (ro == nullptr)
+            return;
+        const auto count = ro->count;
+        for (std::size_t i = 0; i < count; ++i) {
+            T* const slot = ensure_slot_(i);
+            std::atomic_ref<T>(*slot).store(ro->is_fill ? ro->fill : ro->ptr[i],
+                                            std::memory_order_relaxed);
+            mark_(i);
+        }
+        size_.store(count, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        all_dirty_ = true;
+    }
+    void publish_view_(std::unique_ptr<ReadOnlyView> view) {
+        if (!view || view->count == 0) {
+            ro_view_.store(nullptr, std::memory_order_release);
+            size_.store(0, std::memory_order_release);
+            all_dirty_ = true;
+            return;
+        }
+        const ReadOnlyView* raw = view.get();
+        ro_owned_.push_back(std::move(view));
+        size_.store(0, std::memory_order_release);
+        ro_view_.store(raw, std::memory_order_release);
+        all_dirty_ = true;
+    }
+    void copy_from_(const AtomicPagedColumn& o) {
+        all_dirty_ = true;
+        if (const ReadOnlyView* src = o.ro_view_.load(std::memory_order_acquire)) {
+            auto view = std::make_unique<ReadOnlyView>(*src);
+            const ReadOnlyView* raw = view.get();
+            ro_owned_.push_back(std::move(view));
+            size_.store(0, std::memory_order_release);
+            ro_view_.store(raw, std::memory_order_release);
+            return;
+        }
+        const auto n = o.size();
+        for (std::size_t i = 0; i < n; ++i)
+            store_raw_(i, o.load(i, std::memory_order_acquire));
+        size_.store(n, std::memory_order_release);
+        ro_view_.store(nullptr, std::memory_order_release);
+        dirty_.clear();
+        all_dirty_ = true;
+    }
+    void steal_from_(AtomicPagedColumn& o) noexcept {
+        for (std::size_t i = 0; i < kInlinePages; ++i)
+            inline_pages_[i].store(o.inline_pages_[i].exchange(nullptr, std::memory_order_relaxed),
+                                   std::memory_order_relaxed);
+        for (std::size_t i = 0; i < kExtMids; ++i)
+            ext_mids_[i].store(o.ext_mids_[i].exchange(nullptr, std::memory_order_relaxed),
+                               std::memory_order_relaxed);
+        size_.store(o.size_.exchange(0, std::memory_order_relaxed), std::memory_order_relaxed);
+        ro_view_.store(o.ro_view_.exchange(nullptr, std::memory_order_relaxed),
+                       std::memory_order_relaxed);
+        ro_owned_ = std::move(o.ro_owned_);
+        dirty_ = std::move(o.dirty_);
+        all_dirty_ = o.all_dirty_;
+        o.all_dirty_ = true;
+        o.dirty_.clear();
+    }
+    void mark_(std::size_t i) noexcept {
+        const auto c = i >> kImageShift;
+        // Issue #6194: concurrent writers mark cells on an already-published
+        // column. Never resize the bitmap here; chunks newer than the last
+        // capture are treated as dirty by capture() (resize(..., 1)).
+        if (c < dirty_.size())
+            std::atomic_ref<std::uint8_t>(dirty_[c]).store(1, std::memory_order_relaxed);
+    }
+    void mark_range_(std::size_t lo, std::size_t hi) noexcept {
+        if (lo >= hi)
+            return;
+        const auto last = (hi - 1) >> kImageShift;
+        for (auto c = lo >> kImageShift; c <= last && c < dirty_.size(); ++c)
+            std::atomic_ref<std::uint8_t>(dirty_[c]).store(1, std::memory_order_relaxed);
+    }
+    [[nodiscard]] bool exchange_bit_(std::size_t c) noexcept {
+        if (c >= dirty_.size())
+            return true;
+        return std::atomic_ref<std::uint8_t>(dirty_[c]).exchange(0, std::memory_order_relaxed) != 0;
+    }
+    [[nodiscard]] bool same_as_chunk_(const std::vector<T>& ch, std::size_t lo) const {
+        for (std::size_t i = 0; i < ch.size(); ++i)
+            if (!(ch[i] == load(lo + i, std::memory_order_acquire)))
+                return false;
+        return true;
+    }
+
+    std::array<std::atomic<Page*>, kInlinePages> inline_pages_{};
+    std::array<std::atomic<MidDir*>, kExtMids> ext_mids_{};
+    std::pmr::memory_resource* resource_ = std::pmr::get_default_resource();
+    std::atomic<size_type> size_{0};
+    std::atomic<const ReadOnlyView*> ro_view_{nullptr};
+    // Immutable read-only views are retained until column destruction: a
+    // concurrent reader may still hold the pointer it loaded before the
+    // atomic publish of a materialized page set. Non-atomic cold path.
+    std::vector<std::unique_ptr<ReadOnlyView>> ro_owned_;
+    std::vector<std::uint8_t> dirty_;
+    bool all_dirty_ = true;
+};
+
+// Issue #6194: compile-time gate for columns exposed to lock-free readers.
+// A matching column must use page-backed, non-relocating storage with an
+// explicit lock-free page-directory read interface.
+template <class C>
+concept AddressStableColumn = requires {
+    { C::kAddressStableOnAppend } -> std::convertible_to<bool>;
+    { C::kPageShift } -> std::convertible_to<unsigned>;
+    { C::kPageMask } -> std::convertible_to<std::size_t>;
+} && requires(const C& c, std::size_t i, std::size_t page) {
+    { c.size() } -> std::convertible_to<std::size_t>;
+    { c[i] };
+    c.read_page_ptr(page);
+} && C::kAddressStableOnAppend;
 
 // NOLINTEND(bugprone-branch-clone, bugprone-easily-swappable-parameters,
 // cppcoreguidelines-owning-memory, cppcoreguidelines-pro-bounds-array-to-pointer-decay,
