@@ -3054,6 +3054,7 @@ namespace {
                             1, std::memory_order_relaxed);
                 }
                 st.runtime_closures[id] = std::move(ircl);
+                st.self.note_runtime_closure_minted(id);
                 // Issue #4450: register call-time mints for the service's
                 // runtime-mint dispatch fallback (see owns_runtime_mint).
                 if (st.in_runtime_call)
@@ -4477,6 +4478,7 @@ bool IRInterpreter::reclaim_unreachable_now() {
             continue;
         }
         runtime_minted_ids_.erase(it->first);
+        note_runtime_closure_erased(it->first);
         it = runtime_closures_.erase(it);
     }
     {

@@ -4,10 +4,12 @@ module;
 #include <deque>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -358,6 +360,20 @@ public:
     [[nodiscard]] bool owns_runtime_closure(std::uint64_t closure_id) const {
         return runtime_closures_.count(closure_id) != 0;
     }
+    // Thread-safe ownership probe for foreign fibers consulting a temporary
+    // closure bridge; the full closure map is mutated by the owner thread.
+    [[nodiscard]] bool owns_runtime_closure_any_thread(std::uint64_t closure_id) const {
+        const std::scoped_lock runtime_owned_lock(runtime_owned_mu_);
+        return runtime_owned_ids_.contains(closure_id);
+    }
+    void note_runtime_closure_minted(std::uint64_t closure_id) {
+        const std::scoped_lock runtime_owned_lock(runtime_owned_mu_);
+        runtime_owned_ids_.insert(closure_id);
+    }
+    void note_runtime_closure_erased(std::uint64_t closure_id) {
+        const std::scoped_lock runtime_owned_lock(runtime_owned_mu_);
+        runtime_owned_ids_.erase(closure_id);
+    }
     // Issue #4450: strict runtime-mint probe — true iff the id was minted
     // by MakeClosure while executing a CALL of a bound define (an escaping
     // lambda). Bind-time execute() mints belong to their binding's own
@@ -444,6 +460,8 @@ private:
     std::uint64_t next_closure_id_ = aura::compiler::types::make_ir_closure_id(0); // #907/#4502
     std::atomic<std::uint64_t>* shared_closure_cursor_ = nullptr;                  // #4764
     std::unordered_map<std::uint64_t, IRClosure> runtime_closures_;
+    mutable std::mutex runtime_owned_mu_;
+    std::unordered_set<std::uint64_t> runtime_owned_ids_;
     // Issue #4450: subset of runtime_closures_ minted while executing a
     // call (see owns_runtime_mint). in_runtime_call_ is RAII-set by
     // call_closure; execute() (define binding) leaves it false.
