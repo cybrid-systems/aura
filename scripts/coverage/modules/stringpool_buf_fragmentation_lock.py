@@ -53,13 +53,13 @@ def main() -> int:
 
     must("Issue #2409", "AC1", ast)
     must("string_bytes_total_unlocked", "AC1", body)
-    must("buf_.size()", "AC1", body)
+    must("arena_.size()", "AC1", body)
     must("shared_lock", "AC1", body)
     must("2409 AC1", "AC1", test)
 
     # Must not call unlocked data_size() + separate string_bytes_total()
     if "data_size()" in body:
-        fails.append("AC1: buf_fragmentation still calls data_size() (use buf_.size under lock)")
+        fails.append("AC1: buf_fragmentation still calls data_size() (use arena_.size under lock)")
     if "string_bytes_total()" in body and "string_bytes_total_unlocked" not in body:
         fails.append("AC1: buf_fragmentation still calls string_bytes_total() (double lock)")
 

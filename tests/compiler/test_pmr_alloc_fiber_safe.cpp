@@ -2462,9 +2462,8 @@ static void ac6113_epoch_and_recyclable_memory() {
     std::println("\n--- #6113: module epoch arena + FlatAST/ArenaSlab memory ---");
     {
         const auto ast_src = read_file("src/core/ast.ixx");
-        CHECK(ast_src.find("aura::region_heap::RegionMemoryResource runtime_resource_") !=
-                  std::string::npos,
-              "6113: FlatAST dense columns use recyclable RegionHeap resource");
+        CHECK(ast_src.find("struct DenseChildSnapshot") != std::string::npos,
+              "6195: FlatAST dense columns use immutable pinned shared snapshot");
         CHECK(ast_src.find("std::pmr::monotonic_buffer_resource runtime_resource_") ==
                   std::string::npos,
               "6113: FlatAST monotonic tail-leak resource retired");

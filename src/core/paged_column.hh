@@ -49,6 +49,7 @@
 #include <new>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -1568,6 +1569,521 @@ private:
     std::vector<std::uint8_t> dirty_;
     bool all_dirty_ = true;
 };
+
+} // namespace aura::ast::cow
+
+namespace aura::ast {
+
+// Issue #6195: single-copy append-only paged string arena.
+//
+// Replaces StringPool's buf_ + resolve_snap_ (cur + retired copies) trio with
+// one 64 KiB-chunked address-stable store. A fixed two-level radix directory
+// never reallocates; chunks are published with release and read with acquire;
+// entries are never split across a chunk (an entry that does not fit moves to
+// the next chunk start, leaving a zeroed tail gap). Published chunks stay alive
+// until arena destruction, so resolve(SymId) is lock-free, zero-copy and the
+// returned string_view remains valid for the lifetime of the pool. A read-only
+// mmap bind publishes an immutable external view atomically; the first write
+// materializes it into a new owned generation and retains the old generation
+// for concurrent readers.
+class PagedStringArena {
+public:
+    static constexpr unsigned kChunkShift = 16;
+    static constexpr std::size_t kChunkSize = std::size_t{1} << kChunkShift;
+    static constexpr std::size_t kChunkMask = kChunkSize - 1;
+    static constexpr std::size_t kInlineChunks = 16;
+    static constexpr std::size_t kExtMids = 4;
+    static constexpr std::size_t kExtLeavesPerMid = 64;
+    static constexpr std::size_t kExtChunksPerLeaf = 256;
+    static constexpr std::size_t kExtChunksPerMid = kExtLeavesPerMid * kExtChunksPerLeaf;
+    static constexpr std::size_t kMaxChunks = kInlineChunks + kExtMids * kExtChunksPerMid;
+    static constexpr std::uint32_t kInvalidOffset = ~std::uint32_t{0};
+    static constexpr std::size_t kEntryHeader = sizeof(std::uint32_t);
+
+    struct Chunk {
+        char* data = nullptr;
+        std::size_t capacity = 0;
+        std::size_t alloc_size = 0;
+    };
+    struct LeafDir {
+        std::array<std::atomic<Chunk*>, kExtChunksPerLeaf> chunks{};
+    };
+    struct MidDir {
+        std::array<std::atomic<LeafDir*>, kExtLeavesPerMid> leaves{};
+    };
+    struct Generation {
+        std::array<std::atomic<Chunk*>, kInlineChunks> inline_chunks{};
+        std::array<std::atomic<MidDir*>, kExtMids> ext_mids{};
+        std::atomic<std::uint32_t> published_size{0};
+        std::uint32_t tail = 5;
+        bool ro = false;
+        const char* ro_data = nullptr;
+        std::size_t ro_size = 0;
+        std::shared_ptr<const void> ro_pin;
+
+        Generation() noexcept {
+            for (auto& slot : inline_chunks)
+                slot.store(nullptr, std::memory_order_relaxed);
+            for (auto& slot : ext_mids)
+                slot.store(nullptr, std::memory_order_relaxed);
+        }
+    };
+
+    explicit PagedStringArena(std::pmr::memory_resource* resource = nullptr) noexcept
+        : resource_(resource != nullptr ? resource : std::pmr::get_default_resource()) {
+        reset();
+    }
+    PagedStringArena(const PagedStringArena& other)
+        : resource_(other.resource_) {
+        copy_from(other);
+    }
+    PagedStringArena(PagedStringArena&& other) noexcept
+        : resource_(other.resource_) {
+        steal_from_(other);
+    }
+    PagedStringArena& operator=(const PagedStringArena& other) {
+        if (this != &other)
+            copy_from(other);
+        return *this;
+    }
+    PagedStringArena& operator=(PagedStringArena&& other) noexcept {
+        if (this != &other) {
+            release_all_();
+            resource_ = other.resource_;
+            steal_from_(other);
+        }
+        return *this;
+    }
+    ~PagedStringArena() { release_all_(); }
+
+    [[nodiscard]] std::pmr::memory_resource* resource() const noexcept { return resource_; }
+    [[nodiscard]] bool is_readonly() const noexcept {
+        const Generation* gen = current_.load(std::memory_order_acquire);
+        return gen != nullptr && gen->ro;
+    }
+    [[nodiscard]] std::size_t size() const noexcept {
+        const Generation* gen = current_.load(std::memory_order_acquire);
+        if (gen == nullptr)
+            return 0;
+        return gen->ro ? gen->ro_size : gen->published_size.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] std::string_view entry(std::uint32_t id) const noexcept {
+        if (id == 0)
+            return {};
+        const Generation* gen = current_.load(std::memory_order_acquire);
+        if (gen == nullptr)
+            return {};
+        if (gen->ro) {
+            if (static_cast<std::size_t>(id) + kEntryHeader > gen->ro_size)
+                return {};
+            const char* ptr = gen->ro_data + id;
+            std::uint32_t len = 0;
+            std::memcpy(&len, ptr, sizeof len);
+            if (static_cast<std::size_t>(id) + kEntryHeader + len > gen->ro_size)
+                return {};
+            return std::string_view(ptr + kEntryHeader, len);
+        }
+        const auto published = gen->published_size.load(std::memory_order_acquire);
+        if (static_cast<std::uint64_t>(id) + kEntryHeader > published)
+            return {};
+        const std::size_t chunk_index = static_cast<std::size_t>(id) >> kChunkShift;
+        const std::size_t chunk_offset = static_cast<std::size_t>(id) & kChunkMask;
+        if (chunk_index >= kMaxChunks)
+            return {};
+        const Chunk* chunk = read_chunk_(gen, chunk_index);
+        if (chunk == nullptr || chunk_offset + kEntryHeader > chunk->capacity)
+            return {};
+        const char* ptr = chunk->data + chunk_offset;
+        std::uint32_t len = 0;
+        std::memcpy(&len, ptr, sizeof len);
+        if (static_cast<std::uint64_t>(id) + kEntryHeader + len + 1 > published)
+            return {};
+        if (chunk_offset + kEntryHeader + len + 1 > chunk->capacity)
+            return {};
+        return std::string_view(ptr + kEntryHeader, len);
+    }
+
+    // Writer side: append one length-prefixed entry. Caller holds StringPool's
+    // unique lock. Returns the entry's linear SymId offset (or kInvalidOffset).
+    [[nodiscard]] std::uint32_t append_entry(std::string_view text) {
+        Generation* gen = mutable_current_;
+        if (gen == nullptr || gen->ro)
+            return kInvalidOffset;
+        const std::size_t need = kEntryHeader + text.size() + 1;
+        if (need > 0xFFFFF000u)
+            return kInvalidOffset;
+        std::uint32_t offset = gen->tail;
+        const auto next_chunk_start = [](std::uint32_t value) noexcept -> std::uint32_t {
+            return ((value >> kChunkShift) + 1u) << kChunkShift;
+        };
+        if ((offset & kChunkMask) != 0 && ((offset & kChunkMask) + need) > kChunkSize)
+            offset = next_chunk_start(offset);
+        Chunk* chunk = nullptr;
+        std::size_t chunk_offset = 0;
+        for (;;) {
+            if (static_cast<std::uint64_t>(offset) + need > 0xFFFFFFFFu)
+                return kInvalidOffset;
+            const std::size_t chunk_index = static_cast<std::size_t>(offset) >> kChunkShift;
+            if (chunk_index >= kMaxChunks)
+                return kInvalidOffset;
+            chunk_offset = static_cast<std::size_t>(offset) & kChunkMask;
+            const std::size_t required = chunk_offset + need;
+            chunk = const_cast<Chunk*>(read_chunk_(gen, chunk_index));
+            if (chunk == nullptr) {
+                chunk = ensure_chunk_(gen, chunk_index, std::max(kChunkSize, required));
+                break;
+            }
+            if (required <= chunk->capacity)
+                break;
+            offset = next_chunk_start(offset);
+        }
+        const auto length = static_cast<std::uint32_t>(text.size());
+        char* const dst = chunk->data + chunk_offset;
+        std::memcpy(dst, &length, sizeof length);
+        if (!text.empty())
+            std::memcpy(dst + kEntryHeader, text.data(), text.size());
+        dst[kEntryHeader + text.size()] = '\0';
+        const std::uint32_t end = offset + static_cast<std::uint32_t>(need);
+        const bool extended = chunk_offset + need > kChunkSize;
+        gen->tail = extended ? ((end + kChunkMask) & ~static_cast<std::uint32_t>(kChunkMask)) : end;
+        gen->published_size.store(end, std::memory_order_release);
+        return offset;
+    }
+
+    void bind_readonly(const char* data, std::size_t bytes, std::shared_ptr<const void> pin) {
+        auto gen = std::make_unique<Generation>();
+        gen->ro = true;
+        gen->ro_data = data;
+        gen->ro_size = bytes;
+        gen->ro_pin = std::move(pin);
+        Generation* raw_gen = gen.get();
+        owned_.push_back(std::move(gen));
+        publish_generation_(raw_gen);
+    }
+
+    void materialize_readonly() {
+        const Generation* gen = current_.load(std::memory_order_acquire);
+        if (gen == nullptr || !gen->ro)
+            return;
+        auto owned = import_raw_(gen->ro_data, gen->ro_size);
+        owned->ro_pin = gen->ro_pin;
+        Generation* raw_gen = owned.get();
+        owned_.push_back(std::move(owned));
+        publish_generation_(raw_gen);
+    }
+
+    void assign_from_raw(const char* data, std::size_t bytes) {
+        auto owned = import_raw_(data, bytes);
+        Generation* raw_gen = owned.get();
+        owned_.push_back(std::move(owned));
+        publish_generation_(raw_gen);
+    }
+
+    [[nodiscard]] std::vector<char> raw_bytes() const {
+        const Generation* gen = current_.load(std::memory_order_acquire);
+        const std::size_t total = size();
+        std::vector<char> out(total, '\0');
+        if (gen == nullptr || total == 0)
+            return out;
+        if (gen->ro) {
+            if (gen->ro_data != nullptr)
+                std::memcpy(out.data(), gen->ro_data, std::min(total, gen->ro_size));
+            return out;
+        }
+        for_each_entry_(gen, [&out](std::uint32_t pos, std::uint32_t len, const char* ptr,
+                                    std::uint32_t total_entry) {
+            (void)len;
+            if (static_cast<std::size_t>(pos) + total_entry <= out.size())
+                std::memcpy(out.data() + pos, ptr, total_entry);
+        });
+        return out;
+    }
+
+    [[nodiscard]] bool equals_raw(const char* data, std::size_t bytes) const {
+        const auto current = raw_bytes();
+        return current.size() == bytes &&
+               (bytes == 0 || std::memcmp(current.data(), data, bytes) == 0);
+    }
+    template <class Fn> void for_each_entry(Fn&& fn) const {
+        for_each_entry_(current_.load(std::memory_order_acquire), std::forward<Fn>(fn));
+    }
+
+    void copy_from(const PagedStringArena& other) {
+        const std::vector<char> bytes = other.raw_bytes();
+        assign_from_raw(bytes.data(), bytes.size());
+    }
+
+    void reset() {
+        auto gen = std::make_unique<Generation>();
+        gen->tail = 5;
+        gen->published_size.store(5, std::memory_order_release);
+        Generation* raw_gen = gen.get();
+        owned_.push_back(std::move(gen));
+        publish_generation_(raw_gen);
+    }
+
+private:
+    struct RawEntry {
+        std::uint32_t pos = 0;
+        std::uint32_t len = 0;
+        std::uint32_t total = 0;
+    };
+
+    template <class Fn> static void scan_raw_entries_(const char* raw, std::size_t size, Fn&& fn) {
+        if (raw == nullptr || size < 5)
+            return;
+        std::size_t pos = 5;
+        while (pos < size) {
+            if (size - pos < kEntryHeader)
+                break;
+            std::uint32_t len = 0;
+            std::memcpy(&len, raw + pos, sizeof len);
+            if (len == 0) {
+                const std::size_t next = ((pos >> kChunkShift) + 1) << kChunkShift;
+                if (next <= pos || next >= size)
+                    break;
+                pos = next;
+                continue;
+            }
+            const std::size_t total = kEntryHeader + static_cast<std::size_t>(len) + 1;
+            if (total > size - pos)
+                break;
+            fn(static_cast<std::uint32_t>(pos), len, raw + pos, static_cast<std::uint32_t>(total));
+            pos += total;
+        }
+    }
+
+    template <class Fn> void for_each_entry_(const Generation* gen, Fn&& fn) const {
+        if (gen == nullptr)
+            return;
+        if (gen->ro) {
+            scan_raw_entries_(gen->ro_data, gen->ro_size, fn);
+            return;
+        }
+        const auto published = gen->published_size.load(std::memory_order_acquire);
+        if (published <= 5)
+            return;
+        std::uint32_t pos = 5;
+        while (pos < published) {
+            const std::size_t chunk_index = static_cast<std::size_t>(pos) >> kChunkShift;
+            const std::size_t chunk_offset = static_cast<std::size_t>(pos) & kChunkMask;
+            if (chunk_index >= kMaxChunks)
+                break;
+            const Chunk* chunk = read_chunk_(gen, chunk_index);
+            auto advance_chunk = [&]() {
+                const std::size_t next = (chunk_index + 1) << kChunkShift;
+                return next > pos && next < published;
+            };
+            if (chunk == nullptr) {
+                if (!advance_chunk())
+                    break;
+                pos = static_cast<std::uint32_t>((chunk_index + 1) << kChunkShift);
+                continue;
+            }
+            if (chunk_offset + kEntryHeader > chunk->capacity) {
+                if (!advance_chunk())
+                    break;
+                pos = static_cast<std::uint32_t>((chunk_index + 1) << kChunkShift);
+                continue;
+            }
+            std::uint32_t len = 0;
+            std::memcpy(&len, chunk->data + chunk_offset, sizeof len);
+            if (len == 0) {
+                if (!advance_chunk())
+                    break;
+                pos = static_cast<std::uint32_t>((chunk_index + 1) << kChunkShift);
+                continue;
+            }
+            const std::size_t total = kEntryHeader + static_cast<std::size_t>(len) + 1;
+            if (static_cast<std::size_t>(pos) + total > published ||
+                chunk_offset + total > chunk->capacity)
+                break;
+            fn(pos, len, chunk->data + chunk_offset, static_cast<std::uint32_t>(total));
+            pos += static_cast<std::uint32_t>(total);
+        }
+    }
+
+    [[nodiscard]] std::unique_ptr<Generation> import_raw_(const char* raw, std::size_t bytes) {
+        auto gen = std::make_unique<Generation>();
+        if (raw == nullptr || bytes == 0) {
+            gen->tail = 5;
+            gen->published_size.store(5, std::memory_order_release);
+            return gen;
+        }
+        std::vector<RawEntry> entries;
+        scan_raw_entries_(
+            raw, bytes,
+            [&entries](std::uint32_t pos, std::uint32_t len, const char* ptr, std::uint32_t total) {
+                (void)ptr;
+                entries.push_back(RawEntry{pos, len, total});
+            });
+        std::vector<std::pair<std::size_t, std::size_t>> caps;
+        caps.reserve(entries.size());
+        for (const auto& e : entries) {
+            const std::size_t chunk_index = static_cast<std::size_t>(e.pos) >> kChunkShift;
+            const std::size_t chunk_offset = static_cast<std::size_t>(e.pos) & kChunkMask;
+            const std::size_t required = std::max(kChunkSize, chunk_offset + e.total);
+            if (caps.empty() || caps.back().first != chunk_index)
+                caps.emplace_back(chunk_index, required);
+            else
+                caps.back().second = std::max(caps.back().second, required);
+        }
+        for (const auto& [chunk_index, cap] : caps)
+            (void)ensure_chunk_(gen.get(), chunk_index, cap);
+        for (const auto& e : entries) {
+            const std::size_t chunk_index = static_cast<std::size_t>(e.pos) >> kChunkShift;
+            const std::size_t chunk_offset = static_cast<std::size_t>(e.pos) & kChunkMask;
+            Chunk* chunk = const_cast<Chunk*>(read_chunk_(gen.get(), chunk_index));
+            if (chunk != nullptr)
+                std::memcpy(chunk->data + chunk_offset, raw + e.pos, e.total);
+        }
+        const auto published = static_cast<std::uint32_t>(
+            std::min<std::size_t>(bytes, static_cast<std::size_t>(0xFFFFFFFFu)));
+        gen->tail = published;
+        gen->published_size.store(published, std::memory_order_release);
+        return gen;
+    }
+    void publish_generation_(Generation* gen) noexcept {
+        mutable_current_ = gen;
+        current_.store(gen, std::memory_order_release);
+    }
+    void steal_from_(PagedStringArena& other) noexcept {
+        owned_ = std::move(other.owned_);
+        current_.store(other.current_.exchange(nullptr, std::memory_order_relaxed),
+                       std::memory_order_relaxed);
+        mutable_current_ = other.mutable_current_;
+        other.mutable_current_ = nullptr;
+    }
+    void release_all_() noexcept {
+        for (auto& gen : owned_) {
+            if (!gen)
+                continue;
+            for (auto& slot : gen->inline_chunks) {
+                Chunk* chunk = slot.exchange(nullptr, std::memory_order_relaxed);
+                release_chunk_(chunk);
+            }
+            for (auto& mid_slot : gen->ext_mids) {
+                MidDir* mid = mid_slot.exchange(nullptr, std::memory_order_relaxed);
+                if (mid == nullptr)
+                    continue;
+                for (auto& leaf_slot : mid->leaves) {
+                    LeafDir* leaf = leaf_slot.exchange(nullptr, std::memory_order_relaxed);
+                    if (leaf == nullptr)
+                        continue;
+                    for (auto& chunk_slot : leaf->chunks) {
+                        Chunk* chunk = chunk_slot.exchange(nullptr, std::memory_order_relaxed);
+                        release_chunk_(chunk);
+                    }
+                    leaf->~LeafDir();
+                    resource_->deallocate(leaf, sizeof(LeafDir), alignof(LeafDir));
+                }
+                mid->~MidDir();
+                resource_->deallocate(mid, sizeof(MidDir), alignof(MidDir));
+            }
+        }
+        owned_.clear();
+        current_.store(nullptr, std::memory_order_relaxed);
+        mutable_current_ = nullptr;
+    }
+    void release_chunk_(Chunk* chunk) noexcept {
+        if (chunk == nullptr)
+            return;
+        const std::size_t bytes = chunk->alloc_size;
+        chunk->~Chunk();
+        resource_->deallocate(chunk, bytes, alignof(std::max_align_t));
+    }
+    [[nodiscard]] Chunk* alloc_chunk_(std::size_t capacity) {
+        const std::size_t cap = std::max(kChunkSize, capacity);
+        const std::size_t bytes = sizeof(Chunk) + cap;
+        void* mem = resource_->allocate(bytes, alignof(std::max_align_t));
+        auto* chunk = ::new (mem) Chunk();
+        chunk->data = static_cast<char*>(mem) + sizeof(Chunk);
+        chunk->capacity = cap;
+        chunk->alloc_size = bytes;
+        std::memset(chunk->data, 0, cap);
+        return chunk;
+    }
+    [[nodiscard]] Chunk* read_chunk_(const Generation* gen, std::size_t index) const noexcept {
+        if (gen == nullptr)
+            return nullptr;
+        if (index < kInlineChunks)
+            return gen->inline_chunks[index].load(std::memory_order_acquire);
+        const std::size_t q = index - kInlineChunks;
+        const std::size_t mid_index = q / kExtChunksPerMid;
+        if (mid_index >= kExtMids)
+            return nullptr;
+        const MidDir* mid = gen->ext_mids[mid_index].load(std::memory_order_acquire);
+        if (mid == nullptr)
+            return nullptr;
+        const std::size_t leaf_index = (q / kExtChunksPerLeaf) % kExtLeavesPerMid;
+        const LeafDir* leaf = mid->leaves[leaf_index].load(std::memory_order_acquire);
+        if (leaf == nullptr)
+            return nullptr;
+        return leaf->chunks[q % kExtChunksPerLeaf].load(std::memory_order_acquire);
+    }
+    [[nodiscard]] Chunk* ensure_chunk_(Generation* gen, std::size_t index, std::size_t capacity) {
+        if (index >= kMaxChunks)
+            std::abort();
+        std::atomic<Chunk*>* slot = nullptr;
+        if (index < kInlineChunks) {
+            slot = &gen->inline_chunks[index];
+        } else {
+            const std::size_t q = index - kInlineChunks;
+            const std::size_t mid_index = q / kExtChunksPerMid;
+            std::atomic<MidDir*>& mid_slot = gen->ext_mids[mid_index];
+            MidDir* mid = mid_slot.load(std::memory_order_acquire);
+            if (mid == nullptr) {
+                void* mem = resource_->allocate(sizeof(MidDir), alignof(MidDir));
+                auto* fresh = ::new (mem) MidDir();
+                MidDir* expected = nullptr;
+                if (mid_slot.compare_exchange_strong(expected, fresh, std::memory_order_release,
+                                                     std::memory_order_acquire))
+                    mid = fresh;
+                else {
+                    fresh->~MidDir();
+                    resource_->deallocate(fresh, sizeof(MidDir), alignof(MidDir));
+                    mid = expected;
+                }
+            }
+            const std::size_t leaf_index = (q / kExtChunksPerLeaf) % kExtLeavesPerMid;
+            std::atomic<LeafDir*>& leaf_slot = mid->leaves[leaf_index];
+            LeafDir* leaf = leaf_slot.load(std::memory_order_acquire);
+            if (leaf == nullptr) {
+                void* mem = resource_->allocate(sizeof(LeafDir), alignof(LeafDir));
+                auto* fresh = ::new (mem) LeafDir();
+                LeafDir* expected = nullptr;
+                if (leaf_slot.compare_exchange_strong(expected, fresh, std::memory_order_release,
+                                                      std::memory_order_acquire))
+                    leaf = fresh;
+                else {
+                    fresh->~LeafDir();
+                    resource_->deallocate(fresh, sizeof(LeafDir), alignof(LeafDir));
+                    leaf = expected;
+                }
+            }
+            slot = &leaf->chunks[q % kExtChunksPerLeaf];
+        }
+        Chunk* current = slot->load(std::memory_order_acquire);
+        if (current != nullptr)
+            return current;
+        Chunk* fresh = alloc_chunk_(capacity);
+        Chunk* expected = nullptr;
+        if (slot->compare_exchange_strong(expected, fresh, std::memory_order_release,
+                                          std::memory_order_acquire))
+            return fresh;
+        release_chunk_(fresh);
+        return expected;
+    }
+
+    std::pmr::memory_resource* resource_ = std::pmr::get_default_resource();
+    std::atomic<const Generation*> current_{nullptr};
+    Generation* mutable_current_ = nullptr;
+    std::vector<std::unique_ptr<Generation>> owned_;
+};
+
+} // namespace aura::ast
+
+namespace aura::ast::cow {
 
 // Issue #6194: compile-time gate for columns exposed to lock-free readers.
 // A matching column must use page-backed, non-relocating storage with an

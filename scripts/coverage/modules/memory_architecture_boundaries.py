@@ -142,15 +142,18 @@ def main() -> int:
         fails,
         "FlatAST dense columns",
         [
-            "aura::region_heap::RegionMemoryResource runtime_resource_",
-            "child_data_{&runtime_resource_};",
+            "struct DenseChildSnapshot",
+            "std::shared_ptr<DenseChildSnapshot> dense_snapshot_",
         ],
         ast,
     )
     _must_absent(
         fails,
         "FlatAST dense columns",
-        ["std::pmr::monotonic_buffer_resource runtime_resource_"],
+        [
+            "std::pmr::monotonic_buffer_resource runtime_resource_",
+            "aura::region_heap::RegionMemoryResource runtime_resource_",
+        ],
         ast,
     )
 

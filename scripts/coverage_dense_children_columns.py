@@ -62,16 +62,18 @@ def main() -> int:
     # The struct END placement is enforced by the order-of-declaration
     # source-cite (dense columns must appear AFTER all the other
     # SoA pmr::vector<...> fields like parent_, tag_, int_val_, etc.).
-    if "child_data_{&runtime_resource_};" not in ast_ixx:
+    if "struct DenseChildSnapshot" not in ast_ixx:
+        fails.append("AC1: FlatAST is missing DenseChildSnapshot (immutable dense children snapshot not declared)")
+    if "std::vector<NodeId> child_data_;" not in ast_ixx:
         fails.append("AC1: FlatAST is missing child_data_ member (dense children column backing store not declared)")
-    if "child_begin_{&runtime_resource_};" not in ast_ixx:
+    if "std::vector<std::uint32_t> child_begin_;" not in ast_ixx:
         fails.append("AC1: FlatAST is missing child_begin_ member (dense children start-index vector not declared)")
-    if "child_count_{&runtime_resource_};" not in ast_ixx:
+    if "std::vector<std::uint32_t> child_count_;" not in ast_ixx:
         fails.append("AC1: FlatAST is missing child_count_ member (dense children length vector not declared)")
     # Struct-END placement: child_data_ must come AFTER parent_
     # (the existing SoA column). If child_data_ appears before parent_,
     # the SoA layout invariant is violated.
-    child_data_pos = ast_ixx.find("child_data_{&runtime_resource_}")
+    child_data_pos = ast_ixx.find("struct DenseChildSnapshot")
     parent_pos = ast_ixx.find("std::pmr::vector<NodeId> parent_;")
     if child_data_pos != -1 and parent_pos != -1 and child_data_pos < parent_pos:
         fails.append(

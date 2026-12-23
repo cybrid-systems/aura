@@ -919,11 +919,13 @@ static void ac3402_dense_children_columns() {
 
     // AC1: child_data_ + child_begin_ + child_count_ declared in FlatAST
     // (appended at struct END per #2906/#3314 layout rule).
-    CHECK(ast_ixx.find("child_data_{&runtime_resource_};") != std::string::npos,
+    CHECK(ast_ixx.find("struct DenseChildSnapshot") != std::string::npos,
+          "AC1: FlatAST declares pinned DenseChildSnapshot");
+    CHECK(ast_ixx.find("std::vector<NodeId> child_data_;") != std::string::npos,
           "AC1: FlatAST declares child_data_ member (dense children backing store)");
-    CHECK(ast_ixx.find("child_begin_{&runtime_resource_};") != std::string::npos,
+    CHECK(ast_ixx.find("std::vector<std::uint32_t> child_begin_;") != std::string::npos,
           "AC1: FlatAST declares child_begin_ member (dense children start-index vector)");
-    CHECK(ast_ixx.find("child_count_{&runtime_resource_};") != std::string::npos,
+    CHECK(ast_ixx.find("std::vector<std::uint32_t> child_count_;") != std::string::npos,
           "AC1: FlatAST declares child_count_ member (dense children length vector)");
 
     // AC2: walk_children_hot + children_columnar read contiguous NodeId.
@@ -1094,7 +1096,8 @@ static void ac3665_insert_remove_dense_splice() {
           "3665 AC3 / 4008: compact remaps dense in place");
     CHECK(ast.find("Issue #3402: PCV snapshot is the source of truth") != std::string::npos,
           "3665 AC3: restore still full-sync");
-    CHECK(ast.find("Issue #3402: dest keeps its own runtime_resource_") != std::string::npos,
+    CHECK(ast.find("Issue #6195: dense snapshot belongs to the source FlatAST") !=
+              std::string::npos,
           "3665 AC3: copy/move still dirties");
 
     {

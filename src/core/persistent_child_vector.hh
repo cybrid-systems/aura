@@ -1019,6 +1019,17 @@ public:
         , captured_generation_(generation)
         , captured_wrap_epoch_(wrap_epoch)
         , captured_node_gen_(node_gen) {}
+    // Issue #6195: dense snapshot pin. The anchor keeps the immutable
+    // DenseChildSnapshot (and its contiguous NodeId buffer) alive for the
+    // lifetime of every held span, even across later structural mutations.
+    SafePCVSpan(std::span<const T> sp, std::shared_ptr<const void> anchor, std::uint32_t node_id,
+                std::uint64_t generation, std::uint32_t wrap_epoch, std::uint16_t node_gen) noexcept
+        : span_(sp)
+        , anchor_(std::move(anchor))
+        , captured_node_id_(node_id)
+        , captured_generation_(generation)
+        , captured_wrap_epoch_(wrap_epoch)
+        , captured_node_gen_(node_gen) {}
 
     [[nodiscard]] std::span<const T> span() const noexcept { return span_; }
     [[nodiscard]] size_type size() const noexcept { return span_.size(); }
@@ -1039,7 +1050,12 @@ public:
     // Refcount of the kept storage. Mostly for tests; useful
     // diagnostic for AI agents to verify their hold doesn't
     // leak (held across many calls would accumulate).
-    [[nodiscard]] long use_count() const noexcept { return keep_.use_count(); }
+    [[nodiscard]] long use_count() const noexcept {
+        return keep_.use_count() + anchor_.use_count();
+    }
+    [[nodiscard]] bool has_storage_pin() const noexcept {
+        return keep_ != nullptr || anchor_ != nullptr;
+    }
 
     // Issue #3167: stale-across-guard fingerprint accessors.
     [[nodiscard]] std::uint32_t captured_node_id() const noexcept { return captured_node_id_; }
@@ -1070,6 +1086,7 @@ public:
 private:
     std::span<const T> span_;
     std::shared_ptr<const typename PersistentChildVector<T>::Storage> keep_;
+    std::shared_ptr<const void> anchor_;
     // Issue #3167: stale-across-guard fingerprint. captured_node_id_ ==
     // kPcvSpanNoOwner means legacy / default-constructed (no observation
     // possible; is_stale() short-circuits to false).

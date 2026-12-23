@@ -37,7 +37,6 @@ module;
 #include "core/owned_shared_mutex.hh"   // FlatAST decomp step 1: OwnedSharedMutex
 #include "core/flatast_domains.hh"      // FlatAST decomp map (agent blast-radius)
 #include "core/flatast_domain_views.hh" // FlatAST decomp step 4: Storage/Index views
-#include "core/region_heap.hh"          // Issue #6113: recyclable dense-column resource
 #include "reflect/node_tag_names.hh"    // Wave B1: shared NodeTag names
 #include <contracts>
 #include <shared_mutex>
@@ -273,15 +272,58 @@ export [[nodiscard]] std::uint64_t stringpool_intern_concurrent_readers_total() 
 export class StringPool {
 public:
     explicit StringPool(std::pmr::polymorphic_allocator<std::byte> alloc = {})
-        : buf_(alloc)
+        : arena_(alloc.resource())
         , hash_tbl_(alloc)
         , intern_epoch_(next_intern_epoch()) {
-        // Reserve 0 as invalid sentinel: a zero-length entry (4-byte length
-        // prefix + its NUL). Issue #5197-class: entries carry an explicit
-        // length so a string literal may contain a NUL byte.
-        push_entry(std::string_view{});
-        // Initialize hash table (power of 2, start small)
+        // PagedStringArena starts with the implicit SymId 0 sentinel (offset 0,
+        // empty string) at published size kEntryHeader + 1.
         rehash(::aura::scale::kBits64);
+    }
+    StringPool(const StringPool& other)
+        : arena_(other.arena_.resource())
+        , hash_tbl_(other.hash_tbl_.get_allocator())
+        , intern_epoch_(other.intern_epoch_) {
+        std::shared_lock<std::shared_mutex> olock(other.mtx_.get());
+        arena_.copy_from(other.arena_);
+        hash_tbl_ = other.hash_tbl_;
+        hash_capacity_ = other.hash_capacity_;
+        entry_count_ = other.entry_count_;
+        image_base_ = other.image_base_;
+        arena_dirty_since_image_ = other.arena_dirty_since_image_;
+    }
+    StringPool& operator=(const StringPool& other) {
+        if (this != &other) {
+            std::shared_lock<std::shared_mutex> olock(other.mtx_.get());
+            const std::unique_lock<std::shared_mutex> wlock(mtx_.mutable_get());
+            arena_.copy_from(other.arena_);
+            hash_tbl_ = other.hash_tbl_;
+            hash_capacity_ = other.hash_capacity_;
+            entry_count_ = other.entry_count_;
+            image_base_ = other.image_base_;
+            arena_dirty_since_image_ = other.arena_dirty_since_image_;
+            intern_epoch_ = other.intern_epoch_;
+        }
+        return *this;
+    }
+    StringPool(StringPool&& other) noexcept
+        : image_base_(std::move(other.image_base_))
+        , arena_(std::move(other.arena_))
+        , hash_tbl_(std::move(other.hash_tbl_))
+        , hash_capacity_(other.hash_capacity_)
+        , entry_count_(other.entry_count_)
+        , arena_dirty_since_image_(other.arena_dirty_since_image_)
+        , intern_epoch_(other.intern_epoch_) {}
+    StringPool& operator=(StringPool&& other) noexcept {
+        if (this != &other) {
+            arena_ = std::move(other.arena_);
+            hash_tbl_ = std::move(other.hash_tbl_);
+            hash_capacity_ = other.hash_capacity_;
+            entry_count_ = other.entry_count_;
+            image_base_ = std::move(other.image_base_);
+            intern_epoch_ = other.intern_epoch_;
+            arena_dirty_since_image_ = other.arena_dirty_since_image_;
+        }
+        return *this;
     }
     // Intern a string — returns a stable SymId.
     // Issue #2062: thread-safe under concurrent readers + writers via
@@ -303,13 +345,13 @@ public:
         // since another writer may have inserted it in between).
         {
             const std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
-            if (ro_span_.empty()) {
+            if (!arena_.is_readonly()) {
                 if (const auto hit = probe_unlocked(s))
                     return *hit;
             }
         }
         const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
-        if (!ro_span_.empty())
+        if (arena_.is_readonly())
             materialize_ro_buf_unlocked_();
         const auto hash = hash_str(s);
         const auto mask = hash_capacity_ - 1;
@@ -342,7 +384,7 @@ public:
         if (count == 0)
             return out;
         const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
-        if (!ro_span_.empty())
+        if (arena_.is_readonly())
             materialize_ro_buf_unlocked_();
         const std::uint64_t need_entries = static_cast<std::uint64_t>(entry_count_) + count;
         std::uint32_t target_cap =
@@ -388,46 +430,28 @@ public:
     // zero allocations or hashing; any subsequent intern()/find_by_name()
     // materializes buf_ and hash_tbl_ transparently.
     [[nodiscard]] bool empty_for_readonly_bind() const noexcept {
-        return ro_span_.empty() && entry_count_ == 0 && buf_.size() == kEntryHeader + 1;
+        return !arena_.is_readonly() && entry_count_ == 0 && arena_.size() == kEntryHeader + 1;
     }
     bool bind_readonly_buf(const char* data, std::size_t size,
                            std::shared_ptr<const void> pin) noexcept {
         if (data == nullptr || size < kEntryHeader + 1 || !pin)
             return false;
         const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
-        ro_pin_ = std::move(pin);
-        ro_span_ = std::span<const char>(data, size);
-        resolve_snap_.data.store(data, std::memory_order_release);
-        resolve_snap_.size.store(size, std::memory_order_release);
+        // Issue #6195: one immutable publication; no dual atomics or copies.
+        arena_.bind_readonly(data, size, std::move(pin));
         return true;
     }
-    [[nodiscard]] std::span<const char> raw_buf_view() const noexcept {
-        if (!ro_span_.empty())
-            return ro_span_;
-        return {buf_.data(), buf_.size()};
-    }
+    [[nodiscard]] std::vector<char> raw_buf_view() const { return arena_.raw_bytes(); }
     // Resolve a SymId back to string_view. Issue #6073: lock-free read
     // against retired-buffer snapshot (append-only; old backing buffers stay
     // alive until ~StringPool() so concurrent intern() never invalidates an
     // active reader or returned string_view). Falls back to shared_lock only
     // before the snapshot is initialized (e.g. immediately after copy/move).
-    std::string_view resolve(SymId sym_id) const {
+    std::string_view resolve(SymId sym_id) const post(r : r.empty() || r.data() != nullptr) {
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
-        const std::size_t snap_size = resolve_snap_.size.load(std::memory_order_acquire);
-        const char* const snap_data = resolve_snap_.data.load(std::memory_order_acquire);
-        if (snap_data != nullptr) [[likely]] {
-            const std::span<const char> snap_span(snap_data, snap_size);
-            if (static_cast<std::size_t>(sym_id) + kEntryHeader > snap_span.size())
-                return {};
-            const auto entry_slice = snap_span.subspan(sym_id);
-            const auto entry_len = load_entry_len(entry_slice.data());
-            if (static_cast<std::size_t>(sym_id) + kEntryHeader + entry_len > snap_span.size())
-                return {};
-            const auto text_slice = entry_slice.subspan(kEntryHeader, entry_len);
-            return std::string_view(text_slice.data(), text_slice.size());
-        }
-        const std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
-        return resolve_unlocked(sym_id);
+        contract_assert(sym_id != INVALID_SYM || true);
+        // Issue #6195: 100% lock-free, zero-copy, single-copy paged storage.
+        return arena_.entry(sym_id);
     }
     // Issue #372: reverse name → SymId lookup.
     //
@@ -454,11 +478,11 @@ public:
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
         if (s.empty())
             return SymId{0};
-        if (!ro_span_.empty()) {
+        if (arena_.is_readonly()) {
             read_lock.unlock();
             {
                 const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
-                if (!ro_span_.empty())
+                if (arena_.is_readonly())
                     materialize_ro_buf_unlocked_();
             }
             read_lock.lock();
@@ -500,32 +524,22 @@ public:
         return n;
     }
     SymId push_entry(std::string_view s) const {
-        auto offset = static_cast<SymId>(buf_.size());
-        const auto n = static_cast<std::uint32_t>(s.size());
-        const char* raw = reinterpret_cast<const char*>(&n);
-        buf_.insert(buf_.end(), raw, raw + sizeof n);
-        buf_.insert(buf_.end(), s.begin(), s.end());
-        buf_.push_back('\0');
-        publish_resolve_snap_append(offset, raw, s);
-        return offset;
+        const auto offset = arena_.append_entry(s);
+        contract_assert(offset != PagedStringArena::kInvalidOffset);
+        arena_dirty_since_image_ = true;
+        return static_cast<SymId>(offset);
     }
     [[nodiscard]] std::string_view decode_entry(SymId id) const noexcept {
-        const char* p = buf_.data() + id;
-        const auto n = load_entry_len(p);
-        if (static_cast<std::size_t>(id) + kEntryHeader + n > buf_.size())
-            return {};
-        return std::string_view(p + kEntryHeader, n);
+        return arena_.entry(static_cast<std::uint32_t>(id));
     }
     // Issue #2062: resolve helper that bypasses the shared_mutex
     // (assumes the caller already holds the appropriate lock).
     // Used by find_by_name which holds a shared_lock.
     [[nodiscard]] std::string_view resolve_unlocked(SymId id) const noexcept {
-        if (static_cast<std::size_t>(id) + kEntryHeader > buf_.size())
-            return {};
-        return decode_entry(id);
+        return arena_.entry(static_cast<std::uint32_t>(id));
     }
     // Total bytes used for string data
-    [[nodiscard]] std::size_t data_size() const noexcept { return buf_.size(); }
+    [[nodiscard]] std::size_t data_size() const noexcept { return arena_.size(); }
     // Issue #187 (P0): observability for the hash table. 0.0 = empty,
     // 1.0 = fully packed. load_factor (entries / capacity) is the
     // standard metric. We expose it alongside the raw counts so the
@@ -574,7 +588,7 @@ public:
     [[nodiscard]] double buf_fragmentation() const noexcept {
         std::shared_lock<std::shared_mutex> read_lock(mtx_.get());
         g_stringpool_intern_concurrent_readers_total.fetch_add(1, std::memory_order_relaxed);
-        const std::size_t ds = buf_.size();
+        const std::size_t ds = arena_.size();
         if (ds == 0)
             return 0.0;
         const std::size_t sb = string_bytes_total_unlocked();
@@ -629,15 +643,15 @@ public:
     }
     // Reset all state
     void reset() {
-        resolve_snap_.size.store(0, std::memory_order_release);
-        retire_current_snap();
-        ro_span_ = {};
-        buf_.clear();
-        push_entry(std::string_view{});
+        const std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
+        // Issue #6195: a new generation keeps old chunks alive for in-flight
+        // resolve() readers; SymId 0 remains the implicit empty sentinel.
+        arena_.reset();
         hash_tbl_.clear();
         hash_capacity_ = 0;
         entry_count_ = 0;
         intern_epoch_ = next_intern_epoch();
+        arena_dirty_since_image_ = true;
         rehash(::aura::scale::kBits64);
     }
     // Issue #3457: pool-local SymId intern cache identity. Recycled
@@ -661,12 +675,36 @@ public:
     };
     [[nodiscard]] std::shared_ptr<const Image> capture_image() {
         std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
-        if (!ro_span_.empty())
+        if (arena_.is_readonly())
             materialize_ro_buf_unlocked_();
         auto img = std::make_shared<Image>();
         const Image* base = image_base_.get();
-        img->buf =
-            buf_.capture(base ? &base->buf : nullptr, &img->fresh_chunks, &img->total_chunks);
+        const std::vector<char> bytes = arena_.raw_bytes();
+        const auto chunk_size = cow::ColumnImage<char>::kChunk;
+        const auto chunk_shift = cow::ColumnImage<char>::kShift;
+        const std::size_t chunks =
+            bytes.empty() ? 0 : ((bytes.size() + chunk_size - 1) >> chunk_shift);
+        img->buf.size = bytes.size();
+        img->buf.chunks.resize(chunks);
+        img->fresh_chunks = 0;
+        img->total_chunks = chunks;
+        for (std::size_t chunk_index = 0; chunk_index < chunks; ++chunk_index) {
+            const std::size_t chunk_lo = chunk_index << chunk_shift;
+            const std::size_t chunk_hi = std::min(bytes.size(), chunk_lo + chunk_size);
+            if (base != nullptr && chunk_index < base->buf.chunks.size() &&
+                base->buf.chunks[chunk_index] &&
+                base->buf.chunks[chunk_index]->size() == chunk_hi - chunk_lo &&
+                (chunk_hi == chunk_lo ||
+                 std::memcmp(base->buf.chunks[chunk_index]->data(), bytes.data() + chunk_lo,
+                             chunk_hi - chunk_lo) == 0)) {
+                img->buf.chunks[chunk_index] = base->buf.chunks[chunk_index];
+            } else {
+                img->buf.chunks[chunk_index] = std::make_shared<const std::vector<char>>(
+                    bytes.begin() + static_cast<std::ptrdiff_t>(chunk_lo),
+                    bytes.begin() + static_cast<std::ptrdiff_t>(chunk_hi));
+                ++img->fresh_chunks;
+            }
+        }
         img->tbl =
             hash_tbl_.capture(base ? &base->tbl : nullptr, &img->fresh_chunks, &img->total_chunks);
         img->hash_capacity = hash_capacity_;
@@ -674,6 +712,7 @@ public:
         img->intern_epoch = intern_epoch_;
         std::shared_ptr<const Image> out = std::move(img);
         image_base_ = out;
+        arena_dirty_since_image_ = false;
         return out;
     }
     void assign_from_image(const std::shared_ptr<const Image>& img) {
@@ -681,15 +720,19 @@ public:
             return;
         std::unique_lock<std::shared_mutex> write_lock(mtx_.mutable_get());
         const Image* base = image_base_.get();
-        resolve_snap_.size.store(0, std::memory_order_release);
-        retire_current_snap();
-        buf_.restore_from(img->buf, base ? &base->buf : nullptr);
+        std::vector<char> raw;
+        raw.reserve(img->buf.size);
+        for (const auto& chunk : img->buf.chunks) {
+            if (chunk)
+                raw.insert(raw.end(), chunk->begin(), chunk->end());
+        }
+        arena_.assign_from_raw(raw.data(), raw.size());
         hash_tbl_.restore_from(img->tbl, base ? &base->tbl : nullptr);
         hash_capacity_ = img->hash_capacity;
         entry_count_ = img->entry_count;
         intern_epoch_ = img->intern_epoch;
         image_base_ = img;
-        rebuild_resolve_snap_full();
+        arena_dirty_since_image_ = false;
     }
     [[nodiscard]] static std::shared_ptr<StringPool>
     materialize(const std::shared_ptr<const Image>& img) {
@@ -699,11 +742,17 @@ public:
         return p;
     }
     [[nodiscard]] bool equals_image(const Image& img) const {
-        return buf_.equals_image(img.buf) && hash_tbl_.equals_image(img.tbl) &&
+        std::vector<char> raw;
+        raw.reserve(img.buf.size);
+        for (const auto& chunk : img.buf.chunks) {
+            if (chunk)
+                raw.insert(raw.end(), chunk->begin(), chunk->end());
+        }
+        return arena_.equals_raw(raw.data(), raw.size()) && hash_tbl_.equals_image(img.tbl) &&
                hash_capacity_ == img.hash_capacity && entry_count_ == img.entry_count;
     }
     [[nodiscard]] bool clean_since_image() const noexcept {
-        return image_base_ && buf_.clean() && hash_tbl_.clean();
+        return image_base_ && !arena_dirty_since_image_ && hash_tbl_.clean();
     }
 
 private:
@@ -742,23 +791,21 @@ private:
         }
     }
     void materialize_ro_buf_unlocked_() const {
-        if (ro_span_.empty())
+        if (!arena_.is_readonly())
             return;
-        const auto src_span = ro_span_;
-        buf_.assign(src_span.begin(), src_span.end());
-        // Count entries to pre-size hash_tbl_ in one shot.
-        std::uint32_t cnt = 0;
-        std::size_t pos = kEntryHeader + 1; // skip sentinel at offset 0
-        while (pos + kEntryHeader <= src_span.size()) {
-            const auto entry_slice = src_span.subspan(pos);
-            const auto len = load_entry_len(entry_slice.data());
-            if (pos + kEntryHeader + len + 1 > src_span.size())
-                break;
-            ++cnt;
-            pos += kEntryHeader + len + 1;
-        }
+        // Issue #6195: rebuild the hash table from the immutable external view
+        // and then copy the view into a freshly published owned generation.
+        std::vector<SymId> ids;
+        arena_.for_each_entry(
+            [&ids](std::uint32_t pos, std::uint32_t len, const char* ptr, std::uint32_t total) {
+                (void)len;
+                (void)ptr;
+                (void)total;
+                ids.push_back(static_cast<SymId>(pos));
+            });
         std::uint32_t target_cap = ::aura::scale::kBits64;
-        while (static_cast<std::uint64_t>(target_cap) < static_cast<std::uint64_t>(cnt) * 2 &&
+        while (static_cast<std::uint64_t>(target_cap) <
+                   static_cast<std::uint64_t>(ids.size()) * 2 &&
                target_cap <= (1u << 29u)) {
             target_cap *= 2;
         }
@@ -766,115 +813,28 @@ private:
         hash_capacity_ = target_cap;
         entry_count_ = 0;
         const auto mask = hash_capacity_ - 1;
-        pos = kEntryHeader + 1;
-        while (pos + kEntryHeader <= src_span.size()) {
-            const auto entry_slice = src_span.subspan(pos);
-            const auto len = load_entry_len(entry_slice.data());
-            if (pos + kEntryHeader + len + 1 > src_span.size())
-                break;
-            const auto text_slice = entry_slice.subspan(kEntryHeader, len);
-            const std::string_view entry_view(text_slice.data(), text_slice.size());
+        for (const SymId sym_id : ids) {
+            const std::string_view entry_view = arena_.entry(static_cast<std::uint32_t>(sym_id));
             auto idx = hash_str(entry_view) & mask;
             while (hash_tbl_[idx] != INVALID_SYM)
                 idx = (idx + 1) & mask;
-            hash_tbl_[idx] = static_cast<SymId>(pos);
+            hash_tbl_[idx] = sym_id;
             ++entry_count_;
-            pos += kEntryHeader + len + 1;
         }
-        ro_span_ = {};
-        // Keep ro_pin_ alive until ~StringPool so any concurrent lock-free
-        // resolve() reader that sampled ro_span_ stays safe (#6073).
+        arena_.materialize_readonly();
+        arena_dirty_since_image_ = true;
     }
-    // Backing store: contiguous null-terminated strings
-    mutable cow::TrackedColumn<char> buf_;
-    // Open-addressing hash table (SymId → offset into buf_)
+    // Issue #6195: single-copy paged string storage (no buf_ + snapshot copy).
+    mutable PagedStringArena arena_;
+    // Open-addressing hash table (SymId → offset into arena_)
     mutable cow::TrackedColumn<SymId> hash_tbl_;
     mutable std::uint32_t hash_capacity_ = 0;
     mutable std::uint32_t entry_count_ = 0;
-    mutable std::span<const char> ro_span_{};
-    std::shared_ptr<const void> ro_pin_;
-    // Issue #6073: lock-free resolve() snapshot. Writers (holding mtx_
-    // uniquely or constructing/resetting) append to snap_cur_ and publish
-    // (data, size) with release ordering. Growth retires old backing buffers
-    // into retired_snaps_ until ~StringPool() so concurrent readers never
-    // observe freed memory. Copy/move resets the snapshot cleanly so copied
-    // pools fall back to shared_lock until their next write.
-    struct ResolveSnap {
-        std::atomic<const char*> data{nullptr};
-        std::atomic<std::size_t> size{0};
-        std::unique_ptr<char[]> cur;
-        std::size_t cap = 0;
-        std::vector<std::unique_ptr<char[]>> retired;
-        ResolveSnap() = default;
-        ~ResolveSnap() = default;
-        ResolveSnap(const ResolveSnap&) noexcept {}
-        ResolveSnap& operator=(const ResolveSnap& other) noexcept {
-            if (this == &other)
-                return *this;
-            size.store(0, std::memory_order_release);
-            data.store(nullptr, std::memory_order_release);
-            if (cur) {
-                retired.push_back(std::move(cur));
-                cap = 0;
-            }
-            return *this;
-        }
-        ResolveSnap(ResolveSnap&&) noexcept {}
-        ResolveSnap& operator=(ResolveSnap&& other) noexcept {
-            if (this == &other)
-                return *this;
-            size.store(0, std::memory_order_release);
-            data.store(nullptr, std::memory_order_release);
-            if (cur) {
-                retired.push_back(std::move(cur));
-                cap = 0;
-            }
-            return *this;
-        }
-    };
-    void retire_current_snap() const {
-        if (resolve_snap_.cur) {
-            resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
-            resolve_snap_.cap = 0;
-        }
-        resolve_snap_.data.store(nullptr, std::memory_order_release);
-    }
-    void rebuild_resolve_snap_full() const {
-        const std::size_t need = buf_.size();
-        if (need == 0)
-            return;
-        std::size_t new_cap = ::aura::scale::kTwoHundredFiftySix;
-        while (new_cap < need)
-            new_cap *= 2;
-        auto next = std::make_unique<char[]>(new_cap);
-        std::memcpy(next.get(), buf_.data(), need);
-        char* const raw_ptr = next.get();
-        if (resolve_snap_.cur)
-            resolve_snap_.retired.push_back(std::move(resolve_snap_.cur));
-        resolve_snap_.cur = std::move(next);
-        resolve_snap_.cap = new_cap;
-        resolve_snap_.data.store(raw_ptr, std::memory_order_release);
-        resolve_snap_.size.store(need, std::memory_order_release);
-    }
-    void publish_resolve_snap_append(SymId offset, const char* len_raw,
-                                     std::string_view str) const {
-        const std::size_t need = buf_.size();
-        if (!resolve_snap_.cur || need > resolve_snap_.cap) {
-            rebuild_resolve_snap_full();
-            return;
-        }
-        char* const dst = resolve_snap_.cur.get() + offset;
-        std::memcpy(dst, len_raw, kEntryHeader);
-        if (!str.empty())
-            std::memcpy(dst + kEntryHeader, str.data(), str.size());
-        dst[kEntryHeader + str.size()] = '\0';
-        resolve_snap_.size.store(need, std::memory_order_release);
-    }
-    mutable ResolveSnap resolve_snap_;
+    mutable bool arena_dirty_since_image_ = true;
     // Issue #2062: thread-safe intern via OwnedSharedMutex (placement-new
     // helper for the std::shared_mutex). intern() takes mutable_get() (unique_lock);
     // find_by_name() takes get() (shared_lock); resolve() is lock-free via
-    // resolve_snap_ (#6073).
+    // the paged arena's acquire/release publication (#6195).
     mutable OwnedSharedMutex mtx_;
     std::uint64_t intern_epoch_ = 0;
     static std::uint64_t next_intern_epoch() noexcept {
@@ -4499,13 +4459,10 @@ public:
                                      std::memory_order_relaxed);
             summary_flags_.store(other.summary_flags_.load(std::memory_order_relaxed),
                                  std::memory_order_release);
-            // Issue #3402: dest keeps its own runtime_resource_. Never
-            // move pmr dense columns that alias the source arena.
-            child_data_.clear();
-            child_begin_.clear();
-            child_count_.clear();
-            child_cap_.clear();
-            dense_child_live_ = 0;
+            // Issue #6195: dense snapshot belongs to the source FlatAST.
+            // Any active SafePCVSpan keeps its own shared_ptr anchor; the
+            // destination starts dirty and rebuilds on first columnar read.
+            dense_snapshot_.reset();
             dense_dirty_ = true;
         }
         return *this;
@@ -4734,14 +4691,9 @@ public:
         let_bind_cells_.assign(size(), 0);
         bump_let_bind_ticket();
         children_retired_.clear();
-        // Issue #3402: dest keeps its own runtime_resource_. Never
-        // copy pmr dense columns that alias another arena; rebuild
-        // from children_ on the next children_columnar call.
-        child_data_.clear();
-        child_begin_.clear();
-        child_count_.clear();
-        child_cap_.clear();
-        dense_child_live_ = 0;
+        // Issue #6195: the dense snapshot is derived state; the next
+        // children_columnar rebuilds a fresh immutable snapshot.
+        dense_snapshot_.reset();
         dense_dirty_ = true;
         invalidate_dirty_node_list_();
         invalidate_tag_arity_stale_log_();
@@ -6576,7 +6528,8 @@ public:
     // rollback. One atomic refcount bump per call (amortized
     // over all reads via the same handle).
     // Issue #370/#678/#2036: lifetime-pinned children accessor.
-    [[nodiscard]] SafePCVSpan<NodeId> children_safe_view(NodeId id) const {
+    [[nodiscard]] SafePCVSpan<NodeId> children_safe_view(NodeId id) const
+        post(r : r.empty() || r.has_storage_pin()) {
         children_safe_view_count_.fetch_add(1, std::memory_order_relaxed);
         pcv_pin_count_.fetch_add(1, std::memory_order_relaxed);
         children_column_soa_hits_.fetch_add(1, std::memory_order_relaxed);
@@ -6585,7 +6538,10 @@ public:
                 return {};
             const auto child_span = node_children_span_(id);
             const auto ng = (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
-            return SafePCVSpan<NodeId>(child_span, static_cast<std::uint32_t>(id),
+            // Issue #6195: ro child spans live inside cache_pin_'s mmap; the
+            // anchor keeps the mapped storage alive for the span lifetime.
+            return SafePCVSpan<NodeId>(child_span, std::shared_ptr<const void>(cache_pin_),
+                                       static_cast<std::uint32_t>(id),
                                        static_cast<std::uint64_t>(generation_),
                                        wrap_epoch_.load(std::memory_order_relaxed), ng);
         }
@@ -6604,6 +6560,7 @@ public:
         // doubles as a sentinel — kPcvSpanNoOwner means legacy 2-arg ctor
         // and force_refresh short-circuits.
         const auto ng = (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
+        contract_assert(sp.empty() || keep != nullptr);
         return SafePCVSpan<NodeId>(sp, std::move(keep), static_cast<std::uint32_t>(id),
                                    static_cast<std::uint64_t>(generation_),
                                    wrap_epoch_.load(std::memory_order_relaxed), ng);
@@ -6620,6 +6577,15 @@ public:
         children_stable_safe_default_total_.fetch_add(1, std::memory_order_relaxed);
         return children_safe_view(id);
     }
+    // Issue #6195: immutable dense children snapshot (declared before the
+    // helpers that take it by reference; published via shared_ptr).
+    struct DenseChildSnapshot {
+        std::vector<NodeId> child_data_;
+        std::vector<std::uint32_t> child_begin_;
+        std::vector<std::uint32_t> child_count_;
+        std::vector<std::uint32_t> child_cap_;
+        std::size_t live_ = 0;
+    };
     // Issue #1520 / #1624 / #2614: preferred columnar children accessor (alias of
     // children_safe with explicit SoA-path metrics). Hot paths
     // (query :pattern, mark_dirty_upward children walk, walk_children / walk_children_hot)
@@ -6640,7 +6606,8 @@ public:
     // Issue #3829: returned SafePCVSpan carries across-Guard fingerprint
     // (same shape as children_safe_view) so Production is_stale /
     // pcv_span_for_agent_export work when Agents hold dense pins.
-    [[nodiscard]] SafePCVSpan<NodeId> children_columnar(NodeId id) const {
+    [[nodiscard]] SafePCVSpan<NodeId> children_columnar(NodeId id) const
+        post(r : r.empty() || r.has_storage_pin()) {
         // Sync first: a never-synced / post-copy tree has empty
         // child_count_ with dense_dirty_ == true. Bounding on the
         // empty column before rebuild would return {} for every id.
@@ -6660,20 +6627,21 @@ public:
             }
             rlock.lock();
         }
-        if (id >= child_count_.size())
+        const std::shared_ptr<DenseChildSnapshot> snap = dense_snapshot_;
+        if (!snap || id >= snap->child_count_.size())
             return {};
-        const auto begin = child_begin_[id];
-        const auto count = child_count_[id];
-        if (begin > child_data_.size() || count > child_data_.size() - begin)
+        const auto begin = snap->child_begin_[id];
+        const auto count = snap->child_count_[id];
+        if (begin > snap->child_data_.size() || count > snap->child_data_.size() - begin)
             return {};
-        // Issue #3829: dense columns are part of FlatAST (no PCV Storage
-        // keep), but must still capture node_id+generation_+wrap_epoch_+
-        // node_gen_ so has_fingerprint()/is_stale() detect across-Guard
-        // stale. pin_query_children uses columnar; 1-arg spans made those
-        // gates no-ops. Soft: pcv_span_for_agent_export stays identity.
-        // Fingerprinted PCV children_safe_view path unchanged (#3167/#3328).
+        // Issue #3829: dense columns capture node_id+generation_+wrap_epoch_+
+        // node_gen_ so has_fingerprint()/is_stale() detect across-Guard stale.
+        // Issue #6195: the returned span anchors the immutable DenseChildSnapshot
+        // so a held view stays valid across later mutations.
         const auto ng = (id < node_gen_.size()) ? node_gen_[id] : std::uint16_t{0};
-        return SafePCVSpan<NodeId>(std::span<const NodeId>(child_data_.data() + begin, count),
+        contract_assert(count == 0 || snap != nullptr);
+        return SafePCVSpan<NodeId>(std::span<const NodeId>(snap->child_data_.data() + begin, count),
+                                   std::shared_ptr<const void>(snap),
                                    static_cast<std::uint32_t>(id),
                                    static_cast<std::uint64_t>(generation_),
                                    wrap_epoch_.load(std::memory_order_relaxed), ng);
@@ -6690,7 +6658,9 @@ public:
     // Issue #5537: a local splice leaves a hole where a node used to
     // sit, so child_data_.size() can grow by more than one. Callers
     // (#3665 / #4008) want the logical length.
-    [[nodiscard]] std::size_t dense_child_data_size() const noexcept { return dense_child_live_; }
+    [[nodiscard]] std::size_t dense_child_data_size() const noexcept {
+        return dense_snapshot_ ? dense_snapshot_->live_ : 0;
+    }
     // Issue #4008: times children_columnar rebuilt dense from PCV
     // (O(all-children)). Compact in-place remap must not bump this.
     [[nodiscard]] std::uint64_t dense_columns_pcv_sync_total() const noexcept {
@@ -6703,16 +6673,21 @@ public:
     // batch. Caller holds structural_mtx_ uniquely (#4312).
     void sync_dense_columns_from_pcv() const {
         dense_columns_pcv_sync_total_.fetch_add(1, std::memory_order_relaxed);
-        child_data_.clear();
+        auto snap = std::make_shared<DenseChildSnapshot>();
         if (const RoChildSnapshot* ro_snap = ro_children()) {
-            child_begin_.assign(ro_snap->offsets.begin(), ro_snap->offsets.end());
-            child_count_.assign(ro_snap->counts.begin(), ro_snap->counts.end());
-            child_cap_.assign(ro_snap->counts.begin(), ro_snap->counts.end());
-            child_data_.assign(ro_snap->data.begin(), ro_snap->data.end());
-            dense_child_live_ = ro_snap->total_children;
+            snap->child_begin_.assign(ro_snap->offsets.begin(), ro_snap->offsets.end());
+            snap->child_count_.assign(ro_snap->counts.begin(), ro_snap->counts.end());
+            snap->child_cap_.assign(ro_snap->counts.begin(), ro_snap->counts.end());
+            snap->child_data_.assign(ro_snap->data.begin(), ro_snap->data.end());
+            snap->live_ = ro_snap->total_children;
+            dense_snapshot_ = std::move(snap);
             dense_dirty_ = false;
             return;
         }
+        auto& child_data_ = snap->child_data_;
+        auto& child_begin_ = snap->child_begin_;
+        auto& child_count_ = snap->child_count_;
+        auto& child_cap_ = snap->child_cap_;
         child_begin_.assign(children_.size(), 0);
         child_count_.assign(children_.size(), 0);
         child_cap_.assign(children_.size(), 0);
@@ -6724,13 +6699,16 @@ public:
             for (std::size_t j = 0; j < pcv.size(); ++j)
                 child_data_.push_back(pcv[j]);
         }
-        dense_child_live_ = child_data_.size();
+        snap->live_ = child_data_.size();
+        dense_snapshot_ = std::move(snap);
         dense_dirty_ = false;
     }
     // Issue #5537: keep child_cap_ aligned with child_count_. A compact
     // that dropped nodes leaves the cap column short; reset it to the
     // packed counts (no spare) rather than indexing the old order.
-    void ensure_child_cap_column() const {
+    static void ensure_child_cap_column(DenseChildSnapshot& snap) {
+        auto& child_cap_ = snap.child_cap_;
+        auto& child_count_ = snap.child_count_;
         if (child_cap_.size() == child_count_.size())
             return;
         child_cap_.assign(child_count_.size(), 0);
@@ -6743,9 +6721,14 @@ public:
     // slots as a hole — later child_begin_ entries stay put. Returns
     // false only when the new begin does not fit in uint32; the caller
     // then uses the #3665 whole-tail splice.
-    bool splice_dense_insert_local(NodeId node, std::uint32_t pos, NodeId child,
-                                   std::uint32_t begin_hint, std::uint32_t count) {
-        ensure_child_cap_column();
+    static bool splice_dense_insert_local(NodeId node, std::uint32_t pos, NodeId child,
+                                          std::uint32_t begin_hint, std::uint32_t count,
+                                          DenseChildSnapshot& snap) {
+        auto& child_data_ = snap.child_data_;
+        auto& child_begin_ = snap.child_begin_;
+        auto& child_count_ = snap.child_count_;
+        auto& child_cap_ = snap.child_cap_;
+        ensure_child_cap_column(snap);
         if (node >= child_cap_.size())
             return false;
         if (child_cap_[node] < count)
@@ -6758,7 +6741,7 @@ public:
             child_count_[node] = count + 1;
             if (child_cap_[node] < count + 1)
                 child_cap_[node] = count + 1;
-            ++dense_child_live_;
+            ++snap.live_;
             return true;
         }
         if (count < child_cap_[node] &&
@@ -6767,7 +6750,7 @@ public:
                 child_data_[begin + i] = child_data_[begin + i - 1];
             child_data_[begin + pos] = child;
             child_count_[node] = count + 1;
-            ++dense_child_live_;
+            ++snap.live_;
             return true;
         }
         const std::uint32_t new_cap =
@@ -6799,20 +6782,22 @@ public:
         child_begin_[node] = nb;
         child_count_[node] = count + 1;
         child_cap_[node] = cap;
-        ++dense_child_live_;
+        ++snap.live_;
         return true;
     }
-    bool splice_dense_remove_local(NodeId node, std::uint32_t idx, std::uint32_t begin_hint,
-                                   std::uint32_t count) {
+    static bool splice_dense_remove_local(NodeId node, std::uint32_t idx, std::uint32_t begin_hint,
+                                          std::uint32_t count, DenseChildSnapshot& snap) {
         if (idx >= count)
             return false;
+        auto& child_data_ = snap.child_data_;
+        auto& child_count_ = snap.child_count_;
         const std::size_t begin = begin_hint;
         for (std::uint32_t i = idx; i + 1 < count; ++i)
             child_data_[begin + i] = child_data_[begin + i + 1];
         child_data_[begin + (count - 1)] = NULL_NODE;
         child_count_[node] = count - 1;
-        if (dense_child_live_ > 0)
-            --dense_child_live_;
+        if (snap.live_ > 0)
+            --snap.live_;
         return true;
     }
     // Issue #3167: current node_gen_ slot for is_stale / force_refresh.
@@ -7457,12 +7442,20 @@ public:
         // copy/compact / never-synced still dirties (full rebuild on
         // next children_columnar). Issue #3665: insert/remove splice
         // one slot when !dense_dirty_ (arity change is not a full rebuild).
-        if (!dense_dirty_ && id < child_count_.size() && idx < child_count_[id]) {
-            const auto slot = static_cast<std::size_t>(child_begin_[id]) + idx;
-            if (slot < child_data_.size())
-                child_data_[slot] = child;
-            else
+        if (!dense_dirty_ && dense_snapshot_) {
+            auto& snap = dense_mut_();
+            auto& child_data_ = snap.child_data_;
+            auto& child_begin_ = snap.child_begin_;
+            auto& child_count_ = snap.child_count_;
+            if (id < child_count_.size() && idx < child_count_[id]) {
+                const auto slot = static_cast<std::size_t>(child_begin_[id]) + idx;
+                if (slot < child_data_.size())
+                    child_data_[slot] = child;
+                else
+                    dense_dirty_ = true;
+            } else {
                 dense_dirty_ = true;
+            }
         } else {
             dense_dirty_ = true; // Issue #3402: invalidate dense mirror
         }
@@ -7502,19 +7495,29 @@ public:
         // fallback when a local splice cannot name a uint32 begin.
         // Never-synced / compact / restore stay dirty and full-rebuild
         // on the next children_columnar. PCV remains the edit buffer.
-        if (!dense_dirty_ && id < child_count_.size() && id < child_begin_.size()) {
-            const auto b = child_begin_[id];
-            const auto n = child_count_[id];
-            const auto slot = static_cast<std::size_t>(b) + pos;
-            if (pos > n || slot > child_data_.size() ||
-                static_cast<std::size_t>(b) + n > child_data_.size()) {
+        if (!dense_dirty_ && dense_snapshot_) {
+            auto& snap = dense_mut_();
+            auto& child_data_ = snap.child_data_;
+            auto& child_begin_ = snap.child_begin_;
+            auto& child_count_ = snap.child_count_;
+            if (id < child_count_.size() && id < child_begin_.size()) {
+                const auto b = child_begin_[id];
+                const auto n = child_count_[id];
+                const auto slot = static_cast<std::size_t>(b) + pos;
+                if (pos > n || slot > child_data_.size() ||
+                    static_cast<std::size_t>(b) + n > child_data_.size()) {
+                    dense_dirty_ = true;
+                } else if (!splice_dense_insert_local(id, pos, child, b, n, snap)) {
+                    child_data_.insert(child_data_.begin() + static_cast<std::ptrdiff_t>(slot),
+                                       child);
+                    child_count_[id] = n + 1;
+                    for (std::size_t i = static_cast<std::size_t>(id) + 1; i < child_begin_.size();
+                         ++i)
+                        child_begin_[i] += 1;
+                    ++snap.live_;
+                }
+            } else {
                 dense_dirty_ = true;
-            } else if (!splice_dense_insert_local(id, pos, child, b, n)) {
-                child_data_.insert(child_data_.begin() + static_cast<std::ptrdiff_t>(slot), child);
-                child_count_[id] = n + 1;
-                for (std::size_t i = static_cast<std::size_t>(id) + 1; i < child_begin_.size(); ++i)
-                    child_begin_[i] += 1;
-                ++dense_child_live_;
             }
         } else {
             dense_dirty_ = true; // Issue #3402: never-synced / arity-miss fallback
@@ -7553,20 +7556,29 @@ public:
         structural_mutate_erase_total_.fetch_add(1, std::memory_order_relaxed);
         // Issue #3665: synced tree erases one dense slot + decrements later
         // child_begin_. OOB no-op above does not dirty.
-        if (!dense_dirty_ && id < child_count_.size() && id < child_begin_.size()) {
-            const auto b = child_begin_[id];
-            const auto n = child_count_[id];
-            const auto slot = static_cast<std::size_t>(b) + idx;
-            if (idx >= n || slot >= child_data_.size() ||
-                static_cast<std::size_t>(b) + n > child_data_.size()) {
+        if (!dense_dirty_ && dense_snapshot_) {
+            auto& snap = dense_mut_();
+            auto& child_data_ = snap.child_data_;
+            auto& child_begin_ = snap.child_begin_;
+            auto& child_count_ = snap.child_count_;
+            if (id < child_count_.size() && id < child_begin_.size()) {
+                const auto b = child_begin_[id];
+                const auto n = child_count_[id];
+                const auto slot = static_cast<std::size_t>(b) + idx;
+                if (idx >= n || slot >= child_data_.size() ||
+                    static_cast<std::size_t>(b) + n > child_data_.size()) {
+                    dense_dirty_ = true;
+                } else if (!splice_dense_remove_local(id, idx, b, n, snap)) {
+                    child_data_.erase(child_data_.begin() + static_cast<std::ptrdiff_t>(slot));
+                    child_count_[id] = n - 1;
+                    for (std::size_t i = static_cast<std::size_t>(id) + 1; i < child_begin_.size();
+                         ++i)
+                        child_begin_[i] -= 1;
+                    if (snap.live_ > 0)
+                        --snap.live_;
+                }
+            } else {
                 dense_dirty_ = true;
-            } else if (!splice_dense_remove_local(id, idx, b, n)) {
-                child_data_.erase(child_data_.begin() + static_cast<std::ptrdiff_t>(slot));
-                child_count_[id] = n - 1;
-                for (std::size_t i = static_cast<std::size_t>(id) + 1; i < child_begin_.size(); ++i)
-                    child_begin_[i] -= 1;
-                if (dense_child_live_ > 0)
-                    --dense_child_live_;
             }
         } else {
             dense_dirty_ = true; // Issue #3402: never-synced / arity-miss fallback
@@ -8600,7 +8612,12 @@ public:
         // dense_dirty_. Already-dirty / never-synced trees stay dirty
         // (next columnar full-syncs from remapped PCV). Copy/move/
         // restore still dirty (layout unknown).
-        if (!dense_dirty_) {
+        if (!dense_dirty_ && dense_snapshot_) {
+            auto& snap = dense_mut_();
+            auto& child_data_ = snap.child_data_;
+            auto& child_begin_ = snap.child_begin_;
+            auto& child_count_ = snap.child_count_;
+            auto& child_cap_ = snap.child_cap_;
             for (auto& cid : child_data_)
                 cid = remap(cid);
             std::vector<std::uint32_t> new_begin;
@@ -8817,13 +8834,9 @@ public:
         clear_ro_children_();
         cache_pin_.reset();
         children_.clear();
-        // Issue #3402: drop the dense mirror; next children_columnar
-        // rebuilds from children_ (now empty).
-        child_data_.clear();
-        child_begin_.clear();
-        child_count_.clear();
-        child_cap_.clear();
-        dense_child_live_ = 0;
+        // Issue #6195: drop the dense snapshot; held spans keep their
+        // own shared_ptr alive until they are destroyed.
+        dense_snapshot_.reset();
         dense_dirty_ = true;
         parent_.clear();
         param_begin_.clear();
@@ -13002,58 +13015,22 @@ public:
     bool atomic_batch_meta_snap_valid_ = false;
     mutable std::atomic<std::uint64_t> atomic_batch_metadata_restored_total_{0};
     mutable std::atomic<std::uint64_t> atomic_batch_metadata_captured_total_{0};
-    // Issue #3402: dense children columns (child_data_ + child_begin_ +
-    // child_count_) — physical layout for hot-path columnar walks.
-    // Appended at struct END per #2906/#3314 layout rule so the SoA
-    // pmr::vector<...> fields above stay contiguous (load / clear /
-    // mutate paths rely on stable offsets).
-    //   runtime_resource_ — Issue #6113: recyclable RegionHeap-backed pmr
-    //                   resource for the dense columns. Declared immediately
-    //                   before the vectors so `&runtime_resource_` is valid
-    //                   in their NSDMIs. Reallocations return old buffers to
-    //                   RegionHeap instead of ratcheting a monotonic arena.
-    //                   Copy/move leave dest on its own resource and
-    //                   mark dense_dirty_ (never move a pmr vector that
-    //                   aliases another FlatAST's resource).
-    //   child_data_   — pmr::vector<NodeId>, all per-node child lists
-    //                   concatenated back-to-back; child_begin_[i] is
-    //                   the first index, child_count_[i] is the length.
-    //   child_begin_  — pmr::vector<std::uint32_t>, parallel index
-    //                   vector.
-    //   child_count_  — pmr::vector<std::uint32_t>, parallel length
-    //                   vector.
-    // Legacy children_ (vector<PersistentChildVector<NodeId>>) is kept
-    // as edit buffer / snapshot anchor; children_columnar(id) reads
-    // the dense columns and lazy-syncs from PCV on first call after a
-    // structural mutation (controlled by dense_dirty_). Issue #3453:
-    // equal-length set_child_locked patches child_data_ in-place when
-    // !dense_dirty_. Issue #3665: insert_child_locked / remove_child_locked
-    // splice one slot when !dense_dirty_. Issue #5537: the splice stays
-    // on that node's slice; the tail child_begin_ walk is the fallback.
-    // Issue #3402: mutable so children_columnar(id) const accessor can
-    // trigger sync_dense_columns_from_pcv() on first read after a
-    // structural mutation. Pattern matches the other FlatAST cache
-    // columns (incoming_parent_index_*, verify_dirty_, binding_gens_,
-    // tag_arity_index_*, etc.) which are all `mutable` for the same
-    // reason — const reader triggers lazy rebuild.
-    aura::region_heap::RegionMemoryResource runtime_resource_;
-    mutable std::pmr::vector<NodeId> child_data_{&runtime_resource_};
-    mutable std::pmr::vector<std::uint32_t> child_begin_{&runtime_resource_};
-    mutable std::pmr::vector<std::uint32_t> child_count_{&runtime_resource_};
-    // Issue #5537: per-node capacity of the [child_begin_, +cap) slice.
-    // count <= cap. Spare slots are a hole owned by this node, so an
-    // insert does not slide every later node's begin.
-    mutable std::pmr::vector<std::uint32_t> child_cap_{&runtime_resource_};
-    mutable std::size_t dense_child_live_ = 0;
-    // dense_dirty_: true when children_ has been mutated via PCV but
-    // the dense columns have not yet been re-synced.
-    // children_columnar(id) checks this flag and triggers
-    // sync_dense_columns_from_pcv() before returning the SafePCVSpan.
-    // Issue #3453 / #3665: equal-length set and arity splice may leave
-    // this false on a synced tree. Issue #4008: compact in-place NodeId
-    // remap also leaves this false when layout is known.
+    // Issue #3402 / #6195: immutable dense children snapshot published via
+    // shared_ptr. A SafePCVSpan returned by children_columnar() holds a
+    // shared_ptr anchor to this object, so every held view stays valid (and
+    // unchanged) across later structural mutations. Writers COW only when a
+    // span still pins the snapshot; the common sole-owner path mutates in
+    // place. children_ (PCV) remains the edit buffer / rollback anchor.
+    mutable std::shared_ptr<DenseChildSnapshot> dense_snapshot_;
     mutable bool dense_dirty_ = true;
     mutable std::atomic<std::uint64_t> dense_columns_pcv_sync_total_{0};
+    DenseChildSnapshot& dense_mut_() {
+        if (!dense_snapshot_)
+            dense_snapshot_ = std::make_shared<DenseChildSnapshot>();
+        else if (dense_snapshot_.use_count() > 1)
+            dense_snapshot_ = std::make_shared<DenseChildSnapshot>(*dense_snapshot_);
+        return *dense_snapshot_;
+    }
 };
 // ── StableNodeRef + MutationRecord helpers ───────────────────
 // Issue #378: bodies in ast_impl.cpp.

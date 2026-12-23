@@ -43,7 +43,8 @@ def main() -> int:
     l3402 = _read("scripts/coverage_dense_children_columns.py")
 
     set_idx = ast.find("void set_child_locked(")
-    swin = ast[set_idx : set_idx + 3600] if set_idx >= 0 else ""
+    set_end = ast.find("void insert_child_locked(", set_idx)
+    swin = ast[set_idx:set_end] if set_idx >= 0 and set_end > set_idx else ""
     must("Issue #3453", "AC1 cite", swin)
     must("!dense_dirty_", "AC1 in-place gate", swin)
     must("child_data_[", "AC1 slot write", swin)
@@ -56,8 +57,9 @@ def main() -> int:
 
     ins = ast.find("void insert_child_locked(")
     rem = ast.find("void remove_child_locked(")
-    iwin = ast[ins : ins + 2800] if ins >= 0 else ""
-    rwin = ast[rem : rem + 2200] if rem >= 0 else ""
+    pub = ast.find("void set_child(NodeId", rem if rem >= 0 else 0)
+    iwin = ast[ins:rem] if ins >= 0 and rem > ins else ""
+    rwin = ast[rem:pub] if rem >= 0 and pub > rem else ""
     must("!dense_dirty_", "AC2 insert splice gate", iwin)
     must("child_data_.insert", "AC2 insert splice", iwin)
     must("dense_dirty_ = true", "AC2 insert fallback dirty", iwin)
@@ -66,7 +68,7 @@ def main() -> int:
     must("dense_dirty_ = true", "AC2 remove fallback dirty", rwin)
     must("ac3665_insert_remove_dense_splice", "AC2 #3665 test", t)
 
-    must("Issue #3402: dest keeps its own runtime_resource_", "AC3 copy/move", ast)
+    must("Issue #6195: dense snapshot belongs to the source FlatAST", "AC3 copy/move", ast)
     must("kCompactDenseRemapIssue = 4008", "AC3 compact stamp", ast)
     must("Issue #4008", "AC3 compact in-place remap", ast)
     must("Issue #3402: PCV snapshot is the source of truth", "AC3 restore", ast)

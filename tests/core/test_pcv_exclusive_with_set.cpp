@@ -1024,7 +1024,8 @@ static void ac3829_3_pcv_path_unchanged() {
     CHECK(pcv.use_count() > 0, "3829 AC3: PCV keep still held");
     auto col = flat.children_columnar(root);
     CHECK(col.has_fingerprint(), "3829 AC3: columnar also fingerprinted");
-    CHECK(col.use_count() == 0, "3829 AC3: dense keep empty (FlatAST-owned)");
+    CHECK(col.has_storage_pin() && col.use_count() > 0,
+          "6195 AC3: dense span pins its immutable DenseChildSnapshot");
     const auto extra = flat.add_literal(9);
     flat.insert_child(root, 0, extra);
     CHECK(pcv.is_stale(static_cast<std::uint64_t>(flat.generation()), flat.wrap_epoch(),

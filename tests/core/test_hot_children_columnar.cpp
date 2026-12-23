@@ -11,11 +11,13 @@
 #include "test_harness.hpp"
 #include "core/persistent_child_vector.hh"
 
+#include <atomic>
 #include <cstdint>
 #include <fstream>
 #include <print>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 import std;
@@ -151,6 +153,51 @@ static void ac4_source_cite() {
           "AC4: query re-exports walk_children_hot");
 }
 
+static void ac6_dense_snapshot_pin() {
+    std::println("\n--- #6195 AC6: dense children_columnar snapshot pin ---");
+    FlatAST flat;
+    const auto a = flat.add_literal(1);
+    const auto b = flat.add_literal(2);
+    const auto c = flat.add_literal(3);
+    NodeId kids[] = {a, b};
+    const auto root = flat.add_begin(std::span<const NodeId>(kids, 2));
+    auto pinned = flat.children_columnar(root);
+    CHECK(pinned.has_storage_pin(), "AC6: dense span holds snapshot pin");
+    CHECK(!pinned.empty() && pinned[0] == a && pinned[1] == b, "AC6: dense span sees initial kids");
+    // Pinned span keeps old snapshot after equal-length set (COW clone).
+    flat.set_child(root, 0, c);
+    CHECK(pinned[0] == a && pinned[1] == b, "AC6: held span keeps old snapshot across set_child");
+    auto fresh = flat.children_columnar(root);
+    CHECK(fresh.has_storage_pin() && fresh[0] == c && fresh[1] == b,
+          "AC6: fresh span sees post-mutation snapshot");
+    // Concurrent readers/writer with pinned spans across inserts/removes.
+    std::atomic<bool> stop{false};
+    std::atomic<int> bad{0};
+    std::vector<std::thread> readers;
+    for (int t = 0; t < 4; ++t) {
+        readers.emplace_back([&]() {
+            while (!stop.load(std::memory_order_acquire)) {
+                auto v = flat.children_columnar(root);
+                if (!v.empty() && !v.has_storage_pin())
+                    bad.fetch_add(1, std::memory_order_relaxed);
+                for (const auto id : v.span()) {
+                    if (id != a && id != b && id != c && id != aura::ast::NULL_NODE)
+                        bad.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+        });
+    }
+    for (int i = 0; i < 200; ++i) {
+        flat.set_child(root, 0, (i & 1) ? a : c);
+        flat.insert_child(root, 0, b);
+        flat.remove_child(root, 0);
+    }
+    stop.store(true, std::memory_order_release);
+    for (auto& th : readers)
+        th.join();
+    CHECK(bad.load() == 0, "AC6: concurrent children_columnar pinned spans stay valid");
+}
+
 // ── AC5: mutation/query stress smoke ──
 static void ac5_walk_smoke() {
     std::println("\n--- #2614 AC5: multi-round walk smoke (no regression) ---");
@@ -184,6 +231,7 @@ int run_test_hot_children_columnar() {
     ac3_zero_runtime();
     ac4_source_cite();
     ac5_walk_smoke();
+    ac6_dense_snapshot_pin();
     std::println("\n=== #2614: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

@@ -82,13 +82,14 @@ def main() -> int:
     must("3665 AC2: remove on synced tree leaves dense_dirty_ false", "AC2 runtime", t)
 
     set_idx = ast.find("void set_child_locked(")
-    swin = ast[set_idx : set_idx + 3600] if set_idx >= 0 else ""
+    set_end = ast.find("void insert_child_locked(", set_idx)
+    swin = ast[set_idx:set_end] if set_idx >= 0 and set_end > set_idx else ""
     must("!dense_dirty_", "AC3 #3453 gate", swin)
     must("child_data_[", "AC3 #3453 slot write", swin)
     must("kCompactDenseRemapIssue = 4008", "AC3 compact stamp", ast)
     must("Issue #4008", "AC3 compact in-place remap", ast)
     must("Issue #3402: PCV snapshot is the source of truth", "AC3 restore", ast)
-    must("Issue #3402: dest keeps its own runtime_resource_", "AC3 copy/move", ast)
+    must("Issue #6195: dense snapshot belongs to the source FlatAST", "AC3 copy/move", ast)
     if "dense_dirty_ = true; // Issue #3402: compact remaps NodeIds" in ast:
         fails.append("AC3: compact still unconditionally dirties dense columns")
     must("3665 AC3: #3453 equal-length set still in-place", "AC3 test", t)

@@ -18,6 +18,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <print>
 #include <string>
 #include <thread>
@@ -274,6 +275,41 @@ int main() {
               "#6073 lock-free StringPool::resolve() stayed exact across concurrent buffer growth");
     }
 
+    // AC7 (#6195): entries cross 64KiB chunk boundaries; lock-free resolve exact.
+    {
+        std::println("\n--- AC7 (#6195): chunk-boundary resolve + readonly materialize ---");
+        StringPool big;
+        std::vector<std::pair<aura::ast::SymId, std::string>> saved;
+        for (int i = 0; i < 300; ++i) {
+            std::string s =
+                std::to_string(i) + ":" + std::string(480, static_cast<char>('a' + (i % 26)));
+            saved.emplace_back(big.intern(s), s);
+        }
+        bool exact = true;
+        for (const auto& [id, text] : saved) {
+            if (big.resolve(id) != text)
+                exact = false;
+        }
+        CHECK(exact, "AC7: paged arena resolves >64KiB intern set exactly");
+        // Read-only bind + first write materialization preserves SymIds.
+        const auto raw = std::make_shared<const std::vector<char>>(big.raw_buf_view());
+        StringPool mapped;
+        CHECK(mapped.empty_for_readonly_bind(), "AC7: fresh pool accepts readonly bind");
+        CHECK(mapped.bind_readonly_buf(raw->data(), raw->size(), raw),
+              "AC7: readonly bind success");
+        bool ro_exact = true;
+        for (const auto& [id, text] : saved) {
+            if (mapped.resolve(id) != text)
+                ro_exact = false;
+        }
+        CHECK(ro_exact, "AC7: readonly mmap view resolves all SymIds");
+        const auto fresh = mapped.intern("post-materialize-new-symbol");
+        CHECK(fresh != aura::ast::INVALID_SYM, "AC7: first intern materializes readonly view");
+        CHECK(mapped.resolve(saved.front().first) == saved.front().second,
+              "AC7: old SymId survives materialization");
+        CHECK(mapped.resolve(fresh) == "post-materialize-new-symbol",
+              "AC7: new symbol resolves after materialization");
+    }
     std::println("\n=== Results: passed ===");
 
     return 0;

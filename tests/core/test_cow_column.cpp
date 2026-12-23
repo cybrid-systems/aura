@@ -10,7 +10,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <memory>
 #include <memory_resource>
+#include <string>
 #include <numeric>
 #include <random>
 #include <thread>
@@ -282,6 +284,70 @@ static void paged_atomic_concurrent_append_and_read() {
           "materialized tail appended");
 }
 
+static void paged_string_arena_basics() {
+    std::puts("--- PagedStringArena cross-chunk + readonly + reset ---");
+    CountingResource res;
+    aura::ast::PagedStringArena arena(&res);
+    std::vector<std::uint32_t> ids;
+    std::vector<std::string> values;
+    for (int i = 0; i < 522; ++i) {
+        std::string s =
+            std::to_string(i) + ":" + std::string(980, static_cast<char>('a' + (i % 26)));
+        ids.push_back(arena.append_entry(s));
+        values.push_back(std::move(s));
+    }
+    CHECK(ids.front() != arena.kInvalidOffset, "arena append returns valid id");
+    bool all_exact = true;
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (arena.entry(ids[i]) != values[i])
+            all_exact = false;
+    }
+    CHECK(all_exact, "arena resolves entries across 64KiB chunks");
+
+    // Read-only external bind uses zero-copy view; first append materializes.
+    const std::vector<char> raw = arena.raw_bytes();
+    auto pin = std::make_shared<const std::vector<char>>(raw);
+    CountingResource ro_res;
+    aura::ast::PagedStringArena ro(&ro_res);
+    ro.bind_readonly(pin->data(), pin->size(), pin);
+    CHECK(ro.is_readonly(), "arena readonly bind publishes immutable view");
+    CHECK(ro.entry(ids.back()) == values.back(), "readonly view resolves mmap entries");
+    CHECK(ro.append_entry("rejected-while-readonly") == aura::ast::PagedStringArena::kInvalidOffset,
+          "readonly generation rejects direct append");
+    ro.materialize_readonly();
+    CHECK(!ro.is_readonly(), "materialize_readonly publishes owned generation");
+    CHECK(ro.entry(ids.back()) == values.back(), "materialized view preserves old SymIds");
+    const auto new_id = ro.append_entry("materialized-new-entry");
+    CHECK(ro.entry(new_id) == "materialized-new-entry", "append works after materialization");
+
+    // Reset retains old chunks so previously-returned string_views stay valid.
+    const auto old_view = arena.entry(ids[10]);
+    const std::string old_copy(old_view);
+    arena.reset();
+    CHECK(old_view == old_copy, "reset retains old chunks for live string_views");
+    const auto fresh = arena.append_entry("fresh-after-reset");
+    CHECK(arena.entry(fresh) == "fresh-after-reset", "reset starts a fresh generation");
+}
+
+static void paged_string_arena_memory_reduction() {
+    std::puts("--- PagedStringArena memory vs buf+snapshot ---");
+    CountingResource res;
+    aura::ast::PagedStringArena arena(&res);
+    for (int i = 0; i < 560; ++i) {
+        std::string s =
+            std::to_string(i) + ":" + std::string(980, static_cast<char>('A' + (i % 26)));
+        (void)arena.append_entry(s);
+    }
+    const std::size_t pub = arena.size();
+    std::size_t pow2 = 64;
+    while (pow2 < pub)
+        pow2 *= 2;
+    const std::size_t old_bytes = pow2 * 2; // buf_ + resolve_snap_ current copy
+    const std::size_t new_bytes = res.live_bytes();
+    CHECK(new_bytes * 100 <= old_bytes * 50,
+          "PagedStringArena single copy is at least 50% smaller than buf+snapshot");
+}
+
 static void paged_atomic_memory_reduction() {
     std::puts("--- AtomicPagedColumn memory reduction vs deque mirror ---");
     constexpr std::uint32_t kN = 100000;
@@ -316,6 +382,8 @@ int main() {
     paged_atomic_column_basics();
     paged_atomic_concurrent_append_and_read();
     paged_atomic_memory_reduction();
+    paged_string_arena_basics();
+    paged_string_arena_memory_reduction();
     if (g_fail) {
         std::fprintf(stderr, "test_cow_column: %d failure(s)\n", g_fail);
         return 1;
