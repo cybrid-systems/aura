@@ -3,6 +3,7 @@
 #include "test_harness.hpp"
 #include "core/gc_hooks.h"
 #include "compiler/observability_metrics.h"
+#include "compiler/runtime_shared.h"
 
 #include <atomic>
 #include <cstdint>
@@ -203,6 +204,30 @@ int main() {
 
         // Cleanup.
         ev.end_gc_safepoint();
+    }
+
+    // ── Issue #6198: ScopedSafepoint exit drains retired hash tables ──
+    {
+        for (int i = 0; i < 10000; ++i) {
+            auto* table = FlatHashTable::create(16);
+            if (table == nullptr)
+                break;
+            table->size = 1;
+            aura_retire_hash_table(table);
+        }
+        CHECK(aura_retired_hash_table_count() > 0, "6198: retired hash blocks accumulated");
+        {
+            aura::gc_hooks::ScopedSafepoint sp;
+        }
+        CHECK(aura_retired_hash_table_count() == 0,
+              "6198: ScopedSafepoint exit drained retired hash blocks");
+        // RSS remains bounded after 10k table retirement/drain cycles.
+        std::ifstream statm("/proc/self/statm");
+        long long rss_pages = 0;
+        if (statm >> rss_pages) {
+            const long long rss_bytes = rss_pages * 4096LL;
+            CHECK(rss_bytes < (512LL << 20), "6198: RSS bounded after 10k hash drain cycles");
+        }
     }
 
     // ── Documentation present ──

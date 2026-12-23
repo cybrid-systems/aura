@@ -271,13 +271,16 @@ public:
     void assign(std::string_view s) {
         if (std::string* p = long_.load(std::memory_order_acquire)) {
             if (s.size() <= kInlineBytes) {
-                // s may name the long object itself: copy before deleting.
+                // s may name the long object itself: copy before detaching.
                 char tmp[kInlineBytes + 1];
                 std::memcpy(&tmp[0], s.data(), s.size());
                 tmp[s.size()] = '\0';
-                delete p;
-                long_.store(nullptr, std::memory_order_release);
+                {
+                    const std::unique_ptr<std::string> old(
+                        long_.exchange(nullptr, std::memory_order_acq_rel));
+                }
                 copy_inline(std::string_view(&tmp[0], s.size()));
+                contract_assert(long_.load(std::memory_order_relaxed) == nullptr);
                 return;
             }
             p->assign(s.data(), s.size());
@@ -295,8 +298,16 @@ public:
     void assign(const char* s) { assign(std::string_view(s == nullptr ? "" : s)); }
     void assign(std::string&& s) {
         if (s.size() <= kInlineBytes) {
+            // Issue #6198: detach any prior long allocation with exchange
+            // before reusing the inline storage; otherwise the old pointer
+            // leaks and readers can observe a mismatched long/inline slot.
+            {
+                const std::unique_ptr<std::string> old(
+                    long_.exchange(nullptr, std::memory_order_acq_rel));
+            }
             copy_inline(std::string_view(s));
             s.clear();
+            contract_assert(long_.load(std::memory_order_relaxed) == nullptr);
             return;
         }
         if (std::string* p = long_.load(std::memory_order_acquire)) {
@@ -327,12 +338,15 @@ public:
     // value swaps into the slot's own std::string).
     bool assign_exchange(std::string& s) {
         if (s.size() <= kInlineBytes) {
-            if (std::string* p = long_.load(std::memory_order_acquire)) {
-                delete p;
-                long_.store(nullptr, std::memory_order_release);
+            // Issue #6198: publish nullptr first (exchange acq_rel), then
+            // delete the detached string — no delete-before-store UAF window.
+            {
+                const std::unique_ptr<std::string> old(
+                    long_.exchange(nullptr, std::memory_order_acq_rel));
             }
             copy_inline(std::string_view(s));
             s.clear();
+            contract_assert(long_.load(std::memory_order_relaxed) == nullptr);
             return true;
         }
         if (std::string* p = long_.load(std::memory_order_acquire)) {

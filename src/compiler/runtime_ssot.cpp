@@ -17,6 +17,7 @@
 #include "core/region_heap.hh"
 #include "core/cpp26_contract_stats.h"
 #include "core/runtime_config.hh"
+#include "core/gc_hooks.h" // Issue #6198: safepoint-exit retired-hash hook
 #include <contracts>
 #include "runtime_shared.h"
 #include "gc_card_table.hh"
@@ -2146,7 +2147,8 @@ extern "C" void aura_retire_hash_table(FlatHashTable* table) {
     g_retired_hash_blocks.push_back(table);
 }
 
-extern "C" std::size_t aura_drain_retired_hash_tables() {
+namespace {
+std::size_t drain_retired_hash_tables_impl() noexcept {
     std::vector<FlatHashTable*> retired;
     {
         std::scoped_lock<std::mutex> lock(g_retired_hash_mtx);
@@ -2156,11 +2158,26 @@ extern "C" std::size_t aura_drain_retired_hash_tables() {
         FlatHashTable::destroy(table);
     return retired.size();
 }
+} // namespace
+
+extern "C" std::size_t aura_drain_retired_hash_tables() {
+    return drain_retired_hash_tables_impl();
+}
 
 extern "C" std::size_t aura_retired_hash_table_count() {
     std::scoped_lock<std::mutex> lock(g_retired_hash_mtx);
     return g_retired_hash_blocks.size();
 }
+namespace {
+struct RetiredHashSafepointHookInit {
+    RetiredHashSafepointHookInit() noexcept {
+        // Internal linkage: never interposed by the fiber-only weak symbol.
+        aura::gc_hooks::g_safepoint_exit_hook.store(&drain_retired_hash_tables_impl,
+                                                    std::memory_order_release);
+    }
+};
+RetiredHashSafepointHookInit g_retired_hash_safepoint_hook_init;
+} // namespace
 
 extern "C" std::uint64_t aura_pair_capacity_exhausted_total() {
     return g_pair_capacity_exhausted.load(std::memory_order_relaxed);

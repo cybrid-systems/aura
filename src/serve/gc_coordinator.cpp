@@ -7,14 +7,6 @@
 #include "observability/aura_probes.hh" // Issue #5409: USDT gc probes
 
 import std;
-extern "C" std::size_t aura_drain_retired_hash_tables();
-// Issue #5519 follow-up: fiber-only embed targets link libaura_fiber_rt.a
-// without the compiler runtime's strong definition. Absent that runtime
-// there is no retired-hash registry to drain, so the weak fallback is a
-// no-op instead of an undefined symbol.
-extern "C" __attribute__((weak)) std::size_t aura_drain_retired_hash_tables() {
-    return 0;
-}
 
 namespace aura::serve {
 
@@ -197,11 +189,8 @@ bool GCCollector::collect() {
     std::uint64_t trace_root_total = 0;
     {
         aura::gc_hooks::ScopedSafepoint safepoint_active_guard;
-        // Issue #5519: the old blocks of a grown hash table are retired, not
-        // freed, because a reader may still hold the pointer outside its
-        // read lock. Every fiber is stopped here, so the retired list can be
-        // drained safely.
-        (void)aura_drain_retired_hash_tables();
+        // Issue #6198: retired hash tables are drained deterministically by
+        // the ScopedSafepoint exit hook while every fiber is stopped.
 
         // ── Phase 2: Collect roots from all registered sources ──
         const std::uint64_t trace_roots_start_us = aura::gc_trace::now_steady_us();

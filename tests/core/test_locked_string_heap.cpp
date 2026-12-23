@@ -56,6 +56,7 @@ namespace {
 using aura::compiler::CompilerService;
 using aura::compiler::LockedStringHeap;
 using aura::compiler::StringPoolView;
+using aura::compiler::StringSlot;
 using aura::compiler::types::as_string_idx;
 using aura::compiler::types::EvalValue;
 using aura::compiler::types::is_string;
@@ -611,6 +612,30 @@ void ac10_bulk_mint_serial() {
           "6006: appended bulk tail advances mint_serial and survives the stale sweep");
 }
 
+// Issue #6198: StringSlot long->inline transitions detach via exchange before
+// delete, and assign(std::string&&) releases prior long storage.
+void ac11_slot_release_order() {
+    std::println("\n--- AC11: #6198 StringSlot long->inline release ---");
+    StringSlot slot;
+    const std::string long_a(96, 'a');
+    slot.assign(long_a);
+    CHECK(slot.is_long() && slot.view() == long_a, "6198: long value installed");
+    slot.assign(std::string_view("short-inline"));
+    CHECK(!slot.is_long() && slot.view() == "short-inline",
+          "6198: assign(string_view) drops long pointer before inline copy");
+    slot.assign(std::string(96, 'b'));
+    CHECK(slot.is_long(), "6198: second long value installed");
+    std::string short_src = "mv-inline";
+    CHECK(slot.assign_exchange(short_src), "6198: assign_exchange inline succeeds");
+    CHECK(!slot.is_long() && slot.view() == "mv-inline" && short_src.empty(),
+          "6198: assign_exchange detaches long pointer via exchange");
+    slot.assign(std::string(96, 'c'));
+    CHECK(slot.is_long(), "6198: third long value installed");
+    slot.assign(std::string(4, 'd'));
+    CHECK(!slot.is_long() && slot.view() == "dddd",
+          "6198: assign(std::string&&) releases prior long storage");
+}
+
 } // namespace
 
 int main() {
@@ -624,6 +649,7 @@ int main() {
     ac8_inline_slots();
     ac9_bulk_views();
     ac10_bulk_mint_serial();
+    ac11_slot_release_order();
     std::println("\n=== test_locked_string_heap: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed == 0 ? 0 : 1;
 }

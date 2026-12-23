@@ -104,6 +104,11 @@ inline bool safepoint_registered() noexcept {
 // still serializes AST writes; see docs/development/safepoint-mutation.md).
 inline std::atomic<bool> g_arena_safepoint_active{false};
 
+// Issue #6198: process-wide exit hook registered by runtime_ssot.cpp so the
+// safepoint layer stays compiler-independent (null in core-only embeds).
+using SafepointExitHook = std::size_t (*)();
+inline std::atomic<SafepointExitHook> g_safepoint_exit_hook{nullptr};
+
 [[nodiscard]] inline bool in_gc_safepoint() noexcept {
     return g_arena_safepoint_active.load(std::memory_order_acquire);
 }
@@ -125,6 +130,12 @@ public:
     ~ScopedSafepoint() noexcept {
         t_gc_safepoint_owner = prev_owner_;
         g_arena_safepoint_active.store(prev_, std::memory_order_release);
+        // Issue #6198: outermost safepoint exit deterministically drains the
+        // retired FlatHashTable graveyard while all mutators are stopped.
+        if (!prev_) {
+            if (auto hook = g_safepoint_exit_hook.load(std::memory_order_acquire))
+                (void)hook();
+        }
     }
     ScopedSafepoint(const ScopedSafepoint&) = delete;
     ScopedSafepoint& operator=(const ScopedSafepoint&) = delete;

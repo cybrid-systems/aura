@@ -2298,22 +2298,8 @@ public:
         ro_children_.store(nullptr, std::memory_order_release);
     }
     // Issue #2959 fix: graveyard for children_ buffers swapped out by
-    // restore_children_locked. Lock-free get() readers copy PCV handles
-    // out of the buffer without holding any lock (seqlock fast path);
-    // destroying the swapped-out buffer (and its PCV handles → Storage
-    // refcount drops) mid-copy raced those refcount ops — the deferred
-    // heap corruption behind the wandering test_flatast_atomic_lock_batch
-    // faces (rc=134/139 crash sites, #2443 AC1 dense-hits==0,
-    // #2439-family AC3 restores==0). Retired buffers stay alive until
-    // ~FlatAST, when the class lifetime contract (#2454) guarantees no
-    // readers remain. Carried by the move ctor/assign; copies start
-    // graveyard-empty (readers of the original are not readers of the
-    // copy).
-    std::vector<std::vector<PersistentChildVector<NodeId>>> children_retired_;
-    // Graveyard cap: the oldest retiree is destroyed only under a SoA
-    // exclusive section, orders of magnitude after any reader that
-    // sampled it can still be mid-assemble.
-    static constexpr std::size_t kChildrenRetiredCap = 32;
+    // Issue #6198: children_ uses address-stable pages; no retired-buffer
+    // graveyard (and no magic cap) is needed or retained.
     // Issue #5477 follow-up: active workspace-body readers. A tree-walker
     // body that is executing a workspace define registers here for the
     // life of its eval_flat_body frame. While any reader is live the flat
@@ -4211,7 +4197,6 @@ public:
         , cache_pin_(std::move(other.cache_pin_))
         , ro_children_(other.ro_children_.exchange(nullptr, std::memory_order_relaxed))
         , ro_children_owned_(std::move(other.ro_children_owned_))
-        , children_retired_(std::move(other.children_retired_))
         , parent_(std::move(other.parent_))
         , incoming_parent_edges_(std::move(other.incoming_parent_edges_))
         , incoming_parent_index_dirty_(
@@ -4347,7 +4332,6 @@ public:
             ro_children_.store(other.ro_children_.exchange(nullptr, std::memory_order_relaxed),
                                std::memory_order_release);
             ro_children_owned_ = std::move(other.ro_children_owned_);
-            children_retired_ = std::move(other.children_retired_);
             parent_ = std::move(other.parent_);
             incoming_parent_edges_ = std::move(other.incoming_parent_edges_);
             // Issue #4792: version cells travel with the content.
@@ -4690,7 +4674,6 @@ public:
         // content; the cache is derived state, so start it empty.
         let_bind_cells_.assign(size(), 0);
         bump_let_bind_ticket();
-        children_retired_.clear();
         // Issue #6195: the dense snapshot is derived state; the next
         // children_columnar rebuilds a fresh immutable snapshot.
         dense_snapshot_.reset();
