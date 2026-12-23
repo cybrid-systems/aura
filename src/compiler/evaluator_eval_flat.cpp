@@ -5652,7 +5652,7 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
         aura::ast::FlatAST::enter_body_reader();
         apply_ws_reader.on = true;
         if (cl_copy.workspace_epoch != Closure::kNoWorkspaceEpoch) {
-            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
             if (cl_copy.workspace_epoch != live_ws_epoch) {
                 const bool same_executor = workspace_mutation_writer_.load(
                                                std::memory_order_acquire) == workspace_eval_token();
@@ -5701,7 +5701,7 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
                                 if (it != cmap.end() && it->second.lifetime_valid_for_views()) {
                                     const auto& fresh_cl = it->second;
                                     const auto live_epoch =
-                                        workspace_mutation_epoch_.load(std::memory_order_acquire);
+                                        workspace_mutation_epoch_.load(std::memory_order_seq_cst);
                                     fresh_ok =
                                         fresh_cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
                                         fresh_cl.flat != workspace_flat_ ||
@@ -11864,7 +11864,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
                                 aura::ast::FlatAST::enter_body_reader();
                                 ws_hold.on = true;
                                 const auto live_ws_epoch =
-                                    workspace_mutation_epoch_.load(std::memory_order_acquire);
+                                    workspace_mutation_epoch_.load(std::memory_order_seq_cst);
                                 if (cl_ref.workspace_epoch != live_ws_epoch) {
                                     const bool same_executor =
                                         workspace_mutation_writer_.load(
@@ -12256,7 +12256,7 @@ std::optional<EvalResult> Evaluator::try_eval_flat_hot(aura::ast::FlatAST& flat,
             !any_active_mutation_boundary() && !eval_current_holds_shared_pin()) {
             aura::ast::FlatAST::enter_body_reader();
             ws_hold.on = true;
-            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
             if (cl_ref.workspace_epoch != live_ws_epoch) {
                 const bool same_executor = workspace_mutation_writer_.load(
                                                std::memory_order_acquire) == workspace_eval_token();
@@ -15675,7 +15675,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                 cur.ws_reader_flat = cl.flat;
                 just_registered = true;
             }
-            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+            const auto live_ws_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
             if (just_registered && cl.workspace_epoch != live_ws_epoch) {
                 const bool same_executor = workspace_mutation_writer_.load(
                                                std::memory_order_acquire) == workspace_eval_token();
@@ -15723,7 +15723,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                                 if (it != cmap.end() && it->second.lifetime_valid_for_views()) {
                                     const auto& fresh_cl = it->second;
                                     const auto live_epoch =
-                                        workspace_mutation_epoch_.load(std::memory_order_acquire);
+                                        workspace_mutation_epoch_.load(std::memory_order_seq_cst);
                                     const bool same_executor =
                                         workspace_mutation_writer_.load(
                                             std::memory_order_acquire) == workspace_eval_token();
@@ -19415,7 +19415,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_begin_letrec(
                         cl.flat != workspace_flat_ ||
                         cl.workspace_epoch == Closure::kNoWorkspaceEpoch ||
                         cl.workspace_epoch ==
-                            workspace_mutation_epoch_.load(std::memory_order_acquire);
+                            workspace_mutation_epoch_.load(std::memory_order_seq_cst);
                     reuse = cl.flat == f && cl.body_id == want_body &&
                             cl.lifetime_valid_for_views() && !cl.must_deopt_before_next_call &&
                             cl.linear_state == 0 && ws_epoch_fresh;
@@ -21534,7 +21534,7 @@ void Evaluator::rebind_workspace_defines_after_rollback() noexcept {
 void Evaluator::restamp_top_workspace_closures_current_epoch() noexcept {
     if (!workspace_flat_)
         return;
-    const auto live_epoch = workspace_mutation_epoch_.load(std::memory_order_acquire);
+    const auto live_epoch = workspace_mutation_epoch_.load(std::memory_order_seq_cst);
     for (const auto& kv : top_env().bindings_with_names()) {
         types::EvalValue v = kv.second;
         if (types::is_cell(v)) {

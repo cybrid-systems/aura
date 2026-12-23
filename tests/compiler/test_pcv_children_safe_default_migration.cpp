@@ -55,8 +55,9 @@ static void ac1_source() {
     auto pcv = read_file("src/core/persistent_child_vector.hh");
     auto q = aura::test::aura_query_prims_source();
     CHECK(!ast.empty() && ast.find("#2036") != std::string::npos, "ast.ixx #2036");
-    CHECK(ast.find("std::vector<PersistentChildVector<NodeId>> children_") != std::string::npos,
-          "children_ PCV-backed");
+    CHECK(ast.find("PagedTrackedColumn<PersistentChildVector<NodeId>> children_") !=
+              std::string::npos,
+          "children_ PCV-backed paged column");
     CHECK(ast.find("children_default") != std::string::npos, "children_default API");
     CHECK(ast.find("children_stable_safe_default_total_") != std::string::npos,
           "safe-default metric");
@@ -214,8 +215,9 @@ static void ac6_no_pmr_children() {
           "no nested pmr children_");
     CHECK(ast.find("std::pmr::vector<NodeId> children_") == std::string::npos,
           "no pmr vector<NodeId> children_");
-    CHECK(ast.find("std::vector<PersistentChildVector<NodeId>> children_") != std::string::npos,
-          "PCV vector children_ present");
+    CHECK(ast.find("PagedTrackedColumn<PersistentChildVector<NodeId>> children_") !=
+              std::string::npos,
+          "PCV paged column children_ present");
 }
 
 // ── Issue #2862: query:children-stable full safety contract

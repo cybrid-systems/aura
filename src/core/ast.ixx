@@ -30,6 +30,7 @@ module;
 #include "core/persistent_child_vector.hh"
 #include "core/atomic_column.hh" // Issue #5476: atomically readable node metadata
 #include "core/cow_column.hh"    // Issue #4772: chunk-tracked COW columns
+#include "core/paged_column.hh"  // concurrent-reader-safe paged SoA columns
 #include "core/cpp26_contract_stats.h"
 #include "core/published_snapshot.hh"   // Issue #6136: PublishedSnapshot & GenerationalHandle
 #include "core/provenance_tracker.hh"   // #2125: maybe_stamp_stable_ref_isolation_tenant
@@ -2224,15 +2225,6 @@ public:
         // section.
         if (ro_child_node_count_ > 0)
             materialize_ro_children_();
-        if (children_.size() == children_.capacity()) {
-            std::vector<PersistentChildVector<NodeId>> children_grown;
-            children_grown.reserve(children_.capacity() * 2 + 4);
-            children_grown.insert(children_grown.end(), children_.begin(), children_.end());
-            children_.swap(children_grown);
-            children_retired_.push_back(std::move(children_grown));
-            if (children_retired_.size() > kChildrenRetiredCap && body_reader_count() == 0)
-                children_retired_.erase(children_retired_.begin());
-        }
         if (id < children_.size())
             children_[id] = PersistentChildVector<NodeId>{};
         else
@@ -2357,9 +2349,9 @@ public:
     // column access takes flatast_mutex_. Do not assume lock-free
     // concurrent add_node vs tag_[id] (reallocation race).
     cow::AtomicTrackedColumn<NodeTag> tag_;
-    cow::TrackedColumn<std::int64_t> int_val_;
-    cow::TrackedColumn<double> float_val_;
-    cow::TrackedColumn<SymId> sym_id_;
+    cow::PagedTrackedColumn<std::int64_t> int_val_;
+    cow::PagedTrackedColumn<double> float_val_;
+    cow::PagedTrackedColumn<SymId> sym_id_;
     // Issue #220/#221/#2036: per-node children — fully PCV-backed.
     // Each node has its own PersistentChildVector<NodeId> (COW /
     // immutable; src/core/persistent_child_vector.hh). Accessors
@@ -2373,8 +2365,7 @@ public:
     // valid across rollback (#177 / restore_children).
     // Heap std::vector (not pmr/arena): pmr::vector realloc was
     // leaving aliased PCV slots sharing one control block (#300).
-    cow::TrackedColumn<PersistentChildVector<NodeId>, std::vector<PersistentChildVector<NodeId>>>
-        children_;
+    cow::PagedTrackedColumn<PersistentChildVector<NodeId>> children_;
     // Issue #6100 (I2): optional zero-copy read-only view over an mmapped .abfc v7
     // cache. Pinned by cache_pin_; any structural write materializes children_.
     std::shared_ptr<const void> cache_pin_;
@@ -2499,14 +2490,14 @@ public:
     // Never acquire while another thread holds this and waits for
     // structural (classic AB-BA deadlock).
     OwnedSharedMutex metadata_mtx_;
-    cow::TrackedColumn<NodeId> parent_;
+    cow::PagedTrackedColumn<NodeId> parent_;
     // Issue #1689: inverted multi-parent edge index.
     // For each child NodeId, list of (parent, child_index) edges that
     // reference it. Enables O(deg) parent lookup for remove-node (vs O(N*C)).
     // Mutable: rebuild may run from const collect/lookup paths.
     // When dirty, next lookup rebuilds from children_; locked structural
     // mutates keep the index fresh via incremental updates.
-    mutable cow::TrackedColumn<std::pmr::vector<std::pair<NodeId, std::uint32_t>>>
+    mutable cow::PagedTrackedColumn<std::pmr::vector<std::pair<NodeId, std::uint32_t>>>
         incoming_parent_edges_;
     // Issue #2416: atomic dirty flag (match tag_arity_index_dirty_).
     // mark → store(true, release); rebuild → store(false, release);
@@ -2522,35 +2513,31 @@ public:
     // Issue #2451: (param_begin_, param_count_) is a non-atomic
     // publish pair. Writers set begin then count last (after arena
     // data is complete); readers under post-parse contract only.
-    cow::TrackedColumn<std::uint32_t> param_begin_;
-    cow::TrackedColumn<std::uint32_t> param_count_;
-    cow::TrackedColumn<std::uint32_t> cap_require_count_;
-    // Issue #2449: param_data_ is a shared arena (not per-node SoA
-    // alone). Grown by builder insert under the single-threaded
-    // mutation contract — concurrent insert vs param_begin_/count
-    // slice readers is UB until parallel-parse hardens this column.
-    cow::TrackedColumn<SymId> param_data_;
-    // Issue #2450: param_annot_data_ grows in lockstep with
-    // param_data_ via resize(+n, NULL_NODE). Same single-threaded
-    // mutation contract — concurrent resize vs annotation slice
-    // readers is UB (reallocation invalidates spans).
-    cow::TrackedColumn<NodeId>
+    cow::PagedTrackedColumn<std::uint32_t> param_begin_;
+    cow::PagedTrackedColumn<std::uint32_t> param_count_;
+    cow::PagedTrackedColumn<std::uint32_t> cap_require_count_;
+    // Issue #2449/#6193: param_data_ is an address-stable paged column.
+    // Slices are page-aligned so NodeView keeps a contiguous std::span.
+    cow::PagedTrackedColumn<SymId, 11> param_data_;
+    // Issue #2450/#6193: annotation data grows in lockstep with param_data_
+    // and uses the same page geometry / aligned offsets.
+    cow::PagedTrackedColumn<NodeId, 11>
         param_annot_data_; // per-param annotation node IDs (NULL_NODE = none)
     // Source location (line/col, 1-based)
-    cow::TrackedColumn<std::uint32_t> line_;
-    cow::TrackedColumn<std::uint32_t> col_;
+    cow::PagedTrackedColumn<std::uint32_t> line_;
+    cow::PagedTrackedColumn<std::uint32_t> col_;
     // Issue #5249: definition-name token span, parallel to line_/col_ (which
     // keep the form head). Parse-time metadata: the v2 wire image in
     // serialize_soa does not carry it, so a deserialized AST reports 0 here
     // (an honest "unknown", never a guessed position). Kept private: read it
     // through name_line(id)/name_col(id).
 private:
-    cow::TrackedColumn<std::uint32_t> name_line_;
-    cow::TrackedColumn<std::uint32_t> name_col_;
+    cow::PagedTrackedColumn<std::uint32_t> name_line_;
+    cow::PagedTrackedColumn<std::uint32_t> name_col_;
 
 public:
     // Type information (L6.5+): type_id per node, 0 = DYNAMIC
-    cow::TrackedColumn<SyntaxMarker> marker_;
+    cow::PagedTrackedColumn<SyntaxMarker> marker_;
     // Issue #367: per-node provenance id (0 = no provenance).
     // Refers to the side-table in MarkerProvenanceTable; the
     // table stores macro_def_id + expansion_id + mutation_id
@@ -2559,7 +2546,7 @@ public:
     // fields on Node) keeps the per-node struct size
     // unchanged and lets us add provenance at any time
     // without touching every FlatAST consumer.
-    cow::TrackedColumn<std::uint32_t> provenance_;
+    cow::PagedTrackedColumn<std::uint32_t> provenance_;
     // Issue #2423: dirty_ column concurrent access (shared readers /
     // exclusive writers). Dedicated mutex — NOT structural_mtx_ — so
     // mark_dirty under StructuralMutationGuard cannot deadlock.
@@ -2667,7 +2654,7 @@ public:
     // Issue #79: per-node error kind, 0 = no error, non-zero = ErrorKind
     // enum value. Populated by the type-checker and runtime evaluator;
     // queryable via the AuraQuery `(has-error? N)` clause.
-    cow::TrackedColumn<std::uint8_t> error_kind_;
+    cow::PagedTrackedColumn<std::uint8_t> error_kind_;
     // Issue #447: tag+arity pre-index for query:pattern.
     // Index: (NodeTag, arity) → list of NodeIds matching.
     // arity is a 16-bit value (high byte = min children,
@@ -2893,7 +2880,7 @@ public:
     // are released along with the rest of the arena's memory.
     // This eliminates the need for free_persistent_state() at process
     // exit.
-    cow::TrackedColumn<std::int64_t> value_cache_;
+    cow::PagedTrackedColumn<std::int64_t> value_cache_;
     // Issue #2457: shared_ptr COW — FlatAST copy shares the log
     // (O(1)); first append/erase/clear after share detaches.
     // The audit log is shared with snapshots but only this class reads its
@@ -2978,7 +2965,7 @@ public:
     // Issue #5533: monotonic Linear-TypeId stamp. Not rebuilt by
     // recompute_live_counters_ (that recounts tags only).
     mutable std::atomic<std::uint8_t> linear_type_stamp_{0};
-    cow::TrackedColumn<std::uint32_t> node_first_mutation_;
+    cow::PagedTrackedColumn<std::uint32_t> node_first_mutation_;
     // Issue #320: per-node epoch tracking. Records the
     // last mutation_epoch_ at which this node was
     // touched (marked dirty or structurally mutated).
@@ -3091,7 +3078,7 @@ public:
     // (unknown; consumers treat it as changed). Leaf lock define_ver_mtx_
     // (nothing is acquired under it).
     mutable OwnedSharedMutex define_ver_mtx_;
-    cow::TrackedColumn<std::uint64_t> define_ver_;
+    cow::PagedTrackedColumn<std::uint64_t> define_ver_;
     static inline std::atomic<std::uint64_t> define_ver_mint_{0};
     // Issue #457: generation_ / node_gen_ lifecycle
     // observability counters. All stats-only (relaxed
@@ -4318,7 +4305,7 @@ public:
         return add_node(tag, m);
     }
 
-    cow::TrackedColumn<MatchClauseInfo, std::vector<MatchClauseInfo>> match_info_;
+    cow::PagedTrackedColumn<MatchClauseInfo> match_info_;
     // Issue #150 Phase 1: region annotation side-tables.
     // region_by_sym_ is keyed by the define's SymId (the
     // function's bound name). region_by_lambda_id_ is keyed by
@@ -4341,8 +4328,8 @@ public:
     // atomic_ref. #2444 = region_by_sym_dense_; Issue #2446 =
     // region_by_lambda_dense_ + region_by_lambda_id_.
     static constexpr std::size_t kRegionDenseCap = 65536;
-    mutable cow::TrackedColumn<std::uint8_t> region_by_sym_dense_;
-    mutable cow::TrackedColumn<std::uint8_t> region_by_lambda_dense_;
+    mutable cow::PagedTrackedColumn<std::uint8_t> region_by_sym_dense_;
+    mutable cow::PagedTrackedColumn<std::uint8_t> region_by_lambda_dense_;
     // Issue #255: explicit custom move constructor. The
     // 4 std::atomic observability members (added for #255)
     // make the implicit move ctor deleted by some compiler
@@ -5083,7 +5070,7 @@ public:
         , int_val_(alloc)
         , float_val_(alloc)
         , sym_id_(alloc)
-        , children_()
+        , children_(alloc)
         , parent_(alloc)
         , incoming_parent_edges_(alloc)
         , param_begin_(alloc)
@@ -5152,16 +5139,16 @@ public:
     // arena:defrag). Swap the column out first so the member dtor is
     // a no-op, then dedupe-abandon aliases on the detached vector.
     void release_children_for_teardown() {
-        std::vector<PersistentChildVector<NodeId>> doomed;
-        children_.swap(doomed);
+        // Paged children_ keeps every retired page alive until here; break
+        // duplicate PCV control-block aliases before member destruction.
         std::unordered_set<const void*> seen;
-        for (auto& pcv : doomed) {
+        children_.for_each_constructed_mutable([&](PersistentChildVector<NodeId>& pcv) {
             const void* id = pcv.storage_identity();
             if (id == nullptr)
-                continue;
+                return;
             if (!seen.insert(id).second)
                 pcv.abandon_storage();
-        }
+        });
     }
 
     ~FlatAST() { release_children_for_teardown(); }
@@ -5261,6 +5248,75 @@ public:
         return id;
     }
 
+    // Paged param columns keep every NodeView param slice inside one page so
+    // NodeView can remain std::span without copying.  Both columns stay the
+    // same logical length; padding is real entries and survives snapshot /
+    // restore (wire deserialize normalizes old compact layouts below).
+    static constexpr unsigned kParamPageShift = 11; // 2048 SymId/NodeId =
+                                                    // 8 KiB pages
+    using ParamDataColumn = cow::PagedTrackedColumn<SymId, kParamPageShift>;
+    using ParamAnnotColumn = cow::PagedTrackedColumn<NodeId, kParamPageShift>;
+    static constexpr std::size_t kParamPageSize = ParamDataColumn::kPageSize;
+
+    [[nodiscard]] std::uint32_t append_params_slice_(std::span<const SymId> params,
+                                                     std::span<const NodeId> annots) {
+        if (param_annot_data_.size() < param_data_.size())
+            param_annot_data_.resize(param_data_.size(), NULL_NODE);
+        const std::size_t count = params.size();
+        contract_assert(count <= kParamPageSize);
+        if (count > kParamPageSize)
+            std::abort();
+        if (count != 0) {
+            const auto rem = param_data_.size() & (kParamPageSize - 1);
+            if (rem != 0 && rem + count > kParamPageSize) {
+                const auto pad = kParamPageSize - rem;
+                param_data_.resize(param_data_.size() + pad, INVALID_SYM);
+                param_annot_data_.resize(param_annot_data_.size() + pad, NULL_NODE);
+            }
+        }
+        const auto pstart = static_cast<std::uint32_t>(param_data_.size());
+        param_data_.insert(param_data_.end(), params.begin(), params.end());
+        param_annot_data_.resize(param_annot_data_.size() + count, NULL_NODE);
+        for (std::size_t i = 0; i < count && i < annots.size(); ++i)
+            param_annot_data_[pstart + i] = annots[i];
+        return pstart;
+    }
+
+    // Wire images (and old snapshots) can carry compact param offsets that
+    // split a slice across a page boundary.  Re-pack all live slices on a
+    // fresh aligned layout; old pages stay untouched for in-flight readers.
+    void normalize_param_slices_aligned_() {
+        if (param_data_.empty() && param_annot_data_.empty())
+            return;
+        const std::vector<SymId> old_params(param_data_.begin(), param_data_.end());
+        const std::vector<NodeId> old_annots(param_annot_data_.begin(), param_annot_data_.end());
+        param_data_.clear();
+        param_annot_data_.clear();
+        const std::size_t count = std::min(param_begin_.size(), param_count_.size());
+        for (std::size_t id = 0; id < count; ++id) {
+            const auto cnt = param_count_[id];
+            const auto extra = id < cap_require_count_.size() ? cap_require_count_[id] : 0u;
+            if (cnt == 0 && extra == 0)
+                continue;
+            const auto begin = param_begin_[id];
+            std::vector<SymId> params;
+            params.reserve(static_cast<std::size_t>(cnt) + extra);
+            for (std::size_t i = 0; i < static_cast<std::size_t>(cnt) + extra; ++i) {
+                const std::size_t src = static_cast<std::size_t>(begin) + i;
+                params.push_back(src < old_params.size() ? old_params[src] : INVALID_SYM);
+            }
+            std::vector<NodeId> annots;
+            annots.reserve(static_cast<std::size_t>(cnt) + extra);
+            for (std::size_t i = 0; i < static_cast<std::size_t>(cnt); ++i) {
+                const std::size_t src = static_cast<std::size_t>(begin) + i;
+                annots.push_back(src < old_annots.size() ? old_annots[src] : NULL_NODE);
+            }
+            for (std::size_t i = 0; i < static_cast<std::size_t>(extra); ++i)
+                annots.push_back(NULL_NODE);
+            param_begin_[id] = append_params_slice_(params, annots);
+        }
+    }
+
     // Issue #2449 / #2450: add_lambda / set_lambda_params grow
     // param_data_ + param_annot_data_ under the single-threaded
     // mutation contract (parser/build exclusive). Concurrent
@@ -5273,13 +5329,7 @@ public:
                                     NodeId body, bool dotted = false) {
         auto id = add_node(NodeTag::Lambda);
         int_val_[id] = dotted ? 1 : 0; // store dotted flag
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        // Issue #2449: param_data_.insert — single-thread mutation contract.
-        param_data_.insert(param_data_.end(), params.begin(), params.end());
-        // Issue #2450: param_annot_data_.resize — single-thread mutation contract.
-        param_annot_data_.resize(param_annot_data_.size() + params.size(), aura::ast::NULL_NODE);
-        for (std::size_t i = 0; i < params.size() && i < annots.size(); ++i)
-            param_annot_data_[pstart + i] = annots[i];
+        auto pstart = append_params_slice_(params, annots);
         // Issue #2451: publish begin then count last (TOCTOU-safe order).
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(params.size());
@@ -5298,13 +5348,7 @@ public:
             return;
         if (id >= tag_.size() || tag_[id] != NodeTag::Lambda)
             return;
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        // Issue #2449: param_data_.insert — single-thread mutation contract.
-        param_data_.insert(param_data_.end(), params.begin(), params.end());
-        // Issue #2450: param_annot_data_.resize — single-thread mutation contract.
-        param_annot_data_.resize(param_annot_data_.size() + params.size(), NULL_NODE);
-        for (std::size_t i = 0; i < params.size() && i < annots.size(); ++i)
-            param_annot_data_[pstart + i] = annots[i];
+        auto pstart = append_params_slice_(params, annots);
         // Issue #2451: publish begin then count last.
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(params.size());
@@ -5569,14 +5613,13 @@ public:
         return lambda_id;
     }
 
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     [[nodiscard]] NodeId add_define_type(SymId name, std::span<const SymId> params,
                                          std::span<const NodeId> ctors) {
         auto id = add_node(NodeTag::DefineType);
         sym_id_[id] = name;
         // Store type params in param_data_
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), params.begin(), params.end());
-        param_annot_data_.resize(param_annot_data_.size() + params.size(), NULL_NODE);
+        auto pstart = append_params_slice_(params, {});
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(params.size());
         children_[id] = PersistentChildVector<NodeId>(ctors.begin(), ctors.end());
@@ -5604,9 +5647,7 @@ public:
     [[nodiscard]] NodeId add_define_module(SymId name, std::span<const SymId> type_params) {
         auto id = add_node(NodeTag::DefineModule);
         sym_id_[id] = name;
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), type_params.begin(), type_params.end());
-        param_annot_data_.resize(param_annot_data_.size() + type_params.size(), NULL_NODE);
+        auto pstart = append_params_slice_(type_params, {});
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(type_params.size());
         return id;
@@ -5616,11 +5657,10 @@ public:
         auto id = add_node(NodeTag::DefineModule);
         sym_id_[id] = name;
         // type params first
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), type_params.begin(), type_params.end());
-        param_annot_data_.resize(param_annot_data_.size() + type_params.size(), NULL_NODE);
+        auto pstart = append_params_slice_(type_params, {});
         // capability requirements after type params (no separator needed, we store count)
         param_data_.insert(param_data_.end(), cap_require.begin(), cap_require.end());
+        param_annot_data_.resize(param_annot_data_.size() + cap_require.size(), NULL_NODE);
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(type_params.size());
         cap_require_count_[id] = static_cast<std::uint32_t>(cap_require.size());
@@ -5675,9 +5715,7 @@ public:
     [[nodiscard]] NodeId add_modport(SymId name, std::span<const SymId> ports) {
         auto id = add_node(NodeTag::Modport);
         sym_id_[id] = name;
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), ports.begin(), ports.end());
-        param_annot_data_.resize(param_annot_data_.size() + ports.size(), NULL_NODE);
+        auto pstart = append_params_slice_(ports, {});
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(ports.size());
         return id;
@@ -5710,9 +5748,7 @@ public:
     [[nodiscard]] NodeId add_coverpoint(SymId var, std::span<const SymId> bins) {
         auto id = add_node(NodeTag::Coverpoint);
         sym_id_[id] = var;
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), bins.begin(), bins.end());
-        param_annot_data_.resize(param_annot_data_.size() + bins.size(), NULL_NODE);
+        auto pstart = append_params_slice_(bins, {});
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(bins.size());
         return id;
@@ -5741,9 +5777,7 @@ public:
     [[nodiscard]] NodeId add_constraint(SymId name, std::span<const SymId> expressions) {
         auto id = add_node(NodeTag::Constraint);
         sym_id_[id] = name;
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), expressions.begin(), expressions.end());
-        param_annot_data_.resize(param_annot_data_.size() + expressions.size(), NULL_NODE);
+        auto pstart = append_params_slice_(expressions, {});
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(expressions.size());
         return id;
@@ -5751,13 +5785,13 @@ public:
 
     // Issue #496: SV class builder. Optional base class stored as the first
     // param_data_ entry when base_sym != INVALID_SYM; body items are children_.
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     [[nodiscard]] NodeId add_class(SymId name, SymId base_sym, std::span<const NodeId> body) {
         auto id = add_node(NodeTag::Class);
         sym_id_[id] = name;
         if (base_sym != INVALID_SYM) {
-            auto pstart = static_cast<std::uint32_t>(param_data_.size());
-            param_data_.push_back(base_sym);
-            param_annot_data_.push_back(NULL_NODE);
+            const std::array<SymId, 1> base{base_sym};
+            auto pstart = append_params_slice_(base, {});
             param_begin_[id] = pstart;
             param_count_[id] = 1;
         }
@@ -5767,12 +5801,25 @@ public:
         return id;
     }
 
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     void append_param(NodeId id, SymId val) {
-        if (id >= param_begin_.size())
+        if (id >= param_begin_.size() || id >= param_count_.size())
             return;
-        param_data_.push_back(val);
-        param_annot_data_.push_back(NULL_NODE);
-        ++param_count_[id];
+        const auto old_begin = param_begin_[id];
+        const auto old_count = param_count_[id];
+        std::vector<SymId> params;
+        params.reserve(static_cast<std::size_t>(old_count) + 1);
+        std::vector<NodeId> annots;
+        annots.reserve(static_cast<std::size_t>(old_count) + 1);
+        for (std::size_t i = 0; i < old_count; ++i) {
+            params.push_back(param_data_[static_cast<std::size_t>(old_begin) + i]);
+            const auto src = static_cast<std::size_t>(old_begin) + i;
+            annots.push_back(src < param_annot_data_.size() ? param_annot_data_[src] : NULL_NODE);
+        }
+        params.push_back(val);
+        annots.push_back(NULL_NODE);
+        param_begin_[id] = append_params_slice_(params, annots);
+        param_count_[id] = old_count + 1;
     }
 
     [[nodiscard]] NodeId add_set(SymId name, NodeId val) {
@@ -5810,9 +5857,7 @@ public:
         // test_issue_140 AC2.3 and AC4.2 depend on the macro body
         // being queryable as User-marker code.
         link_children(id);
-        auto pstart = static_cast<std::uint32_t>(param_data_.size());
-        param_data_.insert(param_data_.end(), params.begin(), params.end());
-        param_annot_data_.resize(param_annot_data_.size() + params.size(), NULL_NODE);
+        auto pstart = append_params_slice_(params, {});
         param_begin_[id] = pstart;
         param_count_[id] = static_cast<std::uint32_t>(params.size());
         return id;
@@ -6049,6 +6094,8 @@ public:
         // sample. A per-hit RMW ping-pongs one cache line across fibers.
         // Reached only when every primary column above covers id.
         aura::core::cpp26::record_hotpath_invariant_hit_sampled();
+        const auto pbegin = param_begin_[id];
+        const auto pcount = param_count_[id];
         return NodeView{
             .id = id,
             .tag = tag_[id],
@@ -6066,9 +6113,8 @@ public:
             .children = node_children_span_(id),
             // Issue #2451: read begin/count under post-parse contract
             // (pair published with count last after arena fill).
-            .params = std::span(param_data_.data() + param_begin_[id], param_count_[id]),
-            .param_annotations =
-                std::span(param_annot_data_.data() + param_begin_[id], param_count_[id]),
+            .params = param_data_.slice_span(pbegin, pcount),
+            .param_annotations = param_annot_data_.slice_span(pbegin, pcount),
             .marker = id < marker_.size() ? marker_[id] : SyntaxMarker::User,
         };
     }
@@ -6106,6 +6152,8 @@ public:
                 .marker = SyntaxMarker::User,
             };
         }
+        const auto pbegin = param_begin_[node];
+        const auto pcount = param_count_[node];
         return NodeView{
             .id = node,
             .tag = tag_[node],
@@ -6116,9 +6164,8 @@ public:
             .col = 0,
             .type_id = 0u,
             .children = node_children_span_(node),
-            .params = std::span(param_data_.data() + param_begin_[node], param_count_[node]),
-            .param_annotations =
-                std::span(param_annot_data_.data() + param_begin_[node], param_count_[node]),
+            .params = param_data_.slice_span(pbegin, pcount),
+            .param_annotations = param_annot_data_.slice_span(pbegin, pcount),
             .marker = node < marker_.size() ? marker_[node] : SyntaxMarker::User,
         };
     }
@@ -6221,12 +6268,11 @@ public:
                 const auto count = param_count_[node];
                 if (count == 0)
                     return shape;
-                const auto arena = std::span<const SymId>(param_data_.data(), param_data_.size());
-                if (static_cast<std::size_t>(begin) > arena.size() ||
+                if (static_cast<std::size_t>(begin) > param_data_.size() ||
                     static_cast<std::size_t>(count) >
-                        arena.size() - static_cast<std::size_t>(begin))
+                        param_data_.size() - static_cast<std::size_t>(begin))
                     return {};
-                shape.params = arena.subspan(begin, count);
+                shape.params = param_data_.slice_span(begin, count);
             }
             return shape;
         };
@@ -7872,7 +7918,11 @@ public:
             }
             return out;
         }
-        return children_.view(); // vector copy ctor; each PCV is shared_ptr copy
+        std::vector<PersistentChildVector<NodeId>> out;
+        out.reserve(children_.size());
+        for (std::size_t i = 0; i < children_.size(); ++i)
+            out.push_back(children_[i]);
+        return out;
     }
 
     // Issue #221 / #2455: restore children_ from a pre-captured snapshot.
@@ -7953,16 +8003,9 @@ public:
         // abort_restore_dual_topology) makes followers retry against the
         // swapped-in snapshot, and get_soa_safe readers block on the
         // exclusive mutex.
-        children_retired_.push_back(std::move(snapshot));
-        children_.swap(children_retired_.back());
-        // Bound graveyard growth: destroy the oldest retiree only under the
-        // SoA exclusive section — get_soa_safe readers are blocked by it,
-        // and a fast-path reader sampled that many restores ago cannot
-        // still be mid-assemble (an assemble is a few column loads; a
-        // retiree here is superseded by kChildrenRetiredCap later
-        // restores).
-        if (children_retired_.size() > kChildrenRetiredCap && body_reader_count() == 0)
-            children_retired_.erase(children_retired_.begin());
+        // Paged children_: overwriting the slots keeps every old page live
+        // for in-flight readers; no swap/free of the backing directory.
+        children_.assign(snapshot.begin(), snapshot.end());
         dense_dirty_ = true; // Issue #3402: PCV snapshot is the source of truth
         if (post_size > pre_size)
             free_orphan_nodes_from(static_cast<NodeId>(pre_size));
@@ -8011,7 +8054,7 @@ public:
         std::pmr::vector<std::uint32_t> provenance;
     };
     [[nodiscard]] MarkerProvenanceSnapshot snapshot_marker_provenance() const {
-        return MarkerProvenanceSnapshot{marker_.view(), provenance_.view()};
+        return MarkerProvenanceSnapshot{marker_.to_pmr_vector(), provenance_.to_pmr_vector()};
     }
     void restore_marker_provenance(MarkerProvenanceSnapshot&& snap) noexcept {
         if (snap.marker.empty())
@@ -8145,7 +8188,7 @@ public:
 
     // Issue #1502: capture parent_ SoA column for strong topology
     // rollback (pairs with snapshot_children). O(n) vector copy.
-    std::pmr::vector<NodeId> snapshot_parent() const { return parent_.view(); }
+    std::pmr::vector<NodeId> snapshot_parent() const { return parent_.to_pmr_vector(); }
 
     // Issue #1502: restore parent_ from a pre-captured snapshot.
     // Pads if the live flat grew during a failed mutation (same
@@ -8226,7 +8269,7 @@ public:
 
     // Issue #266: capture / restore sym_id_ for fine-grained rollback
     // of bulk rename operations (mutate :rename-symbol).
-    std::pmr::vector<SymId> snapshot_sym_id() const { return sym_id_.view(); }
+    std::pmr::vector<SymId> snapshot_sym_id() const { return sym_id_.to_pmr_vector(); }
     void restore_sym_id(std::pmr::vector<SymId>&& snapshot) {
         sym_id_ = std::move(snapshot);
         bump_generation();
@@ -8239,7 +8282,8 @@ public:
         std::pmr::vector<std::uint32_t> param_count;
     };
     ParamColumnsSnapshot snapshot_param_columns() const {
-        return {param_data_.view(), param_begin_.view(), param_count_.view()};
+        return {param_data_.to_pmr_vector(), param_begin_.to_pmr_vector(),
+                param_count_.to_pmr_vector()};
     }
     void restore_param_columns(ParamColumnsSnapshot&& snapshot) {
         param_data_ = std::move(snapshot.param_data);
@@ -8259,7 +8303,8 @@ public:
         std::pmr::vector<std::uint8_t> macro_dirty;
     };
     [[nodiscard]] MetadataColumnsSnapshot snapshot_metadata_columns() const {
-        return {marker_.view(), provenance_.view(), dirty_.view(), macro_dirty_.view()};
+        return {marker_.to_pmr_vector(), provenance_.to_pmr_vector(), dirty_.view(),
+                macro_dirty_.view()};
     }
     void restore_metadata_columns(MetadataColumnsSnapshot&& snapshot) noexcept {
         marker_ = std::move(snapshot.marker);
@@ -9358,6 +9403,11 @@ public:
                     // buffer; serialize a contiguous snapshot.
                     auto tmp = col.snapshot();
                     wire_append_bytes(buf, tmp.data(), tmp.size() * sizeof(Value));
+                } else if constexpr (requires { col.to_std_vector(); }) {
+                    // Issue #6193: paged SoA columns have no contiguous live
+                    // buffer; serialize a contiguous materialized view.
+                    auto tmp = col.to_std_vector();
+                    wire_append_bytes(buf, tmp.data(), tmp.size() * sizeof(Value));
                 } else {
                     wire_append_bytes(buf, col.data(), col.size() * sizeof(Value));
                 }
@@ -9551,6 +9601,11 @@ public:
                     const std::vector<T> zeros(count, T{});
                     col.assign_from_raw(zeros.data(), count);
                 }
+            } else if constexpr (requires { col.assign_from_raw(src, count); }) {
+                if (src != nullptr)
+                    col.assign_from_raw(src, count);
+                else
+                    col.resize(count);
             } else {
                 col.resize(count);
                 if (src != nullptr)
@@ -9572,10 +9627,11 @@ public:
         bind_or_copy_col(provenance_, data.provenances);
         bind_or_copy_col(type_id_, data.type_ids);
 
-        marker_.resize(count);
         if (data.markers != nullptr) {
             static_assert(sizeof(SyntaxMarker) == sizeof(std::uint8_t));
-            std::memcpy(marker_.data(), data.markers, count);
+            marker_.assign_from_raw(reinterpret_cast<const SyntaxMarker*>(data.markers), count);
+        } else {
+            marker_.resize(count);
         }
 
         // Children: zero-copy read-only mmap view when pinned, else PCV build.
@@ -9607,15 +9663,15 @@ public:
             }
         }
 
-        param_data_.resize(data.total_params);
-        if (data.total_params > 0 && data.param_data != nullptr) {
-            std::memcpy(param_data_.data(), data.param_data, data.total_params * sizeof(SymId));
-        }
-        param_annot_data_.resize(data.total_params);
-        if (data.total_params > 0 && data.param_annot_data != nullptr) {
-            std::memcpy(param_annot_data_.data(), data.param_annot_data,
-                        data.total_params * sizeof(NodeId));
-        }
+        if (data.total_params > 0 && data.param_data != nullptr)
+            param_data_.assign_from_raw(data.param_data, data.total_params);
+        else
+            param_data_.resize(data.total_params);
+        if (data.total_params > 0 && data.param_annot_data != nullptr)
+            param_annot_data_.assign_from_raw(data.param_annot_data, data.total_params);
+        else
+            param_annot_data_.resize(data.total_params);
+        normalize_param_slices_aligned_();
 
         // Parallel metadata/cache columns initialized to default values.
         if (zero_copy) {
@@ -10125,8 +10181,8 @@ public:
     // Issue #190: read-only view of the marker column for
     // observability/aggregation. Used by the (syntax-marker-counts)
     // primitive to walk all nodes in O(n).
-    [[nodiscard]] const std::pmr::vector<SyntaxMarker>& marker_column() const noexcept {
-        return marker_.view();
+    [[nodiscard]] std::pmr::vector<SyntaxMarker> marker_column() const {
+        return marker_.to_pmr_vector();
     }
 
     // Issue #367: per-node provenance accessor + setter.
@@ -10144,8 +10200,8 @@ public:
             return 0;
         return provenance_[id];
     }
-    [[nodiscard]] const std::pmr::vector<std::uint32_t>& provenance_column() const noexcept {
-        return provenance_.view();
+    [[nodiscard]] std::pmr::vector<std::uint32_t> provenance_column() const {
+        return provenance_.to_pmr_vector();
     }
 
     // ── Node validation (NodeMeta invariants) ─────────────────
