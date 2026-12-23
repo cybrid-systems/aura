@@ -359,10 +359,20 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     // Set IR closure bridge — enables tree-walker primitives (map/filter/foldl)
     // to call IR-produced closures.
     auto prev_bridge = evaluator_.closure_bridge();
+    const auto owner_tid = std::this_thread::get_id();
     evaluator_.set_closure_bridge(
-        [this, ir_interp,
-         ir_mod_ptr](aura::compiler::ClosureId cid,
-                     std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
+        [this, ir_interp, ir_mod_ptr,
+         owner_tid](aura::compiler::ClosureId cid,
+                    std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
+            // The temporary bridge owns an IRInterpreter that only its
+            // installing thread may execute/inspect. A sibling fiber (the
+            // concurrent-rebind caller) must resolve through the global
+            // define/retired-id dispatch instead of racing runtime_closures_.
+            if (std::this_thread::get_id() != owner_tid) {
+                if (auto ir_define = dispatch_ir_define_closure(cid, args))
+                    return ir_define;
+                return std::optional<types::EvalValue>{};
+            }
             auto snap = ir_interp->inspect_closure(cid);
             if (!snap) {
                 // Issue #5499: a define's publication (or its retired
