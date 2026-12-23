@@ -193,29 +193,70 @@ def cmd_test_binding():
     return 0
 
 
-def cmd_new_test_files():
-    """Reject newly added issue-numbered test filenames.
+def cmd_clean_code_metrics():
+    """W0 (#6144) magic-number / complexity soft gate + tracked baseline.
 
-    Same classifier as ``.githooks/pre-commit`` (``--cached``). Gate mode also
-    sees commits versus origin/main and untracked files, so a missing
-    ``core.hooksPath`` does not skip the ban.
+    Runs a quick self-test and reports changed-line findings. Soft by design:
+    it prints findings and never aborts the gate; v0.3.14 W4 (#6156) turns it
+    hard against the monotonic baseline.
     """
-    print(f"{B}═══ New test filenames ═══{N}")
-    ut = ROOT / "tests" / "python" / "test_new_test_files.py"
+    print(f"{B}═══ Clean-code metrics (soft) ═══{N}")
+    ut = ROOT / "tests" / "python" / "test_clean_code_metrics_gate.py"
     if ut.exists():
         r0 = subprocess.run([sys.executable, str(ut)], cwd=ROOT)
         if r0.returncode != 0:
-            fail("test_new_test_files unit tests failed")
+            fail("test_clean_code_metrics_gate unit tests failed")
             return 1
+    script = TOOLS / "check_clean_code_metrics.py"
+    if not script.exists():
+        fail(f"missing {script}")
+        return 1
+    r = subprocess.run([sys.executable, str(script), "--soft"], cwd=ROOT)
+    if r.returncode != 0:
+        fail("clean-code metrics soft gate crashed")
+        return r.returncode
+    ok("clean-code metrics soft gate reported")
+    return 0
+
+
+def cmd_new_test_files():
+    """Reject newly added issue-numbered file names and identifiers (#6143).
+
+    Same filename classifier as ``.githooks/pre-commit`` (``--cached``). Gate
+    mode also sees commits versus origin/main and untracked files, so a
+    missing ``core.hooksPath`` does not skip the ban. The changed-lines
+    identifier gate covers C/C++, CMake/CTest, Python and Aura definitions.
+    """
+    print(f"{B}═══ New test filenames + issue identifiers ═══{N}")
+    for unit in ("test_new_test_files.py", "test_identifier_naming_gate.py", "test_naming_convention_gate.py"):
+        ut = ROOT / "tests" / "python" / unit
+        if ut.exists():
+            r0 = subprocess.run([sys.executable, str(ut)], cwd=ROOT)
+            if r0.returncode != 0:
+                fail(f"{unit} unit tests failed")
+                return 1
     script = TOOLS / "check_new_test_files.py"
     if not script.exists():
         fail(f"missing {script}")
         return 1
     r = subprocess.run([sys.executable, str(script)], cwd=ROOT)
     if r.returncode != 0:
-        fail("new issue-numbered test file blocked — append to the home in tests/HOMES.md")
+        fail("new issue-numbered file blocked — append to the home in tests/HOMES.md")
         return 1
-    ok("new test filenames OK")
+    ident = TOOLS / "check_issue_numbered_identifiers.py"
+    if not ident.exists():
+        fail(f"missing {ident}")
+        return 1
+    r = subprocess.run([sys.executable, str(ident)], cwd=ROOT)
+    if r.returncode != 0:
+        fail("new issue-numbered identifier blocked — use a domain name (docs/naming_convention.md)")
+        return 1
+    nconv = COVERAGE_CHECKS / "check_naming_convention.py"
+    r = subprocess.run([sys.executable, str(nconv)], cwd=ROOT)
+    if r.returncode != 0:
+        fail("naming convention gate failed (docs/naming_convention.md)")
+        return 1
+    ok("new test filenames + issue identifiers OK")
     return 0
 
 

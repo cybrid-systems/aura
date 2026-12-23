@@ -22,6 +22,7 @@ from tools.build.chaos import (
 from tools.build.checks import (
     cmd_aot_env_linear_stamp,
     cmd_catch_silent_swallow,
+    cmd_clean_code_metrics,
     cmd_cli_templates,
     cmd_dead_heap_push,
     cmd_docs,
@@ -319,6 +320,7 @@ def _gate_steps(*, fix: bool, changed: bool, scripts_only: bool) -> list[tuple[s
             ("test-registry", cmd_test_registry),
             ("test-binding", cmd_test_binding),
             ("new-test-files", cmd_new_test_files),
+            ("clean-code-metrics", cmd_clean_code_metrics),
             ("dead-heap-push", cmd_dead_heap_push),
             ("catch-silent-swallow", cmd_catch_silent_swallow),
             ("aot-env-linear-stamp", cmd_aot_env_linear_stamp),

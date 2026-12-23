@@ -48,6 +48,16 @@ class TestBannedNames(unittest.TestCase):
             "tests/issues/test_issue_5226.cpp",
             "tests/test_new.cpp",
             "tests/test_foo_5226.cpp",
+            # v0.3.14 #6143 leak samples: non-test_ Python, scripts root,
+            # .inc, fixture directory, numbered directory.
+            "tests/python/process/jit_foldl_5724.py",
+            "tests/python/process/m4_5410.py",
+            "scripts/check_foo_4790.py",
+            "src/cli_agent_5400.inc",
+            "src/compiler/evo_log_4910.hh",
+            "tests/fixtures/help_4948/case.json",
+            "tests/suite/issue_5373/memory.aura",
+            ".github/workflows/repro-5366.yml",
         )
         for path in banned:
             self.assertTrue(self.m.is_banned(path), path)
@@ -67,13 +77,20 @@ class TestBannedNames(unittest.TestCase):
             "tests/python/test_widget_v2.py",
             "tests/suite/foo_12.aura",
             "tests/suite/foo_123456.aura",
-            "tests/regression/foo_1234.aura",
-            "scripts/check_widget_5226.py",
             "scripts/coverage/checks/check_foo_123456.py",
+            "scripts/coverage/manifests/2343.json",
+            "src/compiler/ed25519_verify.cpp",
             "lib/std/test.aura",
+            "docs/foo_1234.md",
         )
         for path in legal:
             self.assertFalse(self.m.is_banned(path), path)
+
+    def test_repo_wide_components_are_banned(self) -> None:
+        self.assertTrue(self.m.is_banned("scripts/check_foo_4790.py"))
+        self.assertTrue(self.m.is_banned("tests/regression/foo_1234.aura"))
+        self.assertTrue(self.m.is_banned("tests/fixtures/help_4948/any.json"))
+        self.assertFalse(self.m.is_banned("scripts/coverage/manifests/2343.json"))
 
     def test_historical_names_match_but_are_not_an_add_by_themselves(self) -> None:
         # The name is banned. Only an add fails. These files already exist.

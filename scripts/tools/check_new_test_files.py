@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject newly added issue-numbered test files.
+"""Reject newly added issue-numbered files and directory names.
 
 `python3 build.py gate` runs this on every gate, including ``--changed``.
 The pre-commit hook runs the same classifier with ``--cached`` (staged adds
@@ -10,23 +10,18 @@ untracked non-ignored files in gate mode. Modifying or deleting a historical
 numbered file passes. A rename that git shows as delete+add fails when the
 new name is still banned.
 
-Patterns (3–5 digit issue numbers; ``test_issue_*`` keeps the historical
-C++ rule that any leading digit is enough):
+Coverage is repo-wide: any added path under ``tests/``, ``scripts/``, ``src/``,
+``lib/``, ``cmake/``, ``tools/`` or ``.github/`` is rejected when any path
+component carries a standalone 3–5 digit issue number (``foo_5433.py``,
+``help_4948/``, ``issue_5373/``, ``cli_agent_5400.inc``, ``repro-5366.yml``,
+``m4_5410.py``). This covers non-``test_`` Python test names, root
+``scripts/check_*_NNNN.py`` files and ``src/**/*.inc|hh|h``. The historical
+narrow patterns are kept as the published set for compatibility; the generic
+component rule closes every extension/directory gap.
 
-  ^tests/(?:.+/)?test_issue_[0-9].*\\.cpp$
-  ^tests/(?:.+/)?test_.+_[0-9]{3,5}\\.cpp$
-  ^tests/test_[a-z].*\\.cpp$
-  ^tests/(?:.+/)?test_issue_.*\\.py$
-  ^tests/(?:.+/)?test_.+_[0-9]{3,5}\\.py$
-  ^tests/suite/.+_[0-9]{3,5}\\.aura$
-  ^tests/suite/issue_[0-9]{3,5}_.+\\.aura$
-  ^tests/suite/issue_[0-9]{3,5}\\.aura$
-  ^scripts/coverage/checks/check_.+_[0-9]{3,5}(?![0-9]).*\\.py$
-  ^scripts/coverage/checks/check_[0-9]{3,5}_.+\\.py$
-  ^scripts/coverage/checks/check_[0-9]{3,5}\\.py$
-
-The last three close ``check_<digits>.py`` and the aura ``issue_<digits>.aura``
-name when those globs would otherwise require an underscore after the digits.
+Whitelisted index data: ``scripts/coverage/manifests/`` (one JSON manifest
+per historical issue id, read by scripts/coverage/runner.py) and fuzz corpus
+directories are data, not names. Everything else must use a domain name.
 """
 
 from __future__ import annotations
@@ -59,16 +54,43 @@ BANNED_PATTERNS: tuple[str, ...] = (
 _BANNED = tuple(re.compile(p) for p in BANNED_PATTERNS)
 _ISSUE_DIGITS = re.compile(r"(?<![0-9])[0-9]{3,5}(?![0-9])")
 _STEM_PREFIXES = ("test_issue_", "issue_", "check_")
+# Published generic pattern: a standalone 3–5 digit issue token in any path
+# component. `(?<![A-Za-z0-9])` keeps names like `ed25519` and `v2` legal.
+ISSUE_COMPONENT_PATTERN = r"(?<![A-Za-z0-9])[0-9]{3,5}(?![A-Za-z0-9])"
+_ISSUE_COMPONENT = re.compile(ISSUE_COMPONENT_PATTERN)
+_REPO_SCOPED_PREFIXES = (
+    "tests/",
+    "scripts/",
+    "src/",
+    "lib/",
+    "cmake/",
+    "tools/",
+    ".github/",
+)
+# Index data intentionally keyed by historical issue id; not a code name.
+_PATH_WHITELIST_PREFIXES = (
+    "scripts/coverage/manifests/",
+    "tests/fuzz/corpus/",
+)
 
 
 def _norm(path: str) -> str:
-    return path.replace("\\", "/").strip().lstrip("./")
+    p = path.replace("\\", "/").strip()
+    while p.startswith("./"):
+        p = p[2:]
+    return p.lstrip("/")
 
 
 def is_banned(path: str) -> bool:
     """True when a newly added path must be refused. Existing files may still match."""
     path = _norm(path)
-    return any(rx.fullmatch(path) for rx in _BANNED)
+    if any(rx.fullmatch(path) for rx in _BANNED):
+        return True
+    if not path.startswith(_REPO_SCOPED_PREFIXES):
+        return False
+    if path.startswith(_PATH_WHITELIST_PREFIXES):
+        return False
+    return any(_ISSUE_COMPONENT.search(part) for part in path.split("/"))
 
 
 def query_from_path(path: str) -> str:
@@ -98,8 +120,8 @@ def _without_rule(text: str) -> str:
 def format_refusal(paths: list[str]) -> str:
     """One create-rule, and per file the home hit or the home miss."""
     lines = [
-        "new issue-numbered test file(s) blocked.",
-        "Policy: tests/HOMES.md. python3 build.py gate enforces this.",
+        "new issue-numbered file(s) blocked.",
+        "Policy: tests/HOMES.md + docs/naming_convention.md. python3 build.py gate enforces this.",
         "The pre-commit hook runs the same check on staged adds.",
         "Append a case to the home below, or create a theme file with no issue digits.",
         "Modifying or deleting a historical numbered file is allowed.",
