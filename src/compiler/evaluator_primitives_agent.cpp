@@ -9,9 +9,8 @@
 // register_synthesize_primitives. Issue #3175: query:templates is sunk
 // (std/synthesize list-templates is empty without the host prim).
 // See docs/synthesize.md.
-
 module;
-
+#include "core/scale_constants.hh"
 #include "compiler/json_escape.hh"  // #5234: shared RFC 8259 escaper
 #include "compiler/tw_plain_park.h" // #5274: certify the host join wait
 #include "runtime_shared.h"
@@ -50,7 +49,6 @@ module;
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "core/fiber_context.hh" // Issue #4842: per-execution-context body inheritance
 #include "core/ownership.hh"     // Issue #4936: NoCopy
-
 // Default ON when the TU is compiled outside the CMake graph (tools/IDE).
 #ifndef AURA_ENABLE_SYNTHESIZE
 #define AURA_ENABLE_SYNTHESIZE 1
@@ -58,16 +56,13 @@ module;
 #ifndef AURA_ENABLE_STRATEGY
 #define AURA_ENABLE_STRATEGY 1
 #endif
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.compiler.value;
-
+using namespace ::aura::scale;
 namespace aura::compiler::primitives_detail {
-
 // Issue #4832: join reports are a public API. Keys named issue-NNNN /
 // schema-NNNN and the *-wired self-test sentinels are implementation
 // residue: they drift with every issue and made up roughly half of a
@@ -82,7 +77,6 @@ static bool is_internal_join_marker(std::string_view k) {
         return true;
     return false;
 }
-
 static void strip_internal_join_markers(
     std::vector<std::pair<std::string, aura::compiler::types::EvalValue>>& kv, bool debug) {
     if (debug)
@@ -91,16 +85,13 @@ static void strip_internal_join_markers(
                             [](const auto& p) { return is_internal_join_marker(p.first); }),
              kv.end());
 }
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #3175: diagnostic / low-frequency query: names stay compiled
 // but are not registered. SlimSurface scans add() only.
 template <typename... Ts> void sink_query_prim(std::string_view name, Ts&&...) {
     (void)name;
 }
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -138,14 +129,11 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #1720 helpers as Evaluator members (implemented below namespace).
 // Declared in evaluator.ixx.
-
 namespace {
     std::vector<std::pair<std::string, std::string>> g_template_patterns;
     std::vector<std::vector<std::string>> g_template_params;
-
     // Issue #1713 / #1719: ClosureId live before apply_closure.
     // TW: find_active_closure; JIT: exists && !is_freed. Never call
     // aura_closure_is_freed alone on TW ids (OOR ⇒ "freed").
@@ -171,7 +159,6 @@ namespace {
         // generator as live and skipped the #1719 freed-during-call count.
         return types::is_ir_closure_id(raw) && static_cast<bool>(ev.closure_bridge());
     }
-
     // Issue #4813: the serialized parallel-intend eval gate. A task holds it
     // for its whole apply, which may park the task fiber (fiber:join on a
     // nested fiber, fiber:yield). A std::mutex then blocked the next task
@@ -204,7 +191,6 @@ namespace {
     private:
         std::atomic<bool> held_{false};
     };
-
     // Issue #4853: the per-Evaluator agent apply gate is held for the WHOLE
     // agent-body lifetime (including the body's wait for its scope
     // children), so a body that waits for the gate must hand the worker
@@ -230,7 +216,6 @@ namespace {
             std::this_thread::yield();
         }
     }
-
     void agent_note_closure_freed_tick(Evaluator& ev) {
         if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
             m->agent_closure_freed_during_tick.fetch_add(1, std::memory_order_relaxed);
@@ -239,7 +224,6 @@ namespace {
         if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
             m->agent_closure_freed_during_call.fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #1716: thread-local PRNG for synthesize:optimize GA mutations.
     // std::rand() is not thread-safe and races under concurrent fibers.
     // Issue #4267 follow-up: seed deterministically (mt19937 default) so the
@@ -261,7 +245,6 @@ namespace {
     double agent_rand_unit() {
         return std::uniform_real_distribution<double>(0.0, 1.0)(agent_prng());
     }
-
     // Issue #3089 / #3729: tokens live on Evaluator::handoff_tokens_
     // (bounded). Process g_handoff_token_stash is hash→Evaluator* routing
     // (handoff_token_stash.hh), not AgentRegistry. Name kept for
@@ -269,7 +252,6 @@ namespace {
     std::string new_handoff_token_hash() {
         return aura::compiler::make_handoff_token_hash();
     }
-
     std::string handoff_stash_put(Evaluator& ev, aura::orch::HandoffToken tok) {
         if (!ev.handoff_tokens_)
             return {};
@@ -279,11 +261,9 @@ namespace {
         aura::compiler::g_handoff_token_stash.route(r.hash, &ev);
         return r.hash;
     }
-
     Evaluator* handoff_stash_src(const std::string& hash) {
         return static_cast<Evaluator*>(aura::compiler::g_handoff_token_stash.find(hash));
     }
-
     // Issue #3442: session-local message-plane resolve. Name-table
     // (plane A, orch:spawn-agent put-on-ok) first so the single-agent
     // MVP is unchanged — one pointer miss on the hash, no extra atomic.
@@ -304,7 +284,6 @@ namespace {
             return scope->find(name);
         return nullptr;
     }
-
     // Issue #4138: plane-detecting resolve for orch:agent-join — same
     // #3442 walk (name-table first, then session-local scope), plus a
     // resolve-plane out-param so the join prim can run the Scope compact
@@ -330,7 +309,6 @@ namespace {
         }
         return nullptr;
     }
-
     // Issue #1717: RAII swap of evaluator workspace onto a temporary
     // WorkspaceTree child. Restores flat/pool and delete_child on scope exit
     // (exception-safe; closes the bare-swap UAF / leak window).
@@ -375,7 +353,6 @@ namespace {
         std::uint32_t ws_id_;
         bool valid_;
     };
-
     // Issue #3728: Aura spawn apply. Serialized default (region_key==0 /
     // Soft/Off / region concurrency off / SingleWriter) still takes
     // per-Evaluator agent_apply_mu_. Production + region concurrency +
@@ -421,7 +398,6 @@ namespace {
             slot = std::make_shared<ScopeBodyTally>();
         return slot;
     }
-
     // Keep a process-local scheduler for orch:spawn-agent tests (stdin-friendly).
     // Lazy-init: shared across calls in-process; stopped on process exit.
     //
@@ -516,7 +492,6 @@ namespace {
         static OrchSchedHolder holder;
         return holder;
     }
-
     // Issue #4831: atexit handlers are LIFO. This hook is registered after
     // main's aura_reset_runtime handler, so it runs before it and quiesces
     // the orch workers while the process-global heaps are still intact.
@@ -524,7 +499,6 @@ namespace {
     void orch_sched_stop_at_exit() {
         orch_sched_holder().stop_and_join();
     }
-
     // Issue #4843: in --serve / --serve-async-bench a scheduler is already
     // running for this process. Spawning orch agents onto a SECOND
     // scheduler left Fiber::join registering the joiner on g_scheduler (the
@@ -550,7 +524,6 @@ namespace {
         holder.ensure(2);
         return *holder.sched;
     }
-
     // Issue #4783: message of an error value (tenant-fenced like display).
     std::string spawn_body_error_message(Evaluator& ev, const EvalValue& v) {
         std::string msg = "runtime error";
@@ -577,7 +550,6 @@ namespace {
                                          ev.keyword_table(), ev.vector_heap(), ev.symbol_table());
         return msg;
     }
-
     // Issue #4783: returns the body failure (nullopt = applied cleanly).
     // Issue #4842: a scope/agent body spawned from INSIDE another agent
     // body must not queue on agent_apply_mu_ — the outer body holds it for
@@ -602,7 +574,6 @@ namespace {
             return true;
         return aura::core::fiber_ctx::active().orch_body_inherited;
     }
-
     // Issue #4842: the caller's effective hold for the other apply paths
     // (parallel-intend / supervise-batch) — same three sources, so a body
     // that migrated or was reached through fiber:spawn still re-enters its
@@ -611,7 +582,6 @@ namespace {
         const int depth = Evaluator::agent_apply_hold_depth();
         return nested_body_context() ? std::max(depth, 1) : 0;
     }
-
     std::optional<std::string> apply_spawn_closure_maybe_locked(Evaluator& ev, std::uint64_t cid,
                                                                 std::uint64_t region_key,
                                                                 bool parent_holds_gate = false) {
@@ -671,7 +641,6 @@ namespace {
         }
         return failure;
     }
-
     // Issue #4394: orch:supervise-batch apply. Same gate as spawn-agent
     // (#4062) and production parallel-intend (#4383). region_fast is the
     // batch skip_mu predicate (RegionConcurrent + production + workspace
@@ -709,12 +678,10 @@ namespace {
         }
         std::forward<Body>(body)();
     }
-
     // Issue #1236: JSON string escape for LLM payload construction.
     std::string json_escape(std::string_view s) {
         return aura::json::escape(s);
     }
-
     // Issue #1249: bounds-checked string-heap load — never OOB-subscript.
     // Takes the heap by ref so call sites (friend lambdas) pass ev.string_heap_.
     template <typename Heap>
@@ -726,9 +693,7 @@ namespace {
             return {};
         return heap[idx];
     }
-
 } // namespace
-
 void register_auto_evolve_primitives(PrimRegistrar add_raw, Evaluator& ev) {
     // Issue #1232 Phase 1: gate all auto-evolve primitives with kCapSelfEvo.
     // Local lambda (not free function) so private Evaluator heaps are reachable
@@ -752,12 +717,10 @@ void register_auto_evolve_primitives(PrimRegistrar add_raw, Evaluator& ev) {
     RegSplitParts::register_strategy_controller_primitives(ev, add);
     RegSplitParts::register_strategy_evolution_stats_primitives(ev, add);
 }
-
 // Issue #5033: agent loop surface (agent:running? / agent:tick).
 template <typename AddFn>
 void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
     // Issue #2627: auto-evolve-* convenience prims removed; agent:tick keeps loop state.
-
     // ── Issues #1327 Phase 1: agent service bridge (single entry points) ──
     // Full SelfEvolutionService C++ move is multi-week; Phase 1 exposes
     // agent:tick / agent:running? as the stable Aura surface that forwards
@@ -769,7 +732,6 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
             m->agent_legacy_auto_evolve_hits.fetch_add(1, std::memory_order_relaxed);
         return make_bool(ev.auto_evolve_running_);
     });
-
     // Issue #2627: one-shot / loop body inlined (was auto-evolve-tick / once).
     add("agent:tick", [&ev](const auto& a) -> EvalValue {
         // Issue #1712: no DBG tick fprintf in the tick body.
@@ -844,7 +806,6 @@ void RegSplitParts::register_agent_loop_primitives(Evaluator& ev, AddFn& add) {
         return make_int(0);
     });
 }
-
 // Issue #5033: strategy evolution controller surface (#444).
 template <typename AddFn>
 void RegSplitParts::register_strategy_controller_primitives(Evaluator& ev, AddFn& add) {
@@ -906,7 +867,6 @@ void RegSplitParts::register_strategy_controller_primitives(Evaluator& ev, AddFn
         }
         return make_int(static_cast<std::int64_t>(name.size()));
     });
-
     add("strategy:active", [&ev](const auto&) -> EvalValue {
         std::string active;
         {
@@ -918,7 +878,6 @@ void RegSplitParts::register_strategy_controller_primitives(Evaluator& ev, AddFn
         auto sidx = ev.push_string_heap(std::move(active));
         return make_string(sidx);
     });
-
     // (strategy:report-success strategy-name) — call
     // after a successful mutation driven by the given
     // strategy. Bumps the strategy's success counter.
@@ -940,7 +899,6 @@ void RegSplitParts::register_strategy_controller_primitives(Evaluator& ev, AddFn
         }
         return make_bool(true);
     });
-
     // (strategy:escalate reason) — record a strategy
     // escalation event (the controller decided to switch
     // strategies due to a coverage plateau or a
@@ -955,7 +913,6 @@ void RegSplitParts::register_strategy_controller_primitives(Evaluator& ev, AddFn
     });
 #endif // AURA_ENABLE_STRATEGY
 }
-
 // Issue #5033: query:strategy-evolution-stats pheromone counters (#444).
 template <typename AddFn>
 void RegSplitParts::register_strategy_evolution_stats_primitives(Evaluator& ev, AddFn& add) {
@@ -972,7 +929,7 @@ void RegSplitParts::register_strategy_evolution_stats_primitives(Evaluator& ev, 
         "query:strategy-evolution-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                auto* ht = FlatHashTable::create(32);
+                auto* ht = FlatHashTable::create(kBits32);
                 if (!ht)
                     return make_void();
                 auto meta = ht->metadata();
@@ -1051,8 +1008,6 @@ void RegSplitParts::register_strategy_evolution_stats_primitives(Evaluator& ev, 
             return build_hash(kv);
         });
 }
-
-
 // Issue #5033: synthesize:optimize phase state (args, reference probes, best).
 struct SynthesizeOptimizeState {
     std::string fn_name;
@@ -1069,7 +1024,6 @@ struct SynthesizeOptimizeState {
     int best_gen = 0;
     std::vector<std::pair<std::string, double>> elite;
 };
-
 void register_synthesize_primitives(PrimRegistrar add_raw, Evaluator& ev,
                                     std::function<void()> destroy_defuse_index) {
     // Issue #1232 Phase 1: gate synthesis primitives with kCapSynthesize.
@@ -1098,7 +1052,6 @@ void register_synthesize_primitives(PrimRegistrar add_raw, Evaluator& ev,
     (void)destroy_defuse_index;
 #endif
 }
-
 // Issue #5033: synthesize template surface (register-template / fill).
 template <typename AddFn>
 void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn& add) {
@@ -1106,7 +1059,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
     // P15: Synthesize Template Strategy (P0)
     // Issue #1974: commercial synthesis vertical (AURA_ENABLE_SYNTHESIZE).
     // ═══════════════════════════════════════════════════════════════
-
     // (synthesize:register-template name pattern param-names...)
     add("synthesize:register-template", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 3 || !is_string(a[0]) || !is_string(a[1]))
@@ -1115,7 +1067,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
         auto pat_idx = as_string_idx(a[1]);
         if (name_idx >= ev.string_heap_.size() || pat_idx >= ev.string_heap_.size())
             return make_bool(false);
-
         std::string name = ev.string_at(name_idx);
         std::string pattern = ev.string_at(pat_idx);
         std::vector<std::string> params;
@@ -1126,7 +1077,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
                     params.push_back(ev.string_at(pidx));
             }
         }
-
         // Replace or append
         bool found = false;
         for (auto& t : g_template_patterns) {
@@ -1150,7 +1100,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
         }
         return make_bool(true);
     });
-
     // (synthesize:fill template-name arg-values...)
     add("synthesize:fill", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_string(a[0]))
@@ -1159,7 +1108,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
         if (name_idx >= ev.string_heap_.size())
             return make_void();
         std::string name = ev.string_at(name_idx);
-
         // Find template
         int ti = -1;
         for (std::size_t i = 0; i < g_template_patterns.size(); ++i) {
@@ -1170,7 +1118,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
         }
         if (ti < 0)
             return make_bool(false);
-
         // Build substitution map
         std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                            std::equal_to<>>
@@ -1185,7 +1132,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
                 }
             }
         }
-
         // Apply {param} substitutions
         std::string pattern = g_template_patterns[ti].second;
         std::string filled;
@@ -1210,7 +1156,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
                 filled += "{" + pname + "}";
             pos = close + 1;
         }
-
         // Apply filled code to workspace via set-code
         auto code_idx = ev.push_string_heap(filled);
         auto sc_fn = ev.primitives_.lookup("set-code");
@@ -1223,7 +1168,6 @@ void RegSplitParts::register_synthesize_template_primitives(Evaluator& ev, AddFn
         return make_bool(true);
     });
 }
-
 // Issue #5033: query:templates engine-level accessor (#561).
 template <typename AddFn>
 void RegSplitParts::register_synthesize_template_query_primitives(Evaluator& ev, AddFn& add) {
@@ -1233,7 +1177,6 @@ void RegSplitParts::register_synthesize_template_query_primitives(Evaluator& ev,
     // The C++ primitive was a pure read of g_template_patterns
     // — no state mutation, no LLM call — so it's a textbook
     // stdlib candidate per the decision framework.
-
     // (query:templates) — Issue #561 engine-level accessor.
     // Returns the list of registered synthesize template names.
     // Exposed so std/stats.aura / std/synthesize.aura can
@@ -1250,7 +1193,6 @@ void RegSplitParts::register_synthesize_template_query_primitives(Evaluator& ev,
         return list;
     });
 }
-
 // Issue #5033: synthesize:define LLM strategy (AURA_ENABLE_SYNTHESIZE).
 template <typename AddFn>
 void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& add) {
@@ -1258,7 +1200,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
     // P16: Synthesize LLM Strategy — synthesize:define
     // Issue #1974: commercial synthesis vertical (AURA_ENABLE_SYNTHESIZE).
     // ═══════════════════════════════════════════════════════════════
-
     // (synthesize:define name sig [key :val ...])
     //   Generates a function using LLM.
     add("synthesize:define", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -1268,14 +1209,12 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
         auto sig_idx = as_string_idx(a[1]);
         if (name_idx >= ev.string_heap_.size() || sig_idx >= ev.string_heap_.size())
             return make_void();
-
         std::string name = ev.string_at(name_idx);
         std::string sig = ev.string_at(sig_idx);
         std::string prompt_text;
         std::string model = "deepseek-chat";
         std::string examples_text;
         int max_attempts = 5;
-
         // Parse keyword arguments
         for (std::size_t i = 2; i + 1 < a.size(); i += 2) {
             if (!is_string(a[i]))
@@ -1284,7 +1223,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
             if (k_idx >= ev.string_heap_.size())
                 continue;
             std::string key = ev.string_at(k_idx);
-
             if (key == ":prompt" && is_string(a[i + 1])) {
                 auto pidx = as_string_idx(a[i + 1]);
                 if (pidx < ev.string_heap_.size())
@@ -1303,8 +1241,7 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
         }
         // Issue #5512: an unbounded :max-attempts loops synchronous POSTs
         // through every endpoint outage; cap the retry budget.
-        max_attempts = std::clamp(max_attempts, 1, 16);
-
+        max_attempts = std::clamp(max_attempts, 1, kBits16);
         // Issue #5512: the http-post primitive is read out of the primitive
         // table and called directly below, so dispatch never infers the
         // Network effect from the http-* name. Gate the outbound call here,
@@ -1314,7 +1251,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                 aura::compiler::security::kEffectNetwork, ev.capability_tenant_id(),
                 "synthesize:define"));
         }
-
         // Build prompt: construct a simple instruction string
         std::string instruction =
             "Define a function named " + name + " in Aura Lisp with signature: " + sig + ".\n";
@@ -1322,7 +1258,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
             instruction += "Task: " + prompt_text + ".\n";
         if (!examples_text.empty())
             instruction += "Examples: " + examples_text + "\n";
-
         // Get API key
         auto getenv_fn = ev.primitives_.lookup("getenv");
         std::string api_key;
@@ -1337,12 +1272,10 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
         }
         if (api_key.empty())
             return make_string(0);
-
         // Get http-post primitive
         auto http_fn = ev.primitives_.lookup("http-post");
         if (!http_fn)
             return make_void();
-
         // Get API URL
         std::string api_url = "https://api.deepseek.com/v1/chat/completions";
         if (getenv_fn) {
@@ -1354,7 +1287,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                     api_url = ev.string_at(ui);
             }
         }
-
         // Auto-fix loop
         std::string last_error;
         for (int attempt = 0; attempt < max_attempts; ++attempt) {
@@ -1373,13 +1305,11 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                 "    {\"role\": \"user\", \"content\": \"" + json_escape(user_content) + "\"}\n";
             body += "  ]\n";
             body += "}\n";
-
             auto bi = ev.push_string_heap(body);
             auto ui2 = ev.push_string_heap(api_url);
             // Issue #1236: do not leave API key permanently on the string heap —
             // push, call, then scrub the slot.
             auto ki = ev.push_string_heap(api_key);
-
             auto resp = (*http_fn)({make_string(ui2), make_string(bi), make_string(ki)});
             // Scrub key material from the heap after the call.
             if (ki < ev.string_heap_.size()) {
@@ -1394,7 +1324,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
             if (ri >= ev.string_heap_.size())
                 continue;
             auto& response = ev.mutable_string_at(ri);
-
             // Issue #1715: extract choices[0].message.content via json-parse +
             // hash-ref structure walk (replaces prior substring content scan).
             // Handles pretty-print whitespace, embedded quotes, null content;
@@ -1434,10 +1363,8 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                     }
                 }
             }
-
             if (code.empty())
                 continue;
-
             // Try set-code
             auto ci = ev.push_string_heap(code);
             auto sc_fn = ev.primitives_.lookup("set-code");
@@ -1448,7 +1375,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                 last_error = "syntax error";
                 continue;
             }
-
             // Try typecheck (Issue #107 part 4: inline, no lock).
             // Going through the typecheck-current primitive would
             // re-enter workspace_mtx_ and deadlock.
@@ -1460,7 +1386,6 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
                     continue;
                 }
             }
-
             // Success. Issue #107 part 4: this site deliberately avoids
             // taking workspace_mtx_ (the typecheck-current primitive would
             // re-enter the lock and deadlock). The manual bump is therefore
@@ -1476,11 +1401,9 @@ void RegSplitParts::register_synthesize_define_primitives(Evaluator& ev, AddFn& 
             }
             return make_bool(true);
         }
-
         return make_bool(false);
     });
 }
-
 // Issue #5033: synthesize:optimize genetic strategy (AURA_ENABLE_SYNTHESIZE).
 template <typename AddFn>
 void RegSplitParts::register_synthesize_optimize_primitives(
@@ -1488,7 +1411,6 @@ void RegSplitParts::register_synthesize_optimize_primitives(
     // ═══════════════════════════════════════════════════════════════
     // P17: Synthesize Genetic Strategy — synthesize:optimize
     // ═══════════════════════════════════════════════════════════════
-
     // (synthesize:optimize name [key :val ...])
     //   Uses genetic algorithm to optimize a function.
     //   Keywords: :population, :generations, :mutation-rate,
@@ -1516,7 +1438,6 @@ void RegSplitParts::register_synthesize_optimize_primitives(
             int generations = 3;
             double mutation_rate = 0.3;
             std::string fitness_expr; // optional user-provided fitness expr
-
             // Issue #4267: option keys arrive keyword-tagged from the script
             // surface (Issue #63 Phase 3) — resolve both string and keyword
             // keys. The string-only parse silently dropped every :keyword
@@ -1550,11 +1471,10 @@ void RegSplitParts::register_synthesize_optimize_primitives(
             }
             if (pop_size < 2)
                 pop_size = 2;
-            if (pop_size > 50)
-                pop_size = 50;
+            if (pop_size > kFifty)
+                pop_size = kFifty;
             if (generations < 1)
                 generations = 1;
-
             // Get baseline source — use :workspace to read the user's set-code'd
             // script (the function to optimize), NOT the per-eval source (which
             // would be the surrounding synthesize:optimize call itself, causing
@@ -1582,7 +1502,6 @@ void RegSplitParts::register_synthesize_optimize_primitives(
             if (cs_idx >= ev.string_heap_.size())
                 return make_void();
             std::string baseline = ev.string_at(cs_idx);
-
             // Issue #4267: baseline reference behavior — the first
             // compute_fitness call (the baseline) records probe results;
             // variants must match them (semantic-preserving optimize).
@@ -1600,7 +1519,6 @@ void RegSplitParts::register_synthesize_optimize_primitives(
             best_fitness = RegSplitParts::synth_optimize_compute_fitness(ev, st, baseline);
             best_gen = 0;
             RegSplitParts::synth_optimize_evolve(ev, st);
-
             // Apply best to workspace
             auto bi = ev.push_string_heap(best_code);
             auto sc_fn = ev.primitives_.lookup("set-code");
@@ -1611,18 +1529,15 @@ void RegSplitParts::register_synthesize_optimize_primitives(
             // mutation scope needs its own Guard wrap. Marked TODO.
             // (ASAN fix #107 leak) delete the old index.
             destroy_defuse_index();
-
             auto gs = std::to_string(best_gen);
             auto gi = ev.push_string_heap(gs);
             auto fs = std::to_string(best_fitness);
             auto fi = ev.push_string_heap(fs);
-
             auto p1 = ev.pairs_.size();
             ev.pairs_.push_back({make_string(gi), make_string(fi)});
             return make_pair(p1);
         });
 }
-
 // Issue #5033: synthesize:optimize probe-result classifier (#4267).
 std::string RegSplitParts::synth_optimize_classify_probe(Evaluator& ev, const EvalValue& v) {
     if (is_error(v))
@@ -1659,7 +1574,6 @@ std::string RegSplitParts::synth_optimize_classify_probe(Evaluator& ev, const Ev
     }
     return "O";
 }
-
 // Issue #5033: synthesize:optimize baseline-agreement fitness phase (#4267).
 double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOptimizeState& st,
                                                      const std::string& src) {
@@ -1707,7 +1621,6 @@ double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOp
         // a numeric score.
         return std::numeric_limits<double>::lowest();
     }
-
     // Default fitness: eval the current workspace (which contains
     // the variant code) to bind the function in top_, then probe
     // via the eval primitive.
@@ -1741,13 +1654,11 @@ double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOp
             }
         }
     }
-
     // Eval-current to bind functions in top_ (uses workspace flats, safe)
     auto ec_fn = ev.primitives_.lookup("eval-current");
     if (ec_fn) {
         (*ec_fn)({});
     }
-
     // Probe via eval (function is now bound in top_ from workspace eval)
     // Temporary flats in eval are OK for call expressions — they don't
     // create closures, just look up and apply.
@@ -1755,7 +1666,6 @@ double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOp
     int total_tests = 0;
     std::vector<std::string> results; // #4267: per-probe classifications
     auto eval_fn = ev.primitives_.lookup("eval");
-
     // Issue #1718: reuse one string_heap slot for probe sources
     // across try_probe calls (Option C-style fixed slot, not
     // global index 0). Avoids unbounded push_back growth and
@@ -1781,7 +1691,6 @@ double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOp
             results.push_back("E");
         }
     };
-
     if (arg_count <= 0) {
         try_probe("(" + fn_name + ")");
     } else if (arg_count == 1) {
@@ -1802,7 +1711,6 @@ double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOp
         call_src += ")";
         try_probe(call_src);
     }
-
     // Issue #4267: semantic-preserving score = baseline-agreement
     // rate, NOT a correctness / task pass rate. The first call
     // (baseline) records the reference probe behavior; variants
@@ -1829,7 +1737,6 @@ double RegSplitParts::synth_optimize_compute_fitness(Evaluator& ev, SynthesizeOp
                         : 0.0;
     return agreement + length_bonus;
 }
-
 // Issue #5033: synthesize:optimize genetic loop phase.
 void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState& st) {
     auto& generations = st.generations;
@@ -1846,7 +1753,6 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
     for (int gen = 0; gen < generations; ++gen) {
         for (int p = 0; p < pop_size; ++p) {
             std::string variant = best_code;
-
             // Apply mutations (Issue #1716: agent_prng, not std::rand)
             for (int m = 0; m < 5; ++m) {
                 if (agent_rand_unit() >= mutation_rate)
@@ -1870,12 +1776,11 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
                 if (old_n.empty())
                     continue;
                 int val = std::stoi(old_n);
-                val += static_cast<int>(agent_rand_below(21)) - 10;
+                val += static_cast<int>(agent_rand_below(kTwentyOne)) - 10;
                 if (val < 0)
                     val = 0;
                 variant.replace(npos, nend - npos, std::to_string(val));
             }
-
             // Crossover: text-level or AST-level
             if (!elite.empty() && agent_rand_below(3) == 0) {
                 auto& other = elite[agent_rand_below(static_cast<unsigned>(elite.size()))].first;
@@ -1920,7 +1825,6 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
                                         break; // Mutate one node
                                     }
                                 }
-
                                 // Typecheck after crossover (Issue #107 part 4: inline)
                                 if (true) {
                                     auto tc_r = ev.run_typecheck_no_lock_bool();
@@ -1976,10 +1880,8 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
                     }
                 }
             }
-
             if (variant == best_code)
                 continue;
-
             // Evaluate in a child workspace (isolation)
             // Use workspace tree if available, otherwise fall back to set-code
             bool evaluated = false;
@@ -1987,7 +1889,6 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
             auto sc_fn = ev.primitives_.lookup("set-code");
             if (!sc_fn)
                 continue;
-
             if (ev.workspace_tree_) {
                 // Issue #1717: RAII child workspace for isolated evaluate.
                 auto* tree = static_cast<aura::compiler::WorkspaceTree*>(ev.workspace_tree_);
@@ -1995,7 +1896,6 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
                 if (guard.valid()) {
                     auto vi = ev.push_string_heap(variant);
                     auto sc_r = (*sc_fn)({make_string(vi)});
-
                     if (is_bool(sc_r) && as_bool(sc_r)) {
                         // Issue #107 part 4: inline typecheck (no lock).
                         // Going through the primitive would re-enter
@@ -2008,14 +1908,12 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
                     }
                 } // guard dtor: restore + delete_child
             }
-
             if (!evaluated) {
                 // Fallback: direct set-code
                 auto vi = ev.push_string_heap(variant);
                 auto sc_r = (*sc_fn)({make_string(vi)});
                 if (!is_bool(sc_r) || !as_bool(sc_r))
                     continue;
-
                 // Issue #107 part 4: inline typecheck (no lock).
                 // Going through the primitive would re-enter
                 // workspace_mtx_ and deadlock.
@@ -2027,27 +1925,23 @@ void RegSplitParts::synth_optimize_evolve(Evaluator& ev, SynthesizeOptimizeState
                 auto bi = ev.push_string_heap(baseline);
                 (*sc_fn)({make_string(bi)});
             }
-
             if (f > best_fitness) {
                 best_fitness = f;
                 best_code = variant;
                 best_gen = gen + 1;
             }
         }
-
         // Update elite from this generation
         elite.clear();
         elite.push_back({best_code, best_fitness});
     }
 }
-
-
 // Issue #5033: orch:spawn-agent parsed arguments (shared by the phase parts).
 struct SpawnAgentArgs {
     std::string name;
     std::optional<std::uint64_t> cid;
     bool attach_mailbox = true;
-    std::size_t high_water = 256;
+    std::size_t high_water = kTwoHundredFiftySix;
     std::uint32_t keepalive_interval_ms = 0;
     std::uint32_t max_no_yield_ms = 0;
     std::optional<std::uint64_t> bp_admit_threshold{};
@@ -2058,7 +1952,6 @@ struct SpawnAgentArgs {
     std::uint64_t region_key = 0;
     std::shared_ptr<aura::serve::mf_mailbox::MultiFiberMailbox> prev_mailbox;
 };
-
 // Issue #5033: orch:scope-spawn parsed arguments (shared by the phase parts).
 struct ScopeSpawnArgs {
     std::string name;
@@ -2066,7 +1959,7 @@ struct ScopeSpawnArgs {
     std::uint32_t keepalive_interval_ms = 0;
     std::uint32_t max_no_yield_ms = 0;
     bool attach_mailbox = true;
-    std::size_t high_water = 256;
+    std::size_t high_water = kTwoHundredFiftySix;
     std::optional<std::uint64_t> bp_admit_threshold{};
     std::string bp_scope_id{};
     std::uint32_t producer_bp_budget = 0;
@@ -2077,14 +1970,12 @@ struct ScopeSpawnArgs {
     std::uint64_t region_key = 0;
     void* scope_ptr = nullptr;
 };
-
 // Issue #5033: orch:supervise-batch phase state (parse / watch arm / apply).
 struct SuperviseTally {
     std::atomic<std::uint32_t> ok{0};
     std::atomic<std::uint32_t> err{0};
     std::atomic<std::uint32_t> retries{0};
 };
-
 struct SuperviseBatchState {
     std::vector<std::uint64_t> cids;
     std::vector<std::uint64_t> region_keys;
@@ -2100,7 +1991,6 @@ struct SuperviseBatchState {
     std::shared_ptr<SuperviseTally> tally;
     bool skip_mu = false;
 };
-
 // Issue #5033: orch:scope-join-all phase state (parse / exec / projection).
 struct ScopeJoinAllState {
     void* root_ptr = nullptr;
@@ -2138,7 +2028,6 @@ struct ScopeJoinAllState {
     bool descendants_live = false;
     bool join_guard_deny = false;
 };
-
 // Issue #5033: parallel-intend per-batch shared state (task thunks write here).
 struct ParallelIntendShared {
     FiberYieldingGate eval_mu; // Issue #4813
@@ -2165,7 +2054,6 @@ struct ParallelIntendShared {
     bool region_concurrent_skip_eval_mu = false;
     std::atomic<std::uint64_t> region_unlocked_applies{0};
 };
-
 // Issue #5033: parallel-intend parsed batch state (phases share it).
 struct ParallelIntendState {
     std::vector<std::uint64_t> region_keys;
@@ -2180,7 +2068,6 @@ struct ParallelIntendState {
     bool prod = false;
     bool region_key_missing = false;
 };
-
 void register_strategy_primitives(PrimRegistrar add_raw, Evaluator& ev) {
     // Issue #1232 Phase 1: gate intend / strategy primitives with kCapStrategy.
     // Copy (not move) the raw registrar: orch:spawn-agent below registers
@@ -2229,7 +2116,6 @@ void register_strategy_primitives(PrimRegistrar add_raw, Evaluator& ev) {
     // alias on kCapStrategy would deny a plain fiber spawn.
     RegSplitParts::register_orch_verb_primitives(ev, add_raw);
 }
-
 // Issue #5033: (intend ...) loop orchestration surface.
 template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluator& ev, AddFn& add) {
     // ── intend — 纯循环管理器 — 纯循环管理器 ────────────────────────────────
@@ -2248,7 +2134,6 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
         int saved_depth = ev.in_task_context_;
         ev.in_task_context_ = saved_depth + 1;
         auto restore = [&] { ev.in_task_context_ = saved_depth; };
-
         if (a.size() < 3) {
             restore();
             return make_void();
@@ -2257,11 +2142,9 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
             restore();
             return make_void();
         }
-
         auto goal = heap_str_from(ev.string_heap_, a[0]);
         auto gen_cid = types::as_closure_id(a[1]); // generator
         auto ver_cid = types::as_closure_id(a[2]); // verifier
-
         // Issue #63 Phase 3: optional strategy-name (string) as the
         // 3rd-or-4th positional arg. When present, use the strategy's
         // `max_attempts` (overriding the 4th-or-5th positional int).
@@ -2311,18 +2194,15 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
             auto idx = has_fixer ? 4 : 3;
             max_attempts = static_cast<int>(types::as_int(a[idx]));
         }
-
         auto t0 = std::chrono::steady_clock::now();
         ev.timeline_clear();
         ev.timeline_push("start:" + goal);
-
         std::string current_code_str;
         std::string last_error;
         std::vector<std::string> errors;
         std::vector<std::string> error_types;
         std::vector<std::string> generated_codes;
         std::uint64_t llm_call_count = 0;
-
         auto classify_error = [](const std::string& err) -> std::string {
             if (err.find("unbound variable") != std::string::npos)
                 return "unbound-variable";
@@ -2344,7 +2224,6 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
                 return "verification-failed";
             return "other";
         };
-
         // Call a closure, return string result.
         // Issue #1719: refuse apply_closure on freed ClosureIds (UAF sibling of #1713).
         auto call_fn = [&](std::uint64_t cid,
@@ -2368,7 +2247,6 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
                 return types::as_bool(val) ? "#t" : "#f";
             return {};
         };
-
         // Issue #1721: reuse fixed string_heap slots for intermediate
         // gen/ver/fix args (goal / code / error). Avoids O(attempts)
         // unbounded push pollution; safer than end-of-loop pop_back under
@@ -2417,7 +2295,6 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
             restore();
             return types::make_string(rs);
         };
-
         for (int attempt = 1; attempt <= max_attempts; ++attempt) {
             // Issue #1205 Phase 1: GC safepoint on each intend attempt.
             if (auto* fn = aura::gc_hooks::g_arena_safepoint_check.load(std::memory_order_relaxed))
@@ -2450,15 +2327,12 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
                 }
             }
             generated_codes.push_back(code_str);
-
             auto ver = call_fn(ver_cid, {put_slot(slot_code, code_str)});
-
             if (ver.find("#t") == 0) {
                 current_code_str = code_str;
                 ev.timeline_push("attempt_" + std::to_string(attempt) + ":success");
                 auto result = "#(status:\"ok\" goal:\"" + goal +
                               "\" iterations:" + std::to_string(attempt) + ")";
-
                 auto t1 = std::chrono::steady_clock::now();
                 auto duration =
                     std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
@@ -2478,14 +2352,12 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
                 ev.intend_history_push(std::move(rec));
                 return finish_result(std::move(result));
             }
-
             current_code_str = code_str;
             last_error = ver.empty() ? "verification failed" : ver;
             errors.push_back(last_error);
             error_types.push_back(classify_error(last_error));
             ev.timeline_push("attempt_" + std::to_string(attempt) + ":" + last_error);
         }
-
         auto t1 = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
         Evaluator::IntendRecord rec;
@@ -2502,7 +2374,6 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
         rec.timestamp = static_cast<std::uint64_t>(std::time(nullptr));
         rec.parent_record_id = 0;
         ev.intend_history_push(std::move(rec));
-
         auto result = "#(status:\"failed\" goal:\"" + goal +
                       "\" iterations:" + std::to_string(max_attempts) + " last-error:\"" +
                       last_error + "\")";
@@ -2510,7 +2381,6 @@ template <typename AddFn> void RegSplitParts::register_intend_primitive(Evaluato
         return finish_result(std::move(result));
     });
 }
-
 // Issue #5033: intend-history timeline + workspace-state snapshot.
 template <typename AddFn>
 void RegSplitParts::register_intend_history_primitives(Evaluator& ev, AddFn& add) {
@@ -2523,12 +2393,10 @@ void RegSplitParts::register_intend_history_primitives(Evaluator& ev, AddFn& add
         auto sidx = ev.push_string_heap(result);
         return types::make_string(sidx);
     });
-
     // Issue #5144: (workspace-state) is retired. The snapshot is the
     // Aura-level ws:state formatter in lib/std/workspace.aura, built from
     // (stats:get "ast:defs") + the intend timeline; its text is unchanged.
 }
-
 // Issue #5033: intend-analytics aggregate.
 template <typename AddFn>
 void RegSplitParts::register_intend_analytics_primitive(Evaluator& ev, AddFn& add) {
@@ -2538,7 +2406,6 @@ void RegSplitParts::register_intend_analytics_primitive(Evaluator& ev, AddFn& ad
         std::string filter_field;
         std::string filter_value;
         std::size_t arg_idx = 0;
-
         if (a.size() > arg_idx && types::is_string(a[arg_idx])) {
             filter_strategy = heap_str_from(ev.string_heap_, a[arg_idx]);
             arg_idx++;
@@ -2550,12 +2417,10 @@ void RegSplitParts::register_intend_analytics_primitive(Evaluator& ev, AddFn& ad
             if (types::is_string(a[arg_idx + 2]))
                 filter_value = heap_str_from(ev.string_heap_, a[arg_idx + 2]);
         }
-
         std::uint64_t total = 0, successes = 0, total_attempts = 0;
         std::uint64_t total_llm_calls = 0, total_duration = 0;
         std::map<std::string, std::uint64_t> error_type_counts;
         std::map<std::string, std::pair<std::uint64_t, std::uint64_t>> task_stats;
-
         {
             // Issue #1720: snapshot under shared lock then aggregate offline.
             std::shared_lock<std::shared_mutex> lk(ev.intend_history_mtx_);
@@ -2585,14 +2450,13 @@ void RegSplitParts::register_intend_analytics_primitive(Evaluator& ev, AddFn& ad
                 for (auto& et : rec.error_types)
                     error_type_counts[et]++;
                 auto key = rec.task_desc.substr(
-                    0, std::min<std::size_t>(rec.task_desc.size(), std::size_t{60}));
+                    0, std::min<std::size_t>(rec.task_desc.size(), std::size_t{kLiteralVA}));
                 auto& ts = task_stats[key];
                 ts.second++;
                 if (rec.success)
                     ts.first++;
             }
         }
-
         std::string result = "#(analytics";
         result += " total-runs:" + std::to_string(total);
         result += " success-rate:";
@@ -2623,12 +2487,10 @@ void RegSplitParts::register_intend_analytics_primitive(Evaluator& ev, AddFn& ad
                       std::to_string(stats.second) + ")";
         }
         result += "))";
-
         auto sidx = ev.push_string_heap(result);
         return types::make_string(sidx);
     });
 }
-
 // Issue #5033: define-strategy / register-strategy! / strategy-field / strategy-set-field! /
 // strategy-inspect.
 template <typename AddFn>
@@ -2663,7 +2525,7 @@ void RegSplitParts::register_strategy_definition_primitives(Evaluator& ev, AddFn
                 }
                 if (k == ":max-attempts" && types::is_int(a[i + 1])) {
                     int v = static_cast<int>(types::as_int(a[i + 1]));
-                    if (v >= 1 && v <= 20)
+                    if (v >= 1 && v <= kTwenty)
                         new_max = v;
                 } else if (k == ":temperature" &&
                            (types::is_int(a[i + 1]) || types::is_float(a[i + 1]))) {
@@ -2762,7 +2624,7 @@ void RegSplitParts::register_strategy_definition_primitives(Evaluator& ev, AddFn
             }
             if (field == "max-attempts" && types::is_int(a[2])) {
                 int v = static_cast<int>(types::as_int(a[2]));
-                if (v < 1 || v > 20)
+                if (v < 1 || v > kTwenty)
                     return make_bool(false);
                 s.max_attempts = v;
                 return make_bool(true);
@@ -2808,7 +2670,6 @@ void RegSplitParts::register_strategy_definition_primitives(Evaluator& ev, AddFn
         return make_void();
     });
 }
-
 // Issue #5033: evolve-strategy tuning heuristic.
 template <typename AddFn>
 void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add) {
@@ -2838,7 +2699,6 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
         if (a.empty() || !types::is_string(a[0]))
             return make_void();
         auto name = heap_str_from(ev.string_heap_, a[0]);
-
         // Find the source strategy (copy under lock — #1720/#1722)
         Evaluator::StrategyDef src_copy;
         bool found_src = false;
@@ -2855,7 +2715,6 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
         if (!found_src)
             return make_void();
         const Evaluator::StrategyDef* src = &src_copy;
-
         // Get analytics: either passed as 2nd arg, or call
         // intend-analytics ourselves on this strategy.
         std::string analytics;
@@ -2870,7 +2729,6 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
                     analytics = heap_str_from(ev.string_heap_, res);
             }
         }
-
         // Parse key fields out of the analytics s-expression.
         // Format: #(analytics total-runs:N success-rate:X avg-attempts:Y
         //          total-llm-calls:N avg-duration-ms:N top-errors:( k:n ...)
@@ -2921,7 +2779,6 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
             (void)e;
 #endif
         }
-
         // Parse top-errors: walk "(k1:n1 k2:n2 ...)" inside top-errors:(...)
         // Issue #1723: match the closing ')' by paren depth, not first ')'.
         std::map<std::string, int> top_errors;
@@ -2969,7 +2826,6 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
                 }
             }
         }
-
         // Build new strategy (preserve old, copy with bumped fields)
         Evaluator::StrategyDef evolved;
         evolved.name = src->name + "-v" + std::to_string(src->evolution + 1);
@@ -2979,10 +2835,9 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
         evolved.sys_prompt_template = src->sys_prompt_template;
         evolved.evolution = src->evolution + 1;
         evolved.parent = src->name;
-
         std::string reason;
         if (success_rate < 0.5 && avg_attempts >= static_cast<double>(src->max_attempts)) {
-            int bumped = std::min(20, src->max_attempts + 2);
+            int bumped = std::min(kTwenty, src->max_attempts + 2);
             evolved.max_attempts = bumped;
             reason = "success-rate " + std::to_string(success_rate).substr(0, 4) +
                      " < 0.5 with avg-attempts=" + std::to_string(static_cast<int>(avg_attempts)) +
@@ -2994,7 +2849,6 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
             reason = "success-rate > 0.9 with avg-attempts < 1.5; lowered " +
                      std::to_string(src->max_attempts) + " → " + std::to_string(lowered);
         }
-
         // Add sys-prompt-template hints based on top errors
         auto append_hint = [&](const std::string& key, const std::string& hint) {
             auto it = top_errors.find(key);
@@ -3009,12 +2863,9 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
         append_hint("type-mismatch", "\nUse (check x : Type) before operations.");
         append_hint("div-zero", "\nGuard division with (if (= d 0) ...).");
         append_hint("syntax-error", "\nCheck parentheses carefully.");
-
         if (reason.empty())
             reason = "no heuristics matched; clone unchanged";
-
         ev.timeline_push("evolve:" + evolved.name + " from " + src->name + " (" + reason + ")");
-
         // Insert into ev.strategies_ (avoid name collision: bump suffix).
         // Issue #1726: cap iterations — unbounded for(;;) can hang if
         // strategies_ is stuffed with every base + "-N" variant.
@@ -3048,12 +2899,10 @@ void RegSplitParts::register_evolve_strategy_primitive(Evaluator& ev, AddFn& add
             evolved.name = final_name;
             ev.strategies_.push_back(evolved);
         }
-
         auto sid = ev.push_string_heap(evolved.name);
         return types::make_string(sid);
     });
 }
-
 // Issue #5033: (parallel-intend tasks ...) batch admit + join.
 template <typename AddFn>
 void RegSplitParts::register_parallel_intend_primitive(Evaluator& ev, AddFn& add) {
@@ -3084,7 +2933,6 @@ void RegSplitParts::register_parallel_intend_primitive(Evaluator& ev, AddFn& add
         return RegSplitParts::parallel_intend_result(ev, st);
     });
 }
-
 // Issue #5033: parallel-intend argument / policy parse phase.
 std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
                                                               ParallelIntendState& st,
@@ -3099,13 +2947,11 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
         }
         return {};
     };
-
     if (a.empty()) {
         return make_primitive_error(ev.string_heap_, ev.error_values_,
                                     "parallel-intend: usage (parallel-intend tasks ...)",
                                     ev.primitive_error_counter_ptr());
     }
-
     // Issue #2746: optional :region-keys vector of ints, same length as
     // tasks (or prefix; missing → 0). Paired into TaskSpec.region_key.
     std::vector<std::uint64_t> region_keys;
@@ -3113,7 +2959,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
     // dirty-bit packed masks) for #2754/#2757 mask-AND concurrent admit
     // when keys collide or are zero. Paired into TaskSpec.cone_mask.
     std::vector<std::uint64_t> cone_masks;
-
     // Collect 0-arg closure ids from vector or list.
     std::vector<std::uint64_t> cids;
     if (types::is_vector(a[0])) {
@@ -3151,7 +2996,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
                                     "parallel-intend: tasks must be vector or list",
                                     ev.primitive_error_counter_ptr());
     }
-
     using aura::serve::parallel_orch::ParallelPolicy;
     ParallelPolicy policy{};
     // Issue #2163: default pure=#f → eval_mu serialization (AC1).
@@ -3308,7 +3152,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
         }
         ++i;
     }
-
     if (!aura::serve::parallel_orch::validate_policy(policy)) {
         return make_primitive_error(ev.string_heap_, ev.error_values_,
                                     "parallel-intend: invalid policy",
@@ -3321,7 +3164,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_parse(Evaluator& ev,
     st.pure_mode = pure_mode;
     return std::nullopt;
 }
-
 // Issue #5033: parallel-intend security-schedule gate + empty-batch phase.
 std::optional<EvalValue> RegSplitParts::parallel_intend_admit(Evaluator& ev,
                                                               ParallelIntendState& st) {
@@ -3356,7 +3198,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_admit(Evaluator& ev,
                                         ev.primitive_error_counter_ptr());
         }
     }
-
     if (cids.empty()) {
         std::vector<std::pair<std::string, EvalValue>> kv = {
             {"status",
@@ -3374,13 +3215,12 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_admit(Evaluator& ev,
                  ev.vector_heap_.push_back({});
                  return make_vector(vidx);
              }()},
-            {"schema", make_int(1587)},
+            {"schema", make_int(kLiteralWA)},
         };
         return build_hash(kv);
     }
     return std::nullopt;
 }
-
 // Issue #5033: parallel-intend task thunk build phase.
 void RegSplitParts::parallel_intend_tasks(Evaluator& ev, ParallelIntendState& st) {
     auto& cids = st.cids;
@@ -3409,7 +3249,6 @@ void RegSplitParts::parallel_intend_tasks(Evaluator& ev, ParallelIntendState& st
                 .fetch_add(1, std::memory_order_relaxed);
         }
     }
-
     std::vector<aura::serve::parallel_orch::TaskSpec> tasks;
     tasks.reserve(cids.size());
     // Issue #5641: a batch task's closure id is a value this batch owns, but
@@ -3606,7 +3445,6 @@ void RegSplitParts::parallel_intend_tasks(Evaluator& ev, ParallelIntendState& st
     }
     st.tasks = std::move(tasks);
 }
-
 // Issue #5033: parallel-intend isolation admit + scheduler join phase.
 std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
                                                              ParallelIntendState& st) {
@@ -3671,7 +3509,7 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
                  make_int(static_cast<std::int64_t>(iso_decision.distinct_nonzero_region_keys))},
                 {"region-key-missing-serialized", make_int(1)},
                 {"serialized-reason", make_string(reason_sidx)},
-                {"schema", make_int(1587)},
+                {"schema", make_int(kLiteralWA)},
                 {"schema-3243",
                  make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
                 {"schema-aura-serve-parallel-orch-k-parallel-region-key-missing",
@@ -3684,7 +3522,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
             return build_hash(kv);
         }
     }
-
     // Issue #3840: after decide_isolation, unlock eval_mu for RegionConcurrent
     // tasks under production + workspace region concurrency + ScopedParallel
     // (non-zero key checked per-task). Issue #4423: SingleWriter keeps mu.
@@ -3693,7 +3530,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
     ash->region_concurrent_skip_eval_mu =
         iso_decision.level == aura::serve::parallel_orch::IsolationLevel::RegionConcurrent &&
         prod && ev.workspace_region_concurrency_enabled() && ev.scoped_parallel_enabled();
-
     // Issue #4424: submit to the scheduler that already owns the caller
     // fiber. A stack Scheduler::run replaces g_scheduler and then stores
     // nullptr, so the outer serve loop loses the pointer while its
@@ -3756,7 +3592,6 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
     host_join_wait.reset();
     return std::nullopt;
 }
-
 // Issue #5033: parallel-intend result hash projection phase.
 EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendState& st) {
     auto& batch = st.batch;
@@ -3789,7 +3624,6 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
             status_str = "quota-exceeded";
             break;
     }
-
     std::vector<EvalValue> result_elems;
     result_elems.reserve(batch.results.size());
     for (std::size_t i = 0; i < batch.results.size(); ++i) {
@@ -3838,9 +3672,7 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
     }
     auto rvidx = ev.vector_heap_.size();
     ev.vector_heap_.emplace_back(result_elems.begin(), result_elems.end());
-
     auto sidx = ev.push_string_heap(status_str);
-
     // Issue #2163: eval-serialized=#f when pure path engaged for this batch
     // and at least one task applied unlocked (not all forced-lock fallback).
     // Issue #3840: also #f when RegionConcurrent skipped eval_mu for ≥1
@@ -3855,7 +3687,6 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         aura::orch::g_orch_module_stats.pure_parallel_batches_total.fetch_add(
             1, std::memory_order_relaxed);
     }
-
     // Issue #2400 / #2886 / #2923: isolation-level for Agent control planes.
     // Sole authority: aura::serve::parallel_orch::decide_isolation (pure).
     // Decision computed before admit (#3243 missing-keys observe/deny).
@@ -3872,7 +3703,6 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
     const auto reason_sidx = ev.push_string_heap(
         region_key_missing ? aura::serve::parallel_orch::kSerializedReasonMissingOrOverlapKeys
                            : "");
-
     // Issue #2743: surface underlying Fiber join status (incl. reclaimed)
     // on the batch hash so residual-reclaimed is not collapsed into timeout.
     const char* join_st = "ok";
@@ -3894,7 +3724,6 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
             break;
     }
     const auto join_sidx = ev.push_string_heap(join_st);
-
     std::vector<std::pair<std::string, EvalValue>> kv = {
         {"status", make_string(sidx)},
         {"ok-count", make_int(static_cast<std::int64_t>(batch.ok_count))},
@@ -3953,19 +3782,19 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         {"issue-3243", make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
         {"signature-aura-serve-parallel-orch-k-parallel-region-key-missing",
          make_int(aura::serve::parallel_orch::kParallelRegionKeyMissingIssue)},
-        {"schema", make_int(1587)},
-        {"schema-2007", make_int(2007)},
-        {"schema-schema-compat-d", make_int(2007)},
-        {"schema-2081", make_int(2081)},
-        {"schema-schema-compat-j", make_int(2081)},
-        {"schema-2163", make_int(2163)},
-        {"schema-schema-compat-o", make_int(2163)},
-        {"schema-2400", make_int(2400)},
-        {"schema-schema-compat-u", make_int(2400)},
-        {"schema-2743", make_int(2743)},
-        {"schema-schema-compat-z", make_int(2743)},
-        {"schema-2746", make_int(2746)},
-        {"schema-schema-compat-aa", make_int(2746)},
+        {"schema", make_int(kLiteralWA)},
+        {"schema-2007", make_int(kLiteralXA)},
+        {"schema-schema-compat-d", make_int(kLiteralXA)},
+        {"schema-2081", make_int(kLiteralYA)},
+        {"schema-schema-compat-j", make_int(kLiteralYA)},
+        {"schema-2163", make_int(kLiteralZA)},
+        {"schema-schema-compat-o", make_int(kLiteralZA)},
+        {"schema-2400", make_int(kLiteralAB)},
+        {"schema-schema-compat-u", make_int(kLiteralAB)},
+        {"schema-2743", make_int(kLiteralBB)},
+        {"schema-schema-compat-z", make_int(kLiteralBB)},
+        {"schema-2746", make_int(kLiteralCB)},
+        {"schema-schema-compat-aa", make_int(kLiteralCB)},
         // Issue #2886: region-concurrent surface promoted as recommended
         // multi-agent mutate path. `region-concurrent` is a 3rd
         // isolation-level value (alongside "serialized" /
@@ -3973,24 +3802,23 @@ EvalValue RegSplitParts::parallel_intend_result(Evaluator& ev, ParallelIntendSta
         // Existing #2746 region-keys-supplied +
         // region-concurrent-batches + region-concurrent-eligible keys
         // remain additive. Soft / Off regression green per AC5.
-        {"schema-2886", make_int(2886)},
-        {"schema-best-effort-pure-compat", make_int(2886)},
-        {"issue-2886", make_int(2886)},
-        {"signature-best-effort-pure-compat", make_int(2886)},
+        {"schema-2886", make_int(kLiteralDB)},
+        {"schema-best-effort-pure-compat", make_int(kLiteralDB)},
+        {"issue-2886", make_int(kLiteralDB)},
+        {"signature-best-effort-pure-compat", make_int(kLiteralDB)},
         {"parallel-intend-region-concurrent-wired", make_int(1)},
         // Issue #3840: RegionConcurrent apply unlocks eval_mu under
         // production + workspace region concurrency (spawn #3728 twin).
-        {"schema-3840", make_int(3840)},
-        {"schema-parallel-intend-region-concurrent-wired-compat", make_int(3840)},
-        {"issue-3840", make_int(3840)},
-        {"signature-parallel-intend-region-concurrent-wired-compat", make_int(3840)},
+        {"schema-3840", make_int(kLiteralEB)},
+        {"schema-parallel-intend-region-concurrent-wired-compat", make_int(kLiteralEB)},
+        {"issue-3840", make_int(kLiteralEB)},
+        {"signature-parallel-intend-region-concurrent-wired-compat", make_int(kLiteralEB)},
     };
     if (pure_engaged) {
-        kv.push_back({"schema-pure-parallel", make_int(2163)});
+        kv.push_back({"schema-pure-parallel", make_int(kLiteralZA)});
     }
     return build_hash(kv);
 }
-
 // Issue #5033: (orch:spawn-agent ...) identity-plane fence (#4017: raw registrar).
 template <typename AddFn, typename AddRawFn>
 void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& add,
@@ -4011,7 +3839,6 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
                                                  bool pending) {
         RegSplitParts::add_reclaimed_pending_lifecycle(ev, kv, pending);
     };
-
     // ── Issue #1588 / #2011: unified src/orch/ Aura surface ────────
     //
     // (orch:spawn-agent name [thunk]
@@ -4022,8 +3849,6 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
     // (orch:agent-recv name [:wait bool] [:timeout-ms n]) → hash {ok, empty, payload}
     // (orch:parallel-intend …) → alias of (parallel-intend …)
     // (engine:metrics "query:orch-module-stats") → OrchModuleStats snapshot
-
-
     // Issue #1966 / #2078: name→AgentHandle bookkeeping for MVP orch:spawn-agent /
     // orch:agent-join. Formerly aura::orch::AgentRegistry (public deferred
     // multi-agent surface); demoted to TU-local static table for MVP, but
@@ -4033,7 +3858,6 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
     // use the same agent name without cross-talk. Drained at ~Evaluator
     // via Evaluator::cleanup_orch_agents(). Not a multi-agent coordination
     // API — orch_mvp_scope.py --strict still guards the public surface.
-
     // Issue #4017: orch:spawn-agent registers through add_raw (NOT the
     // kCapStrategy-gated add above). Under Restricted the strategy gate
     // refuses the primitive with a primitive-error RefError BEFORE the
@@ -4064,7 +3888,7 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
             }
             // Issue #2011: optional policy keywords.
             bool attach_mailbox = true;
-            std::size_t high_water = 256;
+            std::size_t high_water = kTwoHundredFiftySix;
             std::uint32_t keepalive_interval_ms = 0;
             std::uint32_t max_no_yield_ms = 0; // Issue #2540
             // Issue #2591: per-spec BP admit threshold override
@@ -4170,7 +3994,6 @@ void RegSplitParts::register_orch_spawn_agent_primitive(Evaluator& ev, AddFn& ad
                                                    add_reclaimed_pending_lifecycle);
         });
 }
-
 // Issue #5033: orch:spawn-agent identity-plane / quota guard phase.
 template <typename BuildOrchHash, typename OrchKeywordKey, typename AddDenyClass,
           typename AddReclaimed>
@@ -4221,9 +4044,9 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 {"ok", make_bool(false)},
                 {"id", make_int(0)},
                 {"name", make_string(ridx)},
-                {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)},
-                {"schema-schema-compat-f", make_int(2011)},
+                {"schema", make_int(kLiteralFB)},
+                {"schema-2011", make_int(kLiteralGB)},
+                {"schema-schema-compat-f", make_int(kLiteralGB)},
                 {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
                 // #3272 key shape: host still owes the SSOT
@@ -4262,9 +4085,9 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 {"ok", make_bool(false)},
                 {"id", make_int(0)},
                 {"name", make_string(ridx)},
-                {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)},
-                {"schema-schema-compat-f", make_int(2011)},
+                {"schema", make_int(kLiteralFB)},
+                {"schema-2011", make_int(kLiteralGB)},
+                {"schema-schema-compat-f", make_int(kLiteralGB)},
                 {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
                 {"cleanup-pending", make_bool(false)},
@@ -4285,7 +4108,6 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
             return build_orch_hash(rkv);
         }
     }
-
     // Issue #3937: reverse of #3925. Production spawn-agent of a
     // name AgentScope::find still resolves as live (ok + fiber)
     // must not put — resolve is name-table first, so send/join
@@ -4304,9 +4126,9 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                     {"ok", make_bool(false)},
                     {"id", make_int(0)},
                     {"name", make_string(ridx)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                     {"quota-exceeded", make_bool(false)},
                     {"error", make_string(eidx)},
                     {"cleanup-pending", make_bool(false)},
@@ -4319,7 +4141,6 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
             }
         }
     }
-
     // Issue #4017: explicit :tenant-id must match capability_tenant_id()
     // or the caller holds TenantAdmin (#3086 shape). Soft/Off allow.
     // Deny BEFORE sched/body/spawn — zero fiber/quota side effects.
@@ -4336,9 +4157,9 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                 {"ok", make_bool(false)},
                 {"id", make_int(0)},
                 {"name", make_string(nidx)},
-                {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)},
-                {"schema-schema-compat-f", make_int(2011)},
+                {"schema", make_int(kLiteralFB)},
+                {"schema-2011", make_int(kLiteralGB)},
+                {"schema-schema-compat-f", make_int(kLiteralGB)},
                 {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
             };
@@ -4347,7 +4168,6 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
             return build_orch_hash(rkv);
         }
     }
-
     // Issue #4280: name-table plane shares the #4238 admit predicate.
     // Production + ≥2 live mutate slots in THIS table (spawn-agent
     // defaults mutation_boundary) with <2 distinct non-zero
@@ -4379,9 +4199,9 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
                     {"ok", make_bool(false)},
                     {"id", make_int(0)},
                     {"name", make_string(nidx)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                     {"quota-exceeded", make_bool(false)},
                     {"error", make_string(eidx)},
                 };
@@ -4394,7 +4214,6 @@ RegSplitParts::spawn_agent_guards(Evaluator& ev, std::span<const EvalValue> a, S
     }
     return std::nullopt;
 }
-
 // Issue #5033: orch:spawn-agent spec / spawn / result phase.
 template <typename BuildOrchHash, typename AddDenyClass, typename AddReclaimed>
 EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalValue> a,
@@ -4548,7 +4367,6 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
                 ++dropped_messages;
         }
     }
-
     // Issue #2011 / #2079: quota reject returns a structured hash (not
     // primitive-error) so Agent frameworks can branch on quota-dimension /
     // quota-used / quota-limit / retry-after-ms without parsing error
@@ -4565,11 +4383,11 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
             {"id", make_int(0)},
             {"name", make_string(nidx)},
             {"quota-exceeded", make_bool(true)},
-            {"schema", make_int(1588)},
-            {"schema-2011", make_int(2011)},
-            {"schema-schema-compat-f", make_int(2011)},
-            {"schema-2079", make_int(2079)},
-            {"schema-schema-compat-h", make_int(2079)},
+            {"schema", make_int(kLiteralFB)},
+            {"schema-2011", make_int(kLiteralGB)},
+            {"schema-schema-compat-f", make_int(kLiteralGB)},
+            {"schema-2079", make_int(kLiteralHB)},
+            {"schema-schema-compat-h", make_int(kLiteralHB)},
             {"schema-2155", make_int(aura::orch::kSpawnQuotaNoLeakIssue)},
             {"schema-aura-orch-k-spawn-quota-no-leak",
              make_int(aura::orch::kSpawnQuotaNoLeakIssue)},
@@ -4599,16 +4417,15 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
         add_deny_class(qkv, dcls, qdim, qretry, /*emit_retry=*/false);
         return build_orch_hash(qkv);
     }
-
     auto nidx = ev.push_string_heap(out_name);
     std::vector<std::pair<std::string, EvalValue>> kv = {
         {"ok", make_bool(ok)},
         {"id",
          make_int(put_refused ? static_cast<std::int64_t>(0) : static_cast<std::int64_t>(id))},
         {"name", make_string(nidx)},
-        {"schema", make_int(1588)},
-        {"schema-2011", make_int(2011)},
-        {"schema-schema-compat-f", make_int(2011)},
+        {"schema", make_int(kLiteralFB)},
+        {"schema-2011", make_int(kLiteralGB)},
+        {"schema-schema-compat-f", make_int(kLiteralGB)},
         {"quota-exceeded", make_bool(quota_exceeded)},
         // Issue #4785: same-name respawn mailbox handover face.
         {"inherited-messages", make_int(inherited_messages)},
@@ -4627,7 +4444,6 @@ EvalValue RegSplitParts::spawn_agent_body(Evaluator& ev, std::span<const EvalVal
     }
     return build_orch_hash(kv);
 }
-
 // Issue #5033: (orch:agent-join name ...) handle join.
 template <typename AddFn>
 void RegSplitParts::register_agent_join_primitive(Evaluator& ev, AddFn& add) {
@@ -4720,7 +4536,6 @@ void RegSplitParts::register_agent_join_primitive(Evaluator& ev, AddFn& add) {
                                                 ev.primitive_error_counter_ptr());
                 }
             }
-
             aura::orch::AgentHandle* hp = nullptr;
             // Issue #4138: non-null only when resolve_aura_agent hit the
             // Scope plane — name-table joins need no compact (#3598
@@ -4742,9 +4557,9 @@ void RegSplitParts::register_agent_join_primitive(Evaluator& ev, AddFn& add) {
                          return make_string(s);
                      }()},
                     {"wait-us", make_int(0)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                     {"schema-2153", make_int(aura::orch::kJoinDrainTimeoutIssue)},
                     {"schema-aura-orch-k-join-drain-timeout",
                      make_int(aura::orch::kJoinDrainTimeoutIssue)},
@@ -4760,7 +4575,6 @@ void RegSplitParts::register_agent_join_primitive(Evaluator& ev, AddFn& add) {
                 add_identity_plane, add_reclaimed_pending_lifecycle);
         });
 }
-
 // Issue #5033: orch:agent-join result projection (phase).
 template <typename Handle, typename Scope, typename Policy, typename BuildOrchHash,
           typename AddDenyClass, typename AddIdentityPlane, typename AddReclaimed>
@@ -4817,15 +4631,15 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         {"ok", make_bool(jr.status == aura::serve::JoinStatus::Ok && !body_failed)},
         {"status", make_string(sidx)},
         {"wait-us", make_int(static_cast<std::int64_t>(jr.wait_us))},
-        {"schema", make_int(1588)},
-        {"schema-2011", make_int(2011)},
-        {"schema-schema-compat-f", make_int(2011)},
+        {"schema", make_int(kLiteralFB)},
+        {"schema-2011", make_int(kLiteralGB)},
+        {"schema-schema-compat-f", make_int(kLiteralGB)},
         {"schema-2153", make_int(aura::orch::kJoinDrainTimeoutIssue)},
         {"schema-aura-orch-k-join-drain-timeout", make_int(aura::orch::kJoinDrainTimeoutIssue)},
-        {"schema-2743", make_int(2743)},
-        {"schema-schema-compat-z", make_int(2743)},
-        {"issue-2743", make_int(2743)},
-        {"signature-schema-compat-i", make_int(2743)},
+        {"schema-2743", make_int(kLiteralBB)},
+        {"schema-schema-compat-z", make_int(kLiteralBB)},
+        {"issue-2743", make_int(kLiteralBB)},
+        {"signature-schema-compat-i", make_int(kLiteralBB)},
         {"drain-ms", make_int(static_cast<std::int64_t>(policy.drain_ms))},
     };
     if (body_failed) {
@@ -4856,7 +4670,7 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
             if (reclaimed_ns > 0) {
                 const auto now_ns = std::chrono::steady_clock::now().time_since_epoch().count();
                 if (now_ns > reclaimed_ns)
-                    reclaim_age_ms = (now_ns - reclaimed_ns) / 1000000;
+                    reclaim_age_ms = (now_ns - reclaimed_ns) / kOneMillion;
             }
         }
         // Issue #2945: explicit held flags (1 iff residual still owned).
@@ -4867,15 +4681,15 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         kv.emplace_back("deferred-cleanup", make_bool(true));
         kv.emplace_back("reservation-held", make_bool(reservation_held));
         kv.emplace_back("mailbox-held", make_bool(mailbox_held));
-        (kv.emplace_back("schema-2885", make_int(2885)),
-         kv.emplace_back("schema-mailbox-held-compat", make_int(2885)));
-        (kv.emplace_back("issue-2885", make_int(2885)),
-         kv.emplace_back("signature-mailbox-held-compat", make_int(2885)));
+        (kv.emplace_back("schema-2885", make_int(kLiteralIB)),
+         kv.emplace_back("schema-mailbox-held-compat", make_int(kLiteralIB)));
+        (kv.emplace_back("issue-2885", make_int(kLiteralIB)),
+         kv.emplace_back("signature-mailbox-held-compat", make_int(kLiteralIB)));
         kv.emplace_back("agent-join-still-running-wired", make_int(1));
-        (kv.emplace_back("schema-2945", make_int(2945)),
-         kv.emplace_back("schema-agent-join-still-running-wired-compat", make_int(2945)));
-        (kv.emplace_back("issue-2945", make_int(2945)),
-         kv.emplace_back("signature-agent-join-still-running-wired-compat", make_int(2945)));
+        (kv.emplace_back("schema-2945", make_int(kLiteralJB)),
+         kv.emplace_back("schema-agent-join-still-running-wired-compat", make_int(kLiteralJB)));
+        (kv.emplace_back("issue-2945", make_int(kLiteralJB)),
+         kv.emplace_back("signature-agent-join-still-running-wired-compat", make_int(kLiteralJB)));
         kv.emplace_back("agent-join-held-flags-wired", make_int(1));
         // Issue #2970: optional auto-wait surface — wait-reclaimed /
         // wait-timeout keys only on the Reclaimed path (parity #2885:
@@ -4885,25 +4699,25 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
         kv.emplace_back("wait-reclaimed", make_bool(hp->wait_reclaimed_used));
         kv.emplace_back("wait-timeout", make_bool(hp->wait_reclaimed_timeout));
         kv.emplace_back("wait-reclaimed-timeout", make_bool(hp->wait_reclaimed_timeout));
-        (kv.emplace_back("schema-2970", make_int(2970)),
-         kv.emplace_back("schema-wait-reclaimed-timeout-compat", make_int(2970)));
-        (kv.emplace_back("issue-2970", make_int(2970)),
-         kv.emplace_back("signature-wait-reclaimed-timeout-compat", make_int(2970)));
+        (kv.emplace_back("schema-2970", make_int(kLiteralKB)),
+         kv.emplace_back("schema-wait-reclaimed-timeout-compat", make_int(kLiteralKB)));
+        (kv.emplace_back("issue-2970", make_int(kLiteralKB)),
+         kv.emplace_back("signature-wait-reclaimed-timeout-compat", make_int(kLiteralKB)));
         kv.emplace_back("join-wait-reclaimed-wired", make_int(1));
         // Issue #3012: production Reclaimed + unset wait → hosts
         // fail-closed on must-wait-reclaimed. Soft stays 0.
         kv.emplace_back("must-wait-reclaimed", make_bool(hp->must_wait_reclaimed));
-        (kv.emplace_back("schema-3012", make_int(3012)),
-         kv.emplace_back("schema-must-wait-reclaimed-compat", make_int(3012)));
-        (kv.emplace_back("issue-3012", make_int(3012)),
-         kv.emplace_back("signature-must-wait-reclaimed-compat", make_int(3012)));
+        (kv.emplace_back("schema-3012", make_int(kLiteralLB)),
+         kv.emplace_back("schema-must-wait-reclaimed-compat", make_int(kLiteralLB)));
+        (kv.emplace_back("issue-3012", make_int(kLiteralLB)),
+         kv.emplace_back("signature-must-wait-reclaimed-compat", make_int(kLiteralLB)));
         kv.emplace_back("must-wait-reclaimed-wired", make_int(1));
         // Issue #3051: after optional auto-wait, wait-reclaimed /
         // wait-timeout / held flags above are authoritative.
-        (kv.emplace_back("schema-3051", make_int(3051)),
-         kv.emplace_back("schema-must-wait-reclaimed-wired-compat", make_int(3051)));
-        (kv.emplace_back("issue-3051", make_int(3051)),
-         kv.emplace_back("signature-must-wait-reclaimed-wired-compat", make_int(3051)));
+        (kv.emplace_back("schema-3051", make_int(kLiteralMB)),
+         kv.emplace_back("schema-must-wait-reclaimed-wired-compat", make_int(kLiteralMB)));
+        (kv.emplace_back("issue-3051", make_int(kLiteralMB)),
+         kv.emplace_back("signature-must-wait-reclaimed-wired-compat", make_int(kLiteralMB)));
         kv.emplace_back("join-auto-wait-reclaimed-wired", make_int(1));
         // Issue #3220: Timeout after auto-wait still holds the
         // name; additive lifecycle so Agents do not reuse it.
@@ -4932,10 +4746,10 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
     // (zero extra hash keys on success / Soft ok path).
     if (hp->body_acquire_rejected()) {
         kv.emplace_back("body-acquire-rejected", make_bool(true));
-        (kv.emplace_back("schema-3014", make_int(3014)),
-         kv.emplace_back("schema-body-acquire-rejected-compat", make_int(3014)));
-        (kv.emplace_back("issue-3014", make_int(3014)),
-         kv.emplace_back("signature-body-acquire-rejected-compat", make_int(3014)));
+        (kv.emplace_back("schema-3014", make_int(kLiteralNB)),
+         kv.emplace_back("schema-body-acquire-rejected-compat", make_int(kLiteralNB)));
+        (kv.emplace_back("issue-3014", make_int(kLiteralNB)),
+         kv.emplace_back("signature-body-acquire-rejected-compat", make_int(kLiteralNB)));
         kv.emplace_back("body-acquire-rejected-wired", make_int(1));
         // Issue #3251: fiber alive / body did not run.
         if (aura::compiler::typed_audit::production_defaults_active()) {
@@ -4968,7 +4782,6 @@ EvalValue RegSplitParts::agent_join_result(Evaluator& ev, std::span<const EvalVa
     strip_internal_join_markers(kv, debug_report); // Issue #4832
     return build_orch_hash(kv);
 }
-
 // Issue #5033: (orch:agent-wait-reclaimed name ...) drain.
 template <typename AddFn>
 void RegSplitParts::register_agent_wait_reclaimed_primitive(Evaluator& ev, AddFn& add) {
@@ -5022,11 +4835,11 @@ void RegSplitParts::register_agent_wait_reclaimed_primitive(Evaluator& ev, AddFn
                     {"wait-us", make_int(0)},
                     {"still-running", make_bool(false)},
                     {"cleanup-completed", make_bool(false)},
-                    {"schema", make_int(2924)},
-                    {"schema-2924", make_int(2924)},
-                    {"schema-schema-compat-ac", make_int(2924)},
-                    {"issue-2924", make_int(2924)},
-                    {"signature-schema-compat-k", make_int(2924)},
+                    {"schema", make_int(kLiteralOB)},
+                    {"schema-2924", make_int(kLiteralOB)},
+                    {"schema-schema-compat-ac", make_int(kLiteralOB)},
+                    {"issue-2924", make_int(kLiteralOB)},
+                    {"signature-schema-compat-k", make_int(kLiteralOB)},
                 };
                 return build_orch_hash(kv);
             }
@@ -5076,11 +4889,11 @@ void RegSplitParts::register_agent_wait_reclaimed_primitive(Evaluator& ev, AddFn
                 {"wait-us", make_int(static_cast<std::int64_t>(wait_us))},
                 {"still-running", make_bool(still_running)},
                 {"cleanup-completed", make_bool(cleanup_completed)},
-                {"schema", make_int(2924)},
-                {"schema-2924", make_int(2924)},
-                {"schema-schema-compat-ac", make_int(2924)},
-                {"issue-2924", make_int(2924)},
-                {"signature-schema-compat-k", make_int(2924)},
+                {"schema", make_int(kLiteralOB)},
+                {"schema-2924", make_int(kLiteralOB)},
+                {"schema-schema-compat-ac", make_int(kLiteralOB)},
+                {"issue-2924", make_int(kLiteralOB)},
+                {"signature-schema-compat-k", make_int(kLiteralOB)},
                 {"agent-wait-reclaimed-wired", make_int(1)},
             };
             if (do_abandon) {
@@ -5095,7 +4908,6 @@ void RegSplitParts::register_agent_wait_reclaimed_primitive(Evaluator& ev, AddFn
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:scope-spawn name body ...) AgentScope supervision.
 template <typename AddFn>
 void RegSplitParts::register_scope_spawn_primitive(Evaluator& ev, AddFn& add) {
@@ -5140,7 +4952,6 @@ void RegSplitParts::register_scope_spawn_primitive(Evaluator& ev, AddFn& add) {
     // AgentRegistry / global_agent_registry. The scope map is just a
     // storage convenience; the AgentScope objects themselves are
     // per-Evaluator and do not become a global agent map.
-
     // Issue #2588 AC1: orch:scope-spawn name [body] [:keepalive-ms n]
     //   [:max-no-yield-ms n] ... → hash {ok, id, name, schema=2588, status}.
     // Body thunk is optional for MVP (empty body = supervised no-op);
@@ -5158,7 +4969,6 @@ void RegSplitParts::register_scope_spawn_primitive(Evaluator& ev, AddFn& add) {
             (void)orch_scheduler();
             auto& root =
                 aura::orch::get_or_create_agent_scope(static_cast<void*>(&ev), orch_scheduler());
-
             auto name = heap_str_from(ev.string_heap_, a[0]);
             std::optional<std::uint64_t> cid;
             std::size_t i = 1;
@@ -5173,7 +4983,7 @@ void RegSplitParts::register_scope_spawn_primitive(Evaluator& ev, AddFn& add) {
             std::uint32_t keepalive_interval_ms = 0;
             std::uint32_t max_no_yield_ms = 0; // #2540
             bool attach_mailbox = true;
-            std::size_t high_water = 256;
+            std::size_t high_water = kTwoHundredFiftySix;
             std::optional<std::uint64_t> bp_admit_threshold{};
             std::string bp_scope_id{};
             std::uint32_t producer_bp_budget = 0;
@@ -5257,7 +5067,6 @@ void RegSplitParts::register_scope_spawn_primitive(Evaluator& ev, AddFn& add) {
                 ev, a, scope, st, build_orch_hash, add_deny_class, add_reclaimed_pending_lifecycle);
         });
 }
-
 // Issue #5033: orch:scope-spawn target resolution / name-occupancy deny phase.
 template <typename Root, typename BuildOrchHash, typename OrchKeywordKey, typename ParseScopeAddr,
           typename ResolveScopeAddr, typename MakeScopeAddrFail, typename AddDenyClass,
@@ -5275,7 +5084,7 @@ std::optional<EvalValue> RegSplitParts::scope_spawn_target(
     if (!target) {
         aura::orch::g_orch_module_stats.scope_spawn_total.fetch_add(1, std::memory_order_relaxed);
         aura::orch::g_orch_module_stats.spawn_failures.fetch_add(1, std::memory_order_relaxed);
-        return make_scope_addr_fail(2588, "invalid-path",
+        return make_scope_addr_fail(kLiteralPB, "invalid-path",
                                     "orch:scope-spawn: unknown :path / :child-index");
     }
     st.scope_ptr = target;
@@ -5301,11 +5110,16 @@ std::optional<EvalValue> RegSplitParts::scope_spawn_target(
                             : "orch:scope-spawn: name live in name-table — join or stop "
                               "before scope-spawn of the same name");
                 std::vector<std::pair<std::string, EvalValue>> rkv = {
-                    {"ok", make_bool(false)},        {"id", make_int(0)},
-                    {"name", make_string(ridx)},     {"schema", make_int(2588)},
-                    {"schema-2083", make_int(2083)}, {"schema-schema-compat-k", make_int(2083)},
-                    {"schema-2161", make_int(2161)}, {"schema-schema-compat-n", make_int(2161)},
-                    {"error", make_string(eidx)},    {"cleanup-pending", make_bool(pending)},
+                    {"ok", make_bool(false)},
+                    {"id", make_int(0)},
+                    {"name", make_string(ridx)},
+                    {"schema", make_int(kLiteralPB)},
+                    {"schema-2083", make_int(kLiteralQB)},
+                    {"schema-schema-compat-k", make_int(kLiteralQB)},
+                    {"schema-2161", make_int(kLiteralRB)},
+                    {"schema-schema-compat-n", make_int(kLiteralRB)},
+                    {"error", make_string(eidx)},
+                    {"cleanup-pending", make_bool(pending)},
                 };
                 add_reclaimed_pending_lifecycle(rkv, pending);
                 add_deny_class(rkv, aura::orch::AgentDenyClass::Other,
@@ -5318,7 +5132,6 @@ std::optional<EvalValue> RegSplitParts::scope_spawn_target(
     }
     return std::nullopt;
 }
-
 // Issue #5033: orch:scope-spawn body spec / spawn / result phase.
 template <typename Scope, typename BuildOrchHash, typename AddDenyClass, typename AddReclaimed>
 EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalValue> a,
@@ -5478,11 +5291,11 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
                 {"ok", make_bool(false)},
                 {"id", make_int(0)},
                 {"name", make_string(nidx)},
-                {"schema", make_int(2588)},
-                {"schema-2083", make_int(2083)},
-                {"schema-schema-compat-k", make_int(2083)},
-                {"schema-2161", make_int(2161)},
-                {"schema-schema-compat-n", make_int(2161)},
+                {"schema", make_int(kLiteralPB)},
+                {"schema-2083", make_int(kLiteralQB)},
+                {"schema-schema-compat-k", make_int(kLiteralQB)},
+                {"schema-2161", make_int(kLiteralRB)},
+                {"schema-schema-compat-n", make_int(kLiteralRB)},
                 {"quota-exceeded", make_bool(false)},
                 {"error", make_string(eidx)},
             };
@@ -5521,11 +5334,11 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
                 {"id", make_int(0)},
                 {"name", make_string(nidx)},
                 {"quota-exceeded", make_bool(handle.quota_exceeded)},
-                {"schema", make_int(2588)},
-                {"schema-2083", make_int(2083)},
-                {"schema-schema-compat-k", make_int(2083)},
-                {"schema-2161", make_int(2161)},
-                {"schema-schema-compat-n", make_int(2161)},
+                {"schema", make_int(kLiteralPB)},
+                {"schema-2083", make_int(kLiteralQB)},
+                {"schema-schema-compat-k", make_int(kLiteralQB)},
+                {"schema-2161", make_int(kLiteralRB)},
+                {"schema-schema-compat-n", make_int(kLiteralRB)},
                 {"status",
                  [&] {
                      auto s = ev.push_string_heap("spawn-failed");
@@ -5562,11 +5375,11 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
             {"ok", make_bool(true)},
             {"id", make_int(static_cast<std::int64_t>(id))},
             {"name", make_string(sidx)},
-            {"schema", make_int(2588)},
-            {"schema-2083", make_int(2083)},
-            {"schema-schema-compat-k", make_int(2083)},
-            {"schema-2161", make_int(2161)},
-            {"schema-schema-compat-n", make_int(2161)},
+            {"schema", make_int(kLiteralPB)},
+            {"schema-2083", make_int(kLiteralQB)},
+            {"schema-schema-compat-k", make_int(kLiteralQB)},
+            {"schema-2161", make_int(kLiteralRB)},
+            {"schema-schema-compat-n", make_int(kLiteralRB)},
             {"status",
              [&] {
                  auto s = ev.push_string_heap("ok");
@@ -5594,7 +5407,7 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
         aura::orch::g_orch_module_stats.spawn_failures.fetch_add(1, std::memory_order_relaxed);
         std::vector<std::pair<std::string, EvalValue>> kv = {
             {"ok", make_bool(false)},
-            {"schema", make_int(2588)},
+            {"schema", make_int(kLiteralPB)},
             {"status",
              [&] {
                  auto s = ev.push_string_heap("spawn-failed");
@@ -5604,7 +5417,6 @@ EvalValue RegSplitParts::scope_spawn_finish(Evaluator& ev, std::span<const EvalV
         return build_orch_hash(kv);
     }
 }
-
 // Issue #5033: (orch:scope-child ...) hierarchical AgentScope surface.
 template <typename AddFn>
 void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
@@ -5660,14 +5472,14 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
             }
             auto* parent_ptr = resolve_scope_addr(root, addr_path, addr_child);
             if (!parent_ptr) {
-                return make_scope_addr_fail(2631, "invalid-path",
+                return make_scope_addr_fail(kLiteralSB, "invalid-path",
                                             "orch:scope-child: unknown :path / :child-index");
             }
             auto& parent = *parent_ptr;
             // Issue #3444: dead scheduler → structured fail (do not
             // report ok=#t, and do not create a dangling child).
             if (!parent.scheduler_alive()) {
-                return make_scope_addr_fail(2631, "scheduler-dangling",
+                return make_scope_addr_fail(kLiteralSB, "scheduler-dangling",
                                             "orch:scope-child: Scheduler destroyed (#2782/#3444)");
             }
             try {
@@ -5676,7 +5488,8 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
                 // Issue #3444: HardDeny returns *this (parent stub).
                 if (&child == &parent) {
                     return make_scope_addr_fail(
-                        2631, "hard-deny", "orch:scope-child: concurrent hard deny (#2946/#3444)");
+                        kLiteralSB, "hard-deny",
+                        "orch:scope-child: concurrent hard deny (#2946/#3444)");
                 }
                 const auto idx = parent.child_count() > before ? before : parent.child_count();
                 const std::string parent_path =
@@ -5693,11 +5506,11 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
                     {"name", make_string(cidx)},
                     {"child-index", make_int(static_cast<std::int64_t>(idx))},
                     {"scope-path", make_string(pidx)},
-                    {"schema", make_int(2631)},
-                    {"schema-2588", make_int(2588)},
-                    {"schema-schema-compat-x", make_int(2588)},
-                    {"schema-2537", make_int(2537)},
-                    {"schema-aura-orch-k-agent-scope-hierarchy", make_int(2537)},
+                    {"schema", make_int(kLiteralSB)},
+                    {"schema-2588", make_int(kLiteralPB)},
+                    {"schema-schema-compat-x", make_int(kLiteralPB)},
+                    {"schema-2537", make_int(kLiteralTB)},
+                    {"schema-aura-orch-k-agent-scope-hierarchy", make_int(kLiteralTB)},
                     {"schema-3444", make_int(aura::orch::kScopeChildAddressIssue)},
                     {"schema-aura-orch-k-scope-child-address",
                      make_int(aura::orch::kScopeChildAddressIssue)},
@@ -5720,7 +5533,7 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
                     1, std::memory_order_relaxed);
                 std::vector<std::pair<std::string, EvalValue>> kv = {
                     {"ok", make_bool(false)},
-                    {"schema", make_int(2631)},
+                    {"schema", make_int(kLiteralSB)},
                     {"status",
                      [&] {
                          auto s = ev.push_string_heap("scope-child-failed");
@@ -5731,7 +5544,6 @@ void RegSplitParts::register_scope_child_primitives(Evaluator& ev, AddFn& add) {
             }
         });
 }
-
 // Issue #5033: (orch:scope-watch ...) liveness + RestartN.
 template <typename AddFn>
 void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
@@ -5873,7 +5685,7 @@ void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
             }
             auto* scope = resolve_scope_addr(*root, addr_path, addr_child);
             if (!scope) {
-                return make_scope_addr_fail(2588, "invalid-path",
+                return make_scope_addr_fail(kLiteralPB, "invalid-path",
                                             "orch:scope-watch: unknown :path / :child-index");
             }
             const auto before_restart =
@@ -5913,15 +5725,15 @@ void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
                          aura::orch::agent_failure_action_name(policy.on_stall));
                      return make_string(s);
                  }()},
-                {"schema", make_int(2588)},
-                {"schema-2161", make_int(2161)},
-                {"schema-schema-compat-n", make_int(2161)},
-                {"schema-2229", make_int(2229)},
-                {"schema-schema-compat-s", make_int(2229)},
-                {"schema-2887", make_int(2887)},
-                {"schema-schema-compat-ab", make_int(2887)},
-                {"issue-2887", make_int(2887)},
-                {"signature-schema-compat-j", make_int(2887)},
+                {"schema", make_int(kLiteralPB)},
+                {"schema-2161", make_int(kLiteralRB)},
+                {"schema-schema-compat-n", make_int(kLiteralRB)},
+                {"schema-2229", make_int(kLiteralUB)},
+                {"schema-schema-compat-s", make_int(kLiteralUB)},
+                {"schema-2887", make_int(kLiteralVB)},
+                {"schema-schema-compat-ab", make_int(kLiteralVB)},
+                {"issue-2887", make_int(kLiteralVB)},
+                {"signature-schema-compat-j", make_int(kLiteralVB)},
                 // Issue #3250: RestartN fuel vs skip (additive; append).
                 {"restart-attempted", make_int(static_cast<std::int64_t>(wr.restart_attempted))},
                 {"restart-skipped-no-spec",
@@ -5962,7 +5774,6 @@ void RegSplitParts::register_scope_watch_primitive(Evaluator& ev, AddFn& add) {
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:scope-join-all ...) cancel + drain + release.
 template <typename AddFn>
 void RegSplitParts::register_scope_join_all_primitives(Evaluator& ev, AddFn& add) {
@@ -6155,7 +5966,6 @@ void RegSplitParts::register_scope_join_all_primitives(Evaluator& ev, AddFn& add
             return RegSplitParts::scope_join_all_result(ev, st);
         });
 }
-
 // Issue #5033: orch:scope-join-all join + body tally phase.
 template <typename Root, typename BuildOrchHash, typename OrchKeywordKey, typename ParseScopeAddr,
           typename ResolveScopeAddr, typename MakeScopeAddrFail, typename AddDenyClass,
@@ -6172,7 +5982,7 @@ std::optional<EvalValue> RegSplitParts::scope_join_all_exec(
     auto& addr_child = st.addr_child;
     auto* scope = resolve_scope_addr(*root, addr_path, addr_child);
     if (!scope) {
-        return make_scope_addr_fail(2588, "invalid-path",
+        return make_scope_addr_fail(kLiteralPB, "invalid-path",
                                     "orch:scope-join-all: unknown :path / :child-index");
     }
     // Issue #4851: arm fail-fast before the blocking batch join so
@@ -6339,7 +6149,6 @@ std::optional<EvalValue> RegSplitParts::scope_join_all_exec(
     st.join_guard_deny = join_guard_deny;
     return std::nullopt;
 }
-
 // Issue #5033: orch:scope-join-all result hash projection phase.
 EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState& state) {
     auto* scope = static_cast<aura::orch::AgentScope*>(state.scope_ptr);
@@ -6427,9 +6236,9 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         {"errors", body_errors_list},
         {"wait-us", make_int(static_cast<std::int64_t>(jr.wait_us + auto_wait_us))},
         {"drain-ms", make_int(static_cast<std::int64_t>(policy.drain_ms))},
-        {"schema", make_int(2588)},
-        {"schema-2083", make_int(2083)},
-        {"schema-schema-compat-k", make_int(2083)},
+        {"schema", make_int(kLiteralPB)},
+        {"schema-2083", make_int(kLiteralQB)},
+        {"schema-schema-compat-k", make_int(kLiteralQB)},
         {"schema-2153", make_int(aura::orch::kJoinDrainTimeoutIssue)},
         {"schema-aura-orch-k-join-drain-timeout", make_int(aura::orch::kJoinDrainTimeoutIssue)},
         // Issue #3050: aggregate status is not per-agent. Counts
@@ -6449,19 +6258,19 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
         {"signature-aura-orch-k-host-forget-window-close",
          make_int(aura::orch::kHostForgetWindowCloseIssue)},
         {"cleanup-pending-count-wired", make_int(1)},
-        {"schema-3050", make_int(3050)},
-        {"schema-cleanup-pending-count-wired-compat", make_int(3050)},
-        {"issue-3050", make_int(3050)},
-        {"signature-cleanup-pending-count-wired-compat", make_int(3050)},
+        {"schema-3050", make_int(kLiteralWB)},
+        {"schema-cleanup-pending-count-wired-compat", make_int(kLiteralWB)},
+        {"issue-3050", make_int(kLiteralWB)},
+        {"signature-cleanup-pending-count-wired-compat", make_int(kLiteralWB)},
         {"scope-join-per-handle-wired", make_int(1)},
         // Issue #3051: per-handle auto-wait flags (authoritative
         // vs aggregate status). Soft / explicit wait stay 0.
         {"wait-reclaimed", make_bool(any_wait)},
         {"wait-timeout", make_bool(any_wait_timeout)},
-        {"schema-3051", make_int(3051)},
-        {"schema-must-wait-reclaimed-wired-compat", make_int(3051)},
-        {"issue-3051", make_int(3051)},
-        {"signature-must-wait-reclaimed-wired-compat", make_int(3051)},
+        {"schema-3051", make_int(kLiteralMB)},
+        {"schema-must-wait-reclaimed-wired-compat", make_int(kLiteralMB)},
+        {"issue-3051", make_int(kLiteralMB)},
+        {"signature-must-wait-reclaimed-wired-compat", make_int(kLiteralMB)},
         {"join-auto-wait-reclaimed-wired", make_int(1)},
         // Issue #3208: production default on_join_fail Cancel when
         // :on-join-fail omitted. Soft / explicit report-only stay
@@ -6558,7 +6367,6 @@ EvalValue RegSplitParts::scope_join_all_result(Evaluator& ev, ScopeJoinAllState&
     strip_internal_join_markers(kv, debug_report); // Issue #4832
     return build_orch_hash(kv);
 }
-
 // Issue #5033: scope sweep / cancel-all / resolve.
 template <typename AddFn>
 void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& add) {
@@ -6622,13 +6430,13 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                 std::vector<std::pair<std::string, EvalValue>> kv = {
                     {"ok", make_bool(true)},        {"cleaned", make_int(0)},
                     {"still-pending", make_int(0)}, {"skipped", make_int(0)},
-                    {"wait-us", make_int(0)},       {"schema", make_int(3924)},
+                    {"wait-us", make_int(0)},       {"schema", make_int(kLiteralXB)},
                 };
                 return build_orch_hash(kv);
             }
             auto* scope = resolve_scope_addr(*root, addr_path, addr_child);
             if (!scope) {
-                return make_scope_addr_fail(3924, "invalid-path",
+                return make_scope_addr_fail(kLiteralXB, "invalid-path",
                                             "orch:scope-sweep-reclaimed-pending: unknown :path");
             }
             const auto sw = scope->sweep_reclaimed_pending();
@@ -6645,11 +6453,10 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                 {"still-pending", make_int(static_cast<std::int64_t>(sw.still_pending))},
                 {"skipped", make_int(static_cast<std::int64_t>(sw.skipped))},
                 {"wait-us", make_int(static_cast<std::int64_t>(sw.wait_us))},
-                {"schema", make_int(3924)},
+                {"schema", make_int(kLiteralXB)},
             };
             return build_orch_hash(kv);
         });
-
     // Issue #2588 AC1 + AC4: orch:scope-cancel-all — best-effort cancel
     // propagation across the scope's handles. Idempotent (request_cancel
     // is idempotent). Returns hash {ok, cancelled-count, schema=2588}.
@@ -6669,15 +6476,14 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
         std::vector<std::pair<std::string, EvalValue>> kv = {
             {"ok", make_bool(true)},
             {"cancelled-count", make_int(static_cast<std::int64_t>(before))},
-            {"schema", make_int(2588)},
-            {"schema-2083", make_int(2083)},
-            {"schema-schema-compat-k", make_int(2083)},
-            {"schema-2161", make_int(2161)},
-            {"schema-schema-compat-n", make_int(2161)},
+            {"schema", make_int(kLiteralPB)},
+            {"schema-2083", make_int(kLiteralQB)},
+            {"schema-schema-compat-k", make_int(kLiteralQB)},
+            {"schema-2161", make_int(kLiteralRB)},
+            {"schema-schema-compat-n", make_int(kLiteralRB)},
         };
         return build_orch_hash(kv);
     });
-
     // Issue #2926: orch:scope-resolve name [:include-descendants bool]
     // Session-local live find on the per-Evaluator AgentScope (no global
     // AgentRegistry). Best-effort against handles_ (+ optional children).
@@ -6717,7 +6523,7 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
             if (root && (!addr_path.empty() || addr_child.has_value())) {
                 scope = resolve_scope_addr(*root, addr_path, addr_child);
                 if (!scope) {
-                    return make_scope_addr_fail(2926, "invalid-path",
+                    return make_scope_addr_fail(kLiteralYB, "invalid-path",
                                                 "orch:scope-resolve: unknown :path / :child-index");
                 }
             }
@@ -6731,16 +6537,16 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                     {"ok", make_bool(false)},
                     {"name", make_string(nidx)},
                     {"status", make_string(sidx)},
-                    {"schema", make_int(2926)},
-                    {"schema-2926", make_int(2926)},
-                    {"schema-schema-compat-ad", make_int(2926)},
+                    {"schema", make_int(kLiteralYB)},
+                    {"schema-2926", make_int(kLiteralYB)},
+                    {"schema-schema-compat-ad", make_int(kLiteralYB)},
                     {"schema-2751", make_int(aura::orch::kAgentDirectoryIssue)},
                     {"schema-aura-orch-k-agent-directory",
                      make_int(aura::orch::kAgentDirectoryIssue)},
-                    {"schema-2588", make_int(2588)},
-                    {"schema-schema-compat-x", make_int(2588)},
-                    {"issue-2926", make_int(2926)},
-                    {"signature-schema-compat-l", make_int(2926)},
+                    {"schema-2588", make_int(kLiteralPB)},
+                    {"schema-schema-compat-x", make_int(kLiteralPB)},
+                    {"issue-2926", make_int(kLiteralYB)},
+                    {"signature-schema-compat-l", make_int(kLiteralYB)},
                     {"scope-resolve-wired", make_int(1)},
                 };
                 // Issue #3216: scope-handle miss (production-only intern).
@@ -6773,15 +6579,15 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                 {"id", make_int(static_cast<std::int64_t>(hp->id))},
                 {"name", make_string(nidx)},
                 {"status", make_string(sidx)},
-                {"schema", make_int(2926)},
-                {"schema-2926", make_int(2926)},
-                {"schema-schema-compat-ad", make_int(2926)},
+                {"schema", make_int(kLiteralYB)},
+                {"schema-2926", make_int(kLiteralYB)},
+                {"schema-schema-compat-ad", make_int(kLiteralYB)},
                 {"schema-2751", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"schema-aura-orch-k-agent-directory", make_int(aura::orch::kAgentDirectoryIssue)},
-                {"schema-2588", make_int(2588)},
-                {"schema-schema-compat-x", make_int(2588)},
-                {"issue-2926", make_int(2926)},
-                {"signature-schema-compat-l", make_int(2926)},
+                {"schema-2588", make_int(kLiteralPB)},
+                {"schema-schema-compat-x", make_int(kLiteralPB)},
+                {"issue-2926", make_int(kLiteralYB)},
+                {"signature-schema-compat-l", make_int(kLiteralYB)},
                 {"scope-resolve-wired", make_int(1)},
                 // Issue #3050: per-handle flags after mixed batch join
                 // (authoritative vs orch:scope-join-all aggregate status).
@@ -6791,10 +6597,10 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
                 // Issue #3527: same bool name as directory rows so the
                 // three planes join on one key (no new query:*).
                 {"reclaimed-deferred", make_bool(hp->reclaimed_deferred_cleanup)},
-                {"schema-3050", make_int(3050)},
-                {"schema-cleanup-pending-count-wired-compat", make_int(3050)},
-                {"issue-3050", make_int(3050)},
-                {"signature-cleanup-pending-count-wired-compat", make_int(3050)},
+                {"schema-3050", make_int(kLiteralWB)},
+                {"schema-cleanup-pending-count-wired-compat", make_int(kLiteralWB)},
+                {"issue-3050", make_int(kLiteralWB)},
+                {"signature-cleanup-pending-count-wired-compat", make_int(kLiteralWB)},
             };
             // Issue #3220: additive lifecycle while reservation still held.
             // Issue #4300: else share the directory/join body-not-run string
@@ -6808,7 +6614,6 @@ void RegSplitParts::register_scope_lifecycle_primitives(Evaluator& ev, AddFn& ad
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:agent-directory) + (orch:agent-ask ...).
 template <typename AddFn>
 void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& add) {
@@ -6909,13 +6714,13 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
                 {"schema", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"schema-2751", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"schema-aura-orch-k-agent-directory", make_int(aura::orch::kAgentDirectoryIssue)},
-                {"schema-2588", make_int(2588)},
-                {"schema-schema-compat-x", make_int(2588)},
+                {"schema-2588", make_int(kLiteralPB)},
+                {"schema-schema-compat-x", make_int(kLiteralPB)},
                 {"schema-2537", make_int(aura::orch::kAgentScopeHierarchyIssue)},
                 {"schema-aura-orch-k-agent-scope-hierarchy",
                  make_int(aura::orch::kAgentScopeHierarchyIssue)},
-                {"schema-2083", make_int(2083)},
-                {"schema-schema-compat-k", make_int(2083)},
+                {"schema-2083", make_int(kLiteralQB)},
+                {"schema-schema-compat-k", make_int(kLiteralQB)},
                 {"issue-2751", make_int(aura::orch::kAgentDirectoryIssue)},
                 {"signature-aura-orch-k-agent-directory",
                  make_int(aura::orch::kAgentDirectoryIssue)},
@@ -6927,7 +6732,6 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
             add_identity_plane(kv, "directory");
             return build_orch_hash(kv);
         });
-
     // Issue #2231 / #2538: orch:agent-ask name payload [:timeout-ms n] → hash
     // {ok, status, payload, correlation-id, schema-2231, schema-2538}.
     // Standard cross-agent request/response without a global registry
@@ -6966,7 +6770,7 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
             // positional 3rd arg (int ms) was read. Both forms are honored,
             // and the keyword wins when both are present — same kw scan as
             // orch:agent-join / agent-recv / scope-join-all.
-            std::uint64_t timeout_ms = 5000;
+            std::uint64_t timeout_ms = kFiveThousand;
             if (a.size() >= 3 && types::is_int(a[2])) {
                 const auto t = types::as_int(a[2]);
                 if (t > 0)
@@ -7010,7 +6814,6 @@ void RegSplitParts::register_agent_directory_primitives(Evaluator& ev, AddFn& ad
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:agent-reply ...).
 template <typename AddFn>
 void RegSplitParts::register_agent_reply_primitive(Evaluator& ev, AddFn& add) {
@@ -7208,7 +7011,6 @@ void RegSplitParts::register_agent_reply_primitive(Evaluator& ev, AddFn& add) {
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:agent-send ...).
 template <typename AddFn>
 void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
@@ -7246,11 +7048,9 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                                             "orch:agent-send: unknown agent",
                                             ev.primitive_error_counter_ptr());
             }
-
             aura::serve::mf_mailbox::MailMessage msg;
             msg.priority = aura::serve::mf_mailbox::MailPriority::Normal;
             bool auto_handoff_ok = false;
-
             // AC2: string/int/bool — existing short-circuit; no held_ref_token,
             // no handoff work, single optional load on the #2663 gate.
             // Issue #4060: anything else that is not a packed in-bounds
@@ -7265,9 +7065,9 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                 std::vector<std::pair<std::string, EvalValue>> fkv = {
                     {"ok", make_bool(false)},
                     {"status", make_string(sidx)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                     {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                     {"schema-aura-orch-k-agent-send-auto-handoff",
                      make_int(aura::orch::kAgentSendAutoHandoffIssue)},
@@ -7329,10 +7129,10 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                             {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                             {"schema-aura-orch-k-agent-send-auto-handoff",
                              make_int(aura::orch::kAgentSendAutoHandoffIssue)},
-                            {"schema-2011", make_int(2011)},
-                            {"schema-schema-compat-f", make_int(2011)},
-                            {"schema-2663", make_int(2663)},
-                            {"schema-schema-compat-y", make_int(2663)},
+                            {"schema-2011", make_int(kLiteralGB)},
+                            {"schema-schema-compat-f", make_int(kLiteralGB)},
+                            {"schema-2663", make_int(kLiteralZB)},
+                            {"schema-schema-compat-y", make_int(kLiteralZB)},
                             {"agent-send-auto-handoff-wired", make_int(1)},
                         };
                         add_deny_class(fkv, aura::orch::AgentDenyClass::Handoff, fail_st, 0,
@@ -7355,7 +7155,6 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
                 // Issue #4060: hash, vector, closure, and any other non-scalar.
                 return refuse_unsupported();
             }
-
             auto st = aura::orch::agent_send(*hp, std::move(msg)); // orch-raw-send-ok
             const char* st_s = "ok";
             aura::orch::AgentDenyClass send_deny = aura::orch::AgentDenyClass::None;
@@ -7372,9 +7171,9 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"ok", make_bool(st == aura::serve::mf_mailbox::PushStatus::Ok)},
                 {"status", make_string(sidx)},
-                {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)},
-                {"schema-schema-compat-f", make_int(2011)},
+                {"schema", make_int(kLiteralFB)},
+                {"schema-2011", make_int(kLiteralGB)},
+                {"schema-schema-compat-f", make_int(kLiteralGB)},
                 {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                 {"schema-aura-orch-k-agent-send-auto-handoff",
                  make_int(aura::orch::kAgentSendAutoHandoffIssue)},
@@ -7386,7 +7185,6 @@ void RegSplitParts::register_agent_send_primitive(Evaluator& ev, AddFn& add) {
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:agent-recv / agent-touch / agent-poll).
 template <typename AddFn>
 void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
@@ -7459,9 +7257,9 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                     {"empty", make_bool(false)},
                     {"status", make_string(sidx)},
                     {"payload", make_string(pidx)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                     {"schema-4026", make_int(aura::orch::kRecvProxyDeniedIssue)},
                     {"schema-aura-orch-k-recv-proxy-denied",
                      make_int(aura::orch::kRecvProxyDeniedIssue)},
@@ -7495,9 +7293,9 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                     {"empty", make_bool(false)},
                     {"status", make_string(sidx)},
                     {"payload", make_string(pidx)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                     {"schema-2848", make_int(aura::orch::kAgentSendAutoHandoffIssue)},
                     {"schema-aura-orch-k-agent-send-auto-handoff",
                      make_int(aura::orch::kAgentSendAutoHandoffIssue)},
@@ -7529,13 +7327,13 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                     {"empty", make_bool(false)},
                     {"status", make_string(sidx)},
                     {"payload", make_string(pidx)},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
-                    {"schema-2188", make_int(2188)},
-                    {"schema-schema-compat-q", make_int(2188)},
-                    {"schema-2347", make_int(2347)},
-                    {"schema-schema-compat-t", make_int(2347)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
+                    {"schema-2188", make_int(kLiteralAC)},
+                    {"schema-schema-compat-q", make_int(kLiteralAC)},
+                    {"schema-2347", make_int(kLiteralBC)},
+                    {"schema-schema-compat-t", make_int(kLiteralBC)},
                 };
                 add_deny_class(kv, aura::orch::AgentDenyClass::Other, "recv-under-boundary", 0,
                                /*emit_retry=*/true);
@@ -7550,17 +7348,20 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
                          auto s = ev.push_string_heap("");
                          return make_string(s);
                      }()},
-                    {"schema", make_int(1588)},
-                    {"schema-2011", make_int(2011)},
-                    {"schema-schema-compat-f", make_int(2011)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"schema-2011", make_int(kLiteralGB)},
+                    {"schema-schema-compat-f", make_int(kLiteralGB)},
                 };
                 return build_orch_hash(kv);
             }
             auto pidx = ev.push_string_heap(msg->payload);
             std::vector<std::pair<std::string, EvalValue>> kv = {
-                {"ok", make_bool(true)},         {"empty", make_bool(false)},
-                {"payload", make_string(pidx)},  {"schema", make_int(1588)},
-                {"schema-2011", make_int(2011)}, {"schema-schema-compat-f", make_int(2011)},
+                {"ok", make_bool(true)},
+                {"empty", make_bool(false)},
+                {"payload", make_string(pidx)},
+                {"schema", make_int(kLiteralFB)},
+                {"schema-2011", make_int(kLiteralGB)},
+                {"schema-schema-compat-f", make_int(kLiteralGB)},
             };
             // Issue #4722: the delivered request carried no usable correlation
             // handle — a responder had to parse the legacy "ask:<id>:<body>"
@@ -7583,7 +7384,6 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
             kv.push_back({"kind", make_string(ev.push_string_heap(mail_kind_name))});
             return build_orch_hash(kv);
         });
-
     // Issue #2080: explicit progress touch for ProgressClock mode agents
     // (attach_mailbox=#f + keepalive_interval_ms > 0). Updates the shared
     // last_keepalive_us clock so watch_agent_liveness can distinguish Alive
@@ -7607,17 +7407,16 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
         aura::orch::note_agent_progress(*hp);
         std::vector<std::pair<std::string, EvalValue>> kv = {
             {"ok", make_bool(true)},
-            {"schema", make_int(1588)},
-            {"schema-2008", make_int(2008)},
-            {"schema-schema-compat-e", make_int(2008)},
-            {"schema-2080", make_int(2080)},
-            {"schema-schema-compat-i", make_int(2080)},
+            {"schema", make_int(kLiteralFB)},
+            {"schema-2008", make_int(kLiteralCC)},
+            {"schema-schema-compat-e", make_int(kLiteralCC)},
+            {"schema-2080", make_int(kLiteralDC)},
+            {"schema-schema-compat-i", make_int(kLiteralDC)},
             {"schema-2540", make_int(aura::orch::kAgentMaxNoYieldIssue)},
             {"schema-aura-orch-k-agent-max-no-yield", make_int(aura::orch::kAgentMaxNoYieldIssue)},
         };
         return build_orch_hash(kv);
     });
-
     // Issue #2540: cooperative yield poll for long-running agent bodies.
     // (orch:agent-poll name) → hash {ok, yielded, schema-2540}.
     // Forces Fiber::yield when max_no_yield_ms window elapsed; no-op when 0.
@@ -7646,7 +7445,6 @@ void RegSplitParts::register_agent_recv_primitives(Evaluator& ev, AddFn& add) {
         return build_orch_hash(kv);
     });
 }
-
 // Issue #5033: (orch:parallel-intend) alias + (orch:compose-workflow).
 template <typename AddFn>
 void RegSplitParts::register_orch_workflow_primitives(Evaluator& ev, AddFn& add) {
@@ -7657,7 +7455,6 @@ void RegSplitParts::register_orch_workflow_primitives(Evaluator& ev, AddFn& add)
     auto orch_keyword_key = [&ev](const EvalValue& v) -> std::string {
         return RegSplitParts::orch_keyword_key(ev, v);
     };
-
     // Issue #2852: supervised-batch / workflow-apply sugar. Maps a composed
     // WorkflowFailurePolicy onto parallel_intend (Phase A) + scope.watch_all
     // (Phase B, optional) + residual observation (Phase C). Hosts stay in
@@ -7839,7 +7636,6 @@ void RegSplitParts::register_orch_workflow_primitives(Evaluator& ev, AddFn& add)
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: (orch:supervise-batch ...).
 template <typename AddFn>
 void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add) {
@@ -7891,7 +7687,6 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
                     }
                 }
             }
-
             auto hash_lookup = [&ev](const EvalValue& h, std::string_view key) -> EvalValue {
                 if (!types::is_hash(h))
                     return {};
@@ -7920,7 +7715,6 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
                 }
                 return {};
             };
-
             using FP = aura::serve::parallel_orch::FailurePolicy;
             auto parse_batch = [](std::string_view v) -> FP {
                 while (!v.empty() && v[0] == ':')
@@ -7946,7 +7740,6 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
                     return aura::orch::ResidualReclaimPreference::Defer;
                 return aura::orch::ResidualReclaimPreference::Report;
             };
-
             FP batch = FP::CollectAll;
             auto residual = aura::orch::ResidualReclaimPreference::Report;
             std::uint32_t max_retries = 0;
@@ -7987,7 +7780,6 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
             // to_agent_policy inside apply_workflow.
             const auto w = aura::orch::compose_workflow_policy(
                 batch, residual, max_retries, consecutive_fail_limit, retry_backoff_ms);
-
             std::vector<std::uint64_t> cids;
             if (types::is_vector(a[0])) {
                 auto vidx = types::as_vector_idx(a[0]);
@@ -8009,7 +7801,6 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
                     cur = ev.pairs_.load_cdr(PairSlotId::from_size(pidx));
                 }
             }
-
             (void)orch_scheduler();
             auto& root =
                 aura::orch::get_or_create_agent_scope(static_cast<void*>(&ev), orch_scheduler());
@@ -8036,7 +7827,6 @@ void RegSplitParts::register_supervise_batch_primitive(Evaluator& ev, AddFn& add
             return RegSplitParts::supervise_batch_apply(ev, root, child, st, build_orch_hash);
         });
 }
-
 // Issue #5033: orch:supervise-batch Phase A / watch arm phase.
 template <typename Root, typename Child>
 void RegSplitParts::supervise_batch_arm(Evaluator& ev, std::span<const EvalValue> a, Root& root,
@@ -8168,7 +7958,7 @@ void RegSplitParts::supervise_batch_arm(Evaluator& ev, std::span<const EvalValue
             spec.body_evaluator = static_cast<void*>(&ev);
             spec.body_closure_id = cid;
             spec.attach_mailbox = true;
-            spec.mailbox_high_water = 256;
+            spec.mailbox_high_water = kTwoHundredFiftySix;
             spec.mutation_boundary = false;
             // Issue #4050: the closure wrapper never calls
             // agent_poll / orch:agent-touch, so the fiber (not the
@@ -8214,7 +8004,6 @@ void RegSplitParts::supervise_batch_arm(Evaluator& ev, std::span<const EvalValue
     st.tally = tally;
     st.skip_mu = skip_mu;
 }
-
 // Issue #5033: orch:supervise-batch apply_workflow + projection phase.
 template <typename Root, typename Child, typename BuildOrchHash>
 EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child& child,
@@ -8237,7 +8026,6 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
     // Issue #3726: pass the child, never the session root.
     auto r = aura::orch::apply_workflow(orch_scheduler(), child, tasks, w, stall_timeout_ms,
                                         watch_scope);
-
     // Issue #3803: workflow hash isolation surface. watch-scope
     // path spawns into child (empty Phase A) — observe child
     // specs_; parallel Phase A uses BatchResult (#3528).
@@ -8257,7 +8045,6 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
         aura::serve::parallel_orch::g_parallel_orch_stats.region_key_missing_serialized_total
             .fetch_add(1, std::memory_order_relaxed);
     }
-
     // Issue #4050: close the supervise child on the watch-scope path.
     // Issue #4723: the join is now unconditional (was production-only).
     // The watch arm is the default mode, and without the wait the prim
@@ -8291,14 +8078,12 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
         join_observe.max_restarts = 0;
         (void)child.join_all(join_policy, join_observe);
     }
-
     // Issue #4444: production drops this batch child once it has
     // no live / must_wait / deferred handle. ~AgentScope
     // unregisters the scheduler observer and frees the bp gauge.
     // A pending child stays until sweep. Soft/Off is a no-op.
     // Do not use `child` after this call.
     root.retire_idle_ephemeral_child(&child);
-
     using aura::serve::parallel_orch::BatchStatus;
     // Issue #4723: project the body tally onto the batch face. The
     // watch arm's BatchResult is empty by construction (#3726), so
@@ -8449,7 +8234,6 @@ EvalValue RegSplitParts::supervise_batch_apply(Evaluator& ev, Root& root, Child&
     };
     return build_orch_hash(kv);
 }
-
 // Issue #5033: (orch:run-workflow ...).
 template <typename AddFn>
 void RegSplitParts::register_run_workflow_primitive(Evaluator& ev, AddFn& add) {
@@ -8524,7 +8308,6 @@ void RegSplitParts::register_run_workflow_primitive(Evaluator& ev, AddFn& add) {
                                                       orch_keyword_key);
         });
 }
-
 // Issue #5033: orch:run-workflow stage loop (phase).
 template <typename Residual, typename BuildOrchHash, typename OrchKeywordKey>
 EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValue>& stage_hashes,
@@ -8558,7 +8341,6 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
         }
         return {};
     };
-
     using FP = aura::serve::parallel_orch::FailurePolicy;
     auto parse_batch = [](std::string_view v) -> FP {
         while (!v.empty() && v[0] == ':')
@@ -8573,10 +8355,8 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
             return FP::CircuitBreaker;
         return FP::CollectAll;
     };
-
     auto intend = ev.primitives_.lookup("parallel-intend");
     aura::orch::g_orch_module_stats.workflow_run_total.fetch_add(1, std::memory_order_relaxed);
-
     std::uint32_t stages_ok = 0;
     std::uint32_t stages_failed = 0;
     std::uint32_t stopped_at = 0;
@@ -8597,12 +8377,10 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
     // hard-deny stub (*this) or an orch:scope-child.
     if (&wf_scope != &wf_root)
         wf_scope.mark_ephemeral_batch_child();
-
     auto push_str = [&ev](const char* s) -> EvalValue {
         auto idx = ev.push_string_heap(s);
         return make_string(idx);
     };
-
     for (std::size_t i = 0; i < stage_hashes.size(); ++i) {
         const auto& sh = stage_hashes[i];
         FP batch = FP::CollectAll;
@@ -8665,7 +8443,6 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
             if (!types::is_vector(region_keys_ev))
                 region_keys_ev = EvalValue{};
         }
-
         // AC2: project via compose_workflow_policy (#2539/#2756).
         // Issue #3495: to_parallel_policy / to_agent_policy reach
         // parallel_intend / watch_all; residual arm calls
@@ -8674,7 +8451,6 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
             batch, residual, max_retries, consecutive_fail_limit, retry_backoff_ms);
         const auto ap = aura::orch::to_agent_policy(w);
         const auto pp = aura::orch::to_parallel_policy(w);
-
         std::string status = "ok";
         // Issue #4878: carry parallel-intend's reason instead of
         // surfacing a bare "invalid" with no cause.
@@ -8713,13 +8489,11 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
         }
         if (status != "ok")
             stage_fail = true;
-
         bool scope_residual = false;
         if (watch_scope) {
             auto wres = wf_scope.watch_all(0, ap);
             scope_residual = wres.stalled > 0;
         }
-
         if (stage_fail || scope_residual) {
             aura::orch::note_workflow_residual_reclaim_under_policy(w);
             residual_action = aura::orch::apply_residual_reclaim_action(wf_scope, w);
@@ -8733,7 +8507,6 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
         } else {
             ++stages_ok;
         }
-
         std::vector<std::pair<std::string, EvalValue>> skv = {
             {"index", make_int(static_cast<std::int64_t>(i))},
             {"ok", make_bool(!stage_fail)},
@@ -8748,17 +8521,14 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
             {"schema-aura-orch-k-workflow-run", make_int(aura::orch::kWorkflowRunIssue)},
         };
         stage_out.push_back(build_orch_hash(skv));
-
         if (stage_fail && stop_on_fail) {
             stopped_at = static_cast<std::uint32_t>(i + 1);
             break;
         }
     }
-
     // Issue #4444: same retire as supervise-batch. Outer ok stays
     // stages_failed == 0. Do not use wf_scope after this call.
     wf_root.retire_idle_ephemeral_child(&wf_scope);
-
     auto svidx = ev.vector_heap_.size();
     ev.vector_heap_.emplace_back(stage_out.begin(), stage_out.end());
     auto residual_ev = push_str(aura::orch::residual_preference_name(residual));
@@ -8786,7 +8556,6 @@ EvalValue RegSplitParts::run_workflow_stages(Evaluator& ev, std::vector<EvalValu
     };
     return build_orch_hash(kv);
 }
-
 // Issue #5033: query:orch-module-stats dashboard.
 template <typename AddFn>
 void RegSplitParts::register_orch_stats_primitives(Evaluator& ev, AddFn& add) {
@@ -8831,7 +8600,7 @@ void RegSplitParts::register_orch_stats_primitives(Evaluator& ev, AddFn& add) {
             insert_kv("spawn-failures", static_cast<std::int64_t>(failures));
             insert_kv("parallel-batches", static_cast<std::int64_t>(batches));
             insert_kv("phase", static_cast<std::int64_t>(aura::orch::kOrchModulePhase));
-            insert_kv("schema", 1588);
+            insert_kv("schema", kLiteralFB);
             RegSplitParts::orch_module_stats_part1(
                 ev, os, insert_kv, spawned, joined, sends, recvs, failures, batches,
                 stable_ref_refresh, steal_prov, linear_prev, cm_stable, cm_steal, cm_lin);
@@ -8847,7 +8616,6 @@ void RegSplitParts::register_orch_stats_primitives(Evaluator& ev, AddFn& add) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #5033: query:orch-module-stats insert phase 1 (#1879-#3015).
 template <typename Os, typename Kv>
 void RegSplitParts::orch_module_stats_part1(
@@ -8862,8 +8630,8 @@ void RegSplitParts::orch_module_stats_part1(
               static_cast<std::int64_t>(std::max(steal_prov, cm_steal)));
     insert_kv("linear-violation-prevented-total",
               static_cast<std::int64_t>(std::max(linear_prev, cm_lin)));
-    (insert_kv("schema-1879", 1879),
-     insert_kv("schema-linear-violation-prevented-total-compat", 1879));
+    (insert_kv("schema-1879", kLiteralEC),
+     insert_kv("schema-linear-violation-prevented-total-compat", kLiteralEC));
     insert_kv("provenance-mandate-wired", 1);
     // Issue #1880: ResourceQuota orch rejects (mirror process quota).
     insert_kv(
@@ -8875,15 +8643,18 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv("agent-body-try-acquire-ok",
               static_cast<std::int64_t>(
                   os.agent_body_try_acquire_ok_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-1880", 1880), insert_kv("schema-marker-compat-a", 1880));
+    (insert_kv("schema-1880", kLiteralFC), insert_kv("schema-marker-compat-a", kLiteralFC));
     // Issue #3014: per-handle body try_acquire reject (join hash).
-    (insert_kv("schema-3014", 3014), insert_kv("schema-body-acquire-rejected-compat", 3014));
-    (insert_kv("issue-3014", 3014), insert_kv("signature-body-acquire-rejected-compat", 3014));
+    (insert_kv("schema-3014", kLiteralNB),
+     insert_kv("schema-body-acquire-rejected-compat", kLiteralNB));
+    (insert_kv("issue-3014", kLiteralNB),
+     insert_kv("signature-body-acquire-rejected-compat", kLiteralNB));
     insert_kv("body-acquire-rejected-wired", 1);
     // Issue #3015: production AgentScope bp_scope_id inherit.
-    (insert_kv("schema-3015", 3015), insert_kv("schema-body-acquire-rejected-wired-compat", 3015));
-    (insert_kv("issue-3015", 3015),
-     insert_kv("signature-body-acquire-rejected-wired-compat", 3015));
+    (insert_kv("schema-3015", kLiteralGC),
+     insert_kv("schema-body-acquire-rejected-wired-compat", kLiteralGC));
+    (insert_kv("issue-3015", kLiteralGC),
+     insert_kv("signature-body-acquire-rejected-wired-compat", kLiteralGC));
     insert_kv("bp-scope-inherit-wired", 1);
     insert_kv("spawn-bp-scope-inherited-total",
               static_cast<std::int64_t>(
@@ -8908,10 +8679,10 @@ void RegSplitParts::orch_module_stats_part1(
               static_cast<std::int64_t>(
                   os.orch_agent_boundary_skip_pure_total.load(std::memory_order_relaxed)));
     insert_kv("orch-agent-soft-boundary-wired", 1);
-    (insert_kv("schema-2118", 2118),
-     insert_kv("schema-orch-agent-soft-boundary-wired-compat", 2118));
-    (insert_kv("issue-2118", 2118),
-     insert_kv("signature-orch-agent-soft-boundary-wired-compat", 2118));
+    (insert_kv("schema-2118", kLiteralHC),
+     insert_kv("schema-orch-agent-soft-boundary-wired-compat", kLiteralHC));
+    (insert_kv("issue-2118", kLiteralHC),
+     insert_kv("signature-orch-agent-soft-boundary-wired-compat", kLiteralHC));
     // Issue #2163: parallel-intend :pure #t metrics.
     insert_kv(
         "pure-parallel-batches-total",
@@ -8925,8 +8696,9 @@ void RegSplitParts::orch_module_stats_part1(
     insert_kv(
         "pure-fallback-locked-total",
         static_cast<std::int64_t>(os.pure_fallback_locked_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2163", 2163), insert_kv("schema-schema-compat-o", 2163));
-    (insert_kv("issue-2163", 2163), insert_kv("signature-pure-fallback-locked-total-compat", 2163));
+    (insert_kv("schema-2163", kLiteralZA), insert_kv("schema-schema-compat-o", kLiteralZA));
+    (insert_kv("issue-2163", kLiteralZA),
+     insert_kv("signature-pure-fallback-locked-total-compat", kLiteralZA));
     // Issue #2746: parallel-intend region concurrent (#2724 integration).
     insert_kv(
         "parallel-region-concurrent-batches-total",
@@ -8937,9 +8709,9 @@ void RegSplitParts::orch_module_stats_part1(
               static_cast<std::int64_t>(
                   aura::serve::parallel_orch::g_parallel_orch_stats.region_keys_supplied_total.load(
                       std::memory_order_relaxed)));
-    (insert_kv("schema-2746", 2746), insert_kv("schema-schema-compat-aa", 2746));
-    (insert_kv("issue-2746", 2746),
-     insert_kv("signature-parallel-region-keys-supplied-total-compat", 2746));
+    (insert_kv("schema-2746", kLiteralCB), insert_kv("schema-schema-compat-aa", kLiteralCB));
+    (insert_kv("issue-2746", kLiteralCB),
+     insert_kv("signature-parallel-region-keys-supplied-total-compat", kLiteralCB));
     // Issue #3243: production missing-keys Serialized observe.
     insert_kv("parallel-region-key-missing-serialized-total",
               static_cast<std::int64_t>(
@@ -8976,8 +8748,10 @@ void RegSplitParts::orch_module_stats_part1(
     // (no mirror atomics on OrchModuleStats side).
     insert_kv("parallel-join-drain-source", static_cast<std::int64_t>(0));
     insert_kv("orch-obs-facade-unified-2589", 1);
-    (insert_kv("schema-2589", 2589), insert_kv("schema-parallel-join-drain-source-compat", 2589));
-    (insert_kv("issue-2589", 2589), insert_kv("signature-parallel-join-drain-source-compat", 2589));
+    (insert_kv("schema-2589", kLiteralIC),
+     insert_kv("schema-parallel-join-drain-source-compat", kLiteralIC));
+    (insert_kv("issue-2589", kLiteralIC),
+     insert_kv("signature-parallel-join-drain-source-compat", kLiteralIC));
     // Issue #1881: unified orch health (agent + mailbox + parallel mirrors).
     // New query:orch-*-stats names are frozen; fold into this hash instead.
     insert_kv("agents-active",
@@ -9076,8 +8850,10 @@ void RegSplitParts::orch_module_stats_part1(
             insert_kv(("bp-hot-sender[" + std::to_string(i) + "-bp]").c_str(),
                       static_cast<std::int64_t>(row.top_sender_bp[0]));
         }
-        (insert_kv("schema-3632", 3632), insert_kv("schema-bp-hot-sender-scopes-compat", 3632));
-        (insert_kv("issue-3632", 3632), insert_kv("signature-bp-hot-sender-scopes-compat", 3632));
+        (insert_kv("schema-3632", kLiteralJC),
+         insert_kv("schema-bp-hot-sender-scopes-compat", kLiteralJC));
+        (insert_kv("issue-3632", kLiteralJC),
+         insert_kv("signature-bp-hot-sender-scopes-compat", kLiteralJC));
     }
     // Issue #2779: resume fence fail aggregate (#2677 triple fence)
     // facade on orch-module-stats so agents query one surface for
@@ -9114,7 +8890,6 @@ void RegSplitParts::orch_module_stats_part1(
      insert_kv("signature-aura-orch-k-mailbox-bp-admit", aura::orch::kMailboxBpAdmitIssue));
     // Issue #2398: quiet-period window for mailbox_bp_recent_total
 }
-
 // Issue #5033: query:orch-module-stats insert phase 2.
 template <typename Os, typename Kv>
 void RegSplitParts::orch_module_stats_part2(
@@ -9281,10 +9056,10 @@ void RegSplitParts::orch_module_stats_part2(
     // per AC5.
     {
         using aura::orch::kAgentSendAutoHandoffIssue;
-        (insert_kv("schema-2884", 2884),
-         insert_kv("schema-agent-send-auto-handoff-wired-compat", 2884));
-        (insert_kv("issue-2884", 2884),
-         insert_kv("signature-agent-send-auto-handoff-wired-compat", 2884));
+        (insert_kv("schema-2884", kLiteralKC),
+         insert_kv("schema-agent-send-auto-handoff-wired-compat", kLiteralKC));
+        (insert_kv("issue-2884", kLiteralKC),
+         insert_kv("signature-agent-send-auto-handoff-wired-compat", kLiteralKC));
         insert_kv("agent-send-safe-wired", 1);
         insert_kv("agent-send-safe-total", static_cast<std::int64_t>(os.agent_send_safe_total.load(
                                                std::memory_order_relaxed)));
@@ -9296,19 +9071,19 @@ void RegSplitParts::orch_module_stats_part2(
     // (same typed fail as agent_send_safe). Reuses existing
     // agent_send_safe_handoff_required_total / handoff_fail counters.
     {
-        (insert_kv("schema-3013", 3013),
-         insert_kv("schema-agent-send-safe-handoff-required-total-compat", 3013));
-        (insert_kv("issue-3013", 3013),
-         insert_kv("signature-agent-send-safe-handoff-required-total-compat", 3013));
+        (insert_kv("schema-3013", kLiteralLC),
+         insert_kv("schema-agent-send-safe-handoff-required-total-compat", kLiteralLC));
+        (insert_kv("issue-3013", kLiteralLC),
+         insert_kv("signature-agent-send-safe-handoff-required-total-compat", kLiteralLC));
         insert_kv("agent-send-handoff-required-wired", 1);
     }
     // Issue #3212: mailbox->push / broadcast_fanout unstamped
     // held_ref aligned to HandoffRequired (same typed fail).
     {
-        (insert_kv("schema-3212", 3212),
-         insert_kv("schema-agent-send-handoff-required-wired-compat", 3212));
-        (insert_kv("issue-3212", 3212),
-         insert_kv("signature-agent-send-handoff-required-wired-compat", 3212));
+        (insert_kv("schema-3212", kLiteralMC),
+         insert_kv("schema-agent-send-handoff-required-wired-compat", kLiteralMC));
+        (insert_kv("issue-3212", kLiteralMC),
+         insert_kv("signature-agent-send-handoff-required-wired-compat", kLiteralMC));
         insert_kv("mailbox-handoff-required-wired", 1);
     }
     // Issue #3336: production C++ send preference — agent_send_safe
@@ -9352,7 +9127,8 @@ void RegSplitParts::orch_module_stats_part2(
     insert_kv("mailbox-priority-high", static_cast<std::int64_t>(mph));
     insert_kv("mailbox-recv-waits", static_cast<std::int64_t>(mw));
     insert_kv("mailbox-linear-violations", static_cast<std::int64_t>(mlv));
-    (insert_kv("schema-2010", 2010), insert_kv("schema-mailbox-linear-violations-compat", 2010));
+    (insert_kv("schema-2010", kLiteralNC),
+     insert_kv("schema-mailbox-linear-violations-compat", kLiteralNC));
     // Parallel submodule (prefix parallel-*)
     using namespace aura::serve::parallel_orch;
     std::uint64_t pb = 0, ps = 0, pj = 0, pok = 0, perr = 0, pff = 0, pto = 0, pmb = 0, pqr = 0,
@@ -9366,7 +9142,7 @@ void RegSplitParts::orch_module_stats_part2(
     insert_kv("parallel-batch-ok", static_cast<std::int64_t>(pbok));
     insert_kv("parallel-avg-join-us", pb > 0 ? static_cast<std::int64_t>(pjw / pb) : 0);
     // Composite health score 0..100 for AI backoff decisions.
-    std::int64_t health = 100;
+    std::int64_t health = kHundred;
     if (spawned > 0) {
         const auto rej = os.spawn_quota_rejects.load(std::memory_order_relaxed) +
                          os.resource_quota_rejects_total.load(std::memory_order_relaxed);
@@ -9375,15 +9151,17 @@ void RegSplitParts::orch_module_stats_part2(
         const auto sp = std::max<std::uint64_t>(spawned, 1);
         const auto join_n = std::max<std::uint64_t>(jn, 1);
         const auto send_n = std::max<std::uint64_t>(sends + bp, 1);
-        health = 100;
-        health -= static_cast<std::int64_t>(std::min<std::uint64_t>(40, (rej * 40) / sp));
-        health -= static_cast<std::int64_t>(std::min<std::uint64_t>(30, (fail * 30) / join_n));
-        health -= static_cast<std::int64_t>(std::min<std::uint64_t>(30, (bp * 30) / send_n));
+        health = kHundred;
+        health -= static_cast<std::int64_t>(std::min<std::uint64_t>(kForty, (rej * kForty) / sp));
+        health -=
+            static_cast<std::int64_t>(std::min<std::uint64_t>(kThirty, (fail * kThirty) / join_n));
+        health -=
+            static_cast<std::int64_t>(std::min<std::uint64_t>(kThirty, (bp * kThirty) / send_n));
         if (health < 0)
             health = 0;
     }
     insert_kv("health-score", health);
-    (insert_kv("schema-1881", 1881), insert_kv("schema-health-score-compat", 1881));
+    (insert_kv("schema-1881", kLiteralOC), insert_kv("schema-health-score-compat", kLiteralOC));
     insert_kv("agent-stats-wired", 1);    // alias for query:orch-agent-stats intent
     insert_kv("mailbox-stats-wired", 1);  // alias for query:orch-mailbox-stats intent
     insert_kv("parallel-stats-wired", 1); // alias for query:orch-parallel-stats intent
@@ -9397,7 +9175,6 @@ void RegSplitParts::orch_module_stats_part2(
     insert_kv("keepalive-cancels-total", static_cast<std::int64_t>(os.keepalive_cancels_total.load(
                                              std::memory_order_relaxed)));
 }
-
 // Issue #5033: query:orch-module-stats insert phase 3.
 template <typename Os, typename Kv>
 void RegSplitParts::orch_module_stats_part3(
@@ -9408,7 +9185,7 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv(
         "keepalive-helpers-spawned",
         static_cast<std::int64_t>(os.keepalive_helpers_spawned.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2008", 2008), insert_kv("schema-schema-compat-e", 2008));
+    (insert_kv("schema-2008", kLiteralCC), insert_kv("schema-schema-compat-e", kLiteralCC));
     insert_kv("keepalive-wired", 1);
     // Issue #2159: fiber-native keepalive helper (no detached host thread).
     insert_kv("keepalive-helpers-joined-total",
@@ -9450,16 +9227,18 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("agent-consecutive-stall-total",
               static_cast<std::int64_t>(
                   os.agent_consecutive_stall_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2229", 2229), insert_kv("schema-schema-compat-s", 2229));
-    (insert_kv("issue-2229", 2229),
-     insert_kv("signature-agent-consecutive-stall-total-compat", 2229));
+    (insert_kv("schema-2229", kLiteralUB), insert_kv("schema-schema-compat-s", kLiteralUB));
+    (insert_kv("issue-2229", kLiteralUB),
+     insert_kv("signature-agent-consecutive-stall-total-compat", kLiteralUB));
     insert_kv("agent-failure-policy-wired", 1);
     // Issue #3052: join_all on_join_fail (Timeout/Cancelled).
     // Additive — #2229 restart keys preserved.
     insert_kv("agent-join-fail-total",
               static_cast<std::int64_t>(os.agent_join_fail_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-3052", 3052), insert_kv("schema-agent-join-fail-total-compat", 3052));
-    (insert_kv("issue-3052", 3052), insert_kv("signature-agent-join-fail-total-compat", 3052));
+    (insert_kv("schema-3052", kLiteralPC),
+     insert_kv("schema-agent-join-fail-total-compat", kLiteralPC));
+    (insert_kv("issue-3052", kLiteralPC),
+     insert_kv("signature-agent-join-fail-total-compat", kLiteralPC));
     insert_kv("join-fail-policy-wired", 1);
     // Issue #3208: production default Cancel (unset policy). Additive.
     insert_kv("agent-join-fail-action-cancel-total",
@@ -9475,8 +9254,8 @@ void RegSplitParts::orch_module_stats_part3(
     // Issue #2887: BP-storm producer degrade under AgentScope::watch_all
     // (on_backpressure). Additive — #2228/#2535 admit reject keys
     // and #2229 restart keys preserved (AC5).
-    (insert_kv("schema-2887", 2887), insert_kv("schema-schema-compat-ab", 2887));
-    (insert_kv("issue-2887", 2887), insert_kv("signature-schema-compat-j", 2887));
+    (insert_kv("schema-2887", kLiteralVB), insert_kv("schema-schema-compat-ab", kLiteralVB));
+    (insert_kv("issue-2887", kLiteralVB), insert_kv("signature-schema-compat-j", kLiteralVB));
     insert_kv("agent-bp-degrade-wired", 1);
     insert_kv("agent-bp-degrade-total",
               static_cast<std::int64_t>(os.agent_bp_degrade_total.load(std::memory_order_relaxed)));
@@ -9500,10 +9279,10 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("agent-producer-throttle-clear-total",
               static_cast<std::int64_t>(
                   os.agent_producer_throttle_clear_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2925", 2925),
-     insert_kv("schema-agent-producer-throttle-clear-total-compat", 2925));
-    (insert_kv("issue-2925", 2925),
-     insert_kv("signature-agent-producer-throttle-clear-total-compat", 2925));
+    (insert_kv("schema-2925", kLiteralQC),
+     insert_kv("schema-agent-producer-throttle-clear-total-compat", kLiteralQC));
+    (insert_kv("issue-2925", kLiteralQC),
+     insert_kv("signature-agent-producer-throttle-clear-total-compat", kLiteralQC));
     insert_kv("producer-bp-budget-wired", 1);
     // Issue #2972: per-mailbox inflight credit (complement BP-recent).
     insert_kv("mailbox-credit-bp-total",
@@ -9537,17 +9316,20 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("workflow-failure-policy-wired",
               static_cast<std::int64_t>(
                   os.workflow_failure_policy_wired.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2756", 2756), insert_kv("schema-aura-orch-k-workflow-failure-policy", 2756));
-    (insert_kv("issue-2756", 2756),
-     insert_kv("signature-aura-orch-k-workflow-failure-policy", 2756));
+    (insert_kv("schema-2756", kLiteralRC),
+     insert_kv("schema-aura-orch-k-workflow-failure-policy", kLiteralRC));
+    (insert_kv("issue-2756", kLiteralRC),
+     insert_kv("signature-aura-orch-k-workflow-failure-policy", kLiteralRC));
     // Issue #2843: Aura orch:compose-workflow prim surface.
     // Additive over #2756 C++ composition; Soft never hard-denies.
     insert_kv(
         "workflow-compose-aura-total",
         static_cast<std::int64_t>(os.workflow_compose_aura_total.load(std::memory_order_relaxed)));
     insert_kv("workflow-compose-aura-wired", 1);
-    (insert_kv("schema-2843", 2843), insert_kv("schema-aura-orch-k-workflow-compose-aura", 2843));
-    (insert_kv("issue-2843", 2843), insert_kv("signature-aura-orch-k-workflow-compose-aura", 2843));
+    (insert_kv("schema-2843", kLiteralSC),
+     insert_kv("schema-aura-orch-k-workflow-compose-aura", kLiteralSC));
+    (insert_kv("issue-2843", kLiteralSC),
+     insert_kv("signature-aura-orch-k-workflow-compose-aura", kLiteralSC));
     // Issue #2974: multi-stage workflow run (ordered stages).
     // Additive — compose / apply / compose-aura counters above
     // stay authoritative for unused callers (AC4 / AC5).
@@ -9595,8 +9377,9 @@ void RegSplitParts::orch_module_stats_part3(
               static_cast<std::int64_t>(os.scope_cancel_all_total.load(std::memory_order_relaxed)));
     insert_kv("scope-dropped-total",
               static_cast<std::int64_t>(os.scope_dropped_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2588", 2588), insert_kv("schema-schema-compat-x", 2588));
-    (insert_kv("issue-2588", 2588), insert_kv("signature-scope-dropped-total-compat", 2588));
+    (insert_kv("schema-2588", kLiteralPB), insert_kv("schema-schema-compat-x", kLiteralPB));
+    (insert_kv("issue-2588", kLiteralPB),
+     insert_kv("signature-scope-dropped-total-compat", kLiteralPB));
     insert_kv("orch-scope-wired", 1);
     // Issue #2631: hierarchical AgentScope — orch:scope-child prim
     // (parent.spawn_child() on existing per-Evaluator scope). The
@@ -9605,8 +9388,10 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv("scope-child-total",
               static_cast<std::int64_t>(os.scope_child_total.load(std::memory_order_relaxed)));
     insert_kv("scope-child-wired", 1);
-    (insert_kv("schema-2631", 2631), insert_kv("schema-scope-child-wired-compat", 2631));
-    (insert_kv("issue-2631", 2631), insert_kv("signature-scope-child-wired-compat", 2631));
+    (insert_kv("schema-2631", kLiteralSB),
+     insert_kv("schema-scope-child-wired-compat", kLiteralSB));
+    (insert_kv("issue-2631", kLiteralSB),
+     insert_kv("signature-scope-child-wired-compat", kLiteralSB));
     // Issue #2751: session-level Agent directory
     // (orch:agent-directory). Per-Evaluator AgentScope snapshot —
     // not a process-global registry (MVP linter stays green).
@@ -9626,8 +9411,8 @@ void RegSplitParts::orch_module_stats_part3(
     insert_kv(
         "scope-resolve-miss-total",
         static_cast<std::int64_t>(os.scope_resolve_miss_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2926", 2926), insert_kv("schema-schema-compat-ad", 2926));
-    (insert_kv("issue-2926", 2926), insert_kv("signature-schema-compat-l", 2926));
+    (insert_kv("schema-2926", kLiteralYB), insert_kv("schema-schema-compat-ad", kLiteralYB));
+    (insert_kv("issue-2926", kLiteralYB), insert_kv("signature-schema-compat-l", kLiteralYB));
     insert_kv("scope-resolve-wired", 1);
     // Issue #3125: cross-scope directory merge (orch:cross-scope-directory).
     // C++ helper: aura::orch::cross_scope_directory(span<AgentScope* const>,
@@ -9671,7 +9456,6 @@ void RegSplitParts::orch_module_stats_part3(
         "agent-join-reclaimed-total",
         static_cast<std::int64_t>(os.agent_join_reclaimed_total.load(std::memory_order_relaxed)));
 }
-
 // Issue #5033: query:orch-module-stats insert phase 4 (#4026-#4139).
 template <typename Os, typename Kv>
 void RegSplitParts::orch_module_stats_part4(
@@ -9679,8 +9463,8 @@ void RegSplitParts::orch_module_stats_part4(
     std::uint64_t sends, std::uint64_t recvs, std::uint64_t failures, std::uint64_t batches,
     std::uint64_t stable_ref_refresh, std::uint64_t steal_prov, std::uint64_t linear_prev,
     std::uint64_t cm_stable, std::uint64_t cm_steal, std::uint64_t cm_lin) {
-    (insert_kv("schema-2743", 2743), insert_kv("schema-schema-compat-z", 2743));
-    (insert_kv("issue-2743", 2743), insert_kv("signature-schema-compat-i", 2743));
+    (insert_kv("schema-2743", kLiteralBB), insert_kv("schema-schema-compat-z", kLiteralBB));
+    (insert_kv("issue-2743", kLiteralBB), insert_kv("signature-schema-compat-i", kLiteralBB));
     // Issue #2924: wait_reclaimed_body counters (additive).
     insert_kv("wait-reclaimed-total",
               static_cast<std::int64_t>(os.wait_reclaimed_total.load(std::memory_order_relaxed)));
@@ -9690,21 +9474,25 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv(
         "wait-reclaimed-cleanup-total",
         static_cast<std::int64_t>(os.wait_reclaimed_cleanup_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2924", 2924), insert_kv("schema-schema-compat-ac", 2924));
-    (insert_kv("issue-2924", 2924), insert_kv("signature-schema-compat-k", 2924));
+    (insert_kv("schema-2924", kLiteralOB), insert_kv("schema-schema-compat-ac", kLiteralOB));
+    (insert_kv("issue-2924", kLiteralOB), insert_kv("signature-schema-compat-k", kLiteralOB));
     insert_kv("wait-reclaimed-wired", 1);
     // Issue #3012: production must-wait-reclaimed fail-closed +
     // dtor cleanup. Reuses wait_reclaimed_* counters (no new
     // process-global registry / no intermediate metric keys).
-    (insert_kv("schema-3012", 3012), insert_kv("schema-must-wait-reclaimed-compat", 3012));
-    (insert_kv("issue-3012", 3012), insert_kv("signature-must-wait-reclaimed-compat", 3012));
+    (insert_kv("schema-3012", kLiteralLB),
+     insert_kv("schema-must-wait-reclaimed-compat", kLiteralLB));
+    (insert_kv("issue-3012", kLiteralLB),
+     insert_kv("signature-must-wait-reclaimed-compat", kLiteralLB));
     insert_kv("must-wait-reclaimed-wired", 1);
     insert_kv("production-wait-reclaimed-ms-default",
               static_cast<std::int64_t>(aura::orch::kProductionWaitReclaimedMsDefault));
     // Issue #3051: Aura auto short-wait reuses wait_reclaimed_*
     // (no new process-global metric key).
-    (insert_kv("schema-3051", 3051), insert_kv("schema-must-wait-reclaimed-wired-compat", 3051));
-    (insert_kv("issue-3051", 3051), insert_kv("signature-must-wait-reclaimed-wired-compat", 3051));
+    (insert_kv("schema-3051", kLiteralMB),
+     insert_kv("schema-must-wait-reclaimed-wired-compat", kLiteralMB));
+    (insert_kv("issue-3051", kLiteralMB),
+     insert_kv("signature-must-wait-reclaimed-wired-compat", kLiteralMB));
     insert_kv("join-auto-wait-reclaimed-wired", 1);
     // Issue #2397: reclaimed vs body-still-running (additive; #2227 keys preserved).
     // Prefer Fiber process-truth gauges when available so serve-only and
@@ -9726,10 +9514,10 @@ void RegSplitParts::orch_module_stats_part4(
               static_cast<std::int64_t>(aura::serve::Fiber::residual_force_safepoint_total()));
     insert_kv("residual-cpu-budget-exceeded-total",
               static_cast<std::int64_t>(aura::serve::Fiber::residual_cpu_budget_exceeded_total()));
-    (insert_kv("schema-2533", 2533),
-     insert_kv("schema-residual-cpu-budget-exceeded-total-compat", 2533));
-    (insert_kv("issue-2533", 2533),
-     insert_kv("signature-residual-cpu-budget-exceeded-total-compat", 2533));
+    (insert_kv("schema-2533", kLiteralTC),
+     insert_kv("schema-residual-cpu-budget-exceeded-total-compat", kLiteralTC));
+    (insert_kv("issue-2533", kLiteralTC),
+     insert_kv("signature-residual-cpu-budget-exceeded-total-compat", kLiteralTC));
     insert_kv("residual-force-safepoint-wired", 1);
     // Issue #2636: residual reclaim observability — body-age tracking
     // (steady_clock ns at mark_reclaimed → body exit / Fiber dtor).
@@ -9750,10 +9538,10 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv(
         "force-safepoint-on-orphan-enabled",
         static_cast<std::int64_t>(aura::serve::Fiber::force_safepoint_on_orphan_enabled() ? 1 : 0));
-    (insert_kv("schema-2636", 2636),
-     insert_kv("schema-force-safepoint-on-orphan-enabled-compat", 2636));
-    (insert_kv("issue-2636", 2636),
-     insert_kv("signature-force-safepoint-on-orphan-enabled-compat", 2636));
+    (insert_kv("schema-2636", kLiteralUC),
+     insert_kv("schema-force-safepoint-on-orphan-enabled-compat", kLiteralUC));
+    (insert_kv("issue-2636", kLiteralUC),
+     insert_kv("signature-force-safepoint-on-orphan-enabled-compat", kLiteralUC));
     insert_kv("residual-body-age-wired", 1);
     insert_kv("force-safepoint-on-orphan-wired", 1);
     // Issue #2540: cooperative yield contract (max_no_yield_ms).
@@ -9771,10 +9559,10 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("agent-no-yield-default-applied-total",
               static_cast<std::int64_t>(
                   os.agent_no_yield_default_applied_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-2585", 2585),
-     insert_kv("schema-agent-no-yield-default-applied-total-compat", 2585));
-    (insert_kv("issue-2585", 2585),
-     insert_kv("signature-agent-no-yield-default-applied-total-compat", 2585));
+    (insert_kv("schema-2585", kLiteralVC),
+     insert_kv("schema-agent-no-yield-default-applied-total-compat", kLiteralVC));
+    (insert_kv("issue-2585", kLiteralVC),
+     insert_kv("signature-agent-no-yield-default-applied-total-compat", kLiteralVC));
     insert_kv("agent-no-yield-default-applied-wired", 1);
     // Issue #2838: production default force-lock-on-violation for
     // parallel-intend pure path. Counter bumps when the production
@@ -9786,15 +9574,15 @@ void RegSplitParts::orch_module_stats_part4(
     insert_kv("parallel-intend-force-lock-host-flag",
               os.parallel_intend_force_lock_on_violation.load(std::memory_order_relaxed) ? 1 : 0);
     insert_kv("parallel-intend-force-lock-prod-default-wired", 1);
-    (insert_kv("schema-2838", 2838),
-     insert_kv("schema-parallel-intend-force-lock-prod-default-wired-compat-a", 2838));
-    (insert_kv("issue-2838", 2838),
-     insert_kv("signature-parallel-intend-force-lock-prod-default-wired-compat-a", 2838));
+    (insert_kv("schema-2838", kLiteralWC),
+     insert_kv("schema-parallel-intend-force-lock-prod-default-wired-compat-a", kLiteralWC));
+    (insert_kv("issue-2838", kLiteralWC),
+     insert_kv("signature-parallel-intend-force-lock-prod-default-wired-compat-a", kLiteralWC));
     // Preserve #2662 lineage sentinel on the same surface.
-    (insert_kv("schema-2662", 2662),
-     insert_kv("schema-parallel-intend-force-lock-prod-default-wired-compat", 2662));
-    (insert_kv("issue-2662", 2662),
-     insert_kv("signature-parallel-intend-force-lock-prod-default-wired-compat", 2662));
+    (insert_kv("schema-2662", kLiteralXC),
+     insert_kv("schema-parallel-intend-force-lock-prod-default-wired-compat", kLiteralXC));
+    (insert_kv("issue-2662", kLiteralXC),
+     insert_kv("signature-parallel-intend-force-lock-prod-default-wired-compat", kLiteralXC));
     // Issue #2543: orch self-throttle over aot-hot-update-health.
     insert_kv("orch-hot-update-health-throttle-total",
               static_cast<std::int64_t>(
@@ -9923,8 +9711,10 @@ void RegSplitParts::orch_module_stats_part4(
                   os.reclaimed_dtor_under_account_total.load(std::memory_order_relaxed)));
     insert_kv("workflow-apply-total",
               static_cast<std::int64_t>(os.workflow_apply_total.load(std::memory_order_relaxed)));
-    (insert_kv("schema-3733", 3733), insert_kv("schema-workflow-apply-total-compat", 3733));
-    (insert_kv("issue-3733", 3733), insert_kv("signature-workflow-apply-total-compat", 3733));
+    (insert_kv("schema-3733", kLiteralYC),
+     insert_kv("schema-workflow-apply-total-compat", kLiteralYC));
+    (insert_kv("issue-3733", kLiteralYC),
+     insert_kv("signature-workflow-apply-total-compat", kLiteralYC));
     insert_kv("orch-module-stats-overflow-wired", 1);
     // Issue #4022: RestartN spawn-admit deny (additive; append on
     // existing query:orch-module-stats — no new query:* key).
@@ -9961,7 +9751,6 @@ void RegSplitParts::orch_module_stats_part4(
                aura::orch::kJoinTokenSourcePendingIssue));
     insert_kv("handoff-join-source-pending-wired", 1);
 }
-
 // Issue #5033: (orch:agent-export-via-token / agent-import-via-token).
 template <typename AddFn>
 void RegSplitParts::register_agent_token_primitives(Evaluator& ev, AddFn& add) {
@@ -9995,7 +9784,6 @@ void RegSplitParts::register_agent_token_primitives(Evaluator& ev, AddFn& add) {
         const auto idx = ev.push_string_heap(hash);
         return types::make_string(idx);
     });
-
     // (orch:agent-import-via-token hash) → local name
     // Looks up the staged token, creates a proxy handle on the current
     // Evaluator, registers it under a generated name. The proxy shares
@@ -10036,7 +9824,6 @@ void RegSplitParts::register_agent_token_primitives(Evaluator& ev, AddFn& add) {
         return types::make_string(idx);
     });
 }
-
 // Issue #5033: (orch:join-via-token ...).
 template <typename AddFn>
 void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add) {
@@ -10122,9 +9909,9 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
                     {"still-running", make_bool(false)},
                     {"source-reclaimed-deferred", make_bool(false)},
                     {"source-must-wait-reclaimed", make_bool(false)},
-                    {"schema", make_int(1588)},
-                    {"issue-3148", make_int(3148)},
-                    {"signature-schema-compat-m", make_int(3148)},
+                    {"schema", make_int(kLiteralFB)},
+                    {"issue-3148", make_int(kLiteralZC)},
+                    {"signature-schema-compat-m", make_int(kLiteralZC)},
                 };
                 // Issue #3216: token not staged (production-only intern).
                 add_handoff_token_present(kv, false);
@@ -10185,9 +9972,9 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
                 {"still-running", make_bool(res.still_running)},
                 {"source-reclaimed-deferred", make_bool(res.source_reclaimed_deferred)},
                 {"source-must-wait-reclaimed", make_bool(res.source_must_wait_reclaimed)},
-                {"schema", make_int(1588)},
-                {"issue-3148", make_int(3148)},
-                {"signature-schema-compat-m", make_int(3148)},
+                {"schema", make_int(kLiteralFB)},
+                {"issue-3148", make_int(kLiteralZC)},
+                {"signature-schema-compat-m", make_int(kLiteralZC)},
                 {"handoff-join-via-token-wired", make_int(1)},
                 {"source-gone", make_bool(res.source_gone)},
                 {"schema-4004", make_int(aura::orch::kHandoffSourceLiveIssue)},
@@ -10206,15 +9993,14 @@ void RegSplitParts::register_join_via_token_primitive(Evaluator& ev, AddFn& add)
             return build_orch_hash(kv);
         });
 }
-
 // Issue #5033: strategy / orch registration helpers (shared by the peeled parts).
 EvalValue
 RegSplitParts::parallel_intend_build_hash(Evaluator& ev,
                                           std::span<const std::pair<std::string, EvalValue>> kv) {
     // FlatHashTable probes with (cap-1) mask → capacity must be power of 2.
     // #2007 added retries/circuit keys; kv*2 can become non-pow2 (e.g. 20).
-    std::size_t need = std::max<std::size_t>(16, kv.size() * 2);
-    std::size_t cap = 16;
+    std::size_t need = std::max<std::size_t>(kBits16, kv.size() * 2);
+    std::size_t cap = kBits16;
     while (cap < need)
         cap <<= 1;
     auto* ht = FlatHashTable::create(cap);
@@ -10262,12 +10048,11 @@ RegSplitParts::parallel_intend_build_hash(Evaluator& ev,
     }
     return make_hash(hidx);
 }
-
 EvalValue RegSplitParts::build_orch_hash(Evaluator& ev,
                                          std::span<const std::pair<std::string, EvalValue>> kv) {
     // FlatHashTable probes with (cap-1) mask → capacity must be power of 2.
-    std::size_t need = std::max<std::size_t>(16, kv.size() * 2);
-    std::size_t cap = 16;
+    std::size_t need = std::max<std::size_t>(kBits16, kv.size() * 2);
+    std::size_t cap = kBits16;
     while (cap < need)
         cap <<= 1;
     auto* ht = FlatHashTable::create(cap);
@@ -10327,7 +10112,6 @@ EvalValue RegSplitParts::build_orch_hash(Evaluator& ev,
     g_hash_tenants[hidx] = ev.capability_tenant_id();
     return make_hash(hidx);
 }
-
 std::string RegSplitParts::orch_keyword_key(Evaluator& ev, const EvalValue& v) {
     std::string k;
     if (types::is_string(v))
@@ -10351,7 +10135,6 @@ std::string RegSplitParts::orch_keyword_key(Evaluator& ev, const EvalValue& v) {
         k = k.substr(1);
     return k;
 }
-
 // Issue #3216: additive identity-plane intern, production-only.
 // Soft / Off: one load of production_defaults_active, no string intern.
 // Issue #3251: unified deny-class intern, production-only.
@@ -10383,7 +10166,6 @@ void RegSplitParts::add_deny_class(Evaluator& ev,
      kv.emplace_back("signature-aura-orch-k-agent-deny-class",
                      make_int(aura::orch::kAgentDenyClassIssue)));
 }
-
 void RegSplitParts::add_identity_plane(Evaluator& ev,
                                        std::vector<std::pair<std::string, EvalValue>>& kv,
                                        const char* plane) {
@@ -10398,7 +10180,6 @@ void RegSplitParts::add_identity_plane(Evaluator& ev,
      kv.emplace_back("signature-aura-orch-k-identity-plane-handoff-boundary",
                      make_int(aura::orch::kIdentityPlaneHandoffBoundaryIssue)));
 }
-
 // Issue #3220: additive lifecycle=reclaimed-pending. Production-only
 // intern (Soft: one production_defaults load, no string).
 void RegSplitParts::add_reclaimed_pending_lifecycle(
@@ -10416,7 +10197,6 @@ void RegSplitParts::add_reclaimed_pending_lifecycle(
      kv.emplace_back("signature-aura-orch-k-reclaimed-pending-lifecycle",
                      make_int(aura::orch::kReclaimedPendingLifecycleIssue)));
 }
-
 // Issue #3444: optional :path / :child-index addressing. Omit →
 // the per-Evaluator root (today). Invalid walk → nullptr. No extra
 // atomic on the omit-path arm.
@@ -10433,7 +10213,6 @@ bool RegSplitParts::parse_scope_addr_kw(Evaluator& ev, std::string_view k, const
     }
     return false;
 }
-
 template <typename Scope>
 Scope* RegSplitParts::resolve_scope_addr(Scope& root, const std::string& path,
                                          std::optional<std::int64_t> child_index) {
@@ -10446,7 +10225,6 @@ Scope* RegSplitParts::resolve_scope_addr(Scope& root, const std::string& path,
     }
     return &root;
 }
-
 EvalValue RegSplitParts::make_scope_addr_fail(Evaluator& ev, int schema, const char* status,
                                               const char* error) {
     auto build_orch_hash =
@@ -10470,7 +10248,6 @@ EvalValue RegSplitParts::make_scope_addr_fail(Evaluator& ev, int schema, const c
     }
     return build_orch_hash(kv);
 }
-
 // Issue #2588 AC1 + AC4: orch:scope-join-all — cancel + drain + reservation
 // release for every handle in the scope. Returns hash {ok, status,
 // wait-us, joined-count, cancelled, schema=2588}.
@@ -10510,8 +10287,6 @@ RegSplitParts::resolve_join_fail_policy(std::string_view name,
     out = p;
     return std::nullopt;
 }
-
-
 // Issue #5006: five orchestration verbs — spawn / send / recv / join / cancel.
 // The kernel face of orchestration is one name per primitive: spawn is
 // fiber:spawn, send/recv are the channel pair, join and cancel are fiber:join /
@@ -10540,5 +10315,4 @@ void RegSplitParts::register_orch_verb_primitives(Evaluator& ev, AddFn& add) {
     add("orch:cancel",
         [alias](std::span<const EvalValue> a) -> EvalValue { return alias("fiber:cancel", a); });
 }
-
 } // namespace aura::compiler::primitives_detail

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #4468: shortest decimal that reads back as the same double.
 // std::to_chars (general, no precision) is the round-trip spelling.
 // An integer-valued float gains ".0" so string->number keeps it inexact.
@@ -16,7 +17,7 @@ inline std::string format_float_shortest(double value) {
     // x86-64 and to_chars spells it "-nan"); print one canonical "nan".
     if (value != value)
         return "nan";
-    std::array<char, 64> buf;
+    std::array<char, ::aura::scale::kBits64> buf;
     const auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), value);
     if (ec != std::errc{})
         return std::to_string(value);

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aura_jit_bridge.cpp — C-linkage bridge for hot update, reload, and
 // the --emit-binary link. #5562 links the C backend with libaura_rt.
 //
@@ -467,7 +468,7 @@ extern "C" void aura_set_long_mutation_threshold_us(std::uint64_t us) {
 extern "C" std::uint64_t aura_get_long_mutation_threshold_us(void) {
     if (auto* m = aot_metrics())
         return m->long_mutation_threshold_us.load(std::memory_order_relaxed);
-    return 500'000;
+    return ::aura::scale::kLiteralAW;
 }
 
 extern "C" void aura_set_long_mutation_strict_mode(int on) {
@@ -1206,7 +1207,7 @@ namespace {
 constexpr std::size_t kProductionDirtyRingCap = 256;
 
 struct ProductionDirtyRingEntry {
-    std::array<char, 128> name{};
+    std::array<char, ::aura::scale::kOneTwentyEight> name{};
     std::uint64_t region = 0;
     bool from_closure_capture = false;
 };
@@ -3904,7 +3905,7 @@ extern "C" void aura_jit_linear_post_invalidate_safety(std::uint8_t linear_state
         return;
     aot_metrics()->linear_jit_post_invalidate_total.fetch_add(1, std::memory_order_relaxed);
     switch (opcode) {
-        case 48: // DropOp
+        case ::aura::scale::kFortyEight: // DropOp
             aot_metrics()->linear_jit_drop_op_emitted_total.fetch_add(1, std::memory_order_relaxed);
             aura_arena_pop();
             break;
@@ -3913,8 +3914,8 @@ extern "C" void aura_jit_linear_post_invalidate_safety(std::uint8_t linear_state
                 1, std::memory_order_relaxed);
             aura_arena_pop();
             break;
-        case 22: // Capture
-        case 23: // CaptureRef
+        case ::aura::scale::kTwentyTwo:   // Capture
+        case ::aura::scale::kTwentyThree: // CaptureRef
             aot_metrics()->linear_jit_gc_root_resync_total.fetch_add(1, std::memory_order_relaxed);
             break;
         case 52: // GuardShape
@@ -5022,8 +5023,8 @@ static bool default_llvm_incremental_emit(const char* name, std::uint64_t region
         return false;
 
     std::string safe;
-    safe.reserve(32);
-    for (const char* p = name; *p && safe.size() < 48; ++p) {
+    safe.reserve(::aura::scale::kBits32);
+    for (const char* p = name; *p && safe.size() < ::aura::scale::kFortyEight; ++p) {
         const char c = *p;
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')
             safe.push_back(c);
@@ -5337,8 +5338,8 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
     // can retarget live closures after the epoch commit.
     std::vector<std::string> reemit_names;
     std::vector<std::uint32_t> reemit_stable_ids;
-    reemit_names.reserve(16);
-    reemit_stable_ids.reserve(16);
+    reemit_names.reserve(::aura::scale::kBits16);
+    reemit_stable_ids.reserve(::aura::scale::kBits16);
 
     // Phase 2 walk: iterate host-pushed candidates + region-mask filter.
     // #1952: host-wired LLVM emit. #1930: stable name→func_id on success.
@@ -5420,7 +5421,7 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         // bits still bypass (#2132). Hard ceiling never reaches the walk
         // (early return in the storm gate above).
         if (storm_scope_mask != 0 && region != 0) {
-            const std::uint64_t cbit = 1ULL << (region & 63);
+            const std::uint64_t cbit = 1ULL << (region & ::aura::scale::kSixtyThree);
             if ((storm_scope_mask & cbit) != 0 && !hur.is_critical_region(cbit)) {
                 ++region_skips;
                 ++storm_scope_skips;
@@ -5438,7 +5439,7 @@ extern "C" std::uint64_t aura_reemit_aot_for_dirty(std::uint64_t current_defuse_
         // Issue #2606: region_mask may be the per-eval AotState mask
         // when filter_eval is set (see setup above).
         if (region_mask != 0 && region != 0) {
-            const std::uint64_t bit = 1ULL << (region & 63);
+            const std::uint64_t bit = 1ULL << (region & ::aura::scale::kSixtyThree);
             if ((region_mask & bit) == 0) {
                 ++region_skips;
                 continue;
@@ -5886,7 +5887,7 @@ static std::vector<std::string> cc_argv_prefix();
 // on signal, fork failure, or exec failure (_exit 127).
 static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
     if (args.empty() || args.front().empty())
-        return 127;
+        return ::aura::scale::kOneTwentySeven;
     std::vector<std::vector<char>> storage;
     storage.reserve(args.size());
     std::vector<char*> argv;
@@ -5899,7 +5900,7 @@ static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
     argv.push_back(nullptr);
     const pid_t pid = ::fork();
     if (pid < 0)
-        return 127;
+        return ::aura::scale::kOneTwentySeven;
     if (pid == 0) {
         if (quiet) {
             const int devnull = ::open("/dev/null", O_WRONLY | O_CLOEXEC);
@@ -5911,7 +5912,7 @@ static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
             }
         }
         ::execvp(argv[0], argv.data());
-        ::_exit(127);
+        ::_exit(::aura::scale::kOneTwentySeven);
     }
     int status = 0;
     pid_t waited = -1;
@@ -5923,10 +5924,10 @@ static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
         } while (waited < 0 && errno == EINTR);
     }
     if (waited < 0)
-        return 127;
+        return ::aura::scale::kOneTwentySeven;
     if (WIFEXITED(status))
         return WEXITSTATUS(status);
-    return 127;
+    return ::aura::scale::kOneTwentySeven;
 }
 
 // Pipe ends created with pipe2(O_CLOEXEC). The destructor closes whatever
@@ -5989,15 +5990,15 @@ static std::string run_capture(const std::vector<std::string>& args) {
         return {};
     if (child == 0) {
         if (::dup2(pipes.write_fd, STDOUT_FILENO) < 0 || ::dup2(pipes.write_fd, STDERR_FILENO) < 0)
-            ::_exit(127);
+            ::_exit(::aura::scale::kOneTwentySeven);
         pipes.close_both();
         ::execvp(argv[0], argv.data());
-        ::_exit(127);
+        ::_exit(::aura::scale::kOneTwentySeven);
     }
     pipes.close_write();
     std::string gathered;
     constexpr std::size_t kCap = 8192;
-    std::array<char, 4096> buffer{};
+    std::array<char, ::aura::scale::kFourK> buffer{};
     // Issue #5791: the capture read blocks until the compiler exits.
     aura::compiler::TwPlainPark park_d;
     while (gathered.size() < kCap) {
@@ -6433,7 +6434,8 @@ std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_off_total{0};
 std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_wrong_mode_total{0};
 std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_rate_limited_total{0};
 std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_disabled_total{0};
-std::atomic<std::uint64_t> g_epoch_invariant_periodic_period_ms{5000}; // default 5s
+std::atomic<std::uint64_t> g_epoch_invariant_periodic_period_ms{
+    ::aura::scale::kFiveThousand}; // default 5s
 // Issue #2668: event-driven walk counter (distinct from periodic).
 // Bumped when commit_func_table_swap / aura_aot_bump_func_table_epoch
 // triggers an event-driven soft walk under production + Soft (closes
@@ -6575,7 +6577,7 @@ struct EpochInvariantSoftFuseKEnvInit {
         if (const char* e =
                 ::aura::config::raw(::aura::config::Key::AURA_EPOCH_INVARIANT_SOFT_FUSE_K)) {
             const long long v = std::atoll(e);
-            if (v >= 0 && v <= 1000) { // cap at 1000 for sanity
+            if (v >= 0 && v <= ::aura::scale::kThousand) { // cap at 1000 for sanity
                 g_soft_fuse_k.store(static_cast<int>(v), std::memory_order_relaxed);
             }
         }

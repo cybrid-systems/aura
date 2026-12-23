@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // boot_timing.hh — Issue #6099 (v0.3.12 I1): exclusive module phase timing
 // and process-wide boot timeline accounting.
 //
@@ -242,10 +243,11 @@ inline void emit_boot_timeline(std::string_view phase) {
     const auto rel_us = [&](std::int64_t ts_ns) noexcept -> std::int64_t {
         if (ts_ns <= 0 || ts_ns < entry_ns)
             return -1;
-        return (ts_ns - entry_ns) / 1000;
+        return (ts_ns - entry_ns) / ::aura::scale::kThousand;
     };
 
-    const std::int64_t total_wall_us = std::max<std::int64_t>(0, (now_ns - entry_ns) / 1000);
+    const std::int64_t total_wall_us =
+        std::max<std::int64_t>(0, (now_ns - entry_ns) / ::aura::scale::kThousand);
     const std::int64_t eval_ready_ns = s.evaluator_ready_ns.load(std::memory_order_relaxed);
     const std::int64_t sb_ready_ns = s.sandbox_ready_ns.load(std::memory_order_relaxed);
     const std::int64_t first_req_ns = s.first_require_ns.load(std::memory_order_relaxed);
@@ -255,7 +257,8 @@ inline void emit_boot_timeline(std::string_view phase) {
     const std::int64_t listen_ns = s.first_listen_ns.load(std::memory_order_relaxed);
 
     const std::int64_t boot_end_ns = sb_ready_ns > 0 ? sb_ready_ns : eval_ready_ns;
-    const std::int64_t boot_init_us = boot_end_ns > entry_ns ? (boot_end_ns - entry_ns) / 1000 : 0;
+    const std::int64_t boot_init_us =
+        boot_end_ns > entry_ns ? (boot_end_ns - entry_ns) / ::aura::scale::kThousand : 0;
 
     const std::int64_t pre_top_mod = s.pre_entry_top_mod_us.load(std::memory_order_relaxed);
     const std::int64_t pre_top_inj = s.pre_entry_top_inj_us.load(std::memory_order_relaxed);
@@ -264,7 +267,7 @@ inline void emit_boot_timeline(std::string_view phase) {
 
     std::int64_t entry_prep_us = 0;
     if (entry_start_ns > 0 && boot_end_ns > 0 && entry_start_ns >= boot_end_ns) {
-        const std::int64_t prep_incl_us = (entry_start_ns - boot_end_ns) / 1000;
+        const std::int64_t prep_incl_us = (entry_start_ns - boot_end_ns) / ::aura::scale::kThousand;
         entry_prep_us = std::max<std::int64_t>(0, prep_incl_us - pre_top_mod - pre_top_inj);
     }
 
@@ -274,7 +277,7 @@ inline void emit_boot_timeline(std::string_view phase) {
             (entry_end_ns > 0 && entry_end_ns >= entry_start_ns && phase == "exit") ? entry_end_ns
                                                                                     : now_ns;
         const std::int64_t entry_incl_us =
-            std::max<std::int64_t>(0, (end_ref_ns - entry_start_ns) / 1000);
+            std::max<std::int64_t>(0, (end_ref_ns - entry_start_ns) / ::aura::scale::kThousand);
         const std::int64_t entry_top_mod = std::max<std::int64_t>(0, cur_top_mod - pre_top_mod);
         const std::int64_t entry_top_inj = std::max<std::int64_t>(0, cur_top_inj - pre_top_inj);
         entry_eval_self_us =
@@ -292,7 +295,7 @@ inline void emit_boot_timeline(std::string_view phase) {
 
     std::int64_t shutdown_us = 0;
     if (phase == "exit" && entry_end_ns > 0 && now_ns >= entry_end_ns) {
-        shutdown_us = (now_ns - entry_end_ns) / 1000;
+        shutdown_us = (now_ns - entry_end_ns) / ::aura::scale::kThousand;
     }
 
     const std::int64_t mod_phases_us =

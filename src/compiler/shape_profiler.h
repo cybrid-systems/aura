@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // shape_profiler.h — Shape profiling infrastructure
 //
 // Tracks value shapes per function, detects stability,
@@ -668,7 +669,7 @@ private:
     std::atomic<std::uint64_t> global_time_{0};
     // Issue #992 / #2937: atomic so per-shard eviction can read without
     // nesting config_mtx_ under a shard unique lock.
-    std::atomic<std::size_t> max_profiles_{4096};
+    std::atomic<std::size_t> max_profiles_{::aura::scale::kFourK};
     std::atomic<std::uint64_t> profile_evictions_{0};
     // Issue #1468: per-instance deopt-event ring for storm detection.
     // Stores (timestamp, fn) for the last deopt_storm_window_ events.
@@ -697,8 +698,8 @@ private:
     // Issue #1468: configurable knobs (now driven by Preset).
     // Issue #2937: storm knobs atomic so update_deopt_storm_state_ can
     // read them under shard unique without nesting config_mtx_.
-    std::uint32_t min_samples_for_stable_ = 100;
-    std::atomic<std::uint32_t> deopt_storm_window_{256};
+    std::uint32_t min_samples_for_stable_ = ::aura::scale::kHundred;
+    std::atomic<std::uint32_t> deopt_storm_window_{::aura::scale::kTwoHundredFiftySix};
     std::atomic<std::uint32_t> deopt_storm_threshold_{4};
     // Issue #2526: adaptive boost (0 = disable adaptive raise).
     std::atomic<std::uint32_t> adaptive_threshold_boost_{0}; // set in ctor to match base thr

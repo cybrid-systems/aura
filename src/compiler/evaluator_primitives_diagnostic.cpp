@@ -3,6 +3,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstring>
 
@@ -594,15 +595,15 @@ void RegSplitParts::register_agent_recover_primitive(PrimRegistrar add, Evaluato
             if (dim == "pairs") {
                 auto cur = ev.prim_heap_quota(PrimHeapDim::Pairs);
                 if (cur > 0)
-                    ev.set_prim_heap_quota(PrimHeapDim::Pairs, cur + 64);
+                    ev.set_prim_heap_quota(PrimHeapDim::Pairs, cur + ::aura::scale::kBits64);
             } else if (dim == "strings") {
                 auto cur = ev.prim_heap_quota(PrimHeapDim::Strings);
                 if (cur > 0)
-                    ev.set_prim_heap_quota(PrimHeapDim::Strings, cur + 64);
+                    ev.set_prim_heap_quota(PrimHeapDim::Strings, cur + ::aura::scale::kBits64);
             } else if (dim == "vectors") {
                 auto cur = ev.prim_heap_quota(PrimHeapDim::Vectors);
                 if (cur > 0)
-                    ev.set_prim_heap_quota(PrimHeapDim::Vectors, cur + 16);
+                    ev.set_prim_heap_quota(PrimHeapDim::Vectors, cur + ::aura::scale::kBits16);
             }
         }
 

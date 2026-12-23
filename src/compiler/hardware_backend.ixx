@@ -2,6 +2,7 @@
 // Orthogonal to #182 backend implementation — provides the callback
 // registration point for PPA-aware incremental RTL refresh.
 module;
+#include "core/scale_constants.hh"
 
 #include <cstdint>
 
@@ -28,7 +29,7 @@ export std::uint8_t parse_ppa_hint(std::int64_t hint) noexcept;
 // Issue #693: SV-specific dirty reason bits passed to the structural hook.
 export enum SvStructuralDirtyReason : std::uint8_t {
     kSvInterfaceDirty = 0x10,
-    kSvModportDirty = 0x20,
+    kSvModportDirty = ::aura::scale::kMask20,
     kSvSvaFeedbackDirty = 0x40,
 };
 

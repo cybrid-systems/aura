@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  capability.hh — session capabilities, grants and worldline
 //  ownership for the local bus (#5124).
@@ -210,39 +211,39 @@ enum class AuditKind : std::uint16_t {
     // #5381: canary observation lifecycle events.
     CanaryStart = 14,
     CanarySeal = 15,
-    CanaryRevert = 16,
+    CanaryRevert = ::aura::scale::kBits16,
     // #5391: statistical admission events. GateBind records the
     // judge's held-out evidence, GateVerdict the coordinator's own
     // recomputed decision, GateTighten a tightened admission policy.
-    GateBind = 17,
-    GateVerdict = 18,
+    GateBind = ::aura::scale::kSeventeen,
+    GateVerdict = ::aura::scale::kEighteen,
     GateTighten = 19,
     // #5393: the admission round state machine.
-    RoundOpen = 20,   // a round was opened
-    RoundTrial = 21,  // the round's candidate was opened
-    RoundJudge = 22,  // the candidate went to the judge
-    RoundSeal = 23,   // the round sealed (the worldline is kept)
-    RoundRoll = 24,   // the round rolled back (fail closed)
-    RoundBudget = 25, // the round was closed by the budget
-    RoundResume = 26, // the host resumed from its checkpoint
+    RoundOpen = ::aura::scale::kTwenty,       // a round was opened
+    RoundTrial = ::aura::scale::kTwentyOne,   // the round's candidate was opened
+    RoundJudge = ::aura::scale::kTwentyTwo,   // the candidate went to the judge
+    RoundSeal = ::aura::scale::kTwentyThree,  // the round sealed (the worldline is kept)
+    RoundRoll = ::aura::scale::kTwentyFour,   // the round rolled back (fail closed)
+    RoundBudget = ::aura::scale::kTwentyFive, // the round was closed by the budget
+    RoundResume = 26,                         // the host resumed from its checkpoint
     // #5394: the degradation detector.
-    DegradeAlert = 27,  // the detector saw a sustained degradation
-    DegradeConfig = 28, // the detector's configuration changed
+    DegradeAlert = ::aura::scale::kTwentySeven,  // the detector saw a sustained degradation
+    DegradeConfig = ::aura::scale::kTwentyEight, // the detector's configuration changed
     // #5396: the adversarial peer events.
-    RateLimited = 29,  // a session exceeded its quota
-    GrantLimited = 30, // a grant tree limit was reached
+    RateLimited = 29,                      // a session exceeded its quota
+    GrantLimited = ::aura::scale::kThirty, // a grant tree limit was reached
     // #5399: the task board. Each event names the task in detail.
-    TaskPost = 31,
-    TaskClaim = 32,
-    TaskHeartbeat = 33,
+    TaskPost = ::aura::scale::kThirtyOne,
+    TaskClaim = ::aura::scale::kBits32,
+    TaskHeartbeat = ::aura::scale::kThirtyThree,
     TaskComplete = 34,
     TaskFail = 35,
-    TaskRelease = 36,
+    TaskRelease = ::aura::scale::kThirtySix,
     TaskExpire = 37,
     // #5404: the human approval point.
     ApprovalRequest = 38,
     ApprovalGrant = 39,
-    ApprovalDeny = 40,
+    ApprovalDeny = ::aura::scale::kForty,
     ApprovalTimeout = 41,
     // #5402: acceptance contracts and their terminal evidence.
     ContractCreate = 42,
@@ -256,11 +257,11 @@ enum class AuditKind : std::uint16_t {
     // #5400: one supervisor scaling decision. version carries the
     // worker count that fits, result the limiting reason (0 ok,
     // 1 CPU, 2 memory, 3 insufficient).
-    SupervisorPlan = 48,
+    SupervisorPlan = ::aura::scale::kFortyEight,
     // #5422: the supervisor actually started/stopped workers. result is
     // the count in this cycle, version the live count after it.
     SupervisorSpawn = 49,
-    SupervisorShrink = 50,
+    SupervisorShrink = ::aura::scale::kFifty,
     // #5427: the contract/approval/budget ledger resumed (or was lost).
     GateResume = 51,
 };

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // agent_spawn.h — Issue #1588 / #1879 / #1880: unified agent spawn.
 //
 // STATUS: Advanced / Experimental (Issue #1945, 2026-07 through 2026-10).
@@ -1733,7 +1734,7 @@ mailbox_bp_admit_retry_after_ms(std::string_view scope_id) noexcept {
     if (elapsed_us >= window_us)
         return 1;
     // +1 ms: decay is strict ">" window (maybe_decay_mailbox_bp_recent).
-    return (window_us - elapsed_us + 999) / 1000 + 1;
+    return (window_us - elapsed_us + 999) / ::aura::scale::kThousand + 1;
 }
 
 inline void snapshot_orch_stats(std::uint64_t& spawned, std::uint64_t& joined, std::uint64_t& sends,
@@ -2347,7 +2348,7 @@ struct AgentSpec {
     // (scope-spawn siblings begin in spawn order instead of LIFO).
     bool start_fifo = false;
     bool attach_mailbox = true;
-    std::size_t mailbox_high_water = 256;
+    std::size_t mailbox_high_water = ::aura::scale::kTwoHundredFiftySix;
     // Issue #2972: per-mailbox inflight credit (0 = use high_water).
     // Aura kwarg :mailbox-credit n on (orch:spawn-agent).
     std::uint32_t mailbox_credit = 0;
@@ -2484,8 +2485,8 @@ struct AgentSpec {
         return 0;
     const char* env = ::aura::config::raw(::aura::config::Key::AURA_AGENT_MAX_NO_YIELD_MS);
     if (env && env[0] == '0' && env[1] == '\0')
-        return 0; // explicit operator opt-out
-    return 50;    // production default
+        return 0;                 // explicit operator opt-out
+    return ::aura::scale::kFifty; // production default
 }
 
 // Issue #2838: production default for parallel_intend force-lock-on-violation.
@@ -2922,7 +2923,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
         h.quota_dimension = "fibers";
         h.quota_used = ferr->used;
         h.quota_limit = ferr->limit;
-        h.retry_after_ms = 50;
+        h.retry_after_ms = ::aura::scale::kFifty;
         h.error = "ResourceQuotaExceeded: " + ferr->message;
         // Issue #2155: reserved never set on fiber preflight; assert no-leak.
         finalize_spawn_quota_reject(h);
@@ -2941,7 +2942,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
         h.quota_dimension = "memory";
         h.quota_used = merr->used;
         h.quota_limit = merr->limit;
-        h.retry_after_ms = 100;
+        h.retry_after_ms = ::aura::scale::kHundred;
         h.error = "ResourceQuotaExceeded: " +
                   aura::core::resource_quota::ResourceQuotaManager::format_reason(*merr);
         // Issue #2155: try_consume failed ⇒ no permanent arena charge / reserved=0.
@@ -3003,8 +3004,8 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             // Issue #4785: hint = remaining quiet window, not a flat 50 ms.
             // thr_limit==0 is the spec override "always reject" (#2591):
             // no window will ever admit, keep the legacy hint.
-            h.retry_after_ms =
-                thr_limit == 0 ? std::uint64_t{50} : mailbox_bp_admit_retry_after_ms(scope_id);
+            h.retry_after_ms = thr_limit == 0 ? std::uint64_t{::aura::scale::kFifty}
+                                              : mailbox_bp_admit_retry_after_ms(scope_id);
             h.error =
                 "AdmissionRejected: mailbox backpressure (bp_recent=" + std::to_string(bp_recent) +
                 " >= threshold=" + std::to_string(thr_limit) +
@@ -3044,7 +3045,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 h.quota_dimension = "mailbox-bp-scope-overflow";
                 h.quota_used = static_cast<std::uint64_t>(kMailboxBpScopeMapCap);
                 h.quota_limit = static_cast<std::uint64_t>(kMailboxBpScopeMapCap);
-                h.retry_after_ms = 50;
+                h.retry_after_ms = ::aura::scale::kFifty;
                 h.error = "AdmissionRejected: mailbox BP scope-map overflow cohort "
                           "(cap=" +
                           std::to_string(kMailboxBpScopeMapCap) +
@@ -3090,7 +3091,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 h.quota_exceeded = true; // structured admit-reject hash face (#2079/#3251)
                 h.deny_class = AgentDenyClass::ScheduleGate;
                 h.quota_dimension = "security-schedule";
-                h.retry_after_ms = 50;
+                h.retry_after_ms = ::aura::scale::kFifty;
                 h.error = *sched_reason;
                 rollback_spawn_reservation(h);
                 finalize_spawn_quota_reject(h);
@@ -3170,13 +3171,13 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             // cancelled the spawn). The wait is bounded: a caller that never
             // releases the gate must not hang the body.
             if (publish_gate) {
-                const auto deadline =
-                    std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+                const auto deadline = std::chrono::steady_clock::now() +
+                                      std::chrono::milliseconds(::aura::scale::kTwoThousand);
                 while (publish_gate->state.load(std::memory_order_acquire) ==
                        static_cast<int>(AgentPublishGate::State::Waiting)) {
                     if (std::chrono::steady_clock::now() >= deadline)
                         break;
-                    std::this_thread::sleep_for(std::chrono::microseconds(50));
+                    std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kFifty));
                 }
                 if (!publish_gate->run())
                     return; // cancelled spawn: the body never runs
@@ -3257,7 +3258,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
             if (attach && mb && serve::g_current_fiber)
                 mb->detach(serve::g_current_fiber);
         },
-        2uz * 1024 * 1024, start_fifo);
+        2uz * ::aura::scale::kOneK * ::aura::scale::kOneK, start_fifo);
 
     if (!f) {
         // Issue #1600 / #2155: Scheduler::spawn returns nullptr on fiber
@@ -3277,7 +3278,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
         h.quota_dimension = "fibers";
         h.quota_used = pq.used(aura::core::resource_quota::Dimension::Fibers);
         h.quota_limit = pq.limit(aura::core::resource_quota::Dimension::Fibers);
-        h.retry_after_ms = 50;
+        h.retry_after_ms = ::aura::scale::kFifty;
         h.error = "ResourceQuotaExceeded: fibers quota exceeded";
         finalize_spawn_quota_reject(h);
         return h;
@@ -3360,7 +3361,7 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                 // legacy 1 ms yield sleep so the helper stays on its spawning
                 // worker instead of round-robining a deadline requeue onto a
                 // busy body's worker.
-                const bool park_ok = interval_ms >= 100;
+                const bool park_ok = interval_ms >= ::aura::scale::kHundred;
                 auto next_emit =
                     std::chrono::steady_clock::now() + std::chrono::milliseconds(interval_ms);
                 bool exited_on_reclaim = false;
@@ -3380,13 +3381,13 @@ inline std::string spawn_tenant_spoof_error(std::uint64_t requested, std::uint64
                     if (serve::g_current_fiber && park_ok &&
                         serve::g_current_fiber->deadline_park_supported()) {
                         const auto now_park = std::chrono::steady_clock::now();
-                        long long wait_ms = 100;
+                        long long wait_ms = ::aura::scale::kHundred;
                         if (now_park < next_emit) {
                             wait_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                           next_emit - now_park)
                                           .count();
                         }
-                        wait_ms = std::clamp<long long>(wait_ms, 1, 100);
+                        wait_ms = std::clamp<long long>(wait_ms, 1, ::aura::scale::kHundred);
                         // State Waiting before arming the deadline (see
                         // Scheduler::wait_fd).
                         serve::g_current_fiber->set_state(serve::FiberState::Waiting);
@@ -3946,7 +3947,7 @@ inline bool wait_reclaimed_poll_once() noexcept {
         serve::Fiber::yield(serve::YieldReason::Explicit);
         return cf->is_cancel_requested();
     }
-    std::this_thread::sleep_for(std::chrono::microseconds(200));
+    std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwoHundred));
     return false;
 }
 
@@ -5520,7 +5521,7 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
 
 [[nodiscard]] inline std::string format_ask_prefix(std::uint64_t corr_id) {
     std::string p;
-    p.reserve(24);
+    p.reserve(::aura::scale::kTwentyFour);
     p.append("ask:");
     p.append(std::to_string(corr_id));
     p.append(":");
@@ -5529,7 +5530,7 @@ inline void note_ask_delivered_to(std::uint64_t corr_id, std::uint64_t fiber_id)
 
 [[nodiscard]] inline std::string format_reply_prefix(std::uint64_t corr_id) {
     std::string p;
-    p.reserve(24);
+    p.reserve(::aura::scale::kTwentyFour);
     p.append("reply:");
     p.append(std::to_string(corr_id));
     p.append(":");
@@ -5798,7 +5799,8 @@ agent_reply(AgentHandle& self, std::uint64_t corr_id, std::string_view body,
     const auto corr_id = g_ask_corr_id.fetch_add(1, std::memory_order_relaxed) + 1;
     out.correlation_id = corr_id;
     // Fresh reply mailbox so unrelated traffic doesn't interleave.
-    auto reply_mb = std::make_shared<serve::mf_mailbox::MultiFiberMailbox>(/*high_water=*/16);
+    auto reply_mb = std::make_shared<serve::mf_mailbox::MultiFiberMailbox>(
+        /*high_water=*/::aura::scale::kBits16);
     // Issue #4722: attach the asker for the ask window only. A per-ask
     // mailbox has no attacher, so MultiFiberMailbox::push's
     // notify_all_unlocked walk found nobody to wake: a reply landing while

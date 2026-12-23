@@ -3,6 +3,7 @@
 // SerializedValue codecs, and snapshot restore/capture in module loading.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "compiler/hash_meta.h"
 #include "compiler/locked_string_heap.hh"
@@ -197,7 +198,7 @@ namespace {
         if (root_id == aura::ast::NULL_NODE || root_id >= flat.size())
             return;
         std::vector<aura::ast::NodeId> stack;
-        stack.reserve(64);
+        stack.reserve(::aura::scale::kBits64);
         stack.push_back(root_id);
         std::size_t visited = 0;
 
@@ -235,7 +236,7 @@ namespace {
         };
 
         std::vector<std::string> lexical_stack;
-        lexical_stack.reserve(32);
+        lexical_stack.reserve(::aura::scale::kBits32);
         for (const auto& name : initial_lexicals)
             lexical_stack.push_back(name);
 
@@ -248,7 +249,7 @@ namespace {
         };
 
         std::vector<ScanOp> work;
-        work.reserve(64);
+        work.reserve(::aura::scale::kBits64);
         work.push_back(ScanOp{OpKind::Visit, root_id, 0, {}});
         std::size_t visited = 0;
 
@@ -458,7 +459,7 @@ bool Evaluator::serialize_pure_value_iterative(const types::EvalValue& root_val,
         std::size_t depth = 0;
     };
     std::vector<SerTask> stack;
-    stack.reserve(32);
+    stack.reserve(::aura::scale::kBits32);
     stack.push_back(SerTask{root_val, &out_val, 0});
     std::size_t node_count = 0;
 
@@ -616,9 +617,9 @@ bool Evaluator::deserialize_pure_value_iterative(const pure_init::SerializedValu
         std::size_t depth = 0;
     };
     std::vector<Frame> frames;
-    frames.reserve(32);
+    frames.reserve(::aura::scale::kBits32);
     std::vector<types::EvalValue> results;
-    results.reserve(32);
+    results.reserve(::aura::scale::kBits32);
     frames.push_back(Frame{&root_val, false, 0, 0});
 
     while (!frames.empty()) {

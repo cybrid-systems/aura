@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // tier_bandit.hh - Issue #6106 (I8): Pure C++26 online cost model / UCB Bandit
 // tiered compilation router. Hot-path O(1) lookup, stats table < 50 KB.
 #ifndef AURA_COMPILER_TIER_BANDIT_HH
@@ -116,7 +117,8 @@ public:
         std::uint16_t pad = 0;
     };
     using SlotTable = std::array<Slot, kBanditTableSlots>;
-    static_assert(sizeof(SlotTable) < std::size_t{50} * std::size_t{1024},
+    static_assert(sizeof(SlotTable) <
+                      std::size_t{::aura::scale::kFifty} * std::size_t{::aura::scale::kOneK},
                   "TierBanditRouter stats table must stay strictly below 50 KB");
 
     TierBanditRouter() = default;

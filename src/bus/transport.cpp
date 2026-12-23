@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  transport.cpp — Unix-socket control plane + sealed memfd (#5123)
 //
@@ -677,7 +678,7 @@ bool Server::listen_at(const std::string& path, std::size_t image_bytes, std::ui
     }
     // #5377: several tools attach at once; the backlog holds connections
     // waiting for the coordinator's accept pass.
-    if (::listen(listen_fd_, 16) != 0) {
+    if (::listen(listen_fd_, ::aura::scale::kBits16) != 0) {
         const int listen_errno = errno;
         ::unlink(path.c_str());
         ::close(lock_fd_);
@@ -829,7 +830,7 @@ bool Server::handshake(int conn_fd, const HelloBody& hello, const BuildFn& build
     }
 
     const std::uint64_t session =
-        (static_cast<std::uint64_t>(::getpid()) << 32) ^ ++g_session_counter;
+        (static_cast<std::uint64_t>(::getpid()) << ::aura::scale::kBits32) ^ ++g_session_counter;
     HelloOkBody ok{};
     ok.session = session;
     ok.caps = granted.bits;
@@ -1105,7 +1106,7 @@ void Server::project_worldline(std::uint64_t id, WorldlineState state, Constrain
         // read-back surface whose values must stay in the 62-bit Aura
         // immediate domain. The canonical candidate digest is already
         // truncated (#5379), a forged bind is not.
-        w.candidate_hash = it->second.candidate_hash & ((1ull << 62) - 1);
+        w.candidate_hash = it->second.candidate_hash & ((1ull << ::aura::scale::kSixtyTwo) - 1);
         w.workload_sym = it->second.workload_sym;
         w.seed = it->second.seed;
         w.verifier_version = it->second.verifier_version;
@@ -1119,7 +1120,7 @@ void Server::project_worldline(std::uint64_t id, WorldlineState state, Constrain
         w.gate_adjusted_ppm = static_cast<std::uint64_t>(it->second.adjusted_ppm +
                                                          static_cast<std::int64_t>(kGateBias));
         w.gate_threshold_ppm = it->second.threshold_ppm;
-        w.gate_fingerprint = it->second.fingerprint & ((1ull << 62) - 1);
+        w.gate_fingerprint = it->second.fingerprint & ((1ull << ::aura::scale::kSixtyTwo) - 1);
     }
     std::memcpy(image_base_ + view.offset + view.length, &w,
                 static_cast<std::size_t>(std::min<std::uint64_t>(elem, sizeof(w))));
@@ -1182,7 +1183,7 @@ std::uint64_t Server::candidate_digest(std::uint64_t worldline) const {
     }
     // #5379: truncate to the low 62 bits — the fixnum-safe immediate
     // domain (bit 63 clear, and the value fits make_int's 62-bit range).
-    return h & ((1ull << 62) - 1);
+    return h & ((1ull << ::aura::scale::kSixtyTwo) - 1);
 }
 
 std::uint64_t Server::candidate_content_digest(std::uint64_t worldline) const {
@@ -1215,7 +1216,7 @@ std::uint64_t Server::candidate_content_digest(std::uint64_t worldline) const {
             hash_u64(p.new_value);
         }
     }
-    return h & ((1ull << 62) - 1);
+    return h & ((1ull << ::aura::scale::kSixtyTwo) - 1);
 }
 
 const EvidenceBody* Server::evidence(std::uint64_t worldline) const {
@@ -1368,7 +1369,7 @@ void Server::gate_bind_round(std::uint64_t round_id, std::uint64_t worldline) {
         gate_round_order_.push_back(round_id);
     // A round that left the window cannot gain members: the family it
     // was judged with stays fixed.
-    while (gate_round_order_.size() > 64) {
+    while (gate_round_order_.size() > ::aura::scale::kBits64) {
         const std::uint64_t oldest = gate_round_order_.front();
         gate_round_order_.erase(gate_round_order_.begin());
         gate_rounds_.erase(oldest);
@@ -1396,8 +1397,9 @@ void Server::gate_tighten_if_needed() {
     // The negative-KEEP rate is over budget: the admission tightens.
     // The haircut multiplier is scale free, so it bites whatever the
     // metric is.
-    gate_policy_.tighten_factor =
-        gate_policy_.tighten_factor >= 64 ? 64 : gate_policy_.tighten_factor * 2;
+    gate_policy_.tighten_factor = gate_policy_.tighten_factor >= ::aura::scale::kBits64
+                                      ? ::aura::scale::kBits64
+                                      : gate_policy_.tighten_factor * 2;
     ++gate_policy_.version;
     audit_.add_constraint(AuditKind::GateTighten, 0, 0, 0, gate_policy_.version,
                           "gate-tightened: negative-keep-rate " +
@@ -1624,12 +1626,12 @@ namespace {
         std::uint32_t reserved;
         std::uint64_t count;
     };
-    static_assert(sizeof(GateCheckpointHeader) == 24);
+    static_assert(sizeof(GateCheckpointHeader) == ::aura::scale::kTwentyFour);
     struct GateCheckpointRecord {
         std::uint64_t kind;
         std::uint64_t a, b, c, d, e, f, g;
     };
-    static_assert(sizeof(GateCheckpointRecord) == 64);
+    static_assert(sizeof(GateCheckpointRecord) == ::aura::scale::kBits64);
     enum class GateRecordKind : std::uint64_t {
         Contract = 1,
         Approval = 2,
@@ -2469,12 +2471,12 @@ bool Server::allow_frame(PeerSession& peer) {
     const std::uint64_t elapsed = now_ms - peer.frame_refill_ms;
     peer.frame_refill_ms = now_ms;
     peer.frame_tokens += elapsed * peer_quota_.frame_rate;
-    const std::uint64_t cap = frame_burst_frames() * 1000;
+    const std::uint64_t cap = frame_burst_frames() * ::aura::scale::kThousand;
     if (peer.frame_tokens > cap)
         peer.frame_tokens = cap;
-    if (peer.frame_tokens < 1000)
+    if (peer.frame_tokens < ::aura::scale::kThousand)
         return false; // the bucket is empty
-    peer.frame_tokens -= 1000;
+    peer.frame_tokens -= ::aura::scale::kThousand;
     return true;
 }
 
@@ -2505,7 +2507,7 @@ std::uint64_t Server::frame_burst_frames() const {
         const std::uint64_t stride = view.element_size != 0 ? view.element_size : 1;
         records = std::max(records, entry.capacity / stride);
     }
-    frame_burst_cache_ = std::max(kDefaultBurst, records * 2 + 1024);
+    frame_burst_cache_ = std::max(kDefaultBurst, records * 2 + ::aura::scale::kOneK);
     return frame_burst_cache_;
 }
 
@@ -2694,14 +2696,15 @@ bool Server::dispatch_frame(int conn_fd, std::uint64_t session, std::uint64_t ro
             reply.first_seq = report.first_seq;
             reply.first_kind = report.first_kind;
             reply.run = workspace_id_;
-            const std::size_t n = std::min(report.nodes.size(), std::size_t{16});
+            const std::size_t n =
+                std::min(report.nodes.size(), std::size_t{::aura::scale::kBits16});
             reply.truncated = report.nodes.size() > n ? 1 : 0;
             const std::size_t reason_len =
                 std::min(report.first_reason.size(), sizeof(reply.first_reason) - 1);
             std::memcpy(reply.first_reason, report.first_reason.data(), reason_len);
             // The reason of the KEEP (or the trial) event: the first one in
             // the log that names the worldline, found in a single walk.
-            std::array<const AuditEvent*, 16> reason_of{};
+            std::array<const AuditEvent*, ::aura::scale::kBits16> reason_of{};
             for (const AuditEvent& event : audit_.events()) {
                 if (event.kind != AuditKind::Keep && event.kind != AuditKind::Rollback &&
                     event.kind != AuditKind::CanaryRevert && event.kind != AuditKind::Trial)
@@ -3515,7 +3518,7 @@ bool Server::dispatch_frame(int conn_fd, std::uint64_t session, std::uint64_t ro
                            {reinterpret_cast<const std::byte*>(&reply), sizeof(reply)});
                 break;
             }
-            if (request.key_count > 16 ||
+            if (request.key_count > ::aura::scale::kBits16 ||
                 header.len <
                     sizeof(DegradeConfigBody) + request.key_count * sizeof(DegradeKeyBody)) {
                 deny(EINVAL, "degrade: the configuration body is too short");
@@ -4413,7 +4416,7 @@ void Server::serve(const BuildFn& build) {
             // #5426: the image now exists; size the burst bucket from
             // its channels (or the explicit quota) before any traffic.
             frame_burst_cache_ = 0;
-            peer.frame_tokens = frame_burst_frames() * 1000;
+            peer.frame_tokens = frame_burst_frames() * ::aura::scale::kThousand;
             peer.frame_refill_ms = round_now_ms();
             if (peer.caps.max_loans > 0) {
                 const auto cap = static_cast<std::uint32_t>(
@@ -4460,8 +4463,9 @@ void Server::serve(const BuildFn& build) {
             polled_peers = peer_at.size();
             // #5393: a running round wakes the loop now and then, so the
             // wall budget closes it even when nothing happens.
-            timeout =
-                (round_.active() || tasks_.has_leases() || approvals_.has_pending()) ? 100 : -1;
+            timeout = (round_.active() || tasks_.has_leases() || approvals_.has_pending())
+                          ? ::aura::scale::kHundred
+                          : -1;
             // #5396: a peer that is still waiting for its hello needs a
             // wakeup when its handshake deadline passes.
             if (timeout < 0) {
@@ -4475,7 +4479,8 @@ void Server::serve(const BuildFn& build) {
                 if (earliest != 0) {
                     const std::uint64_t now = round_now_ms();
                     const std::uint64_t delta = earliest > now ? earliest - now : 0;
-                    timeout = static_cast<int>(std::min<std::uint64_t>(delta + 1, 1000));
+                    timeout = static_cast<int>(
+                        std::min<std::uint64_t>(delta + 1, ::aura::scale::kThousand));
                 }
             }
             // The commits of the turn that ends here reach the subscribers now.
@@ -4533,7 +4538,7 @@ void Server::serve(const BuildFn& build) {
                 // hold a session slot forever.
                 peer.hello_deadline_ms = round_now_ms() + peer_quota_.hello_timeout_ms;
                 peer.frame_refill_ms = round_now_ms();
-                peer.frame_tokens = frame_burst_frames() * 1000;
+                peer.frame_tokens = frame_burst_frames() * ::aura::scale::kThousand;
                 peers_.push_back(std::move(peer));
                 // Feed the new peer immediately: its Hello may already be
                 // readable and the client blocks on HelloOk.

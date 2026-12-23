@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  slo.cpp — the bus's own performance and capacity counters (#5395)
 // ──────────────────────────────────────────────────────────────
@@ -31,7 +32,9 @@ std::uint64_t SloHistogram::p99() const {
         return 0;
     // The 99th percentile: the bucket the ceil(0.99 * count) sample falls
     // into, reported as the bucket's upper bound.
-    const std::uint64_t target = (count_ * 99 + 99) / 100; // ceil(0.99 n)
+    const std::uint64_t target =
+        (count_ * ::aura::scale::kNinetyNine + ::aura::scale::kNinetyNine) /
+        ::aura::scale::kHundred; // ceil(0.99 n)
     std::uint64_t seen = 0;
     for (std::size_t i = 0; i < buckets_.size(); ++i) {
         seen += buckets_[i];

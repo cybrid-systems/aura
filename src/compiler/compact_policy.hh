@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // compact_policy.hh — Issue #2500: Agent compact action policy from
 // existing mutation-concurrency health + arena frag + GC defer + hold.
 //
@@ -46,7 +47,7 @@ enum class CompactPolicyMode : std::uint8_t {
 };
 
 struct CompactPolicyInput {
-    std::uint64_t health_bp = 10000;
+    std::uint64_t health_bp = ::aura::scale::kTenThousand;
     std::uint64_t health_budget_bp = 8000;
     std::uint64_t frag_bp = 0; // 0..10000
     bool should_defer_destructive_gc = false;

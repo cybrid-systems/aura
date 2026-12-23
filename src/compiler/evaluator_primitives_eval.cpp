@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/lock_order_audit.h"
 #include <atomic>               // Issue #4717: atomic_ref coverage counters
 #include "rebind_phase_stats.h" // per-phase rebind timing (opt-in)
@@ -403,7 +404,7 @@ namespace {
     }
 
     bool parse_int_token(std::string_view text, std::int64_t& out) noexcept {
-        if (text.empty() || text.size() > 20)
+        if (text.empty() || text.size() > ::aura::scale::kTwenty)
             return false;
         std::size_t i = 0;
         const bool neg = text[0] == '-';
@@ -869,7 +870,7 @@ std::optional<std::string> RegSplitParts::datum_print(Evaluator& ev, const EvalV
                     out += "\\r";
                     break;
                 default:
-                    if (c < 0x20 || c == 0x7f) {
+                    if (c < ::aura::scale::kMask20 || c == 0x7f) {
                         out += std::format("\\x{:02x}", static_cast<unsigned>(c));
                     } else {
                         out += static_cast<char>(c);
@@ -1819,7 +1820,7 @@ void RegSplitParts::register_api_reference_primitive(PrimRegistrar add, Evaluato
     ev.primitives().add_hidden("qr:api-reference", [&ev](const auto&) -> EvalValue {
         std::string out = "Available Aura primitives:\n\n";
         std::vector<std::pair<std::string, std::string>> deprecated;
-        deprecated.reserve(32);
+        deprecated.reserve(::aura::scale::kBits32);
         for (std::size_t i = 0; i < ev.primitives_.slot_count(); ++i) {
             auto name = ev.primitives_.name_for_slot(i);
             if (name.empty())

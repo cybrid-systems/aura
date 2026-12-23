@@ -6,6 +6,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "hash_meta.h"        // Issue #4612: kTombstoneSlot (deleted hash slot)
@@ -199,7 +200,7 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
         return 0;
     const unsigned int hw = std::thread::hardware_concurrency();
     const std::size_t num_workers = hw >= 4 ? std::min<std::size_t>(hw / 2, 4) : 1;
-    if (num_workers <= 1 || work.size() < 4 || pair_n < 65536)
+    if (num_workers <= 1 || work.size() < 4 || pair_n < ::aura::scale::kSixtyFourK)
         return 0;
 
     std::vector<std::int64_t> pair_roots;
@@ -244,7 +245,7 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
             const auto rtype = (u >> 2) & 0xFULL;
             const auto idx = static_cast<std::size_t>(u >> 6);
             if (rtype == aura::compiler::types::RefVector && idx < vec_n &&
-                vecs[idx].size() >= 64) {
+                vecs[idx].size() >= ::aura::scale::kBits64) {
                 if (seen_vec.is_dead(idx)) {
                     seen_vec.mark_old(idx, GcMarkStage::Marking);
                     for (const EvalValue elem : vecs[idx])
@@ -318,7 +319,7 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                     return;
                 }
                 if ((child_raw & 3) == 3) {
-                    const auto low8 = child_raw & 0xFF;
+                    const auto low8 = child_raw & ::aura::scale::kMaskFF;
                     if (low8 == aura::compiler::types::kStringLow8) {
                         const auto idx =
                             static_cast<std::size_t>(static_cast<std::uint64_t>(child_raw) >> 8);
@@ -336,7 +337,7 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                     }
                     return;
                 }
-                if ((child_raw & 0x3F) ==
+                if ((child_raw & ::aura::scale::kMask3F) ==
                     static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
                     const auto cpid =
                         static_cast<std::size_t>(static_cast<std::uint64_t>(child_raw) >> 6);
@@ -373,7 +374,7 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                 }
                 std::size_t pid =
                     static_cast<std::size_t>(static_cast<std::uint64_t>(pkt.items[idx]) >> 6);
-                for (std::size_t step = 0; step < 256; ++step) {
+                for (std::size_t step = 0; step < ::aura::scale::kTwoHundredFiftySix; ++step) {
                     if (pid >= pair_n)
                         break;
                     if (!seen_pair_t.test_and_set(pid))
@@ -383,12 +384,12 @@ std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const Pai
                     const Pair pair_ref = pairs.load_slot(PairSlotId::from_size(pid));
                     handle_child(pair_ref.car.val);
                     const std::int64_t cdr_raw = pair_ref.cdr.val;
-                    if ((cdr_raw & 0x3F) ==
+                    if ((cdr_raw & ::aura::scale::kMask3F) ==
                         static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
                         const auto next_pid =
                             static_cast<std::size_t>(static_cast<std::uint64_t>(cdr_raw) >> 6);
                         if (next_pid < jit_base && next_pid < pair_n) {
-                            if (step + 1 < 256) {
+                            if (step + 1 < ::aura::scale::kTwoHundredFiftySix) {
                                 pid = next_pid;
                                 continue;
                             }
@@ -498,7 +499,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     std::vector<EvalValue> roots;
     {
         std::scoped_lock lock(alloc_storage_lock_);
-        roots.reserve(cells_.size() + 4096);
+        roots.reserve(cells_.size() + ::aura::scale::kFourK);
         for (std::size_t i = 0; i < cells_.size(); ++i) {
             if (!cells_.slot_on_freelist(i))
                 roots.push_back(cells_.load_slot(CellSlotId::from_size(i)));
@@ -584,7 +585,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
     auto note_env_chain = [&](const Env* root) {
         const Env* cur = root;
         int hops = 0;
-        while (cur && hops < 64) {
+        while (cur && hops < ::aura::scale::kBits64) {
             if (!visited_envs.insert(cur).second)
                 break;
             ++hops;
@@ -596,7 +597,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
             note_frame(cur->parent_id());
             if (const auto& snap = cur->cap_snapshot()) {
                 int sh = 0;
-                for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                for (auto sp = snap; sp && sh < ::aura::scale::kBits32; sp = sp->parent, ++sh) {
                     // A snapshot outlives its source frame: the frame may be
                     // past n_frames, or reused and cleared, while the copy
                     // still holds the string.
@@ -897,7 +898,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
         &mark_ctx);
     {
         std::size_t traced = 0;
-        for (int guard = 0; guard < 1000000; ++guard) {
+        for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 while (traced < work.size()) {
@@ -1099,7 +1100,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                     highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                 }
             }
-            if (jit_freed >= 1024 || jit_n >= 4096) {
+            if (jit_freed >= ::aura::scale::kOneK || jit_n >= ::aura::scale::kFourK) {
                 aura_pair_scavenge_jit_segments(highest_live_jit_id);
                 aura_pair_slot_pool_scavenge();
             }
@@ -1122,7 +1123,7 @@ bool Evaluator::reclaim_file_mode_unreachable(FileModeReclaimView& view) {
                 continue;
             }
             if (!vector_on_freelist_[i]) {
-                if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                if (vector_slot(VectorSlotId::from_size(i)).capacity() > ::aura::scale::kBits64)
                     vector_slot(VectorSlotId::from_size(i)).clear_and_release();
                 else
                     vector_slot(VectorSlotId::from_size(i)).clear();
@@ -1324,7 +1325,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     std::unordered_set<std::uint64_t> seen_ir;
     std::unordered_set<std::uint64_t> live_tw;
     std::vector<EvalValue> work;
-    work.reserve(held.size() + 4096);
+    work.reserve(held.size() + ::aura::scale::kFourK);
 
     auto push_env = [&](const Env& e) {
         // Issue #4717: e may be the shared top env, appended by another body.
@@ -1354,11 +1355,12 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     note_frame(top_.parent_id());
 
     std::unordered_set<const Env*> visited_envs;
-    visited_envs.reserve(std::min<std::size_t>(stack_envs.size() + 16, 4096));
+    visited_envs.reserve(
+        std::min<std::size_t>(stack_envs.size() + ::aura::scale::kBits16, ::aura::scale::kFourK));
     for (const Env* root : stack_envs) {
         const Env* cur = root;
         int hops = 0;
-        while (cur && hops < 64) {
+        while (cur && hops < ::aura::scale::kBits64) {
             if (!visited_envs.insert(cur).second)
                 break;
             ++hops;
@@ -1366,7 +1368,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             note_frame(cur->parent_id());
             if (const auto& snap = cur->cap_snapshot()) {
                 int sh = 0;
-                for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                for (auto sp = snap; sp && sh < ::aura::scale::kBits32; sp = sp->parent, ++sh) {
                     if (sp->bindings_.size() == sp->bindings_symid_.size()) {
                         for (const auto& b : sp->bindings_symid_)
                             work.push_back(b.second);
@@ -1630,7 +1632,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     // between the mark and the release is left alone.
     std::vector<FlatHashTable*> hash_at_mark;
     bool hash_snapshot_taken = false;
-    if (gc_concurrent_mark_enabled() && !gc_verify_enabled() && pairs_.size() >= 65536) {
+    if (gc_concurrent_mark_enabled() && !gc_verify_enabled() &&
+        pairs_.size() >= ::aura::scale::kSixtyFourK) {
         std::size_t parallel_marked = 0;
         const auto pkts = parallel_mark_pair_packets(
             work, pairs_, cells_, vector_heap_, seen_pair, seen_ev_cell, seen_vec, seen_string,
@@ -1640,7 +1643,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             marked_count += parallel_marked;
         }
     }
-    for (int guard = 0; guard < 1000000; ++guard) {
+    for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
         {
             std::scoped_lock hash_lock(hash_tables_mtx_);
             GcHeapTraits<HeapKind::Hash>::grow(seen_hash, g_hash_tables.size());
@@ -1830,7 +1833,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
         std::scoped_lock lock(alloc_storage_lock_);
         const auto voidv = types::make_void();
         cell_reuse_eval_.clear();
-        cell_reuse_eval_.reserve(std::min<std::size_t>(n_cells, 1uz << 20));
+        cell_reuse_eval_.reserve(std::min<std::size_t>(n_cells, 1uz << ::aura::scale::kTwenty));
         const auto cell_n = std::min(n_cells, cells_.size());
         cell_tlab_epoch_.fetch_add(1, std::memory_order_release);
         // Issue #4474: reachable counts drive the dynamic reclaim triggers.
@@ -1863,7 +1866,8 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
             }
         } else {
             pair_reuse_freelist_.clear();
-            pair_reuse_freelist_.reserve(std::min<std::size_t>(pair_n, 1uz << 20));
+            pair_reuse_freelist_.reserve(
+                std::min<std::size_t>(pair_n, 1uz << ::aura::scale::kTwenty));
             std::size_t trim_keep = std::size_t{0};
             live_pairs = pairs_.reclaim_unmarked_pairs(
                 seen_pair.data(), pair_n, pair_reuse_freelist_,
@@ -1922,7 +1926,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                     highest_live_jit_id = static_cast<std::uint64_t>(id) + 1;
                 }
             }
-            if (jit_freed >= 1024 || jit_n >= 4096) {
+            if (jit_freed >= ::aura::scale::kOneK || jit_n >= ::aura::scale::kFourK) {
                 aura_pair_scavenge_jit_segments(highest_live_jit_id);
                 aura_pair_slot_pool_scavenge();
             }
@@ -1948,7 +1952,7 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
                 continue;
             }
             if (!vector_on_freelist_[i]) {
-                if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                if (vector_slot(VectorSlotId::from_size(i)).capacity() > ::aura::scale::kBits64)
                     vector_slot(VectorSlotId::from_size(i)).clear_and_release();
                 else
                     vector_slot(VectorSlotId::from_size(i)).clear();
@@ -2011,9 +2015,9 @@ bool Evaluator::reclaim_tw_unreachable(std::span<const Env* const> stack_envs,
     trim_inc_gc_scratch_after_full_reclaim();
     {
         const auto rsnap = aura::region_heap::global_heap().snapshot();
-        if (rsnap.fragmentation_pct > 25 && rsnap.occ_hist[0] > 0) {
+        if (rsnap.fragmentation_pct > ::aura::scale::kTwentyFive && rsnap.occ_hist[0] > 0) {
             std::scoped_lock hlock(hash_tables_mtx_);
-            (void)aura_gc_evacuate_sparse_hash_tables(1024);
+            (void)aura_gc_evacuate_sparse_hash_tables(::aura::scale::kOneK);
         }
         (void)aura::region_heap::global_heap().scavenge_free_regions(/*force_all=*/false);
     }

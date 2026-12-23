@@ -3,7 +3,7 @@
 // Source of truth: struct CompilerMetrics in observability_metrics.h.
 // Regenerate after adding/removing a scalar atomic:
 //   python3 scripts/gen_compiler_metrics_fields.py
-// 2248 scalar fields. Generator + staleness gate:
+// 2249 scalar fields. Generator + staleness gate:
 // scripts/gen_compiler_metrics_fields.py --check (wired into build.py gate).
 #ifndef AURA_COMPILER_METRICS_FIELD
 #error "define AURA_COMPILER_METRICS_FIELD(name) before including"
@@ -2365,5 +2365,7 @@ AURA_COMPILER_METRICS_FIELD(super_bundle_hits)
 AURA_COMPILER_METRICS_FIELD(super_bundle_misses)
 AURA_COMPILER_METRICS_FIELD(super_bundle_predecode_hits)
 AURA_COMPILER_METRICS_FIELD(super_bundle_rebuilds)
+
+AURA_COMPILER_METRICS_FIELD(aot_reload_fall_back_slot_invalidate_per_eval_calls_total)
 
 #undef AURA_COMPILER_METRICS_FIELD

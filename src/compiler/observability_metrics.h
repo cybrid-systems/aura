@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // observability_metrics.h — structured counters for self-evolving paths
 // (Issue #62). The structs here are intentionally POD-ish so they
 // can be serialized via aura::reflect::auto_to_json. Atomic counters
@@ -1127,7 +1128,7 @@ struct CompilerMetrics {
     // (counters remain lock-free fetch_add on the hot path).
     [[nodiscard]] TypeCacheStatsSnapshot snapshot_type_cache_stats() const noexcept {
         TypeCacheStatsSnapshot s;
-        for (int attempt = 0; attempt < 16; ++attempt) {
+        for (int attempt = 0; attempt < ::aura::scale::kBits16; ++attempt) {
             s.hits = typecheck_cache_hits_total.load(std::memory_order_acquire);
             s.misses = typecheck_cache_misses_total.load(std::memory_order_acquire);
             s.stale = typecheck_stale_cache_total.load(std::memory_order_acquire);
@@ -6548,7 +6549,7 @@ struct CompilerMetrics {
     // Instrumented on panic-restore and quota-reject hot paths.
     // Default stall budget 5000 µs (5 ms) — commercial zero-stall target.
     static constexpr std::size_t kLongrunningRecoveryHistBuckets = 9;
-    std::atomic<std::uint64_t> longrunning_recovery_stall_budget_us{5000};
+    std::atomic<std::uint64_t> longrunning_recovery_stall_budget_us{::aura::scale::kFiveThousand};
     std::atomic<std::uint64_t> longrunning_recovery_latency_us_total{0};
     std::atomic<std::uint64_t> longrunning_recovery_samples{0};
     std::atomic<std::uint64_t> longrunning_recovery_latency_us_max{0};
@@ -6676,9 +6677,10 @@ struct CompilerMetrics {
                 ~UnlockGuard() { f->clear(std::memory_order_release); }
             } guard{{}, &primitive_fastpath_per_prim_lock_};
             if (slot >= primitive_fastpath_per_prim_capacity_) {
-                std::size_t new_cap = primitive_fastpath_per_prim_capacity_ == 0
-                                          ? std::max<std::size_t>(256, slot + 1)
-                                          : primitive_fastpath_per_prim_capacity_;
+                std::size_t new_cap =
+                    primitive_fastpath_per_prim_capacity_ == 0
+                        ? std::max<std::size_t>(::aura::scale::kTwoHundredFiftySix, slot + 1)
+                        : primitive_fastpath_per_prim_capacity_;
                 while (new_cap <= slot)
                     new_cap *= 2;
                 // Old arrays are retired by leaking (see the NOTE below):
@@ -7800,14 +7802,15 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> bugfix_batch_active{1};
 
     // ── Issues #985–#1013: cache bounds + production hardening ──
-    std::atomic<std::uint64_t> cache_specjit_evictions_total{0};     // #985
-    std::atomic<std::uint64_t> cache_shape_evictions_total{0};       // #992
-    std::atomic<std::uint64_t> cache_jit_unhandled_erases_total{0};  // #993
-    std::atomic<std::uint64_t> cache_adt_cap_clears_total{0};        // #994
-    std::atomic<std::uint64_t> bounded_lru_template_active{1};       // #995
-    std::atomic<std::uint64_t> resource_quota_checks_total{0};       // #1013
-    std::atomic<std::uint64_t> resource_quota_rejects_total{0};      // #1013
-    std::atomic<std::uint64_t> resource_quota_max_fibers{256};       // #1013
+    std::atomic<std::uint64_t> cache_specjit_evictions_total{0};    // #985
+    std::atomic<std::uint64_t> cache_shape_evictions_total{0};      // #992
+    std::atomic<std::uint64_t> cache_jit_unhandled_erases_total{0}; // #993
+    std::atomic<std::uint64_t> cache_adt_cap_clears_total{0};       // #994
+    std::atomic<std::uint64_t> bounded_lru_template_active{1};      // #995
+    std::atomic<std::uint64_t> resource_quota_checks_total{0};      // #1013
+    std::atomic<std::uint64_t> resource_quota_rejects_total{0};     // #1013
+    std::atomic<std::uint64_t> resource_quota_max_fibers{
+        ::aura::scale::kTwoHundredFiftySix};                         // #1013
     std::atomic<std::uint64_t> resource_quota_max_mutations{100000}; // #1013
     // Issue #1618: production ResourceQuota manager AC surface
     // (query:resource-quota-stats schema 1618). Typed rejects are
@@ -8143,13 +8146,14 @@ struct CompilerMetrics {
     // Issue #1443: long-mutation policy knobs + starvation prevention counter.
     // Reads in dtor are racy by design (best-effort policy, not safety critical).
     // Threshold default 500ms (500'000 µs); max_extreme default 30s (strict-mode ceiling).
-    std::atomic<std::uint64_t> long_mutation_threshold_us{500'000}; // #1443
-    std::atomic<std::uint64_t> max_extreme_mutation_us{30'000'000}; // #1443
-    std::atomic<std::uint64_t> starvation_prevented_count{0};       // #1443
-    std::atomic<std::uint64_t> long_mutation_strict_mode{0};        // #1443 (0/1)
-    std::atomic<std::uint64_t> long_mutation_extreme_total{0};      // #1443
-    std::atomic<std::uint64_t> last_long_mutation_fiber_id{0};      // #1443 (telemetry)
-    std::atomic<std::uint64_t> last_long_mutation_duration_us{0};   // #1443 (telemetry)
+    std::atomic<std::uint64_t> long_mutation_threshold_us{
+        ::aura::scale::kFiveHundredThousand};                                          // #1443
+    std::atomic<std::uint64_t> max_extreme_mutation_us{::aura::scale::kThirtyMillion}; // #1443
+    std::atomic<std::uint64_t> starvation_prevented_count{0};                          // #1443
+    std::atomic<std::uint64_t> long_mutation_strict_mode{0};      // #1443 (0/1)
+    std::atomic<std::uint64_t> long_mutation_extreme_total{0};    // #1443
+    std::atomic<std::uint64_t> last_long_mutation_fiber_id{0};    // #1443 (telemetry)
+    std::atomic<std::uint64_t> last_long_mutation_duration_us{0}; // #1443 (telemetry)
     // Issue #2199: hard timeout force-abort for outermost holds under
     // strict mode (AURA_MUTATION_HOLD_STRICT=1 / long_mutation_strict_mode).
     // When hold_us > max_extreme_mutation_us (hard_timeout_us alias):
@@ -8759,8 +8763,8 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> inline_max_slot_includes_params{1}; // #1297/#1298
     std::atomic<std::uint64_t> ghost_orphan_free_on_rollback{1};   // #1299/#1300
 
-    // ── Issues #1301–#1305: mutation_log compact, arena OOB, name fallback, fn limit, cache TOCTOU
-    // ──
+    // ── Issues #1301–#1305: mutation_log compact, arena OOB, name fallback, fn limit, cache
+    // TOCTOU ──
     std::atomic<std::uint64_t> production_sweep_active_r{1};
     std::atomic<std::uint64_t> mutation_log_compact_on_rollback{1}; // #1301
     std::atomic<std::uint64_t> jit_arena_env_bounds_check{1};       // #1302
@@ -8891,7 +8895,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> hotpath_contracts_expanded{1};
     std::atomic<std::uint64_t> soa_view_bounds_contracts{1};
     std::atomic<std::uint64_t> flatast_column_contracts{1};
-    std::atomic<std::uint64_t> consteval_checks_total{36};
+    std::atomic<std::uint64_t> consteval_checks_total{::aura::scale::kThirtySix};
     // #1322 DirtyAware + SoAView pipeline short-circuit
     std::atomic<std::uint64_t> pipeline_dirty_short_circuit_active{1};
     std::atomic<std::uint64_t> pipeline_dirty_short_circuit_total{0};
@@ -8908,7 +8912,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> production_sweep_active_w{1};
     // #1325 META inventory / target surface
     std::atomic<std::uint64_t> prim_surface_reduction_plan_active{1};
-    std::atomic<std::uint64_t> prim_surface_target_count{50};
+    std::atomic<std::uint64_t> prim_surface_target_count{::aura::scale::kFifty};
     std::atomic<std::uint64_t> prim_surface_phases_total{5};
     // #1326 Phase 1: demote/delete write-side compile/jit (deprecation cycle)
     std::atomic<std::uint64_t> prim_write_side_compile_jit_demotion_active{1};
@@ -8987,7 +8991,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> composite_required_type_fail_total{0};
     std::atomic<std::uint64_t> composite_required_type_observe_total{0};
     std::atomic<std::uint64_t> solve_delta_worklist_limited_total{0};
-    std::atomic<std::uint64_t> solve_delta_worklist_soft_cap{256};
+    std::atomic<std::uint64_t> solve_delta_worklist_soft_cap{::aura::scale::kTwoHundredFiftySix};
     // Issue #1528: O(delta) re-inference observability.
     //   - incremental_reinfer_nodes_total: nodes re-inferred by
     //     infer_flat_partial (sum of successful per-node re-checks)
@@ -9106,7 +9110,8 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> type_repair_last_timeout_status{0};
     std::atomic<std::uint64_t> type_repair_last_unresolved_count{0};
     std::atomic<std::uint64_t> type_repair_last_unresolved_aff_nodes_count{0};
-    std::array<std::atomic<std::uint64_t>, 16> type_repair_last_unresolved_aff_nodes{};
+    std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16>
+        type_repair_last_unresolved_aff_nodes{};
     std::atomic<std::uint64_t> type_repair_last_truncated_reverify{0};
     std::atomic<std::uint64_t> type_repair_last_blame_complete{0};
     std::atomic<std::uint64_t> type_repair_publish_total{0};
@@ -9133,11 +9138,11 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> type_repair_let_poly_suggested_count{0};
     std::atomic<std::uint64_t> type_repair_occurrence_suggested_count{0};
     std::atomic<std::uint64_t> type_repair_rich_roots_export_total{0}; // #2548
-    std::array<std::atomic<std::uint64_t>, 16> type_repair_edge_var{};
-    std::array<std::atomic<std::uint64_t>, 16> type_repair_edge_cix{};
-    std::array<std::atomic<std::uint64_t>, 16> type_repair_edge_kind{};
-    std::array<std::atomic<std::uint64_t>, 16> type_repair_edge_lhs{};
-    std::array<std::atomic<std::uint64_t>, 16> type_repair_edge_rhs{};
+    std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16> type_repair_edge_var{};
+    std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16> type_repair_edge_cix{};
+    std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16> type_repair_edge_kind{};
+    std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16> type_repair_edge_lhs{};
+    std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16> type_repair_edge_rhs{};
     std::atomic<std::uint64_t> type_repair_graph_export_total{0};
     std::atomic<std::uint64_t> type_repair_graph_wired{1};
 
@@ -9180,7 +9185,7 @@ struct CompilerMetrics {
     // #1345 mark_dirty_upward configurable prune
     std::atomic<std::uint64_t> dirty_upward_prune_active{1};
     std::atomic<std::uint64_t> dirty_upward_pruned_boundary_total{0};
-    std::atomic<std::uint64_t> dirty_upward_max_depth_config{64};
+    std::atomic<std::uint64_t> dirty_upward_max_depth_config{::aura::scale::kBits64};
     // #1346 StableNodeRef lock-free / monitoring
     std::atomic<std::uint64_t> stable_ref_lockfree_path_active{1};
     std::atomic<std::uint64_t> stable_ref_lockfree_validate_total{0};
@@ -9197,7 +9202,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> ast_auto_compact_active{1};
     std::atomic<std::uint64_t> ast_auto_compact_on_commit_total{0};
     std::atomic<std::uint64_t> ast_live_nodes_warn_total{0};
-    std::atomic<std::uint64_t> ast_compaction_threshold{1024};
+    std::atomic<std::uint64_t> ast_compaction_threshold{::aura::scale::kOneK};
     std::atomic<std::uint64_t> ast_max_live_nodes{1'000'000};
 
     // Issue #1385: env_frames_arena observability. Snapshot
@@ -9548,7 +9553,7 @@ inline void note_relower_fallback(CompilerMetrics& m, RelowerFallbackReason r) n
         m.adaptive_thr_frozen.store(0, std::memory_order_relaxed);
     if (aura_current_adaptive_partial_thr_v_read) {
         const auto cur = aura_current_adaptive_partial_thr_v_read();
-        m.adaptive_thr_current.store(static_cast<std::uint64_t>(cur) * 100,
+        m.adaptive_thr_current.store(static_cast<std::uint64_t>(cur) * ::aura::scale::kHundred,
                                      std::memory_order_relaxed);
     }
     if (aura_adaptive_thr_bad_window_count_v_read) {

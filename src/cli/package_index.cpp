@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_index.cpp — sparse index, one publish line, and the remote client.
 //
 // A local directory is read in place. An http(s) URL, or no AURA_PKG_INDEX,
@@ -226,7 +227,7 @@ namespace {
         parser.skip();
         if (parser.consume(']'))
             return true;
-        while (out.elements.size() < 4096) {
+        while (out.elements.size() < ::aura::scale::kFourK) {
             JVal child;
             if (!parse_value(parser, child, depth + 1))
                 return false;
@@ -251,7 +252,7 @@ namespace {
         parser.skip();
         if (parser.consume('}'))
             return true;
-        while (out.keys.size() < 64) {
+        while (out.keys.size() < ::aura::scale::kBits64) {
             parser.skip();
             std::string key;
             if (!parse_string(parser, key))
@@ -527,13 +528,14 @@ namespace {
             return false;
         }
         if (!require_string(object, "commit", release.commit, error) ||
-            !aura::pkg::hex_digits(release.commit, 40)) {
+            !aura::pkg::hex_digits(release.commit, ::aura::scale::kForty)) {
             error = "error: index commit must be 40 hex digits";
             return false;
         }
         if (!require_string(object, "tree", release.tree, error) ||
             !release.tree.starts_with("sha256:") ||
-            !aura::pkg::hex_digits(std::string_view(release.tree).substr(7), 64)) {
+            !aura::pkg::hex_digits(std::string_view(release.tree).substr(7),
+                                   ::aura::scale::kBits64)) {
             error = "error: index tree must be sha256 and 64 hex digits";
             return false;
         }
@@ -558,7 +560,8 @@ namespace {
         const JVal* sig = find_field(object, "sig");
         if (sig != nullptr) {
             if (sig->kind != JKind::String || !sig->text.starts_with("ed25519:") ||
-                !aura::pkg::hex_digits(std::string_view(sig->text).substr(8), 128)) {
+                !aura::pkg::hex_digits(std::string_view(sig->text).substr(8),
+                                       ::aura::scale::kOneTwentyEight)) {
                 error = "error: index sig must be ed25519 and 128 hex digits";
                 return false;
             }
@@ -640,7 +643,7 @@ namespace {
                 if (!require_string(item, "url", art.url, error))
                     return false;
                 if (!require_string(item, "sha256", art.sha256, error) ||
-                    !aura::pkg::hex_digits(art.sha256, 64)) {
+                    !aura::pkg::hex_digits(art.sha256, ::aura::scale::kBits64)) {
                     error = "error: index native sha256 must be 64 hex digits";
                     return false;
                 }
@@ -651,11 +654,13 @@ namespace {
                     return false;
                 }
                 if (sig != nullptr) {
-                    if (sig->kind != JKind::String || !ed25519_token(sig->text, 128, art.sig)) {
+                    if (sig->kind != JKind::String ||
+                        !ed25519_token(sig->text, ::aura::scale::kOneTwentyEight, art.sig)) {
                         error = "error: index native sig must be ed25519 and 128 hex digits";
                         return false;
                     }
-                    if (key->kind != JKind::String || !ed25519_token(key->text, 64, art.key)) {
+                    if (key->kind != JKind::String ||
+                        !ed25519_token(key->text, ::aura::scale::kBits64, art.key)) {
                         error = "error: index native key must be ed25519 and 64 hex digits";
                         return false;
                     }
@@ -716,7 +721,8 @@ namespace {
             }
             for (const JVal& item : keys->elements) {
                 if (item.kind != JKind::String || !item.text.starts_with("ed25519:") ||
-                    !aura::pkg::hex_digits(std::string_view(item.text).substr(8), 64)) {
+                    !aura::pkg::hex_digits(std::string_view(item.text).substr(8),
+                                           ::aura::scale::kBits64)) {
                     error = "error: config.json key must be ed25519 and 64 hex digits";
                     return false;
                 }
@@ -916,7 +922,7 @@ namespace {
         std::string_view hex = text;
         if (hex.starts_with(kPrefix))
             hex.remove_prefix(kPrefix.size());
-        if (!aura::pkg::hex_digits(hex, 128)) {
+        if (!aura::pkg::hex_digits(hex, ::aura::scale::kOneTwentyEight)) {
             error = "error: --sig needs ed25519 and 128 hex digits";
             return false;
         }
@@ -1573,7 +1579,7 @@ bool publish_index_line(const fs::path& project, const fs::path& index_root, boo
         return false;
     head = aura::pkg::trim_copy(head);
     aura::pkg::lower_ascii(head);
-    if (!aura::pkg::hex_digits(head, 40)) {
+    if (!aura::pkg::hex_digits(head, ::aura::scale::kForty)) {
         error = "error: git rev-parse did not return a commit";
         return false;
     }
@@ -1936,8 +1942,8 @@ namespace {
     // "<what> failed (HTTP <code>): <GitHub message>" without echoing input.
     [[nodiscard]] std::string api_failure(std::string_view what, const ApiReply& reply) {
         std::string message = json_text(find_field(reply.json, "message"));
-        if (message.size() > 200)
-            message.resize(200);
+        if (message.size() > ::aura::scale::kTwoHundred)
+            message.resize(::aura::scale::kTwoHundred);
         std::string_view kind = "request rejected";
         if (reply.code == 401)
             kind = "credentials are invalid";
@@ -1998,7 +2004,7 @@ namespace {
             return false;
         if (reply.code == 404)
             return true;
-        if (reply.code != 200) {
+        if (reply.code != ::aura::scale::kTwoHundred) {
             error = api_failure(std::format("cannot read {} on {}", rel, fork), reply);
             return false;
         }
@@ -2086,7 +2092,7 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
 
     if (!api_call(api, "GET", "/user", "", reply, error))
         return false;
-    if (reply.code != 200) {
+    if (reply.code != ::aura::scale::kTwoHundred) {
         error = api_failure("GitHub rejected the publisher credentials", reply);
         return false;
     }
@@ -2098,7 +2104,7 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
 
     if (!api_call(api, "GET", "/repos/" + upstream, "", reply, error))
         return false;
-    if (reply.code != 200) {
+    if (reply.code != ::aura::scale::kTwoHundred) {
         error = api_failure(std::format("cannot read {}", upstream), reply);
         return false;
     }
@@ -2110,7 +2116,7 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
     if (!api_call(api, "POST", std::format("/repos/{}/forks", upstream),
                   R"({"default_branch_only":true})", reply, error))
         return false;
-    if (reply.code != 202 && reply.code != 200) {
+    if (reply.code != 202 && reply.code != ::aura::scale::kTwoHundred) {
         error = api_failure(std::format("cannot fork {}", upstream), reply);
         return false;
     }
@@ -2126,11 +2132,11 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
 
     // A new fork may take a few seconds to appear.
     std::string base_sha;
-    for (int attempt = 0; attempt < 30; ++attempt) {
+    for (int attempt = 0; attempt < ::aura::scale::kThirty; ++attempt) {
         if (!api_call(api, "GET", std::format("/repos/{}/git/ref/heads/{}", fork, base), "", reply,
                       error))
             return false;
-        if (reply.code == 200) {
+        if (reply.code == ::aura::scale::kTwoHundred) {
             const JVal* object = find_field(reply.json, "object");
             if (object != nullptr)
                 base_sha = json_text(find_field(*object, "sha"));
@@ -2161,7 +2167,7 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
             error = api_failure(std::format("cannot create branch {} on {}", branch, fork), reply);
             return false;
         }
-    } else if (reply.code != 200) {
+    } else if (reply.code != ::aura::scale::kTwoHundred) {
         error = api_failure(std::format("cannot read branch {} on {}", branch, fork), reply);
         return false;
     }
@@ -2205,7 +2211,7 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
         if (!api_call(api, "PUT", std::format("/repos/{}/contents/{}", fork, rel), put, reply,
                       error))
             return false;
-        if (reply.code != 200 && reply.code != 201) {
+        if (reply.code != ::aura::scale::kTwoHundred && reply.code != 201) {
             error = api_failure(std::format("cannot write {} on {}", rel, fork), reply);
             return false;
         }
@@ -2217,7 +2223,7 @@ bool publish_pull_request(const fs::path& project, std::string_view signature,
                   std::format("/repos/{}/pulls?state=open&head={}:{}", upstream, owner, branch), "",
                   reply, error))
         return false;
-    if (reply.code != 200) {
+    if (reply.code != ::aura::scale::kTwoHundred) {
         error = api_failure(std::format("cannot list pull requests on {}", upstream), reply);
         return false;
     }

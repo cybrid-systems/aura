@@ -11,9 +11,8 @@
 //
 // Issue #2626: terminal:* / tui:* public prims removed (was #1971 Phase-A
 // deprecated no-ops). Do not re-register those prefixes.
-
 module;
-
+#include "core/scale_constants.hh"
 #include "runtime_shared.h"
 #include "compiler/aot_host_abi.h" // Issue #5561: host-mode freeze / dispatch stats
 #include "compiler/aura_jit_bridge.h"
@@ -57,11 +56,8 @@ module;
 #include "compiler/pipeline_policy.hh" // Issue #2213 tree-walker fallback policy
 #include <limits>
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
-
 // Default ON when the TU is compiled outside the CMake graph (tools/IDE).
-
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.core.arena;
@@ -74,7 +70,7 @@ import aura.compiler.service;
 import aura.compiler.ir_soa;                // Issue #2615: batch dirty cascade fence metrics
 import aura.compiler.lowering_linear_types; // Issue #2263: linear_move_elided_total
 import aura.compiler.root_remap_pass;       // Issue #2341: last_root_remap_any_fail()
-
+using namespace ::aura::scale;
 // Hoisted from evaluator_primitives_obs_jit_00..14.cpp
 extern "C" {
 extern "C" std::uint64_t aura_fiber_init_aura_result_err_total();
@@ -86,12 +82,9 @@ extern "C" std::uint64_t aura_jit_guest_exception_bridge_total();
 extern "C" std::uint64_t aura_scheduler_init_aura_result_err_total();
 extern "C" std::uint64_t aura_scheduler_init_aura_result_ok_total();
 }
-
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -128,11 +121,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -169,10 +159,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 0 (orig lines 11704-11758)
 void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
-
     // (jit:intrinsic-count) — Issue #194: return the
     // runtime→intrinsic migration counter from the AuraJIT.
     // This is the per-commit observability signal for the 4
@@ -183,13 +171,11 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             return make_int(0);
         return make_int(static_cast<std::int64_t>(ev.get_intrinsic_count_fn_()));
     });
-
     // Issue #6027/P11: compiled-unit table (bounded).
     ObservabilityPrims::register_stats_impl("jit:units", [&ev](const auto&) -> EvalValue {
-        return make_string(
-            ev.string_heap_.mint(aura::compiler::adaptive::units().render_units(256)));
+        return make_string(ev.string_heap_.mint(
+            aura::compiler::adaptive::units().render_units(kTwoHundredFiftySix)));
     });
-
     // Issue #6025/P11: unified adaptive-compilation hotness + runtime stats.
     ObservabilityPrims::register_stats_impl("jit:adaptive", [&ev](const auto&) -> EvalValue {
         const auto st = aura::compiler::hotness::table().snapshot();
@@ -207,10 +193,10 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             {"evictions", make_int(static_cast<std::int64_t>(st.evictions))},
             {"tick", make_int(static_cast<std::int64_t>(st.tick))},
             {"enabled", make_int(st.enabled ? 1 : 0)},
-            {"schema-6025", make_int(6025)},
-            {"schema-enabled-compat", make_int(6025)},
-            {"schema-6026", make_int(6026)},
-            {"schema-enabled-compat-a", make_int(6026)},
+            {"schema-6025", make_int(kLiteralSS)},
+            {"schema-enabled-compat", make_int(kLiteralSS)},
+            {"schema-6026", make_int(kLiteralTS)},
+            {"schema-enabled-compat-a", make_int(kLiteralTS)},
             {"adaptive-units", make_int(static_cast<std::int64_t>(ad.units_total))},
             {"adaptive-live", make_int(static_cast<std::int64_t>(ad.units_live))},
             {"adaptive-tier1", make_int(static_cast<std::int64_t>(ad.units_tier1))},
@@ -258,7 +244,6 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
         return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
                                                         query_hash_capacity_for(kv.size()), kv);
     });
-
     // (query :deopt-fn? fn-name threshold) — Issue #193: returns
     // #t if the function should be deopted (i.e., its
     // unhandled-opcode count exceeds the threshold). Default
@@ -287,7 +272,6 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
         auto count = ev.get_jit_unhandled_count_fn_(ev.string_at(idx).c_str());
         return make_bool(count > threshold);
     });
-
     // (jit:exception-depth) — Issue #195: current fiber's
     // exception stack depth. Reads from the per-fiber ExStack
     // via the JIT runtime's hook (aura_fiber_current_id).
@@ -295,7 +279,6 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
     ObservabilityPrims::register_stats_impl("jit:exception-depth", [&ev](const auto&) -> EvalValue {
         return make_int(static_cast<std::int64_t>(aura_exception_depth()));
     });
-
     // (jit:exception-fibers) — Issue #195: number of distinct
     // fiber ids that have exception state. Used for
     // observability of the per-fiber ExStack map size.
@@ -304,10 +287,8 @@ void ObservabilityPrims::register_jit_p0(PrimRegistrar add, Evaluator& ev) {
             return make_int(static_cast<std::int64_t>(aura_exception_fiber_count()));
         });
 }
-
 // Issue #909 part 1 (orig lines 11759-11884)
 void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {
-
     // (mutate :exception-fibers-clear) — Issue #195: clear all
     // per-fiber exception state. Returns void. Used by the
     // session-reset path.
@@ -330,7 +311,6 @@ void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {
         aura_exception_clear_all();
         return make_void();
     });
-
     // (query:jit-stats) — Issue #427: full JIT metrics line
     // in the same format AuraJIT::Metrics::format produces.
     // Returns a single string with key=value fields separated
@@ -353,7 +333,6 @@ void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {
     };
     ObservabilityPrims::register_stats_impl("query:jit-stats", jit_stats_line);
     ObservabilityPrims::register_stats_impl("compile:jit-stats", jit_stats_line);
-
     // Issue #4569: assumption-based invalidation surface for agents and
     // aura-loop. -stats: mode + counters; -events: last 64 invalidations,
     // one per line "fn kind key old->new @mutation-epoch".
@@ -365,7 +344,6 @@ void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {
         "query:jit-assumption-events", [&ev](const auto&) -> EvalValue {
             return make_string(ev.string_heap_.mint(jit_assume::format_events()));
         });
-
     // Issue #491: query:jit-stats-hash — structured JIT production-readiness
     // view for AI self-monitoring (opcode coverage, fallback, hot-swap safety).
     ObservabilityPrims::register_stats_impl(
@@ -417,12 +395,13 @@ void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {
             constexpr std::int64_t k_opcode_total = 54; // IROpcode::Nop..TopCellStore
             const std::int64_t coverage_pct =
                 unhandled == 0 && fallback == 0
-                    ? 100
+                    ? kHundred
                     : std::max<std::int64_t>(
-                          0, 100 - static_cast<std::int64_t>((unhandled + fallback) * 100 /
-                                                             std::max<std::uint64_t>(1, compiles)));
+                          0, kHundred -
+                                 static_cast<std::int64_t>((unhandled + fallback) * kHundred /
+                                                           std::max<std::uint64_t>(1, compiles)));
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(22)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kTwentyTwo)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("compiles", static_cast<std::int64_t>(compiles));
@@ -442,10 +421,8 @@ void ObservabilityPrims::register_jit_p1(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 2 (orig lines 11885-11940)
 void ObservabilityPrims::register_jit_p2(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #601: query:jit-hotswap-closure-stats — live IRClosure
     // refresh / forced-deopt counters from invalidate_function's
     // proactive walk. Bumped after jit_hotswap_invalidate_total so
@@ -493,7 +470,6 @@ void ObservabilityPrims::register_jit_p2(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("live-closure-refreshed-total", static_cast<std::int64_t>(refreshed));
@@ -504,10 +480,8 @@ void ObservabilityPrims::register_jit_p2(PrimRegistrar add, Evaluator& ev) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 3 (orig lines 11941-12020)
 void ObservabilityPrims::register_jit_p3(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #493: query:hotpath-bottleneck-stats — structured EDSL
     // hot-path breakdown for AI mutate→eval tuning.
     ObservabilityPrims::register_stats_impl(
@@ -545,7 +519,7 @@ void ObservabilityPrims::register_jit_p3(PrimRegistrar add, Evaluator& ev) {
                                                    dirty_early + passes_skip + shape_dispatch +
                                                    value_dispatch + arena_triggers;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(22)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kTwentyTwo)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("eval-flat-calls", static_cast<std::int64_t>(eval_flat));
@@ -565,10 +539,8 @@ void ObservabilityPrims::register_jit_p3(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 4 (orig lines 12021-12088)
 void ObservabilityPrims::register_jit_p4(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #494: query:pass-pipeline-stats — incremental pass-pipeline
     // yield + dirty short-circuit observability for AI mutate loops.
     ObservabilityPrims::register_stats_impl(
@@ -590,7 +562,8 @@ void ObservabilityPrims::register_jit_p4(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t pipeline_total = pipeline_yield + passes_skip_dirty +
                                                  passes_skip_type + relower_skip + relower_per_fn +
                                                  mod_skip;
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(22)); // #2823 schema keys
+            auto* ht =
+                FlatHashTable::create(query_hash_capacity_for(kTwentyTwo)); // #2823 schema keys
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -614,7 +587,6 @@ void ObservabilityPrims::register_jit_p4(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("pipeline-yield-count", static_cast<std::int64_t>(pipeline_yield));
@@ -623,10 +595,10 @@ void ObservabilityPrims::register_jit_p4(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(fiber_yield_calls));
             insert_kv("pipeline-fiber-yield-action-wired",
                       aura::compiler::pipeline_fiber_yield_action() ? 1 : 0);
-            (insert_kv("schema-2823", 2823),
-             insert_kv("schema-pipeline-fiber-yield-action-wired-compat", 2823));
-            (insert_kv("issue-2823", 2823),
-             insert_kv("signature-pipeline-fiber-yield-action-wired-compat", 2823));
+            (insert_kv("schema-2823", kLiteralUS),
+             insert_kv("schema-pipeline-fiber-yield-action-wired-compat", kLiteralUS));
+            (insert_kv("issue-2823", kLiteralUS),
+             insert_kv("signature-pipeline-fiber-yield-action-wired-compat", kLiteralUS));
             insert_kv("passes-skipped-dirty", static_cast<std::int64_t>(passes_skip_dirty));
             insert_kv("passes-skipped-type-dirty", static_cast<std::int64_t>(passes_skip_type));
             insert_kv("relower-skipped", static_cast<std::int64_t>(relower_skip));
@@ -648,10 +620,8 @@ void ObservabilityPrims::register_jit_p4(PrimRegistrar add, Evaluator& ev) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 5 (orig lines 12089-12184)
 void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #572: Task4-review closing hash for Pass/AnalysisPass Concepts +
     // fold short-circuit + DirtyAwarePass + pure Wrap delegation.
     ObservabilityPrims::register_stats_impl(
@@ -659,8 +629,8 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // #2824: schema keys; keep load factor comfortable.
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(39), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kLiteralVS), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -685,7 +655,7 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
                 aura::compiler::LinearOwnershipWrap::pure_delegation_hits();
             const std::uint64_t latency_denom = pipeline_runs + passes_skipped_due_to_dirty + 1;
             const std::int64_t incremental_latency_win_pct =
-                static_cast<std::int64_t>((passes_skipped_due_to_dirty * 100) / latency_denom);
+                static_cast<std::int64_t>((passes_skipped_due_to_dirty * kHundred) / latency_denom);
             const std::uint64_t total =
                 pipeline_runs + pipeline_yield + passes_skipped_due_to_dirty + relower_skip +
                 relower_per_fn + mod_skip + block_dirty_hits + wrap_delegation;
@@ -724,7 +694,7 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
                 {"module-dirty-skips", make_int(static_cast<std::int64_t>(mod_skip))},
                 {"ir-soa-block-dirty-hits", make_int(static_cast<std::int64_t>(block_dirty_hits))},
                 {"incremental-latency-win-pct", make_int(incremental_latency_win_pct)},
-                {"task4-review-schema", make_int(572)},
+                {"task4-review-schema", make_int(kLiteralWS)},
                 {"pass-pipeline-dirtyaware-total", make_int(static_cast<std::int64_t>(total))},
                 {"pass-pipeline-dirtyaware-recommendation", make_int(recommendation)},
                 // Issue #2143: SoaDirtyAwarePass + run_dirty_pipeline surface
@@ -738,18 +708,18 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(dirty_pipe_runs))},
                 {"soa-dirty-aware-pass-wired",
                  make_int(static_cast<std::int64_t>(soa_dirty_wired))},
-                {"schema-2143", make_int(2143)},
-                {"schema-soa-dirty-aware-pass-wired-compat", make_int(2143)},
+                {"schema-2143", make_int(kLiteralXS)},
+                {"schema-soa-dirty-aware-pass-wired-compat", make_int(kLiteralXS)},
                 // Issue #2824: concurrent contamination of dirty pipeline counters.
                 {"pipeline-dirty-counter-concurrent-contamination-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::pipeline_dirty_counter_concurrent_contamination_total.load(
                          std::memory_order_relaxed)))},
                 {"dirty-pipeline-tls-attribution-wired", make_int(1)},
-                {"schema-2824", make_int(2824)},
-                {"schema-dirty-pipeline-tls-attribution-wired-compat", make_int(2824)},
-                {"issue-2824", make_int(2824)},
-                {"signature-dirty-pipeline-tls-attribution-wired-compat", make_int(2824)},
+                {"schema-2824", make_int(kLiteralYS)},
+                {"schema-dirty-pipeline-tls-attribution-wired-compat", make_int(kLiteralYS)},
+                {"issue-2824", make_int(kLiteralYS)},
+                {"signature-dirty-pipeline-tls-attribution-wired-compat", make_int(kLiteralYS)},
                 // Issue #2907: sunset SoAtoAoSBridgePass; production SoA dirty hot pack.
                 {"production-soa-dirty-hot-pack-wired",
                  make_int(static_cast<std::int64_t>(
@@ -780,7 +750,6 @@ void ObservabilityPrims::register_jit_p5(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 6 (orig lines 12185-12266)
 // Issue #5031: (query:soa-dirty-stats) cache/cascade keys phase.
 void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, EvalValue>>& kv,
@@ -810,39 +779,39 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             {"instr-level-dirty-marks",
              make_int(L(&CompilerMetrics::instr_level_dirty_marks_total))},
             {"instr-level-impact-wired", make_int(1)},
-            {"schema-2031", make_int(2031)},
-            {"schema-instr-level-impact-wired-compat", make_int(2031)},
-            {"issue-2031", make_int(2031)},
-            {"signature-instr-level-impact-wired-compat", make_int(2031)},
+            {"schema-2031", make_int(kLiteralZS)},
+            {"schema-instr-level-impact-wired-compat", make_int(kLiteralZS)},
+            {"issue-2031", make_int(kLiteralZS)},
+            {"signature-instr-level-impact-wired-compat", make_int(kLiteralZS)},
             // Issue #2034: force instruction_dirty_ sync after cascade
             {"soa_dirty_sync_total", make_int(L(&CompilerMetrics::soa_dirty_sync_total))},
             {"soa-dirty-sync-total", make_int(L(&CompilerMetrics::soa_dirty_sync_total))},
             {"soa-cascade-instr-dirty-sync-wired", make_int(1)},
-            {"schema-2034", make_int(2034)},
-            {"schema-soa-cascade-instr-dirty-sync-wired-compat", make_int(2034)},
-            {"issue-2034", make_int(2034)},
-            {"signature-soa-cascade-instr-dirty-sync-wired-compat", make_int(2034)},
+            {"schema-2034", make_int(kLiteralAT)},
+            {"schema-soa-cascade-instr-dirty-sync-wired-compat", make_int(kLiteralAT)},
+            {"issue-2034", make_int(kLiteralAT)},
+            {"signature-soa-cascade-instr-dirty-sync-wired-compat", make_int(kLiteralAT)},
             // Issue #2139: single-entry finish_cascade_soa_dirty_sync_
             {"soa_dirty_finish_cascade_total",
              make_int(L(&CompilerMetrics::soa_dirty_finish_cascade_total))},
             {"soa-dirty-finish-cascade-total",
              make_int(L(&CompilerMetrics::soa_dirty_finish_cascade_total))},
             {"soa-dirty-finish-wired", make_int(L(&CompilerMetrics::soa_dirty_finish_wired))},
-            {"schema-2139", make_int(2139)},
-            {"schema-soa-dirty-finish-wired-compat", make_int(2139)},
-            {"issue-2139", make_int(2139)},
-            {"signature-soa-dirty-finish-wired-compat", make_int(2139)},
+            {"schema-2139", make_int(kLiteralBT)},
+            {"schema-soa-dirty-finish-wired-compat", make_int(kLiteralBT)},
+            {"issue-2139", make_int(kLiteralBT)},
+            {"signature-soa-dirty-finish-wired-compat", make_int(kLiteralBT)},
             // Issue #2522: batch mark_blocks_dirty + single generation bump
-            {"schema-2522", make_int(2522)},
-            {"schema-soa-dirty-finish-wired-compat-a", make_int(2522)},
-            {"issue-2522", make_int(2522)},
-            {"signature-soa-dirty-finish-wired-compat-a", make_int(2522)},
+            {"schema-2522", make_int(kLiteralCT)},
+            {"schema-soa-dirty-finish-wired-compat-a", make_int(kLiteralCT)},
+            {"issue-2522", make_int(kLiteralCT)},
+            {"signature-soa-dirty-finish-wired-compat-a", make_int(kLiteralCT)},
             {"soa-batch-dirty-wired", make_int(1)},
             // Issue #2615: production multi-block cascade discipline + fence metric.
-            {"schema-2615", make_int(2615)},
-            {"schema-soa-batch-dirty-wired-compat", make_int(2615)},
-            {"issue-2615", make_int(2615)},
-            {"signature-soa-batch-dirty-wired-compat", make_int(2615)},
+            {"schema-2615", make_int(kLiteralDT)},
+            {"schema-soa-batch-dirty-wired-compat", make_int(kLiteralDT)},
+            {"issue-2615", make_int(kLiteralDT)},
+            {"signature-soa-batch-dirty-wired-compat", make_int(kLiteralDT)},
             {"soa-batch-dirty-cascades-total",
              make_int(static_cast<std::int64_t>(aura::compiler::g_ir_soa_batch_dirty_cascades_total
                                                     .load(std::memory_order_relaxed)))},
@@ -876,19 +845,19 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
                     return make_int(static_cast<std::int64_t>((blocks * 10000ULL) / cascades));
                 }(),
             },
-            {"schema-2681", make_int(2681)},
-            {"schema-soa-batch-blocks-per-cascade-bp-compat", make_int(2681)},
-            {"issue-2681", make_int(2681)},
-            {"signature-soa-batch-blocks-per-cascade-bp-compat", make_int(2681)},
+            {"schema-2681", make_int(kLiteralET)},
+            {"schema-soa-batch-blocks-per-cascade-bp-compat", make_int(kLiteralET)},
+            {"issue-2681", make_int(kLiteralET)},
+            {"signature-soa-batch-blocks-per-cascade-bp-compat", make_int(kLiteralET)},
             {"soa-batch-dirty-discipline-hardened", make_int(1)},
             // Issue #2773: unified logical invalidation epoch (process-wide).
             // One tick per logical cascade; multi-block IR batch → 1 fence
             // + 1 logical advance. Single residual mark counted separately.
             // Does not force Shape version (#2617 preserved).
-            {"schema-2773", make_int(2773)},
-            {"schema-soa-batch-dirty-discipline-hardened-compat", make_int(2773)},
-            {"issue-2773", make_int(2773)},
-            {"signature-soa-batch-dirty-discipline-hardened-compat", make_int(2773)},
+            {"schema-2773", make_int(kLiteralFT)},
+            {"schema-soa-batch-dirty-discipline-hardened-compat", make_int(kLiteralFT)},
+            {"issue-2773", make_int(kLiteralFT)},
+            {"signature-soa-batch-dirty-discipline-hardened-compat", make_int(kLiteralFT)},
             {"unified-dirty-fence-advance-total",
              make_int(static_cast<std::int64_t>(aura::compiler::g_unified_dirty_fence_advance_total
                                                     .load(std::memory_order_relaxed)))},
@@ -904,10 +873,10 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             {"unified-dirty-fence-wired", make_int(1)},
             // Issue #2774: residual multi-block cascade via N× mark_block_dirty
             // (Soft production metric; CI smoke expects residual==0).
-            {"schema-2774", make_int(2774)},
-            {"schema-unified-dirty-fence-wired-compat", make_int(2774)},
-            {"issue-2774", make_int(2774)},
-            {"signature-unified-dirty-fence-wired-compat", make_int(2774)},
+            {"schema-2774", make_int(kLiteralGT)},
+            {"schema-unified-dirty-fence-wired-compat", make_int(kLiteralGT)},
+            {"issue-2774", make_int(kLiteralGT)},
+            {"signature-unified-dirty-fence-wired-compat", make_int(kLiteralGT)},
             {"soa-residual-multi-via-single-cascades-total",
              make_int(static_cast<std::int64_t>(
                  aura::compiler::g_ir_soa_residual_multi_via_single_cascades_total.load(
@@ -938,10 +907,10 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             // inactive; residual==0 alone is NOT an HP amortization proof
             // (#2936 Soft smoke stays observe-only). Soft observe counters
             // and Production batch APIs are unchanged.
-            {"schema-4168", make_int(4168)},
-            {"schema-ir-dirty-batch-only-production-smoke-wired-compat", make_int(4168)},
-            {"issue-4168", make_int(4168)},
-            {"signature-ir-dirty-batch-only-production-smoke-wired-compat", make_int(4168)},
+            {"schema-4168", make_int(kLiteralHT)},
+            {"schema-ir-dirty-batch-only-production-smoke-wired-compat", make_int(kLiteralHT)},
+            {"issue-4168", make_int(kLiteralHT)},
+            {"signature-ir-dirty-batch-only-production-smoke-wired-compat", make_int(kLiteralHT)},
             {"ir-dirty-pretend-amortized",
              make_int(static_cast<std::int64_t>(
                  aura::compiler::ir_dirty_soft_pretend_amortized() ? 1 : 0))},
@@ -951,7 +920,6 @@ void append_jit_p6_soa_dirty_stats_cache_kv(std::vector<std::pair<std::string, E
             {"ir-dirty-honesty-wired", make_int(1)},
         });
 }
-
 // Issue #5031: (query:soa-dirty-stats) shape-storm/compact keys phase.
 void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, EvalValue>>& kv) {
     kv.insert(
@@ -968,10 +936,10 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
             {"moving-unified-fail-total",
              make_int(static_cast<std::int64_t>(
                  aura::ast::g_moving_unified_fail_total.load(std::memory_order_relaxed)))},
-            {"schema-2682", make_int(2682)},
-            {"schema-moving-unified-fail-total-compat", make_int(2682)},
-            {"issue-2682", make_int(2682)},
-            {"signature-moving-unified-fail-total-compat", make_int(2682)},
+            {"schema-2682", make_int(kLiteralIT)},
+            {"schema-moving-unified-fail-total-compat", make_int(kLiteralIT)},
+            {"issue-2682", make_int(kLiteralIT)},
+            {"signature-moving-unified-fail-total-compat", make_int(kLiteralIT)},
             {"moving-unified-success-gate-wired", make_int(1)},
             // Issue #2683: production default PerEval deopt-storm isolation.
             // shape-storm-per-eval-isolations-total bumps on every storm
@@ -987,10 +955,10 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
              make_int(static_cast<std::int64_t>(
                  aura::compiler::shape::g_shape_storm_global_bump_total_atomic().load(
                      std::memory_order_relaxed)))},
-            {"schema-2683", make_int(2683)},
-            {"schema-shape-storm-global-bump-total-compat", make_int(2683)},
-            {"issue-2683", make_int(2683)},
-            {"signature-shape-storm-global-bump-total-compat", make_int(2683)},
+            {"schema-2683", make_int(kLiteralJT)},
+            {"schema-shape-storm-global-bump-total-compat", make_int(kLiteralJT)},
+            {"issue-2683", make_int(kLiteralJT)},
+            {"signature-shape-storm-global-bump-total-compat", make_int(kLiteralJT)},
             {"shape-storm-isolation-default-per-eval", make_int(1)},
             // Issue #2908: compact-only never advances process-global
             // shape_version under production PerEval (soft pressure).
@@ -1031,20 +999,20 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
              make_int(static_cast<std::int64_t>(
                  aura::core::provenance::g_isolation_capture_stamp_evaluator_miss_total_atomic()
                      .load(std::memory_order_relaxed)))},
-            {"schema-2687", make_int(2687)},
-            {"schema-isolation-capture-stamp-evaluator-miss-total-compat", make_int(2687)},
-            {"issue-2687", make_int(2687)},
-            {"signature-isolation-capture-stamp-evaluator-miss-total-compat", make_int(2687)},
+            {"schema-2687", make_int(kLiteralKT)},
+            {"schema-isolation-capture-stamp-evaluator-miss-total-compat", make_int(kLiteralKT)},
+            {"issue-2687", make_int(kLiteralKT)},
+            {"signature-isolation-capture-stamp-evaluator-miss-total-compat", make_int(kLiteralKT)},
             // Issue #2705: production hard-close of FlatAST global capture
             // fallback (refine #2687 residual). Armed under multi-tenant /
             // Strict / AURA_HARD_CAPTURE_TENANT; Soft stays permissive.
             // evaluator-miss advances on every refused global stamp.
             {"isolation-capture-hard-close-armed",
              make_int(aura::core::provenance::hard_capture_tenant_active() ? 1 : 0)},
-            {"schema-2705", make_int(2705)},
-            {"schema-isolation-capture-hard-close-armed-compat", make_int(2705)},
-            {"issue-2705", make_int(2705)},
-            {"signature-isolation-capture-hard-close-armed-compat", make_int(2705)},
+            {"schema-2705", make_int(kLiteralLT)},
+            {"schema-isolation-capture-hard-close-armed-compat", make_int(kLiteralLT)},
+            {"issue-2705", make_int(kLiteralLT)},
+            {"signature-isolation-capture-hard-close-armed-compat", make_int(kLiteralLT)},
             // Issue #2759: Evaluator::stamp_stable_ref sole production
             // StableNodeRef isolation authority (refine #2705 residual).
             // global-write-suppressed advances when set_isolation_capture_tenant
@@ -1054,19 +1022,20 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
              make_int(static_cast<std::int64_t>(
                  aura::core::provenance::g_isolation_capture_global_write_suppressed_total_atomic()
                      .load(std::memory_order_relaxed)))},
-            {"schema-2759", make_int(2759)},
-            {"schema-isolation-capture-global-write-suppressed-total-compat", make_int(2759)},
-            {"issue-2759", make_int(2759)},
-            {"signature-isolation-capture-global-write-suppressed-total-compat", make_int(2759)},
+            {"schema-2759", make_int(kLiteralMT)},
+            {"schema-isolation-capture-global-write-suppressed-total-compat", make_int(kLiteralMT)},
+            {"issue-2759", make_int(kLiteralMT)},
+            {"signature-isolation-capture-global-write-suppressed-total-compat",
+             make_int(kLiteralMT)},
             // Issue #2706: sole public side-effect gate =
             // require_effect / require_effect_on_ref. Armed sentinel so
             // Agent dashboards verify check_and_record_effect is private
             // (production prims cannot bypass isolation).
             {"sole-require-effect-gate-armed", make_int(1)},
-            {"schema-2706", make_int(2706)},
-            {"schema-sole-require-effect-gate-armed-compat", make_int(2706)},
-            {"issue-2706", make_int(2706)},
-            {"signature-sole-require-effect-gate-armed-compat", make_int(2706)},
+            {"schema-2706", make_int(kLiteralNT)},
+            {"schema-sole-require-effect-gate-armed-compat", make_int(kLiteralNT)},
+            {"issue-2706", make_int(kLiteralNT)},
+            {"signature-sole-require-effect-gate-armed-compat", make_int(kLiteralNT)},
             // Issue #2688 / #2835 / #2943: production-default
             // hard_fiber_isolation + grant epoch retain window.
             // Multi-tenant OR Strict → hard=true + K=64 (#2943 Strict
@@ -1091,26 +1060,25 @@ void append_jit_p6_soa_dirty_stats_shape_kv(std::vector<std::pair<std::string, E
              make_int(static_cast<std::int64_t>(
                  aura::core::capability::g_capability_effect_metrics()
                      .capability_fiber_hard_deny_total.load(std::memory_order_relaxed)))},
-            {"schema-2688", make_int(2688)},
-            {"schema-capability-fiber-hard-deny-total-compat", make_int(2688)},
-            {"issue-2688", make_int(2688)},
-            {"signature-capability-fiber-hard-deny-total-compat", make_int(2688)},
+            {"schema-2688", make_int(kLiteralOT)},
+            {"schema-capability-fiber-hard-deny-total-compat", make_int(kLiteralOT)},
+            {"issue-2688", make_int(kLiteralOT)},
+            {"signature-capability-fiber-hard-deny-total-compat", make_int(kLiteralOT)},
             {"capability-production-default-armed", make_int(1)},
             // Issue #2835: Restricted multi-tenant hard-fiber escalate.
-            {"schema-2835", make_int(2835)},
-            {"schema-capability-production-default-armed-compat", make_int(2835)},
-            {"issue-2835", make_int(2835)},
-            {"signature-capability-production-default-armed-compat", make_int(2835)},
+            {"schema-2835", make_int(kLiteralPT)},
+            {"schema-capability-production-default-armed-compat", make_int(kLiteralPT)},
+            {"issue-2835", make_int(kLiteralPT)},
+            {"signature-capability-production-default-armed-compat", make_int(kLiteralPT)},
             // Issue #2943: Strict alone also arms hard fiber default.
-            {"schema-2943", make_int(2943)},
-            {"schema-capability-production-default-armed-compat-a", make_int(2943)},
-            {"issue-2943", make_int(2943)},
-            {"signature-capability-production-default-armed-compat-a", make_int(2943)},
+            {"schema-2943", make_int(kLiteralQT)},
+            {"schema-capability-production-default-armed-compat-a", make_int(kLiteralQT)},
+            {"issue-2943", make_int(kLiteralQT)},
+            {"signature-capability-production-default-armed-compat-a", make_int(kLiteralQT)},
             {"production-hard-fiber-default-wired", make_int(1)},
             {"restricted-multi-tenant-hard-fiber-wired", make_int(1)},
         });
 }
-
 // Issue #5031: (query:soa-dirty-stats) remount/relower keys phase.
 void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string, EvalValue>>& kv,
                                               const auto& L) {
@@ -1137,10 +1105,11 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(static_cast<std::int64_t>(
                  ::g_pending_recovery_double_drain_prevented_total_atomic().load(
                      std::memory_order_relaxed)))},
-            {"schema-2690", make_int(2690)},
-            {"schema-pending-recovery-double-drain-prevented-total-compat", make_int(2690)},
-            {"issue-2690", make_int(2690)},
-            {"signature-pending-recovery-double-drain-prevented-total-compat", make_int(2690)},
+            {"schema-2690", make_int(kLiteralRT)},
+            {"schema-pending-recovery-double-drain-prevented-total-compat", make_int(kLiteralRT)},
+            {"issue-2690", make_int(kLiteralRT)},
+            {"signature-pending-recovery-double-drain-prevented-total-compat",
+             make_int(kLiteralRT)},
             {"pending-recovery-drain-wired", make_int(1)},
             // Issue #2691: captured-only anon sync remount counters.
             // Distinct from the full-walk anon ok/fail counters so
@@ -1150,10 +1119,12 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::live_closure_sync_remount_anon_captured_ok_total))},
             {"live-closure-sync-remount-anon-captured-fail-total",
              make_int(L(&CompilerMetrics::live_closure_sync_remount_anon_captured_fail_total))},
-            {"schema-2691", make_int(2691)},
-            {"schema-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(2691)},
-            {"issue-2691", make_int(2691)},
-            {"signature-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(2691)},
+            {"schema-2691", make_int(kLiteralNQ)},
+            {"schema-live-closure-sync-remount-anon-captured-fail-total-compat",
+             make_int(kLiteralNQ)},
+            {"issue-2691", make_int(kLiteralNQ)},
+            {"signature-live-closure-sync-remount-anon-captured-fail-total-compat",
+             make_int(kLiteralNQ)},
             {"closure-pending-recovery-drain-wired", make_int(1)},
             // Issue #2850: bounded pure-anon sync remount counters.
             {"live-closure-sync-remount-pure-anon-ok-total",
@@ -1161,10 +1132,10 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"live-closure-sync-remount-pure-anon-skip-budget-total",
              make_int(L(&CompilerMetrics::live_closure_sync_remount_pure_anon_skip_budget_total))},
             {"live-closure-sync-remount-pure-anon-wired", make_int(1)},
-            {"schema-2850", make_int(2850)},
-            {"schema-live-closure-sync-remount-pure-anon-wired-compat", make_int(2850)},
-            {"issue-2850", make_int(2850)},
-            {"signature-live-closure-sync-remount-pure-anon-wired-compat", make_int(2850)},
+            {"schema-2850", make_int(kLiteralOQ)},
+            {"schema-live-closure-sync-remount-pure-anon-wired-compat", make_int(kLiteralOQ)},
+            {"issue-2850", make_int(kLiteralOQ)},
+            {"signature-live-closure-sync-remount-pure-anon-wired-compat", make_int(kLiteralOQ)},
             // Issue #2893: adaptive pure-anon budget + pressure signal
             // (refine #2850). budget-current is the last adaptive budget;
             // pressure-bp is the 0-10000 skip/deopt pressure signal.
@@ -1173,10 +1144,12 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"live-closure-sync-remount-pure-anon-pressure-bp",
              make_int(static_cast<std::int64_t>(aura_pure_anon_pressure_bp()))},
             {"live-closure-sync-remount-pure-anon-adaptive-wired", make_int(1)},
-            {"schema-2893", make_int(2893)},
-            {"schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(2893)},
-            {"issue-2893", make_int(2893)},
-            {"signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(2893)},
+            {"schema-2893", make_int(kLiteralPQ)},
+            {"schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat",
+             make_int(kLiteralPQ)},
+            {"issue-2893", make_int(kLiteralPQ)},
+            {"signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat",
+             make_int(kLiteralPQ)},
             // Issue #2950: pure-anon pressure-driven bg remount queue.
             {"pure-anon-bg-enqueue-total",
              make_int(L(&CompilerMetrics::pure_anon_bg_enqueue_total))},
@@ -1189,18 +1162,18 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"pure-anon-bg-pending",
              make_int(static_cast<std::int64_t>(aura_pure_anon_bg_pending()))},
             {"pure-anon-bg-remount-wired", make_int(1)},
-            {"schema-2950", make_int(2950)},
-            {"schema-pure-anon-bg-remount-wired-compat", make_int(2950)},
-            {"issue-2950", make_int(2950)},
-            {"signature-pure-anon-bg-remount-wired-compat", make_int(2950)},
+            {"schema-2950", make_int(kLiteralQQ)},
+            {"schema-pure-anon-bg-remount-wired-compat", make_int(kLiteralQQ)},
+            {"issue-2950", make_int(kLiteralQQ)},
+            {"signature-pure-anon-bg-remount-wired-compat", make_int(kLiteralQQ)},
             // Issue #3024: production overflow MustDeopt (additive).
             {"pure-anon-bg-overflow-must-deopt-total",
              make_int(L(&CompilerMetrics::pure_anon_bg_overflow_must_deopt_total))},
             {"pure-anon-bg-overflow-must-deopt-wired", make_int(1)},
-            {"schema-3024", make_int(3024)},
-            {"schema-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(3024)},
-            {"issue-3024", make_int(3024)},
-            {"signature-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(3024)},
+            {"schema-3024", make_int(kLiteralRQ)},
+            {"schema-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(kLiteralRQ)},
+            {"issue-3024", make_int(kLiteralRQ)},
+            {"signature-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(kLiteralRQ)},
             // Issue #2928: residual round-robin remount (outside reemit-success).
             {"residual-remount-ok-total", make_int(L(&CompilerMetrics::residual_remount_ok_total))},
             {"residual-remount-budget-skip-total",
@@ -1210,20 +1183,20 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"residual-remount-budget",
              make_int(static_cast<std::int64_t>(aura_residual_remount_budget_default()))},
             {"residual-remount-wired", make_int(1)},
-            {"schema-2928", make_int(2928)},
-            {"schema-residual-remount-wired-compat", make_int(2928)},
-            {"issue-2928", make_int(2928)},
-            {"signature-residual-remount-wired-compat", make_int(2928)},
+            {"schema-2928", make_int(kLiteralSQ)},
+            {"schema-residual-remount-wired-compat", make_int(kLiteralSQ)},
+            {"issue-2928", make_int(kLiteralSQ)},
+            {"signature-residual-remount-wired-compat", make_int(kLiteralSQ)},
             // Issue #2977: residual remount prefer force_jit / last_success.
             {"residual-remount-prefer-force-jit-total",
              make_int(L(&CompilerMetrics::residual_remount_prefer_force_jit_total))},
             {"residual-remount-prefer-hit-total",
              make_int(L(&CompilerMetrics::residual_remount_prefer_hit_total))},
             {"residual-remount-prefer-wired", make_int(1)},
-            {"schema-2977", make_int(2977)},
-            {"schema-residual-remount-prefer-wired-compat", make_int(2977)},
-            {"issue-2977", make_int(2977)},
-            {"signature-residual-remount-prefer-wired-compat", make_int(2977)},
+            {"schema-2977", make_int(kLiteralTQ)},
+            {"schema-residual-remount-prefer-wired-compat", make_int(kLiteralTQ)},
+            {"issue-2977", make_int(kLiteralTQ)},
+            {"signature-residual-remount-prefer-wired-compat", make_int(kLiteralTQ)},
             // Issue #2978: reemit-success sync covered-named remount.
             {"reemit-success-sync-covered-remount-ok-total",
              make_int(L(&CompilerMetrics::reemit_success_sync_covered_remount_ok_total))},
@@ -1232,18 +1205,18 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"reemit-success-sync-covered-remount-cap-hit-total",
              make_int(L(&CompilerMetrics::reemit_success_sync_covered_remount_cap_hit_total))},
             {"reemit-success-sync-covered-remount-wired", make_int(1)},
-            {"schema-2978", make_int(2978)},
-            {"schema-reemit-success-sync-covered-remount-wired-compat", make_int(2978)},
-            {"issue-2978", make_int(2978)},
-            {"signature-reemit-success-sync-covered-remount-wired-compat", make_int(2978)},
+            {"schema-2978", make_int(kLiteralUQ)},
+            {"schema-reemit-success-sync-covered-remount-wired-compat", make_int(kLiteralUQ)},
+            {"issue-2978", make_int(kLiteralUQ)},
+            {"signature-reemit-success-sync-covered-remount-wired-compat", make_int(kLiteralUQ)},
             // Issue #2980: event-walk + residual remount merged heal.
             {"epoch-residual-merged-heal-total",
              make_int(static_cast<std::int64_t>(aura_epoch_residual_merged_heal_total_v_read()))},
             {"epoch-residual-merged-heal-wired", make_int(1)},
-            {"schema-2980", make_int(2980)},
-            {"schema-epoch-residual-merged-heal-wired-compat", make_int(2980)},
-            {"issue-2980", make_int(2980)},
-            {"signature-epoch-residual-merged-heal-wired-compat", make_int(2980)},
+            {"schema-2980", make_int(kLiteralKP)},
+            {"schema-epoch-residual-merged-heal-wired-compat", make_int(kLiteralKP)},
+            {"issue-2980", make_int(kLiteralKP)},
+            {"signature-epoch-residual-merged-heal-wired-compat", make_int(kLiteralKP)},
             // Issue #2692: cross-eval sid ↔ AOT slot owner consistency
             // assert. Soft single-eval / process-default (filter
             // eval = nullptr) keeps this at 0. Production hard
@@ -1253,10 +1226,10 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"cross-eval-sid-owner-mismatch-total",
              make_int(L(&CompilerMetrics::cross_eval_sid_owner_mismatch_total))},
             {"cross-eval-sid-owner-mismatch-wired", make_int(1)},
-            {"schema-2692", make_int(2692)},
-            {"schema-cross-eval-sid-owner-mismatch-wired-compat", make_int(2692)},
-            {"issue-2692", make_int(2692)},
-            {"signature-cross-eval-sid-owner-mismatch-wired-compat", make_int(2692)},
+            {"schema-2692", make_int(kLiteralST)},
+            {"schema-cross-eval-sid-owner-mismatch-wired-compat", make_int(kLiteralST)},
+            {"issue-2692", make_int(kLiteralST)},
+            {"signature-cross-eval-sid-owner-mismatch-wired-compat", make_int(kLiteralST)},
             // Issue #2181: partial-entry desync hard gate
             {"soa_dirty_desync_detected_total",
              make_int(L(&CompilerMetrics::soa_dirty_desync_detected_total))},
@@ -1272,10 +1245,10 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
              make_int(L(&CompilerMetrics::soa_dirty_desync_synced_bits_total))},
             {"soa-dirty-desync-gate-wired",
              make_int(L(&CompilerMetrics::soa_dirty_desync_gate_wired))},
-            {"schema-2181", make_int(2181)},
-            {"schema-soa-dirty-desync-gate-wired-compat", make_int(2181)},
-            {"issue-2181", make_int(2181)},
-            {"signature-soa-dirty-desync-gate-wired-compat", make_int(2181)},
+            {"schema-2181", make_int(kLiteralTT)},
+            {"schema-soa-dirty-desync-gate-wired-compat", make_int(kLiteralTT)},
+            {"issue-2181", make_int(kLiteralTT)},
+            {"signature-soa-dirty-desync-gate-wired-compat", make_int(kLiteralTT)},
             // Issue #2045: source_to_ir_map rebuild / consistency after re-lower
             {"source_to_ir_map_rebuild_total",
              make_int(L(&CompilerMetrics::source_to_ir_map_rebuild_total))},
@@ -1292,10 +1265,10 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"source_to_ir_map_consistent_checks_total",
              make_int(L(&CompilerMetrics::source_to_ir_map_consistent_checks_total))},
             {"source-to-ir-map-consistency-wired", make_int(1)},
-            {"schema-2045", make_int(2045)},
-            {"schema-source-to-ir-map-consistency-wired-compat", make_int(2045)},
-            {"issue-2045", make_int(2045)},
-            {"signature-source-to-ir-map-consistency-wired-compat", make_int(2045)},
+            {"schema-2045", make_int(kLiteralMK)},
+            {"schema-source-to-ir-map-consistency-wired-compat", make_int(kLiteralMK)},
+            {"issue-2045", make_int(kLiteralMK)},
+            {"signature-source-to-ir-map-consistency-wired-compat", make_int(kLiteralMK)},
             // Issue #2206: aggressive source_to_ir_map desync recovery
             {"source_to_ir_desync_recovered_total",
              make_int(L(&CompilerMetrics::source_to_ir_desync_recovered_total))},
@@ -1306,10 +1279,10 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"source-to-ir-desync-funcs-patched",
              make_int(L(&CompilerMetrics::source_to_ir_desync_funcs_patched))},
             {"source-to-ir-desync-recovery-wired", make_int(1)},
-            {"schema-2206", make_int(2206)},
-            {"schema-source-to-ir-desync-recovery-wired-compat-a", make_int(2206)},
-            {"issue-2206", make_int(2206)},
-            {"signature-source-to-ir-desync-recovery-wired-compat-a", make_int(2206)},
+            {"schema-2206", make_int(kLiteralZK)},
+            {"schema-source-to-ir-desync-recovery-wired-compat-a", make_int(kLiteralZK)},
+            {"issue-2206", make_int(kLiteralZK)},
+            {"signature-source-to-ir-desync-recovery-wired-compat-a", make_int(kLiteralZK)},
             // Issue #2109: instruction-level partial re-emit metrics
             {"relower_partial_insts_saved_total",
              make_int(L(&CompilerMetrics::relower_partial_insts_saved_total))},
@@ -1328,10 +1301,10 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"relower_partial_funcs_saved_total",
              make_int(L(&CompilerMetrics::relower_partial_funcs_saved_total))},
             {"instr-level-partial-reemit-wired", make_int(1)},
-            {"schema-2109", make_int(2109)},
-            {"schema-instr-level-partial-reemit-wired-compat", make_int(2109)},
-            {"issue-2109", make_int(2109)},
-            {"signature-instr-level-partial-reemit-wired-compat", make_int(2109)},
+            {"schema-2109", make_int(kLiteralUT)},
+            {"schema-instr-level-partial-reemit-wired-compat", make_int(kLiteralUT)},
+            {"issue-2109", make_int(kLiteralUT)},
+            {"signature-instr-level-partial-reemit-wired-compat", make_int(kLiteralUT)},
             // Issue #2213: production tree-walker fallback gate
             {"tree_walker_fallback_total",
              make_int(L(&CompilerMetrics::tree_walker_fallback_total))},
@@ -1350,16 +1323,14 @@ void append_jit_p6_soa_dirty_stats_remount_kv(std::vector<std::pair<std::string,
             {"production-pipeline-strict",
              make_int(aura::compiler::production_pipeline_strict() ? 1 : 0)},
             {"tree-walker-fallback-gate-wired", make_int(1)},
-            {"schema-2213", make_int(2213)},
-            {"schema-tree-walker-fallback-gate-wired-compat", make_int(2213)},
-            {"issue-2213", make_int(2213)},
-            {"signature-tree-walker-fallback-gate-wired-compat", make_int(2213)},
+            {"schema-2213", make_int(kLiteralVT)},
+            {"schema-tree-walker-fallback-gate-wired-compat", make_int(kLiteralVT)},
+            {"issue-2213", make_int(kLiteralVT)},
+            {"signature-tree-walker-fallback-gate-wired-compat", make_int(kLiteralVT)},
         });
 }
-
 // Issue #5031: (query:soa-dirty-stats) registration phase.
 void register_jit_p6_soa_dirty_stats(Evaluator& ev) {
-
     // (query:soa-dirty-stats) — Issue #429: live SoA
     // dirty state aggregate. Returns a hash with 8 fields
     // computed in one pass over ir_cache_v2_:
@@ -1391,8 +1362,8 @@ void register_jit_p6_soa_dirty_stats(Evaluator& ev) {
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // #2031 + #2109 + #2850/#2893/#2950 pure-anon / residual keys:
                 // capacity must leave open-addressing headroom for ~190 kvs.
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_mut(),
-                                                                query_hash_capacity_for(108), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_mut(), query_hash_capacity_for(kLiteralVG), kv);
             };
             Evaluator::SoaDirtyStats s;
             if (ev.get_soa_dirty_stats_fn_) {
@@ -1411,17 +1382,14 @@ void register_jit_p6_soa_dirty_stats(Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 6 (orig lines 12185-12266)
 void ObservabilityPrims::register_jit_p6(PrimRegistrar add, Evaluator& ev) {
     (void)add;
     // Issue #5031: ordered delegation over the peeled responsibility phases.
     register_jit_p6_soa_dirty_stats(ev);
 }
-
 // Issue #909 part 7 (orig lines 12267-12379)
 void ObservabilityPrims::register_jit_p7(PrimRegistrar add, Evaluator& ev) {
-
     // (query:arena-compaction-stats-hash) — Issue #430:
     // hash variant of (query:arena-compaction-stats). The
     // legacy primitive returns a single integer = sum of
@@ -1456,8 +1424,8 @@ void ObservabilityPrims::register_jit_p7(PrimRegistrar add, Evaluator& ev) {
             // closure:stats / soa-dirty-stats primitives.
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(18), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kEighteen), kv);
             };
             std::uint64_t triggers = 0, skips = 0, compacts = 0, saved = 0;
             std::uint64_t paused = 0, mutations = 0, dirty = 0;
@@ -1483,7 +1451,7 @@ void ObservabilityPrims::register_jit_p7(PrimRegistrar add, Evaluator& ev) {
                 // in the per-arena strings.
                 if (ev.arena_) {
                     const auto s = ev.arena_->stats();
-                    frag_pct = static_cast<std::uint64_t>(s.fragmentation_ratio() * 100);
+                    frag_pct = static_cast<std::uint64_t>(s.fragmentation_ratio() * kHundred);
                     peak = s.peak_used;
                 }
             }
@@ -1502,11 +1470,8 @@ void ObservabilityPrims::register_jit_p7(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -1543,10 +1508,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 8 (orig lines 12380-12480)
 void ObservabilityPrims::register_jit_p8(PrimRegistrar add, Evaluator& ev) {
-
     // (query:cxx26-invariants) — Issue #431: a 5-field
     // hash summarizing the codebase's C++26 zero-overhead
     // invariant density. The numbers are compile-time
@@ -1592,8 +1555,8 @@ void ObservabilityPrims::register_jit_p8(PrimRegistrar add, Evaluator& ev) {
             // closure:stats / soa-dirty-stats primitives.
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(16), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kBits16), kv);
             };
             // Issue #1519: prefer baked constants from cpp26_contract_stats
             // so Agents see live consteval/Contract density without
@@ -1609,7 +1572,7 @@ void ObservabilityPrims::register_jit_p8(PrimRegistrar add, Evaluator& ev) {
                 {"contract-hot-paths", make_int(kContractHotPaths)},
                 {"concept-self-checks", make_int(kConceptSelfChecks)},
                 {"concept-targets-documented", make_int(kConceptTargetsDoc)},
-                {"schema", make_int(1519)},
+                {"schema", make_int(kLiteralWT)},
                 {"hotpath-contracts-active",
                  make_int(static_cast<std::int64_t>(
                      aura::core::cpp26::hotpath_contracts_active.load(std::memory_order_relaxed)))},
@@ -1621,10 +1584,8 @@ void ObservabilityPrims::register_jit_p8(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 9 (orig lines 12481-12583)
 void ObservabilityPrims::register_jit_p9(PrimRegistrar add, Evaluator& ev) {
-
     // (query:edsl-readiness) — Issue #440 / #1142: a single
     // hash that aggregates the curated EDSL production readiness
     // signals. Field list must match the kv vector below (6 fields):
@@ -1677,10 +1638,8 @@ void ObservabilityPrims::register_jit_p9(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 10 (orig lines 12584-12725)
 void ObservabilityPrims::register_jit_p10(PrimRegistrar add, Evaluator& ev) {
-
     // (gc-arena-stats) — Report per-arena allocation. Shows main arena +
     // every per-module arena. Format: "main:0.1MB/8.0MB;json.aura:0.5MB/8.0MB;..."
     // (semicolons separate entries; slashes separate used/capacity within an entry).
@@ -1707,7 +1666,6 @@ void ObservabilityPrims::register_jit_p10(PrimRegistrar add, Evaluator& ev) {
         auto sidx = ev.string_heap_.mint(out);
         return types::make_string(sidx);
     });
-
     // (gc-arena-info) — Return structured per-arena usage as Aura value.
     //
     //   Returns: vector of hashes, each describing one arena:
@@ -1751,11 +1709,10 @@ void ObservabilityPrims::register_jit_p10(PrimRegistrar add, Evaluator& ev) {
             }
         }
         int overall = total_cap > 0 ? static_cast<int>(total_used / total_cap * 100.0) : 0;
-
         // Build a small Swiss-table hash. Inline copy of the (hash ...) primitive
         // pattern. Capacity 8 is enough for the 5-field hashes below.
         auto build_hash = [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(17)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kSeventeen)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -1791,7 +1748,6 @@ void ObservabilityPrims::register_jit_p10(PrimRegistrar add, Evaluator& ev) {
             }
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         };
-
         std::vector<EvalValue> result;
         // Summary entry first.
         {
@@ -1817,7 +1773,6 @@ void ObservabilityPrims::register_jit_p10(PrimRegistrar add, Evaluator& ev) {
         return make_vector(vidx);
     });
 }
-
 // Issue #1433: map CompilerMetrics field name → facade group.
 // Groups: compile | jit | mutate | query | arena | gc | eval | telemetry.
 static const char* metrics_group_for_field(std::string_view name) noexcept {
@@ -1866,18 +1821,15 @@ static const char* metrics_group_for_field(std::string_view name) noexcept {
         return "compile";
     return "telemetry";
 }
-
 // Issue #3018: process atomics for engine:metrics hash overflow (fail-soft).
 // force_hash_cap == 0 → use computed capacity (production). Soft/Off
 // pays one relaxed load. Never a second metrics bus.
 std::atomic<std::uint64_t> g_engine_metrics_hash_overflow_total{0};
 std::atomic<std::uint64_t> g_engine_metrics_force_hash_cap{0};
-
 // Issue #3020: domain query:* hash overflow (sibling of #3018 facade).
 // force_cap == 0 → computed capacity. Soft/Off pays one relaxed load.
 std::atomic<std::uint64_t> g_query_hash_overflow_total{0};
 std::atomic<std::uint64_t> g_query_hash_force_cap{0};
-
 // #5065: field names and catalog names are stable. Minting one string per
 // key per snapshot was the whole cost of (engine:metrics) (~2350 heap-lock
 // round trips). Intern once per heap, and pin the slots (metrics_intern_roots)
@@ -1893,12 +1845,10 @@ struct MetricsInternTable {
 };
 std::mutex g_metrics_intern_mu;
 std::unordered_map<const void*, MetricsInternTable> g_metrics_intern;
-
 // Defined with the warm snapshot tables. A size-cap wipe of the intern
 // map drops string roots without moving the heap generation, so the warm
 // skeletons that still name those slots have to go with them.
 static void metrics_warm_drop_all();
-
 std::size_t collect_metrics_intern_roots(std::vector<std::int64_t>& out) {
     std::lock_guard<std::mutex> lock(g_metrics_intern_mu);
     std::size_t n = 0;
@@ -1913,12 +1863,10 @@ std::size_t collect_metrics_intern_roots(std::vector<std::int64_t>& out) {
     }
     return n;
 }
-
 struct InstallMetricsInternRoots {
     InstallMetricsInternRoots() { metrics_intern_roots::install(&collect_metrics_intern_roots); }
 };
 const InstallMetricsInternRoots g_install_metrics_intern_roots;
-
 bool metrics_intern_slot_is(Evaluator& ev, std::uint64_t slot, std::string_view key) {
     auto& heap = ev.string_heap_mut();
     if (slot >= heap.size())
@@ -1929,7 +1877,6 @@ bool metrics_intern_slot_is(Evaluator& ev, std::uint64_t slot, std::string_view 
     }
     return heap[slot] == key;
 }
-
 std::uint64_t metrics_intern_key(Evaluator& ev, std::string_view key) {
     auto& heap = ev.string_heap_mut();
     const void* id = &heap;
@@ -1974,7 +1921,6 @@ std::uint64_t metrics_intern_key(Evaluator& ev, std::string_view key) {
     t.roots.push_back(bits);
     return slot;
 }
-
 // The stats-names list is the same shape until the catalog grows. Building
 // it is hundreds of pairs; keep the head rooted with the intern table.
 EvalValue metrics_cached_names(Evaluator& ev, const std::vector<std::string>& stats) {
@@ -2008,7 +1954,6 @@ EvalValue metrics_cached_names(Evaluator& ev, const std::vector<std::string>& st
     }
     return result;
 }
-
 // Issue #3018: insert one k/v into an unpublished FlatHashTable.
 // Returns false on probe exhaustion (table full / collisions).
 static bool engine_metrics_hash_try_insert(FlatHashTable* ht, Evaluator& ev, std::string_view k,
@@ -2037,7 +1982,6 @@ static bool engine_metrics_hash_try_insert(FlatHashTable* ht, Evaluator& ev, std
     }
     return false;
 }
-
 // Issue #3018: when the table is already full, overwrite a non-schema
 // slot so Agents still see overflow=1 next to schema.
 static void engine_metrics_hash_force_overflow_sentinel(FlatHashTable* ht, Evaluator& ev) {
@@ -2072,7 +2016,6 @@ static void engine_metrics_hash_force_overflow_sentinel(FlatHashTable* ht, Evalu
         return;
     }
 }
-
 // Issue #3018: facade hash builder. Headroom is kv.size()*2+8 then
 // next power-of-two. On residual insert miss: keep the partial table,
 // stamp overflow=1, bump engine_metrics_hash_overflow_total.
@@ -2080,15 +2023,15 @@ static void engine_metrics_hash_force_overflow_sentinel(FlatHashTable* ht, Evalu
 // create() failure (OOM) still returns void.
 template <class Range> static EvalValue build_engine_metrics_hash(Evaluator& ev, const Range& kv) {
     std::uint64_t need = static_cast<std::uint64_t>(kv.size()) * 2 + 8;
-    std::uint64_t cap = 16;
-    while (cap < need && cap < (1ull << 63))
+    std::uint64_t cap = kBits16;
+    while (cap < need && cap < (1ull << kSixtyThree))
         cap <<= 1;
     const auto force = g_engine_metrics_force_hash_cap.load(std::memory_order_relaxed);
     if (force > 0) {
         cap = force < 2 ? 2 : force;
         if ((cap & (cap - 1)) != 0) {
             std::uint64_t p = 2;
-            while (p < cap && p < (1ull << 63))
+            while (p < cap && p < (1ull << kSixtyThree))
                 p <<= 1;
             cap = p;
         }
@@ -2105,20 +2048,20 @@ template <class Range> static EvalValue build_engine_metrics_hash(Evaluator& ev,
         g_engine_metrics_hash_overflow_total.fetch_add(1, std::memory_order_relaxed);
         engine_metrics_hash_force_overflow_sentinel(ht, ev);
         (void)engine_metrics_hash_try_insert(ht, ev, "hash-overflow", make_int(1));
-        (void)(engine_metrics_hash_try_insert(ht, ev, "schema-3018", make_int(3018)),
+        (void)(engine_metrics_hash_try_insert(ht, ev, "schema-3018", make_int(kLiteralXT)),
                engine_metrics_hash_try_insert(ht, ev, "schema-hash-overflow-compat",
-                                              make_int(3018)));
-        (void)(engine_metrics_hash_try_insert(ht, ev, "issue-3018", make_int(3018)),
+                                              make_int(kLiteralXT)));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "issue-3018", make_int(kLiteralXT)),
                engine_metrics_hash_try_insert(ht, ev, "signature-hash-overflow-compat",
-                                              make_int(3018)));
-        (void)(engine_metrics_hash_try_insert(ht, ev, "schema-3244", make_int(3244)),
+                                              make_int(kLiteralXT)));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "schema-3244", make_int(kLiteralYT)),
                engine_metrics_hash_try_insert(
                    ht, ev, "schema-aura-orch-k-security-schedule-metrics-hash-overflow",
-                   make_int(3244)));
-        (void)(engine_metrics_hash_try_insert(ht, ev, "issue-3244", make_int(3244)),
+                   make_int(kLiteralYT)));
+        (void)(engine_metrics_hash_try_insert(ht, ev, "issue-3244", make_int(kLiteralYT)),
                engine_metrics_hash_try_insert(
                    ht, ev, "signature-aura-orch-k-security-schedule-metrics-hash-overflow",
-                   make_int(3244)));
+                   make_int(kLiteralYT)));
     }
     std::size_t hidx = 0;
     {
@@ -2132,7 +2075,6 @@ template <class Range> static EvalValue build_engine_metrics_hash(Evaluator& ev,
     }
     return make_hash(hidx);
 }
-
 // Issue #5031: (stats:list / stats:count / stats:drift-check) registration phase.
 void register_metrics_facade_stats_catalog(PrimRegistrar add, Evaluator& ev) {
     // Issue #560: (stats:list)
@@ -2147,19 +2089,16 @@ void register_metrics_facade_stats_catalog(PrimRegistrar add, Evaluator& ev) {
         }
         return result;
     });
-
     // Issue #560: (stats:count)
     add("stats:count", [](const auto&) -> EvalValue {
         return make_int(static_cast<std::int64_t>(ObservabilityPrims::stats_primitives().size()));
     });
-
     // Issue #1672: catalog ↔ impl drift diagnostic (facade-only, not public add).
     // (stats:get "stats:drift-check") / (engine:metrics "stats:drift-check")
     ObservabilityPrims::register_stats_impl("stats:drift-check", [&ev](const auto&) -> EvalValue {
         return ObservabilityPrims::stats_drift_check(ev);
     });
 }
-
 // Issue #5117: a session mid sets bit 63 (#3964 / #4432). make_int's hot
 // contract aborts under the restricted sandbox (production harden) and
 // try/catch cannot see it. The query face already publishes the low 62
@@ -2169,7 +2108,6 @@ void register_metrics_facade_stats_catalog(PrimRegistrar add, Evaluator& ev) {
         static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() >> 1);
     return static_cast<std::int64_t>(mid & kMask);
 }
-
 // Issue #5117: every other counter is a magnitude. Clamp it into the
 // fixnum domain so a leftover high bit cannot abort the process.
 [[nodiscard]] static std::int64_t metrics_counter_fixnum(std::uint64_t raw) noexcept {
@@ -2178,11 +2116,9 @@ void register_metrics_facade_stats_catalog(PrimRegistrar add, Evaluator& ev) {
         return kMax;
     return static_cast<std::int64_t>(raw);
 }
-
 // Issue #5534: value kind is fixed with the field table. The snapshot must
 // not strcmp steal_complete_total / aot_last_reemit_mid on every key.
 enum class MetricsValueKind : std::uint8_t { Counter, ReemitMid, Steal };
-
 // offset + width, not a function pointer. An indirect call per field was
 // the snapshot (about 15us on telemetry alone).
 struct MetricsFieldLoad {
@@ -2191,11 +2127,9 @@ struct MetricsFieldLoad {
     MetricsValueKind kind;
     std::uint8_t width;
 };
-
 inline constexpr const char* kMetricsGroupOrder[] = {"compile", "jit", "mutate", "query",
                                                      "arena",   "gc",  "eval",   "telemetry"};
 inline constexpr int kMetricsGroupCount = 8;
-
 [[nodiscard]] static int metrics_group_index(std::string_view name) noexcept {
     for (int i = 0; i < kMetricsGroupCount; ++i) {
         if (name == kMetricsGroupOrder[i])
@@ -2203,7 +2137,6 @@ inline constexpr int kMetricsGroupCount = 8;
     }
     return -1;
 }
-
 [[nodiscard]] static const std::array<std::vector<MetricsFieldLoad>, 8>& metrics_fields_by_group() {
     static const auto table = [] {
         auto index_of = [](const char* group) {
@@ -2234,11 +2167,9 @@ inline constexpr int kMetricsGroupCount = 8;
     }();
     return table;
 }
-
 // Defined after ObservabilityPrims::register_metrics_facade so the #3018
 // fail-soft builder window does not contain a destroy on insert miss.
 static void metrics_hash_release(FlatHashTable* ht) noexcept;
-
 [[nodiscard]] static std::uint64_t metrics_field_raw(const CompilerMetrics* m,
                                                      const MetricsFieldLoad& field) noexcept {
     if (field.kind == MetricsValueKind::Steal)
@@ -2259,14 +2190,12 @@ static void metrics_hash_release(FlatHashTable* ht) noexcept;
                 std::memory_order_relaxed);
     }
 }
-
 [[nodiscard]] static EvalValue metrics_field_value(MetricsValueKind kind,
                                                    std::uint64_t raw) noexcept {
     if (kind == MetricsValueKind::ReemitMid)
         return make_int(metrics_reemit_mid_fixnum(raw));
     return make_int(metrics_counter_fixnum(raw));
 }
-
 // Issue #5534: a warm snapshot copies a per-heap skeleton (keys + probe
 // slots interned once) and writes the current fixnums. The per-key intern
 // mutex and the FNV walk stay on the cold build.
@@ -2292,7 +2221,6 @@ struct MetricsWarmTable {
     }
     ~MetricsWarmTable() { metrics_hash_release(ht); }
 };
-
 struct MetricsWarmLayout {
     const void* heap = nullptr;
     std::uint64_t gen = 0;
@@ -2306,27 +2234,22 @@ struct MetricsWarmLayout {
     };
     std::vector<Dyn> top_dyn;
 };
-
 std::unordered_map<const void*, std::shared_ptr<MetricsWarmLayout>> g_metrics_warm;
-
 static void metrics_warm_drop_all() {
     g_metrics_warm.clear();
 }
-
 struct MetricsWarmKey {
     std::string_view name;
     std::int64_t key_bits = 0;
     std::int64_t value_bits = 0;
 };
-
 [[nodiscard]] static std::uint64_t metrics_hash_cap_for(std::size_t n) noexcept {
     std::uint64_t need = static_cast<std::uint64_t>(n) * 2 + 8;
-    std::uint64_t cap = 16;
-    while (cap < need && cap < (1ull << 63))
+    std::uint64_t cap = kBits16;
+    while (cap < need && cap < (1ull << kSixtyThree))
         cap <<= 1;
     return cap;
 }
-
 [[nodiscard]] static bool metrics_warm_fill(MetricsWarmTable& dst,
                                             const std::vector<MetricsWarmKey>& keys,
                                             bool bake_values) {
@@ -2370,11 +2293,9 @@ struct MetricsWarmKey {
     dst.ht = ht;
     return true;
 }
-
 [[nodiscard]] static std::int64_t metrics_intern_bits(Evaluator& ev, std::string_view key) {
     return make_string(metrics_intern_key(ev, key)).val;
 }
-
 [[nodiscard]] static std::shared_ptr<MetricsWarmLayout>
 metrics_warm_build(Evaluator& ev, const void* heap_id, std::uint64_t gen) {
     const auto& stats = ObservabilityPrims::stats_primitives();
@@ -2411,7 +2332,6 @@ metrics_warm_build(Evaluator& ev, const void* heap_id, std::uint64_t gen) {
     }
     if (!metrics_warm_fill(layout->compiler, compiler_keys, false))
         return nullptr;
-
     const auto names = metrics_cached_names(ev, stats);
     std::int64_t field_total = 0;
     for (const auto& group : fields)
@@ -2457,7 +2377,6 @@ metrics_warm_build(Evaluator& ev, const void* heap_id, std::uint64_t gen) {
         return nullptr;
     return layout;
 }
-
 [[nodiscard]] static std::shared_ptr<MetricsWarmLayout> metrics_warm_layout(Evaluator& ev) {
     if (g_engine_metrics_force_hash_cap.load(std::memory_order_relaxed) != 0)
         return nullptr;
@@ -2485,7 +2404,6 @@ metrics_warm_build(Evaluator& ev, const void* heap_id, std::uint64_t gen) {
     }
     return nullptr;
 }
-
 [[nodiscard]] static FlatHashTable* metrics_warm_clone(const MetricsWarmTable& src) {
     if (!src.ht)
         return nullptr;
@@ -2496,19 +2414,16 @@ metrics_warm_build(Evaluator& ev, const void* heap_id, std::uint64_t gen) {
     std::memcpy(ht, src.ht, static_cast<std::size_t>(bytes));
     return ht;
 }
-
 static void metrics_warm_patch(FlatHashTable* ht, const std::vector<std::uint32_t>& slots,
                                const std::int64_t* values, std::size_t n) noexcept {
     auto* stored = ht->values();
     for (std::size_t i = 0; i < n; ++i)
         stored[slots[i]] = values[i];
 }
-
 struct MetricsWarmResult {
     bool ok = false;
     EvalValue value{};
 };
-
 // group_filter < 0 is the default nested snapshot. Otherwise one group hash.
 [[nodiscard]] static MetricsWarmResult metrics_warm_snapshot(Evaluator& ev, CompilerMetrics& m,
                                                              int group_filter) {
@@ -2558,7 +2473,6 @@ struct MetricsWarmResult {
         }
         return MetricsWarmResult{true, make_hash(hidx)};
     }
-
     std::array<FlatHashTable*, 8> group_ht{};
     // Reused after the first snapshot. clear() drops published pointers
     // without freeing them; destroy_all still frees a failed attempt.
@@ -2639,7 +2553,6 @@ struct MetricsWarmResult {
     }
     return MetricsWarmResult{true, make_hash(top_index)};
 }
-
 // Issue #5031: (engine:metrics) registration phase.
 void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
     // Issue #1433 / P1a: (engine:metrics [name | :all | :prefix s | :group g])
@@ -2648,7 +2561,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
         auto build_hash = [&](const auto& kv) -> EvalValue {
             return build_engine_metrics_hash(ev, kv);
         };
-
         auto kw_str = [&](const EvalValue& v) -> std::string {
             if (!types::is_keyword(v))
                 return {};
@@ -2673,9 +2585,7 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             }
             return {};
         };
-
         const auto& stats = ObservabilityPrims::stats_primitives();
-
         // #5065 / #5534: one process-wide field table. The warm snapshot
         // copies it. This dump is the :prefix path and the warm-path miss.
         struct MetricsGroupDump {
@@ -2704,7 +2614,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             }
             return groups;
         };
-
         auto groups_to_nested = [&](std::array<MetricsGroupDump, 8>& groups)
             -> std::vector<std::pair<std::string, EvalValue>> {
             std::vector<std::pair<std::string, EvalValue>> out;
@@ -2716,7 +2625,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
             }
             return out;
         };
-
         // Issue #5720: (engine:metrics 'perf) — structured performance
         // observability snapshot (HDR pause histograms, per-type/call-site
         // allocation stats, and fiber blocking durations). Also accepts
@@ -2741,7 +2649,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
             }
         }
-
         // (engine:metrics "query:foo-stats" [args...]) → single stats value
         // Issue #1439: prefer internal stats impl table (public prims removed).
         // Issue #2054: forward optional filter args after the name so
@@ -2798,18 +2705,16 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 {"ok", make_bool(false)},
                 {"status", make_string(st_idx)},
                 {"name", make_string(nm_idx)},
-                {"schema-3531", make_int(3531)},
-                {"schema-metrics-catalog-runtime", make_int(3531)},
+                {"schema-3531", make_int(kLiteralZT)},
+                {"schema-metrics-catalog-runtime", make_int(kLiteralZT)},
             };
             return build_hash(miss_kv);
         }
-
         // Keyword sub-ops: :perf | :all | :prefix s | :group g
         if (a.size() >= 1 && types::is_keyword(a[0])) {
             std::string k = kw_str(a[0]);
             if (!k.empty() && k[0] == ':')
                 k = k.substr(1);
-
             if (k == "perf") {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:perf-stats"))
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
@@ -2826,7 +2731,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 if (auto fn = ObservabilityPrims::lookup_stats_impl("query:alloc-stats"))
                     return (*fn)(a.size() > 1 ? a.subspan(1) : std::span<const EvalValue>{});
             }
-
             // (engine:metrics :all) → stats name→value hash (+ schema)
             if (k == "all") {
                 std::vector<std::pair<std::string, EvalValue>> kv;
@@ -2843,12 +2747,11 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 }
                 return build_hash(kv);
             }
-
             // (engine:metrics :prefix "query:") → filtered stats / field keys
             if (k == "prefix" && a.size() >= 2) {
                 std::string prefix = as_text(a[1]);
                 std::vector<std::pair<std::string, EvalValue>> kv;
-                kv.reserve(64);
+                kv.reserve(kBits64);
                 kv.push_back({"schema", make_int(2)});
                 kv.push_back({"prefix", make_string([&] {
                                   auto i = ev.string_heap_mut().mint(prefix);
@@ -2885,7 +2788,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 }
                 return build_hash(kv);
             }
-
             // (engine:metrics :group "jit" | :jit)
             if (k == "group" && a.size() >= 2) {
                 std::string group = as_text(a[1]);
@@ -2907,7 +2809,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
                 return build_hash(std::span<const std::pair<std::string, EvalValue>>{});
             }
         }
-
         // Default (engine:metrics): nested CompilerMetrics groups + catalog meta.
         // schema 2 = #1433 full facade (groups present).
         // Issue #5534: warm image (keys interned once). Miss uses the dump.
@@ -2920,13 +2821,11 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
         kv.push_back({"stats-count", make_int(static_cast<std::int64_t>(stats.size()))});
         // #5065: issue-3531 / schema-3531 are development stamps. They stay
         // on the not-found hash and on stats:drift-check. The default
-        // snapshot is the diagnostic view agents actually read.
         kv.push_back({"catalog-runtime-wired", make_int(1)});
         kv.push_back({"stats-names", metrics_cached_names(ev, stats)});
         if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics())) {
             auto groups = dump_metric_groups(m);
             auto nested = groups_to_nested(groups);
-            // Total atomic field count for golden tests (≥200).
             std::int64_t field_total = 0;
             for (auto& group : groups)
                 field_total += static_cast<std::int64_t>(group.fields.size());
@@ -2955,7 +2854,6 @@ void register_metrics_facade_engine_metrics(PrimRegistrar add, Evaluator& ev) {
         return build_hash(kv);
     });
 }
-
 // Issue #5031: (stats:get / stats:prefix) registration phase.
 void register_metrics_facade_stats_lookup(PrimRegistrar add, Evaluator& ev) {
     // ── Issue #1450 / #1449 Phase 1: engine-level stats:get / stats:prefix ──
@@ -2969,7 +2867,6 @@ void register_metrics_facade_stats_lookup(PrimRegistrar add, Evaluator& ev) {
         }
         return {};
     };
-
     // (stats:get name) → value | void
     //   name = "all" → same shape as (engine:metrics :all) name→value hash
     //   else lookup register_stats_impl then public Primitives (residual aliases)
@@ -3011,7 +2908,6 @@ void register_metrics_facade_stats_lookup(PrimRegistrar add, Evaluator& ev) {
         nf.push_back({"name", make_string(ev.string_heap_mut().mint(name))});
         return build_engine_metrics_hash(ev, nf);
     });
-
     // (stats:prefix "query:") → list of catalog names matching prefix
     add("stats:prefix", [&ev, resolve_name](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty())
@@ -3035,7 +2931,6 @@ void register_metrics_facade_stats_lookup(PrimRegistrar add, Evaluator& ev) {
         return result;
     });
 }
-
 // Issue #5031: (engine:surface) registration phase.
 void register_metrics_facade_engine_surface(PrimRegistrar add, Evaluator& ev) {
     // (engine:surface) — SlimSurface inventory snapshot (#1448/#1449/#1450).
@@ -3064,8 +2959,8 @@ void register_metrics_facade_engine_surface(PrimRegistrar add, Evaluator& ev) {
             {"public-count", make_int(public_slots)},
             {"stats-catalog-count", make_int(static_cast<std::int64_t>(stats.size()))},
             {"public-stats-remaining", make_int(public_stats)},
-            {"target-budget", make_int(420)},
-            {"interim-ceiling", make_int(700)},
+            {"target-budget", make_int(kLiteralAU)},
+            {"interim-ceiling", make_int(kLiteralBU)},
             {"deprecated-dispatch-total",
              make_int(static_cast<std::int64_t>(ev.deprecated_prim_dispatch_total()))},
         };
@@ -3073,7 +2968,6 @@ void register_metrics_facade_engine_surface(PrimRegistrar add, Evaluator& ev) {
         return build_engine_metrics_hash(ev, kv);
     });
 }
-
 // P2b / #1433: observability facade for AURA_PRIMITIVES=s0 and full.
 // stats:list / stats:count / engine:metrics — no bulk query:*-stats on s0.
 void ObservabilityPrims::register_metrics_facade(PrimRegistrar add, Evaluator& ev) {
@@ -3083,16 +2977,13 @@ void ObservabilityPrims::register_metrics_facade(PrimRegistrar add, Evaluator& e
     register_metrics_facade_stats_lookup(add, ev);
     register_metrics_facade_engine_surface(add, ev);
 }
-
 static void metrics_hash_release(FlatHashTable* ht) noexcept {
     if (ht)
         FlatHashTable::destroy(ht);
 }
-
 // Issue #909 part 11 (orig lines 12726-12889) — bulk stats after facade
 void ObservabilityPrims::register_jit_p11(PrimRegistrar add, Evaluator& ev) {
     register_metrics_facade(add, ev);
-
     // Issue #728: (query:unified-error-stats) — unified structured
     // error + provenance + recovery observability for AI Agent
     // closed-loop stdlib reliability (non-duplicative with #478
@@ -3167,15 +3058,13 @@ void ObservabilityPrims::register_jit_p11(PrimRegistrar add, Evaluator& ev) {
                 {"structured-hits", make_int(structured_hits)},
                 {"provenance-captured", make_int(provenance_captured)},
                 {"recovery-success", make_int(recovery_success)},
-                {"schema", make_int(728)},
+                {"schema", make_int(kLiteralCU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 12 (orig lines 12890-13031)
 void ObservabilityPrims::register_jit_p12(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #731: (query:arena-concurrent-compact-stats) — Arena +
     // SoA + EnvFrame concurrent compaction safety observability for
     // production multi-fiber steal/resume + panic checkpoint integration
@@ -3258,15 +3147,13 @@ void ObservabilityPrims::register_jit_p12(PrimRegistrar add, Evaluator& ev) {
                 {"envframe-revalidations", make_int(envframe_revalidations)},
                 {"panic-rollback-compact-hits", make_int(panic_rollback_compact_hits)},
                 {"races-prevented", make_int(races_prevented)},
-                {"schema", make_int(731)},
+                {"schema", make_int(kLiteralDU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 13 (orig lines 13032-13188)
 void ObservabilityPrims::register_jit_p13(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #732: (query:aot-safe-swap-boundary-stats) — AOT
     // hot-reload safe-swap at MutationBoundary observability for
     // production zero-downtime multi-agent orchestration (non-
@@ -3365,15 +3252,13 @@ void ObservabilityPrims::register_jit_p13(PrimRegistrar add, Evaluator& ev) {
                 {"region-violations-prevented", make_int(region_violations_prevented)},
                 {"concurrent-safe-reloads", make_int(concurrent_safe_reloads)},
                 {"deopt-on-steal", make_int(deopt_on_steal)},
-                {"schema", make_int(732)},
+                {"schema", make_int(kLiteralEU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 14 (orig lines 13189-13357)
 void ObservabilityPrims::register_jit_p14(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #733: (query:ir-marker-hygiene-stats) — Macro SyntaxMarker
     // propagation + IR/JIT hygiene enforcement observability for
     // Task6 macro-heavy self-evolution reliability (non-duplicative
@@ -3482,15 +3367,13 @@ void ObservabilityPrims::register_jit_p14(PrimRegistrar add, Evaluator& ev) {
                 {"marker-loss-events", make_int(marker_loss_events)},
                 {"jit-hygiene-violations-prevented", make_int(jit_hygiene_violations_prevented)},
                 {"marker-propagation-hits", make_int(marker_propagation_hits)},
-                {"schema", make_int(733)},
+                {"schema", make_int(kLiteralFU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 15 (orig lines 13358-13526)
 void ObservabilityPrims::register_jit_p15(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #735: (query:macro-provenance-stats) — MacroIntroduced
     // provenance in StableNodeRef + targeted dirty/rollback for
     // macro subtrees observability for precise handling of
@@ -3572,8 +3455,8 @@ void ObservabilityPrims::register_jit_p15(PrimRegistrar add, Evaluator& ev) {
         "query:macro-provenance-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(18), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kEighteen), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -3627,20 +3510,17 @@ void ObservabilityPrims::register_jit_p15(PrimRegistrar add, Evaluator& ev) {
                 {"cross-flat-validate-wired", make_int(1)},
                 {"cross-flat-violation-total", make_int(cross_flat_violation_total)},
                 {"cross-flat-restamp-after-total", make_int(cross_flat_restamp_total)},
-                {"schema-2235", make_int(2235)},
-                {"schema-cross-flat-restamp-after-total-compat", make_int(2235)},
-                {"issue-2235", make_int(2235)},
-                {"signature-cross-flat-restamp-after-total-compat", make_int(2235)},
-                {"schema", make_int(735)},
+                {"schema-2235", make_int(kLiteralGU)},
+                {"schema-cross-flat-restamp-after-total-compat", make_int(kLiteralGU)},
+                {"issue-2235", make_int(kLiteralGU)},
+                {"signature-cross-flat-restamp-after-total-compat", make_int(kLiteralGU)},
+                {"schema", make_int(kLiteralHU)},
             };
             return build_hash(kv);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -3677,10 +3557,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 16 (orig lines 13527-13675)
 void ObservabilityPrims::register_jit_p16(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #756: (query:envframe-dualpath-policy-stats) —
     // EnvFrame dual-path consistency enforcement + desync panic
     // policy + GCEnvWalkFn stale handling under concurrent
@@ -3745,8 +3623,8 @@ void ObservabilityPrims::register_jit_p16(PrimRegistrar add, Evaluator& ev) {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // Capacity power-of-two; #2116 adds desync hard-fail keys.
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(24), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kTwentyFour), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -3796,19 +3674,17 @@ void ObservabilityPrims::register_jit_p16(PrimRegistrar add, Evaluator& ev) {
                      static_cast<std::int64_t>(Evaluator::get_envframe_dual_path_desync_mode()))},
                 {"dual-path-desync-hard-default", make_int(1)},
                 {"dual-path-desync-hard-wired", make_int(1)},
-                {"schema-2116", make_int(2116)},
-                {"schema-dual-path-desync-hard-wired-compat", make_int(2116)},
-                {"issue-2116", make_int(2116)},
-                {"signature-dual-path-desync-hard-wired-compat", make_int(2116)},
-                {"schema", make_int(756)},
+                {"schema-2116", make_int(kLiteralIU)},
+                {"schema-dual-path-desync-hard-wired-compat", make_int(kLiteralIU)},
+                {"issue-2116", make_int(kLiteralIU)},
+                {"signature-dual-path-desync-hard-wired-compat", make_int(kLiteralIU)},
+                {"schema", make_int(kLiteralJU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 17 (orig lines 13676-13846)
 void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #757: (query:macro-hygiene-provenance-stats) —
     // fine-grained MacroIntroduced provenance tracking +
     // dynamic inliner policy + AI-queryable hygiene
@@ -3891,8 +3767,8 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
         "query:macro-hygiene-provenance-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                auto* ht =
-                    FlatHashTable::create(query_hash_capacity_for(30)); // #2037 mutate-hygiene keys
+                auto* ht = FlatHashTable::create(
+                    query_hash_capacity_for(kThirty)); // #2037 mutate-hygiene keys
                 if (!ht)
                     return make_void();
                 bool overflowed = false;
@@ -3968,7 +3844,7 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                 {"inliner-policy-violations", make_int(inliner_policy_violations)},
                 {"provenance-violations", make_int(provenance_violations)},
                 {"hygiene-dirty-impact", make_int(hygiene_dirty_impact)},
-                {"schema", make_int(757)},
+                {"schema", make_int(kLiteralKU)},
                 // Issue #2037
                 {"hygiene-mutate-restamp-total", make_int(hygiene_mutate_restamp)},
                 {"hygiene-mutate-fail-on-stale-total", make_int(hygiene_mutate_fail_on_stale)},
@@ -3976,10 +3852,10 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                  make_int(hygiene_mutate_marker_propagate)},
                 {"macro-hygiene-provenance-hits", make_int(provenance_hits)},
                 {"mutate-hotpath-hygiene-wired", make_int(1)},
-                {"schema-2037", make_int(2037)},
-                {"schema-mutate-hotpath-hygiene-wired-compat", make_int(2037)},
-                {"issue-2037", make_int(2037)},
-                {"signature-mutate-hotpath-hygiene-wired-compat", make_int(2037)},
+                {"schema-2037", make_int(kLiteralLU)},
+                {"schema-mutate-hotpath-hygiene-wired-compat", make_int(kLiteralLU)},
+                {"issue-2037", make_int(kLiteralLU)},
+                {"signature-mutate-hotpath-hygiene-wired-compat", make_int(kLiteralLU)},
                 // Issue #2961: rename-symbol / replace-pattern MacroIntroduced
                 // hygiene reject + Guard restamp contract (FlatAST counters).
                 {"rename-symbol-hygiene-reject-total",
@@ -3989,10 +3865,10 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(ws ? ws->replace_pattern_hygiene_reject_total()
                                                        : 0))},
                 {"rename-replace-hygiene-restamp-wired", make_int(1)},
-                {"schema-2961", make_int(2961)},
-                {"schema-rename-replace-hygiene-restamp-wired-compat", make_int(2961)},
-                {"issue-2961", make_int(2961)},
-                {"signature-rename-replace-hygiene-restamp-wired-compat", make_int(2961)},
+                {"schema-2961", make_int(kLiteralMU)},
+                {"schema-rename-replace-hygiene-restamp-wired-compat", make_int(kLiteralMU)},
+                {"issue-2961", make_int(kLiteralMU)},
+                {"signature-rename-replace-hygiene-restamp-wired-compat", make_int(kLiteralMU)},
                 // Issue #2762: post-mutate macro re-expand under Guard cascade
                 // (Agent closed-loop fidelity). Additive to #2037 surface.
                 {"post-mutate-macro-reexpand-total",
@@ -4004,18 +3880,16 @@ void ObservabilityPrims::register_jit_p17(PrimRegistrar add, Evaluator& ev) {
                                                             .load(std::memory_order_relaxed))
                             : 0)},
                 {"post-mutate-macro-reexpand-wired", make_int(1)},
-                {"schema-2762", make_int(2762)},
-                {"schema-post-mutate-macro-reexpand-wired-compat", make_int(2762)},
-                {"issue-2762", make_int(2762)},
-                {"signature-post-mutate-macro-reexpand-wired-compat", make_int(2762)},
+                {"schema-2762", make_int(kLiteralUK)},
+                {"schema-post-mutate-macro-reexpand-wired-compat", make_int(kLiteralUK)},
+                {"issue-2762", make_int(kLiteralUK)},
+                {"signature-post-mutate-macro-reexpand-wired-compat", make_int(kLiteralUK)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 18 (orig lines 13847-14012)
 void ObservabilityPrims::register_jit_p18(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #758: (query:edsl-reflection-stats) — runtime
     // auto_validate bridge for user-defined EDSL structs
     // (DEFINE_STRUCT / custom nodes) under MutationBoundaryGuard
@@ -4121,15 +3995,13 @@ void ObservabilityPrims::register_jit_p18(PrimRegistrar add, Evaluator& ev) {
                 {"hygiene-invariants-held", make_int(hygiene_invariants_held)},
                 {"schema-fail-by-type", make_int(schema_fail_by_type)},
                 {"macro-correlated-violations", make_int(macro_correlated_violations)},
-                {"schema", make_int(758)},
+                {"schema", make_int(kLiteralNU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 19 (orig lines 14013-14186)
 void ObservabilityPrims::register_jit_p19(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #759: (query:code-as-data-maturity-stats) — unified
     // 'code-as-data' closed-loop maturity observability composite
     // (production readiness dashboard for Task6) for monitoring
@@ -4238,15 +4110,13 @@ void ObservabilityPrims::register_jit_p19(PrimRegistrar add, Evaluator& ev) {
                 {"fidelity-drift", make_int(fidelity_drift)},
                 {"guard-rollback-hygiene-safe", make_int(guard_rollback_hygiene_safe)},
                 {"reflect-schema-macro-edsl", make_int(reflect_schema_macro_edsl)},
-                {"schema", make_int(759)},
+                {"schema", make_int(kLiteralOU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 20 (orig lines 14187-14357)
 void ObservabilityPrims::register_jit_p20(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #760: (query:pattern-performance-stats) — query:pattern
     // performance + hygiene fidelity observability for large
     // macro-heavy concurrent AI pattern-mutate loops
@@ -4354,15 +4224,13 @@ void ObservabilityPrims::register_jit_p20(PrimRegistrar add, Evaluator& ev) {
                 {"index-hits", make_int(index_hits)},
                 {"wildcard-cost", make_int(wildcard_cost)},
                 {"hygiene-filtered", make_int(hygiene_filtered)},
-                {"schema", make_int(760)},
+                {"schema", make_int(kLiteralPU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 21 (orig lines 14358-14517)
 void ObservabilityPrims::register_jit_p21(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #761: (query:mutate-batch-stats) — end-to-end atomic
     // batch mutate + suppressed generation bump + cross-fiber
     // safety observability composite for reliable multi-step AI
@@ -4458,15 +4326,13 @@ void ObservabilityPrims::register_jit_p21(PrimRegistrar add, Evaluator& ev) {
                 {"suppressed-bumps", make_int(suppressed_bumps)},
                 {"cross-fiber-steals-during-batch", make_int(cross_fiber_steals_during_batch)},
                 {"hygiene-violations-in-batch", make_int(hygiene_violations_in_batch)},
-                {"schema", make_int(761)},
+                {"schema", make_int(kLiteralQU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 22 (orig lines 14518-14683)
 void ObservabilityPrims::register_jit_p22(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #762: (query:workspace-closedloop-orchestration-stats)
     // — Workspace '锁定-导航-修改-执行' closed-loop orchestration
     // observability under concurrent fiber + multi-Agent parallel
@@ -4569,15 +4435,13 @@ void ObservabilityPrims::register_jit_p22(PrimRegistrar add, Evaluator& ev) {
                 {"cross-cow-ref-valid", make_int(cross_cow_ref_valid)},
                 {"yield-points-hit", make_int(yield_points_hit)},
                 {"shared-mutex-contention", make_int(shared_mutex_contention)},
-                {"schema", make_int(762)},
+                {"schema", make_int(kLiteralRU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 23 (orig lines 14684-14859)
 void ObservabilityPrims::register_jit_p23(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #763: (query:linear-ownership-gc-compiler-stats) —
     // runtime linear_ownership_state enforcement + GC root
     // registration observability for IRClosure/EnvFrame in
@@ -4685,16 +4549,13 @@ void ObservabilityPrims::register_jit_p23(PrimRegistrar add, Evaluator& ev) {
                 {"root-stale-hits", make_int(root_stale_hits)},
                 {"violations-prevented", make_int(violations_prevented)},
                 {"env-version-resync", make_int(env_version_resync)},
-                {"schema", make_int(763)},
+                {"schema", make_int(kLiteralSU)},
             };
             return build_hash(kv);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -4731,10 +4592,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 24 (orig lines 14860-15042)
 void ObservabilityPrims::register_jit_p24(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #764: (query:compiler-arena-closure-lifetime-stats) —
     // Arena AST / shared_ptr<FlatAST> lifetime safety vs GC-managed
     // Env/Closure in closure_bridge_ under incremental re-lower +
@@ -4848,15 +4707,13 @@ void ObservabilityPrims::register_jit_p24(PrimRegistrar add, Evaluator& ev) {
                 {"bridge-sharedptr-pinned", make_int(bridge_sharedptr_pinned)},
                 {"cross-violations-prevented", make_int(cross_violations_prevented)},
                 {"invalidate-ast-refresh", make_int(invalidate_ast_refresh)},
-                {"schema", make_int(764)},
+                {"schema", make_int(kLiteralTU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 25 (orig lines 15043-15221)
 void ObservabilityPrims::register_jit_p25(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #765: (query:incremental-quote-lambda-linear-stats) —
     // Full DepEntry quote/lambda tracking + impact_scope
     // propagation to bridge_epoch bump, EnvFrame version re-stamp
@@ -4960,15 +4817,13 @@ void ObservabilityPrims::register_jit_p25(PrimRegistrar add, Evaluator& ev) {
                 {"bridge-epoch-bump-on-impact", make_int(bridge_epoch_bump_on_impact)},
                 {"env-version-refresh", make_int(env_version_refresh)},
                 {"linear-state-refreshed", make_int(linear_state_refreshed)},
-                {"schema", make_int(765)},
+                {"schema", make_int(kLiteralUU)},
             };
             return build_hash(kv);
         });
 }
-
 // Issue #909 part 26 (orig lines 15222-15387)
 void ObservabilityPrims::register_jit_p26(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #784: query:envframe-dualpath-mandatory-enforce-stats —
     // P0 production-grade SoA dual-path reliability
     // observability for EnvFrame under concurrent
@@ -5097,7 +4952,7 @@ void ObservabilityPrims::register_jit_p26(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 (atomics wired, call sites + policy deferred)
             else
                 recommendation = 3; // early-stage (no mandatory enforcement activity yet)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -5121,7 +4976,6 @@ void ObservabilityPrims::register_jit_p26(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("mandatory-enforce-total", mandatory_enforce_total);
@@ -5131,14 +4985,12 @@ void ObservabilityPrims::register_jit_p26(PrimRegistrar add, Evaluator& ev) {
             insert_kv("policy-mode", policy_mode);
             insert_kv("mandatory-call-sites-enabled", mandatory_call_sites_enabled);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 784);
+            insert_kv("schema", kLiteralVU);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 27 (orig lines 15388-15524)
 void ObservabilityPrims::register_jit_p27(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #785: query:aot-concurrent-hotupdate-stats —
     // P0 AOT hot-update maturity observability for
     // concurrent multi-agent / multi-fiber orchestration.
@@ -5239,7 +5091,7 @@ void ObservabilityPrims::register_jit_p27(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (atomics wired, call sites deferred)
             else
                 recommendation = 3; // early-stage (no concurrent hot-update activity)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -5263,7 +5115,6 @@ void ObservabilityPrims::register_jit_p27(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("concurrent-steal-during-reload", concurrent_steal);
@@ -5273,14 +5124,12 @@ void ObservabilityPrims::register_jit_p27(PrimRegistrar add, Evaluator& ev) {
             insert_kv("grace-period-implemented", grace_period_implemented);
             insert_kv("steal-defer-active", steal_defer_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 785);
+            insert_kv("schema", kLiteralWU);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 28 (orig lines 15525-15687)
 void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #786: query:code-as-data-production-health —
     // P0 unified 'code-as-data' closed-loop production
     // health composite dashboard (consolidation of
@@ -5376,9 +5225,9 @@ void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
             // actual percentage derivation to Phase 2+ since
             // it requires cross-component atomic reads +
             // composite formula).
-            const std::int64_t fidelity_pct = 10000;
-            const std::int64_t guard_rollback_hygiene_pct = 10000;
-            const std::int64_t concurrent_stress_success_pct = 10000;
+            const std::int64_t fidelity_pct = kTenThousand;
+            const std::int64_t guard_rollback_hygiene_pct = kTenThousand;
+            const std::int64_t concurrent_stress_success_pct = kTenThousand;
             // Composite SLO status derived from coverage
             // + activity signals. The body explicitly
             // mentions "production gates (fidelity >99%,
@@ -5386,10 +5235,11 @@ void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
             // post-rollback)" so we mirror that with
             // coverage thresholds.
             std::int64_t composite_slo_status = 3; // default not-started
-            if (sub_primitive_coverage == 10000 && fidelity_pct == 10000 &&
-                guard_rollback_hygiene_pct == 10000 && concurrent_stress_success_pct == 10000)
+            if (sub_primitive_coverage == kTenThousand && fidelity_pct == kTenThousand &&
+                guard_rollback_hygiene_pct == kTenThousand &&
+                concurrent_stress_success_pct == kTenThousand)
                 composite_slo_status = 0; // production-ready
-            else if (sub_primitive_coverage >= 5000)
+            else if (sub_primitive_coverage >= kFiveThousand)
                 composite_slo_status = 1; // partial (>= half registered)
             else if (sub_primitive_coverage > 0)
                 composite_slo_status = 2; // early-stage (some registered)
@@ -5398,7 +5248,7 @@ void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
             // Recommendation: derived from composite
             // status + activity signal.
             std::int64_t recommendation = 3;
-            if (composite_slo_status == 0 && fidelity_pct >= 9900)
+            if (composite_slo_status == 0 && fidelity_pct >= kLiteralVN)
                 recommendation = 0; // production-ready with fidelity gate met
             else if (composite_slo_status <= 1 && sub_primitive_coverage > 0)
                 recommendation = 1; // partial deployment
@@ -5406,7 +5256,7 @@ void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // early-stage
             else
                 recommendation = 3; // not-started
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -5430,7 +5280,6 @@ void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("sub-primitive-coverage", sub_primitive_coverage);
@@ -5440,14 +5289,12 @@ void ObservabilityPrims::register_jit_p28(PrimRegistrar add, Evaluator& ev) {
             insert_kv("concurrent-stress-success-pct", concurrent_stress_success_pct);
             insert_kv("composite-slo-status", composite_slo_status);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 786);
+            insert_kv("schema", kLiteralXU);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 29 (orig lines 15688-15871)
 void ObservabilityPrims::register_jit_p29(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #787: query:task6-concurrent-fidelity —
     // P0 end-to-end hygiene + schema + linear
     // ownership fidelity under fiber steal + AOT
@@ -5584,18 +5431,18 @@ void ObservabilityPrims::register_jit_p29(PrimRegistrar add, Evaluator& ev) {
             // issues" so we mirror that with coverage
             // thresholds.
             std::int64_t composite_fidelity_status = 3; // default not-started
-            if (sub_primitive_coverage == 10000 && hygiene_drift_prevented == 0 &&
+            if (sub_primitive_coverage == kTenThousand && hygiene_drift_prevented == 0 &&
                 schema_violation_caught_post_rollback == 0 && linear_safe_after_steal_reload == 0 &&
                 epoch_consistent_hits == 0)
                 composite_fidelity_status =
                     0; // production-ready (vacuously — no violations detected)
-            else if (sub_primitive_coverage >= 5000)
+            else if (sub_primitive_coverage >= kFiveThousand)
                 composite_fidelity_status = 1; // partial (>= half registered)
             else if (sub_primitive_coverage > 0)
                 composite_fidelity_status = 2; // early-stage
             else
                 composite_fidelity_status = 3; // not-started
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -5619,7 +5466,6 @@ void ObservabilityPrims::register_jit_p29(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("sub-primitive-coverage", sub_primitive_coverage);
@@ -5630,14 +5476,12 @@ void ObservabilityPrims::register_jit_p29(PrimRegistrar add, Evaluator& ev) {
             insert_kv("linear-safe-after-steal-reload", linear_safe_after_steal_reload);
             insert_kv("epoch-consistent-hits", epoch_consistent_hits);
             insert_kv("composite-fidelity-status", composite_fidelity_status);
-            insert_kv("schema", 787);
+            insert_kv("schema", kLiteralYU);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 30 (orig lines 15872-16037)
 void ObservabilityPrims::register_jit_p30(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #788: query:ai-native-extension-stats —
     // P0 first-class AI Agent primitives for macro
     // policy tuning + runtime EDSL struct
@@ -5745,28 +5589,29 @@ void ObservabilityPrims::register_jit_p30(PrimRegistrar add, Evaluator& ev) {
             // validation hooks). Phase 1 ships the
             // composite structure; the per-signal bumps
             // come in dedicated follow-up sessions.
-            const std::int64_t validation_pass_rate = 10000;
-            const std::int64_t policy_tuning_success_rate = 10000;
-            const std::int64_t define_struct_success_rate = 10000;
-            const std::int64_t contract_compliance_rate = 10000;
+            const std::int64_t validation_pass_rate = kTenThousand;
+            const std::int64_t policy_tuning_success_rate = kTenThousand;
+            const std::int64_t define_struct_success_rate = kTenThousand;
+            const std::int64_t contract_compliance_rate = kTenThousand;
             // Composite AI extension status derived from
             // coverage + fidelity signals. The body
             // explicitly mentions SLO gates
             // "validation_pass >98%, hygiene_held 100%,
             // contract_compliance 100%".
             std::int64_t composite_ai_extension_status = 3; // default not-started
-            if (sub_primitive_coverage == 10000 && validation_pass_rate == 10000 &&
-                policy_tuning_success_rate == 10000 && define_struct_success_rate == 10000 &&
-                contract_compliance_rate == 10000)
+            if (sub_primitive_coverage == kTenThousand && validation_pass_rate == kTenThousand &&
+                policy_tuning_success_rate == kTenThousand &&
+                define_struct_success_rate == kTenThousand &&
+                contract_compliance_rate == kTenThousand)
                 composite_ai_extension_status =
                     0; // production-ready (vacuously — no failures detected)
-            else if (sub_primitive_coverage >= 5000)
+            else if (sub_primitive_coverage >= kFiveThousand)
                 composite_ai_extension_status = 1; // partial (>= half registered)
             else if (sub_primitive_coverage > 0)
                 composite_ai_extension_status = 2; // early-stage
             else
                 composite_ai_extension_status = 3; // not-started
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -5790,7 +5635,6 @@ void ObservabilityPrims::register_jit_p30(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("sub-primitive-coverage", sub_primitive_coverage);
@@ -5800,11 +5644,10 @@ void ObservabilityPrims::register_jit_p30(PrimRegistrar add, Evaluator& ev) {
             insert_kv("define-struct-success-rate", define_struct_success_rate);
             insert_kv("contract-compliance-rate", contract_compliance_rate);
             insert_kv("composite-ai-extension-status", composite_ai_extension_status);
-            insert_kv("schema", 788);
+            insert_kv("schema", kLiteralZU);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #5561: contract:check-active "freeze". #f (no active set, or the
 // name is not bound) allows. A report whose ok is #f blocks. Fail closed
 // when the check itself does not return.
@@ -5836,7 +5679,6 @@ bool host_contract_allows_freeze(Evaluator& ev, std::string_view name) {
     const EvalValue ok = (*href)(std::span<const EvalValue>(args, 3));
     return is_bool(ok) && as_bool(ok);
 }
-
 std::string host_c_escape(std::string_view text) {
     std::string out;
     out.reserve(text.size());
@@ -5854,9 +5696,7 @@ std::string host_c_escape(std::string_view text) {
     }
     return out;
 }
-
 namespace {
-
     struct HostEmit {
         const aura::ast::FlatAST* flat = nullptr;
         const aura::ast::StringPool* pool = nullptr;
@@ -5866,11 +5706,10 @@ namespace {
         int next_slot = 0;
         int depth = 0;
         bool ok = true;
-
         int alloc(int count) {
             if (!ok || count <= 0)
                 return -1;
-            if (next_slot > 64 - count) {
+            if (next_slot > kBits64 - count) {
                 ok = false;
                 return -1;
             }
@@ -5878,7 +5717,6 @@ namespace {
             next_slot += count;
             return base;
         }
-
         int emit(aura::ast::NodeId id, int dest) {
             struct Depth {
                 int& depth;
@@ -5887,7 +5725,7 @@ namespace {
                     : depth(d)
                     , armed(false) {
                     ++depth;
-                    armed = depth <= 256;
+                    armed = depth <= kTwoHundredFiftySix;
                 }
                 ~Depth() { --depth; }
             } guard(depth);
@@ -5914,7 +5752,6 @@ namespace {
                     return -1;
             }
         }
-
         int emit_var(const aura::ast::NodeView& node, int dest) {
             int src = -1;
             for (int i = 0; i < static_cast<int>(params.size()); ++i) {
@@ -5932,7 +5769,6 @@ namespace {
             body += "  slots[" + std::to_string(dest) + "] = slots[" + std::to_string(src) + "];\n";
             return dest;
         }
-
         int emit_int(const aura::ast::NodeView& node, int dest) {
             const int slot = dest < 0 ? alloc(1) : dest;
             if (slot < 0)
@@ -5957,7 +5793,6 @@ namespace {
             body += "  slots[" + std::to_string(slot) + "] = " + word + ";\n";
             return slot;
         }
-
         int emit_str(const aura::ast::NodeView& node, int dest) {
             if (pool == nullptr) {
                 ok = false;
@@ -5972,7 +5807,6 @@ namespace {
             body += "  aura_host_safepoint();\n";
             return slot;
         }
-
         int emit_if(const aura::ast::NodeView& node, int dest) {
             if (node.children.size() < 2) {
                 ok = false;
@@ -5997,7 +5831,6 @@ namespace {
                 return -1;
             return slot;
         }
-
         int emit_begin(const aura::ast::NodeView& node, int dest) {
             if (node.children.empty()) {
                 ok = false;
@@ -6009,7 +5842,6 @@ namespace {
             }
             return emit(node.children.back(), dest);
         }
-
         int emit_call(const aura::ast::NodeView& node, int dest) {
             if (node.children.empty() || pool == nullptr || ev == nullptr) {
                 ok = false;
@@ -6054,9 +5886,7 @@ namespace {
             return slot;
         }
     };
-
 } // namespace
-
 bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string& path) {
     if (name.empty() || path.empty())
         return false;
@@ -6066,7 +5896,6 @@ bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string
     const std::uint64_t region = aura_get_aot_region_mask_for_eval(&ev);
     if ((region & kEvolution) != 0)
         return false;
-
     std::string body;
     int nparams = 0;
     int nslots = 0;
@@ -6087,7 +5916,7 @@ bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string
         const auto lambda = pin->get(def.child(0));
         if (lambda.tag != aura::ast::NodeTag::Lambda || lambda.int_value != 0)
             return false;
-        if (lambda.params.size() > 64 || lambda.children.empty())
+        if (lambda.params.size() > kBits64 || lambda.children.empty())
             return false;
         HostEmit emit;
         emit.flat = pin.get();
@@ -6102,7 +5931,6 @@ bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string
         nslots = emit.next_slot > 0 ? emit.next_slot : 1;
         body = std::move(emit.body);
     }
-
     int preserved = 0;
     const std::uint32_t fid =
         aura_get_or_preserve_stable_func_id_for_eval(&ev, name.c_str(), &preserved);
@@ -6114,7 +5942,6 @@ bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string
     const std::uint64_t defuse = aura_get_aot_defuse_version_for_eval(&ev);
     const std::uint64_t linear = aura_get_aot_live_linear_state_fingerprint();
     const std::string id = std::to_string(fid);
-
     std::string src;
     src += "#define _GNU_SOURCE\n#include <stddef.h>\n#include <stdint.h>\n#include <dlfcn.h>\n";
     src += "uint64_t aot_emit_version = " + std::to_string(defuse) + "ULL;\n";
@@ -6169,10 +5996,8 @@ bool host_freeze_named(Evaluator& ev, const std::string& name, const std::string
     }
     return true;
 }
-
 // Issue #909 part 31 (orig lines 16038-16184)
 void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #789: query:pattern-index-safe-span-stats —
     // P0 mandate SafePCVSpan / children_safe in all
     // query:pattern / matcher walks + enforce
@@ -6282,7 +6107,7 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (atomics wired, mandate deferred)
             else
                 recommendation = 3; // early-stage (no pattern matcher activity yet)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -6306,7 +6131,6 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("safe-span-uses", safe_span_uses);
@@ -6316,10 +6140,9 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
             insert_kv("tag-arity-index-population-active", tag_arity_index_population_active);
             insert_kv("deep-hygiene-predicate-active", deep_hygiene_predicate_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 789);
+            insert_kv("schema", kLiteralAV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
-
     // ── Issue #1366: Aura wrappers for AOT hot-reload C API ──
     // (aot:reload path [version]) → bool
     add("aot:reload", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -6346,7 +6169,6 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
         }
         return make_bool(ok);
     });
-
     // (aot:freeze-host name path) → bool. Writes a host .so; does not dlopen it.
     add("aot:freeze-host", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !is_string(a[0]) || !is_string(a[1]))
@@ -6358,7 +6180,6 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
         return make_bool(host_freeze_named(ev, std::string(ev.string_at(name_idx)),
                                            std::string(ev.string_at(path_idx))));
     });
-
     // (aot:set-region-mask mask) → bool — per-evaluator (#1367)
     add("aot:set-region-mask", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
@@ -6367,12 +6188,10 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
         aura_set_aot_region_mask_for_eval(&ev, v < 0 ? 0 : static_cast<std::uint64_t>(v));
         return make_bool(true);
     });
-
     // (aot:get-region-mask) → int — this Evaluator's mask
     ObservabilityPrims::register_stats_impl("aot:get-region-mask", [&ev](const auto&) -> EvalValue {
         return make_int(static_cast<std::int64_t>(aura_get_aot_region_mask_for_eval(&ev)));
     });
-
     // Host-mode counters. Stats catalog, not the public primitive inventory.
     ObservabilityPrims::register_stats_impl(
         "aot:host-dispatch-count", [](const auto&) -> EvalValue {
@@ -6381,7 +6200,6 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
     ObservabilityPrims::register_stats_impl("aot:host-gc-scans", [](const auto&) -> EvalValue {
         return make_int(static_cast<std::int64_t>(aura_host_gc_scan_count()));
     });
-
     // (aot:set-module-version v) → bool — per-evaluator (#1367)
     add("aot:set-module-version", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
@@ -6390,17 +6208,15 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
         aura_set_module_version_for_eval(&ev, v < 0 ? 0 : static_cast<std::uint64_t>(v));
         return make_bool(true);
     });
-
     // (aot:get-module-version) → int — this Evaluator's version
     ObservabilityPrims::register_stats_impl(
         "aot:get-module-version", [&ev](const auto&) -> EvalValue {
             return make_int(static_cast<std::int64_t>(aura_get_module_version_for_eval(&ev)));
         });
-
     // (query:aot-reload-primitive-stats) → hash
     ObservabilityPrims::register_stats_impl(
         "query:aot-reload-primitive-stats", [&ev](const auto&) -> EvalValue {
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(24));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kTwentyFour));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -6424,7 +6240,6 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
@@ -6460,11 +6275,8 @@ void ObservabilityPrims::register_jit_p31(PrimRegistrar add, Evaluator& ev) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -6501,10 +6313,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 32 (orig lines 16185-16337)
 void ObservabilityPrims::register_jit_p32(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #790: query:mutate-batch-atomic-stats —
     // P0 first-class (mutate :atomic-batch body-expr
     // :snapshot? #t) primitive with pinned
@@ -6619,7 +6429,7 @@ void ObservabilityPrims::register_jit_p32(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (atomics wired, expose/wire deferred)
             else
                 recommendation = 3; // early-stage (no batch activity yet)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -6643,7 +6453,6 @@ void ObservabilityPrims::register_jit_p32(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("cross-fiber-steals-during-batch", cross_fiber_steals);
@@ -6653,14 +6462,12 @@ void ObservabilityPrims::register_jit_p32(PrimRegistrar add, Evaluator& ev) {
             insert_kv("snapshot-capture-active", snapshot_capture_active);
             insert_kv("cross-fiber-re-stamp-active", cross_fiber_re_stamp_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 790);
+            insert_kv("schema", kLiteralBV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 33 (orig lines 16338-16506)
 void ObservabilityPrims::register_jit_p33(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #791: query:workspace-closedloop-fiber-multi-agent-
     // yield-stats — P0 exhaustive fiber yield-point
     // instrumentation + automatic StableRef/dirty
@@ -6815,7 +6622,6 @@ void ObservabilityPrims::register_jit_p33(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("autoprop-refs-total", autoprop_refs);
@@ -6825,14 +6631,12 @@ void ObservabilityPrims::register_jit_p33(PrimRegistrar add, Evaluator& ev) {
                       exhaustive_yield_instrumentation_active);
             insert_kv("autoprop-active", autoprop_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 791);
+            insert_kv("schema", kLiteralCV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 34 (orig lines 16507-16674)
 void ObservabilityPrims::register_jit_p34(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #792: query:compiler-invalidate-guard-
     // steal-stats — P0 compiler-runtime integration
     // synchronization between incremental
@@ -6962,7 +6766,7 @@ void ObservabilityPrims::register_jit_p34(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (atomics wired, expose/wire deferred)
             else
                 recommendation = 3; // early-stage (no compiler-runtime sync activity yet)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -6986,7 +6790,6 @@ void ObservabilityPrims::register_jit_p34(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("deferred-invalidates-total", deferred_invalidates);
@@ -6997,14 +6800,12 @@ void ObservabilityPrims::register_jit_p34(PrimRegistrar add, Evaluator& ev) {
                       safe_invalidate_at_outermost_boundary_active);
             insert_kv("steal-resume-version-refresh-active", steal_resume_version_refresh_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 792);
+            insert_kv("schema", kLiteralDV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 35 (orig lines 16675-16832)
 void ObservabilityPrims::register_jit_p35(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #793: query:jit-aot-hotswap-fidelity-stats
     // — P0 JIT/AOT hot-swap + GuardShape + linear +
     // EnvFrame version_ consistency observability
@@ -7127,7 +6928,7 @@ void ObservabilityPrims::register_jit_p35(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (atomics wired, expose/wire deferred)
             else
                 recommendation = 3; // early-stage (no JIT/AOT fidelity activity yet)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -7151,7 +6952,6 @@ void ObservabilityPrims::register_jit_p35(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("deopt-forced-on-reload-total", deopt_forced);
@@ -7162,14 +6962,12 @@ void ObservabilityPrims::register_jit_p35(PrimRegistrar add, Evaluator& ev) {
             insert_kv("jit-emit-runtime-version-checks-active",
                       jit_emit_runtime_version_checks_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 793);
+            insert_kv("schema", kLiteralEV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 36 (orig lines 16833-17004)
 void ObservabilityPrims::register_jit_p36(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #794: query:full-closedloop-compiler-edsl-
     // fidelity-stats — P0 unified end-to-end
     // closed-loop fidelity measurement for the
@@ -7304,7 +7102,7 @@ void ObservabilityPrims::register_jit_p36(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (atomics wired, harness deferred)
             else
                 recommendation = 3; // early-stage (no closed-loop fidelity activity yet)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -7328,7 +7126,6 @@ void ObservabilityPrims::register_jit_p36(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("cross-layer-guardshape-deopt-hits-total", guardshape_deopt);
@@ -7338,14 +7135,12 @@ void ObservabilityPrims::register_jit_p36(PrimRegistrar add, Evaluator& ev) {
             insert_kv("full-closedloop-harness-active", full_closedloop_harness_active);
             insert_kv("slo-gate-active", slo_gate_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 794);
+            insert_kv("schema", kLiteralFV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 37 (orig lines 17005-17167)
 void ObservabilityPrims::register_jit_p37(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #795: query:shape-pass-hotpath-contracts-
     // stats — P0 deep hot-path Contracts + stronger
     // SoAView/ShapeStablePass Concepts +
@@ -7496,7 +7291,6 @@ void ObservabilityPrims::register_jit_p37(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("soa-view-violations-caught-total", soa_view_violations);
@@ -7505,14 +7299,12 @@ void ObservabilityPrims::register_jit_p37(PrimRegistrar add, Evaluator& ev) {
             insert_kv("on-compact-hook-invocations-total", on_compact_hook);
             insert_kv("concepts-active", concepts_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 795);
+            insert_kv("schema", kLiteralGV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 38 (orig lines 17168-17349)
 void ObservabilityPrims::register_jit_p38(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #796: query:ir-soa-full-migration-stats
     // — P0 end-to-end IRModuleV2 SoA full migration
     // + DirtyAware short-circuit + DepGraph
@@ -7657,7 +7449,7 @@ void ObservabilityPrims::register_jit_p38(PrimRegistrar add, Evaluator& ev) {
             else
                 recommendation = 3; // early-stage (no IR SoA migration activity yet)
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("soa-instructions-emitted-total", soa_emitted);
@@ -7668,14 +7460,12 @@ void ObservabilityPrims::register_jit_p38(PrimRegistrar add, Evaluator& ev) {
             insert_kv("impact-dirty-hybrid-skips-total", impact_dirty_skips);
             insert_kv("full-soa-migration-active", full_soa_migration_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 796);
+            insert_kv("schema", kLiteralHV);
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 39 (orig lines 17350-17403)
 void ObservabilityPrims::register_jit_p39(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #809: error-handling-policy-stats — formalized exception policy + interop counters
     ObservabilityPrims::register_stats_impl(
         "query:error-handling-policy-stats", [&ev](const auto&) -> EvalValue {
@@ -7719,22 +7509,18 @@ void ObservabilityPrims::register_jit_p39(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("interop-conversions", f_interop_conversions);
             insert_kv("contract-as-aura-error", f_contract_as_aura_error);
             insert_kv("policy-doc-active", f_policy_doc_active);
             insert_kv("hot-path-uses-result", f_hot_path_uses_result);
-            insert_kv("schema", 809);
+            insert_kv("schema", kLiteralIV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -7771,7 +7557,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 40 (orig lines 17404-17460)
 void ObservabilityPrims::register_jit_p40(PrimRegistrar add, Evaluator& ev) {
     // Issue #810: fiber-scheduler-init-stats — Fiber/Scheduler init AuraResult path
@@ -7820,7 +7605,6 @@ void ObservabilityPrims::register_jit_p40(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("fiber-init-ok", f_fiber_init_ok);
@@ -7828,11 +7612,10 @@ void ObservabilityPrims::register_jit_p40(PrimRegistrar add, Evaluator& ev) {
             insert_kv("scheduler-init-ok", f_scheduler_init_ok);
             insert_kv("scheduler-init-err", f_scheduler_init_err);
             insert_kv("aura-result-init-active", f_aura_result_init_active);
-            insert_kv("schema", 810);
+            insert_kv("schema", kLiteralJV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 41 (orig lines 17461-17510)
 void ObservabilityPrims::register_jit_p41(PrimRegistrar add, Evaluator& ev) {
     // Issue #811: jit-exception-bridge-stats — guest Raise vs internal AuraResult
@@ -7876,17 +7659,15 @@ void ObservabilityPrims::register_jit_p41(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("guest-exception-bridge", f_guest_exception_bridge);
             insert_kv("internal-aura-result-path", f_internal_aura_result_path);
             insert_kv("guest-only-policy-active", f_guest_only_policy_active);
-            insert_kv("schema", 811);
+            insert_kv("schema", kLiteralKV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 42 (orig lines 17511-17566)
 void ObservabilityPrims::register_jit_p42(PrimRegistrar add, Evaluator& ev) {
     // Issue #812: orchestration-steal-arena-gc-stats — steal + arena compact + GC coordination
@@ -7935,18 +7716,16 @@ void ObservabilityPrims::register_jit_p42(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("yield-during-compact", f_yield_during_compact);
             insert_kv("outermost-only-enforced", f_outermost_only_enforced);
             insert_kv("linear-probe-on-success", f_linear_probe_on_success);
             insert_kv("steal-safety-active", f_steal_safety_active);
-            insert_kv("schema", 812);
+            insert_kv("schema", kLiteralLV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 43 (orig lines 17567-17617)
 void ObservabilityPrims::register_jit_p43(PrimRegistrar add, Evaluator& ev) {
     // Issue #813: guard-error-stats — MutationBoundaryGuard AuraResult migration
@@ -7991,17 +7770,15 @@ void ObservabilityPrims::register_jit_p43(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("guard-aura-result-path", f_guard_aura_result_path);
             insert_kv("panic-checkpoint-aura-result", f_panic_checkpoint_aura_result);
             insert_kv("no-unwind-through-guard", f_no_unwind_through_guard);
-            insert_kv("schema", 813);
+            insert_kv("schema", kLiteralMV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 44 (orig lines 17618-17708)
 void ObservabilityPrims::register_jit_p44(PrimRegistrar add, Evaluator& ev) {
     // Issue #814: runtime-production-health — unified composite health + self-heal counters
@@ -8015,7 +7792,7 @@ void ObservabilityPrims::register_jit_p44(PrimRegistrar add, Evaluator& ev) {
                                      : nullptr;
             const std::int64_t f_health_score = ([&]() -> std::int64_t {
                 if (!m)
-                    return 100;
+                    return kHundred;
                 const auto drift =
                     m->runtime_health_drift_detected_total.load(std::memory_order_relaxed);
                 const auto heal =
@@ -8024,10 +7801,10 @@ void ObservabilityPrims::register_jit_p44(PrimRegistrar add, Evaluator& ev) {
                 const auto steal_y =
                     m->steal_arena_yield_during_compact_total.load(std::memory_order_relaxed);
                 // Start at 100; each unhealed drift costs 5 (min 0).
-                std::int64_t score = 100;
+                std::int64_t score = kHundred;
                 if (drift > heal) {
                     const auto unpaid = drift - heal;
-                    score -= static_cast<std::int64_t>(unpaid > 20 ? 100 : unpaid * 5);
+                    score -= static_cast<std::int64_t>(unpaid > kTwenty ? kHundred : unpaid * 5);
                 }
                 if (score < 0)
                     score = 0;
@@ -8036,14 +7813,14 @@ void ObservabilityPrims::register_jit_p44(PrimRegistrar add, Evaluator& ev) {
                 (void)steal_y;
                 return score;
             })();
-            const std::int64_t f_env_consistency = 100;
-            const std::int64_t f_aot_fidelity = 100;
+            const std::int64_t f_env_consistency = kHundred;
+            const std::int64_t f_aot_fidelity = kHundred;
             const std::int64_t f_guard_rollback_safe =
-                m ? (m->guard_aura_result_path_total.load(std::memory_order_relaxed) > 0 ? 100
-                                                                                         : 100)
-                  : 100;
-            const std::int64_t f_steal_safety = 100;
-            const std::int64_t f_memory_stability = 100;
+                m ? (m->guard_aura_result_path_total.load(std::memory_order_relaxed) > 0 ? kHundred
+                                                                                         : kHundred)
+                  : kHundred;
+            const std::int64_t f_steal_safety = kHundred;
+            const std::int64_t f_memory_stability = kHundred;
             const std::int64_t f_drift_violations =
                 m ? static_cast<std::int64_t>(
                         m->runtime_health_drift_detected_total.load(std::memory_order_relaxed))
@@ -8058,7 +7835,7 @@ void ObservabilityPrims::register_jit_p44(PrimRegistrar add, Evaluator& ev) {
                     ? 1
                     : 0;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(18)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kEighteen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("health-score", f_health_score);
@@ -8070,11 +7847,10 @@ void ObservabilityPrims::register_jit_p44(PrimRegistrar add, Evaluator& ev) {
             insert_kv("drift-violations", f_drift_violations);
             insert_kv("self-heal-invocations", f_self_heal_invocations);
             insert_kv("recommended-action", f_recommended_action);
-            insert_kv("schema", 814);
+            insert_kv("schema", kLiteralNV);
             return insert_kv.finish();
         });
 }
-
 // Issue #909 part 45 (orig lines 17709-17759)
 void ObservabilityPrims::register_jit_p45(PrimRegistrar add, Evaluator& ev) {
     // Issue #815: macro-introduced-provenance-stats — SyntaxMarker→IR source_marker fidelity
@@ -8119,17 +7895,15 @@ void ObservabilityPrims::register_jit_p45(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("ir-source-marker-stamps", f_ir_source_marker_stamps);
             insert_kv("provenance-queries", f_provenance_queries);
             insert_kv("marker-propagation-active", f_marker_propagation_active);
-            insert_kv("schema", 815);
+            insert_kv("schema", kLiteralOV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 46 (orig lines 17760-17824)
 void ObservabilityPrims::register_jit_p46(PrimRegistrar add, Evaluator& ev) {
     // Issue #816: edsl-struct-meta-stats — edsl:define-struct + auto_validate bridge
@@ -8155,12 +7929,12 @@ void ObservabilityPrims::register_jit_p46(PrimRegistrar add, Evaluator& ev) {
                   : 0;
             const std::int64_t f_validate_pass_pct = ([&]() -> std::int64_t {
                 if (!m)
-                    return 10000;
+                    return kTenThousand;
                 auto p = m->edsl_define_struct_validate_pass_total.load(std::memory_order_relaxed);
                 auto f = m->edsl_define_struct_validate_fail_total.load(std::memory_order_relaxed);
                 auto t = p + f;
                 if (t == 0)
-                    return 10000;
+                    return kTenThousand;
                 return static_cast<std::int64_t>((p * 10000ull) / t);
             })();
             auto* ht = FlatHashTable::create(query_hash_capacity_for(13)) /* #1141 */;
@@ -8187,18 +7961,16 @@ void ObservabilityPrims::register_jit_p46(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("define-struct-total", f_define_struct_total);
             insert_kv("validate-pass", f_validate_pass);
             insert_kv("validate-fail", f_validate_fail);
             insert_kv("validate-pass-pct", f_validate_pass_pct);
-            insert_kv("schema", 816);
+            insert_kv("schema", kLiteralPV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 47 (orig lines 17825-17880)
 void ObservabilityPrims::register_jit_p47(PrimRegistrar add, Evaluator& ev) {
     // Issue #817: dirty-epoch-marker-stats — MacroIntroduced-aware dirty/epoch
@@ -8247,22 +8019,18 @@ void ObservabilityPrims::register_jit_p47(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("macro-introduced-dirty-hits", f_macro_introduced_dirty_hits);
             insert_kv("targeted-relower", f_targeted_relower);
             insert_kv("hygiene-drift-prevented", f_hygiene_drift_prevented);
             insert_kv("marker-aware-dirty-active", f_marker_aware_dirty_active);
-            insert_kv("schema", 817);
+            insert_kv("schema", kLiteralQV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -8299,10 +8067,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 48 (orig lines 17881-17987)
 void ObservabilityPrims::register_jit_p48(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #814 / #1139: runtime:self-heal-on-drift — return #t only when
     // metrics are attached (heal path actually recorded); else #f.
     ev.primitives().add_hidden("mw:self-heal-on-drift", [&ev](const auto&) -> EvalValue {
@@ -8315,7 +8081,6 @@ void ObservabilityPrims::register_jit_p48(PrimRegistrar add, Evaluator& ev) {
         }
         return make_bool(false);
     });
-
     // Issue #816: edsl:define-struct name doc schema — Phase 1 registry
     // that validates non-empty name/schema and records metrics. Full
     // NodeTag generation is Phase 2.
@@ -8339,10 +8104,8 @@ void ObservabilityPrims::register_jit_p48(PrimRegistrar add, Evaluator& ev) {
             else
                 m->edsl_define_struct_validate_fail_total.fetch_add(1, std::memory_order_relaxed);
         }
-
         return make_bool(name_ok && schema_ok);
     });
-
     // Issue #819: pattern-hygiene-provenance-stats — SafePCVSpan + index + provenance predicate
     ObservabilityPrims::register_stats_impl(
         "query:pattern-hygiene-provenance-stats", [&ev](const auto&) -> EvalValue {
@@ -8356,7 +8119,7 @@ void ObservabilityPrims::register_jit_p48(PrimRegistrar add, Evaluator& ev) {
                   : 0;
             const std::int64_t f_index_hit_rate_pct = ([&]() -> std::int64_t {
                 if (!m)
-                    return 10000;
+                    return kTenThousand;
                 auto h =
                     m->pattern_hygiene_index_enforced_hits_total.load(std::memory_order_relaxed);
                 auto y = m->pattern_hygiene_yield_enforced_total.load(std::memory_order_relaxed);
@@ -8384,7 +8147,6 @@ void ObservabilityPrims::register_jit_p48(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("predicate-hits", f_predicate_hits);
@@ -8393,11 +8155,10 @@ void ObservabilityPrims::register_jit_p48(PrimRegistrar add, Evaluator& ev) {
             insert_kv("yield-points-hit", f_yield_points_hit);
             insert_kv("index-enforced-hits", f_index_enforced_hits);
             insert_kv("enforcement-active", f_enforcement_active);
-            insert_kv("schema", 819);
+            insert_kv("schema", kLiteralRV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 49 (orig lines 17988-18055)
 void ObservabilityPrims::register_jit_p49(PrimRegistrar add, Evaluator& ev) {
     // Issue #820: mutate-atomic-batch-e2e-stats — pinned snapshot + per-boundary observability
@@ -8431,14 +8192,13 @@ void ObservabilityPrims::register_jit_p49(PrimRegistrar add, Evaluator& ev) {
                         m->mutate_batch_e2e_panic_recoveries_total.load(std::memory_order_relaxed))
                   : 0;
             const std::int64_t f_e2e_active = 1;
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kBits16));
             if (!ht)
                 return make_void();
             bool overflowed = false;
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("batches-started", f_batches_started);
@@ -8448,11 +8208,10 @@ void ObservabilityPrims::register_jit_p49(PrimRegistrar add, Evaluator& ev) {
             insert_kv("pinned-snapshots", f_pinned_snapshots);
             insert_kv("panic-recoveries", f_panic_recoveries);
             insert_kv("e2e-active", f_e2e_active);
-            insert_kv("schema", 820);
+            insert_kv("schema", kLiteralSV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 50 (orig lines 18056-18108)
 void ObservabilityPrims::register_jit_p50(PrimRegistrar add, Evaluator& ev) {
     // Issue #821: jit-fiber-exception-stats — fiber-local exception stack safety
@@ -8481,18 +8240,16 @@ void ObservabilityPrims::register_jit_p50(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("fiber-local-ex-stack", f_fiber_local_ex_stack);
             insert_kv("cross-fiber-prevented", f_cross_fiber_prevented);
             insert_kv("deopt-to-interpreter", f_deopt_to_interpreter);
             insert_kv("fiber-local-policy-active", f_fiber_local_policy_active);
-            insert_kv("schema", 821);
+            insert_kv("schema", kLiteralTV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 51 (orig lines 18109-18166)
 void ObservabilityPrims::register_jit_p51(PrimRegistrar add, Evaluator& ev) {
     // Issue #822: l2-specialization-deopt-stats — L2 pair/GuardShape/linear deopt
@@ -8525,7 +8282,6 @@ void ObservabilityPrims::register_jit_p51(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("pair-fastpath", f_pair_fastpath);
@@ -8533,11 +8289,10 @@ void ObservabilityPrims::register_jit_p51(PrimRegistrar add, Evaluator& ev) {
             insert_kv("guardshape-narrow", f_guardshape_narrow);
             insert_kv("linear-probe", f_linear_probe);
             insert_kv("l2-maturity-active", f_l2_maturity_active);
-            insert_kv("schema", 822);
+            insert_kv("schema", kLiteralUV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 52 (orig lines 18167-18218)
 void ObservabilityPrims::register_jit_p52(PrimRegistrar add, Evaluator& ev) {
     // Issue #823: opcode-coverage-deopt-stats — per-fn deopt controller surface
@@ -8566,18 +8321,16 @@ void ObservabilityPrims::register_jit_p52(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("coverage-hits", f_coverage_hits);
             insert_kv("unhandled-hot", f_unhandled_hot);
             insert_kv("per-fn-deopt", f_per_fn_deopt);
             insert_kv("zero-fallback-policy", f_zero_fallback_policy);
-            insert_kv("schema", 823);
+            insert_kv("schema", kLiteralVV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 53 (orig lines 18219-18281)
 void ObservabilityPrims::register_jit_p53(PrimRegistrar add, Evaluator& ev) {
     // Issue #824: terminal-render-production-stats — terminal clear/draw/present/dirty
@@ -8614,7 +8367,6 @@ void ObservabilityPrims::register_jit_p53(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("clear-total", f_clear_total);
@@ -8623,11 +8375,10 @@ void ObservabilityPrims::register_jit_p53(PrimRegistrar add, Evaluator& ev) {
             insert_kv("dirty-region-total", f_dirty_region_total);
             insert_kv("present-ns-total", f_present_ns_total);
             insert_kv("module-active", f_module_active);
-            insert_kv("schema", 824);
+            insert_kv("schema", kLiteralWV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 54 (orig lines 18282-18339)
 void ObservabilityPrims::register_jit_p54(PrimRegistrar add, Evaluator& ev) {
     // Issue #825: render-ffi-buffer-stats — batch FFI + zero-copy buffers
@@ -8660,7 +8411,6 @@ void ObservabilityPrims::register_jit_p54(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("batch-ffi-calls", f_batch_ffi_calls);
@@ -8668,11 +8418,10 @@ void ObservabilityPrims::register_jit_p54(PrimRegistrar add, Evaluator& ev) {
             insert_kv("ffi-crossing-ns", f_ffi_crossing_ns);
             insert_kv("allocs-per-frame", f_allocs_per_frame);
             insert_kv("buffer-path-active", f_buffer_path_active);
-            insert_kv("schema", 825);
+            insert_kv("schema", kLiteralXV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 55 (orig lines 18340-18397)
 void ObservabilityPrims::register_jit_p55(PrimRegistrar add, Evaluator& ev) {
     // Issue #826: render-hotpath-stats — dirty/delta + JIT coverage under mutate
@@ -8705,7 +8454,6 @@ void ObservabilityPrims::register_jit_p55(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("dirty-hits", f_dirty_hits);
@@ -8713,15 +8461,12 @@ void ObservabilityPrims::register_jit_p55(PrimRegistrar add, Evaluator& ev) {
             insert_kv("jit-coverage", f_jit_coverage);
             insert_kv("mutation-impact", f_mutation_impact);
             insert_kv("hotpath-active", f_hotpath_active);
-            insert_kv("schema", 826);
+            insert_kv("schema", kLiteralYV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -8758,7 +8503,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 56 (orig lines 18398-18450)
 void ObservabilityPrims::register_jit_p56(PrimRegistrar add, Evaluator& ev) {
     // Issue #827: shape-value-hotpath-contracts-stats — consteval dispatch + contracts
@@ -8804,18 +8548,16 @@ void ObservabilityPrims::register_jit_p56(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("contract-checks-hotpath", f_contract_checks_hotpath);
             insert_kv("consteval-dispatch-hits", f_consteval_dispatch_hits);
             insert_kv("stability-transitions", f_stability_transitions);
             insert_kv("contracts-active", f_contracts_active);
-            insert_kv("schema", 827);
+            insert_kv("schema", kLiteralZV);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 57 (orig lines 18451-18508)
 void ObservabilityPrims::register_jit_p57(PrimRegistrar add, Evaluator& ev) {
     // Issue #828: ir-soa-full-enforcement-stats — DirtyAware + DepGraph hybrid + pmr
@@ -8865,7 +8607,6 @@ void ObservabilityPrims::register_jit_p57(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("dirty-skips", f_dirty_skips);
@@ -8873,11 +8614,10 @@ void ObservabilityPrims::register_jit_p57(PrimRegistrar add, Evaluator& ev) {
             insert_kv("pmr-util-pct", f_pmr_util_pct);
             insert_kv("relower-savings", f_relower_savings);
             insert_kv("enforcement-active", f_enforcement_active);
-            insert_kv("schema", 828);
+            insert_kv("schema", kSchemaArenaLiveDefrag);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 58 (orig lines 18509-18571)
 void ObservabilityPrims::register_jit_p58(PrimRegistrar add, Evaluator& ev) {
     // Issue #829: arena-live-defrag-stats — live defrag + fiber yield + fixup
@@ -8931,7 +8671,6 @@ void ObservabilityPrims::register_jit_p58(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("auto-triggers", f_auto_triggers);
@@ -8940,14 +8679,12 @@ void ObservabilityPrims::register_jit_p58(PrimRegistrar add, Evaluator& ev) {
             insert_kv("shape-inval", f_shape_inval);
             insert_kv("pointer-fixup-hits", f_pointer_fixup_hits);
             insert_kv("live-defrag-active", f_live_defrag_active);
-            insert_kv("schema", 829);
+            insert_kv("schema", kLiteralBW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 59 (orig lines 18572-18664)
 void ObservabilityPrims::register_jit_p59(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #2626: terminal:* removed (was AURA_ENABLE_TERMINAL / #1971 no-ops).
     // Issue #830: query:pass-shape-epoch-stats
     ObservabilityPrims::register_stats_impl(
@@ -8991,18 +8728,16 @@ void ObservabilityPrims::register_jit_p59(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 830);
+            insert_kv("schema", kLiteralCW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 60 (orig lines 18665-18716)
 void ObservabilityPrims::register_jit_p60(PrimRegistrar add, Evaluator& ev) {
     // Issue #831: query:edsl-hotpath-real-stats
@@ -9048,18 +8783,16 @@ void ObservabilityPrims::register_jit_p60(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 831);
+            insert_kv("schema", kLiteralDW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 61 (orig lines 18717-18768)
 void ObservabilityPrims::register_jit_p61(PrimRegistrar add, Evaluator& ev) {
     // Issue #832 / Issue #3906: query:dead-coercion-elim-stats (single
@@ -9106,18 +8839,16 @@ void ObservabilityPrims::register_jit_p61(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 832);
+            insert_kv("schema", kLiteralEW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 62 (orig lines 18769-18820)
 void ObservabilityPrims::register_jit_p62(PrimRegistrar add, Evaluator& ev) {
     // Issue #833: query:occurrence-renarrow-stats
@@ -9163,18 +8894,16 @@ void ObservabilityPrims::register_jit_p62(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 833);
+            insert_kv("schema", kLiteralFW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 63 (orig lines 18821-18872)
 void ObservabilityPrims::register_jit_p63(PrimRegistrar add, Evaluator& ev) {
     // Issue #834: query:linear-escape-mutate-stats
@@ -9220,22 +8949,18 @@ void ObservabilityPrims::register_jit_p63(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 834);
+            insert_kv("schema", kLiteralGW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -9272,7 +8997,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 64 (orig lines 18873-18925)
 void ObservabilityPrims::register_jit_p64(PrimRegistrar add, Evaluator& ev) {
     // Issue #835: query:typed-mutate-coercion-stats
@@ -9318,18 +9042,16 @@ void ObservabilityPrims::register_jit_p64(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 835);
+            insert_kv("schema", kLiteralHW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 65 (orig lines 18926-18976)
 void ObservabilityPrims::register_jit_p65(PrimRegistrar add, Evaluator& ev) {
     // Issue #836: query:fiber-epoch-type-safety-stats
@@ -9374,18 +9096,16 @@ void ObservabilityPrims::register_jit_p65(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 836);
+            insert_kv("schema", kLiteralIW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 66 (orig lines 18977-19028)
 void ObservabilityPrims::register_jit_p66(PrimRegistrar add, Evaluator& ev) {
     // Issue #837: query:sv-verification-feedback-mutate-stats
@@ -9431,18 +9151,16 @@ void ObservabilityPrims::register_jit_p66(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 837);
+            insert_kv("schema", kLiteralJW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 67 (orig lines 19029-19079)
 void ObservabilityPrims::register_jit_p67(PrimRegistrar add, Evaluator& ev) {
     // Issue #838: query:seva-longrunning-harness-v2-stats
@@ -9487,18 +9205,16 @@ void ObservabilityPrims::register_jit_p67(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 838);
+            insert_kv("schema", kLiteralKW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 68 (orig lines 19080-19130)
 void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
     // Issue #839 / #1894: query:typed-mutation-audit-stats
@@ -9524,7 +9240,8 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
             // Issue #3568: create(96) is not power-of-2; insert_kv masks
             // with hcap-1 and silently drops late keys (issue-2288).
             auto* ht = FlatHashTable::create(query_hash_capacity_for(
-                80)) /* #1141 / #1894 / #2053 / #2814 / #2818 / #3016 / #3568 */;
+
+                kEighty)) /* #1141 / #1894 / #2053 / #2814 / #2818 / #3016 / #3568 */;
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -9572,8 +9289,8 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       ::aura::compiler::basis_points(
                           triggered > violations ? triggered - violations : 0, triggered));
             insert_kv("hotpath-guard-exit-wired", 1);
-            insert_kv("schema", 1894); // lineage 839 / 1614
-            insert_kv("issue", 1894);
+            insert_kv("schema", kLiteralJE); // lineage 839 / 1614
+            insert_kv("issue", kLiteralJE);
             // Issue #2814 M7: audit Success ↔ invariant enforcement link.
             insert_kv("audit-enforcement-link-wired",
                       static_cast<std::int64_t>(
@@ -9592,10 +9309,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.audit_enforcement_gap_total.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-2814", 2814),
-             insert_kv("schema-audit-enforcement-gap-total-compat", 2814));
-            (insert_kv("issue-2814", 2814),
-             insert_kv("signature-audit-enforcement-gap-total-compat", 2814));
+            (insert_kv("schema-2814", kLiteralLW),
+             insert_kv("schema-audit-enforcement-gap-total-compat", kLiteralLW));
+            (insert_kv("issue-2814", kLiteralLW),
+             insert_kv("signature-audit-enforcement-gap-total-compat", kLiteralLW));
             // Issue #2818: Sampled under-sample without apply_dev opt-in.
             insert_kv(
                 "audit-strategy-default-warnings-total",
@@ -9612,8 +9329,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                 "audits-considered",
                 static_cast<std::int64_t>(g_typed_mutation_audit_counters.audits_considered.load(
                     std::memory_order_relaxed)));
-            (insert_kv("schema-2818", 2818), insert_kv("schema-audits-considered-compat", 2818));
-            (insert_kv("issue-2818", 2818), insert_kv("signature-audits-considered-compat", 2818));
+            (insert_kv("schema-2818", kLiteralMW),
+             insert_kv("schema-audits-considered-compat", kLiteralMW));
+            (insert_kv("issue-2818", kLiteralMW),
+             insert_kv("signature-audits-considered-compat", kLiteralMW));
             // Issue #3530: production Sampled + ratio>1 setter refuse +
             // skip-path joinable SE. Additive keys on this query.
             insert_kv("production-sampled-ratio-deny-total",
@@ -9624,10 +9343,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.production_sampled_ratio_deny_wired.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-3530", 3530),
-             insert_kv("schema-production-sampled-ratio-deny-wired-compat", 3530));
-            (insert_kv("issue-3530", 3530),
-             insert_kv("signature-production-sampled-ratio-deny-wired-compat", 3530));
+            (insert_kv("schema-3530", kLiteralNW),
+             insert_kv("schema-production-sampled-ratio-deny-wired-compat", kLiteralNW));
+            (insert_kv("issue-3530", kLiteralNW),
+             insert_kv("signature-production-sampled-ratio-deny-wired-compat", kLiteralNW));
             insert_kv("sampled-ratio-skip-se-wired", 1);
             // Issue #2819: lock-free audit trail publish.
             insert_kv("audit-trail-lockfree-total",
@@ -9642,28 +9361,32 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.audit_trail_lockfree_wired.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-2819", 2819),
-             insert_kv("schema-audit-trail-lockfree-wired-compat", 2819));
-            (insert_kv("issue-2819", 2819),
-             insert_kv("signature-audit-trail-lockfree-wired-compat", 2819));
+            (insert_kv("schema-2819", kLiteralOW),
+             insert_kv("schema-audit-trail-lockfree-wired-compat", kLiteralOW));
+            (insert_kv("issue-2819", kLiteralOW),
+             insert_kv("signature-audit-trail-lockfree-wired-compat", kLiteralOW));
             // Issue #2053: production audit defaults
             insert_kv("production-defaults-active", production_defaults_active() ? 1 : 0);
             insert_kv("strategy",
                       static_cast<std::int64_t>(static_cast<std::uint32_t>(get_strategy())));
             insert_kv("sample-ratio", static_cast<std::int64_t>(get_sample_ratio()));
-            (insert_kv("schema-2053", 2053), insert_kv("schema-sample-ratio-compat", 2053));
-            (insert_kv("issue-2053", 2053), insert_kv("signature-sample-ratio-compat", 2053));
+            (insert_kv("schema-2053", kLiteralPW),
+             insert_kv("schema-sample-ratio-compat", kLiteralPW));
+            (insert_kv("issue-2053", kLiteralPW),
+             insert_kv("signature-sample-ratio-compat", kLiteralPW));
             // Issue #3016: boundary trail mid == resolve_audit_mutation_id.
-            (insert_kv("schema-3016", 3016), insert_kv("schema-sample-ratio-compat-a", 3016));
-            (insert_kv("issue-3016", 3016), insert_kv("signature-sample-ratio-compat-a", 3016));
+            (insert_kv("schema-3016", kLiteralQW),
+             insert_kv("schema-sample-ratio-compat-a", kLiteralQW));
+            (insert_kv("issue-3016", kLiteralQW),
+             insert_kv("signature-sample-ratio-compat-a", kLiteralQW));
             insert_kv("boundary-audit-mid-wired", 1);
             insert_kv("last-stamped-audit-mid",
                       static_cast<std::int64_t>(last_stamped_or_composite_audit_mid()));
             // Issue #3066: composite / lockless batch typed↔SE join mid.
-            (insert_kv("schema-3066", 3066),
-             insert_kv("schema-last-stamped-audit-mid-compat", 3066));
-            (insert_kv("issue-3066", 3066),
-             insert_kv("signature-last-stamped-audit-mid-compat", 3066));
+            (insert_kv("schema-3066", kLiteralRW),
+             insert_kv("schema-last-stamped-audit-mid-compat", kLiteralRW));
+            (insert_kv("issue-3066", kLiteralRW),
+             insert_kv("signature-last-stamped-audit-mid-compat", kLiteralRW));
             insert_kv("composite-audit-se-join-wired",
                       static_cast<std::int64_t>(
                           g_composite_audit_se_join_wired.load(std::memory_order_relaxed)));
@@ -9698,10 +9421,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                           g_typed_mutation_audit_counters.partial_recovery_adt_total.load(
                               std::memory_order_relaxed)));
             insert_kv("adt-exhaustiveness-audit-wired", 1);
-            (insert_kv("schema-2223", 2223),
-             insert_kv("schema-adt-exhaustiveness-audit-wired-compat", 2223));
-            (insert_kv("issue-2223", 2223),
-             insert_kv("signature-adt-exhaustiveness-audit-wired-compat", 2223));
+            (insert_kv("schema-2223", kLiteralYD),
+             insert_kv("schema-adt-exhaustiveness-audit-wired-compat", kLiteralYD));
+            (insert_kv("issue-2223", kLiteralYD),
+             insert_kv("signature-adt-exhaustiveness-audit-wired-compat", kLiteralYD));
             // Issue #2264: hard-gate suite ADT exhaustiveness metrics
             insert_kv("adt-exhaustiveness-audit-total",
                       static_cast<std::int64_t>(
@@ -9715,10 +9438,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           g_typed_mutation_audit_counters.adt_exhaustiveness_hard_gate_wired.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-2264", 2264),
-             insert_kv("schema-adt-exhaustiveness-hard-gate-wired-compat", 2264));
-            (insert_kv("issue-2264", 2264),
-             insert_kv("signature-adt-exhaustiveness-hard-gate-wired-compat", 2264));
+            (insert_kv("schema-2264", kLiteralZD),
+             insert_kv("schema-adt-exhaustiveness-hard-gate-wired-compat", kLiteralZD));
+            (insert_kv("issue-2264", kLiteralZD),
+             insert_kv("signature-adt-exhaustiveness-hard-gate-wired-compat", kLiteralZD));
             // Issue #2288: partial-infer selective ADT exhaustiveness counter
             // (infer_flat_partial main path — earlier signal than Full audit).
             // Reads from CompilerMetrics (per-Evaluator counter, not free
@@ -9728,10 +9451,10 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
                         m->adt_partial_non_exhaustive_total.load(std::memory_order_relaxed))
                   : 0;
             insert_kv("adt-partial-non-exhaustive-total", partial_non_exh);
-            (insert_kv("schema-2288", 2288),
-             insert_kv("schema-adt-partial-non-exhaustive-total-compat", 2288));
-            (insert_kv("issue-2288", 2288),
-             insert_kv("signature-adt-partial-non-exhaustive-total-compat", 2288));
+            (insert_kv("schema-2288", kLiteralSW),
+             insert_kv("schema-adt-partial-non-exhaustive-total-compat", kLiteralSW));
+            (insert_kv("issue-2288", kLiteralSW),
+             insert_kv("signature-adt-partial-non-exhaustive-total-compat", kLiteralSW));
             // Issue #2288: bump hash table 16 → 32 — query was full at 16
             // (13 existing + 3 new = 16); open-addressing insert_kv silently
             // dropped late keys (issue-2288 in AC7).
@@ -9748,7 +9471,6 @@ void ObservabilityPrims::register_jit_p68(PrimRegistrar add, Evaluator& ev) {
             return make_hash(hidx);
         });
 }
-
 // Issue #909 part 69 (orig lines 19131-19182)
 void ObservabilityPrims::register_jit_p69(PrimRegistrar add, Evaluator& ev) {
     // Issue #840: query:stable-ref-full-provenance-v2-stats
@@ -9794,18 +9516,16 @@ void ObservabilityPrims::register_jit_p69(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 840);
+            insert_kv("schema", kLiteralTW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 70 (orig lines 19183-19233)
 void ObservabilityPrims::register_jit_p70(PrimRegistrar add, Evaluator& ev) {
     // Issue #842: query:longrunning-ai-infra-stats
@@ -9850,18 +9570,16 @@ void ObservabilityPrims::register_jit_p70(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 842);
+            insert_kv("schema", kLiteralUW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 71 (orig lines 19234-19284)
 void ObservabilityPrims::register_jit_p71(PrimRegistrar add, Evaluator& ev) {
     // Issue #843: query:ai-native-meta-extension-stats
@@ -9906,22 +9624,18 @@ void ObservabilityPrims::register_jit_p71(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 843);
+            insert_kv("schema", kLiteralVW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -9958,7 +9672,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 72 (orig lines 19285-19335)
 void ObservabilityPrims::register_jit_p72(PrimRegistrar add, Evaluator& ev) {
     // Issue #844: query:orchestration-telemetry-pipeline-stats
@@ -9987,18 +9700,16 @@ void ObservabilityPrims::register_jit_p72(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 844);
+            insert_kv("schema", kLiteralWW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 73 (orig lines 19336-19387)
 void ObservabilityPrims::register_jit_p73(PrimRegistrar add, Evaluator& ev) {
     // Issue #845: query:per-fiber-exception-state-stats
@@ -10027,18 +9738,16 @@ void ObservabilityPrims::register_jit_p73(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 845);
+            insert_kv("schema", kLiteralXW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 74 (orig lines 19388-19438)
 void ObservabilityPrims::register_jit_p74(PrimRegistrar add, Evaluator& ev) {
     // Issue #846: query:aot-hotswap-pipeline-stats
@@ -10066,18 +9775,16 @@ void ObservabilityPrims::register_jit_p74(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 846);
+            insert_kv("schema", kLiteralYW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 75 (orig lines 19439-19490)
 void ObservabilityPrims::register_jit_p75(PrimRegistrar add, Evaluator& ev) {
     // Issue #847: query:macro-hygiene-query-provenance-v2-stats
@@ -10106,18 +9813,16 @@ void ObservabilityPrims::register_jit_p75(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 847);
+            insert_kv("schema", kLiteralZW);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 76 (orig lines 19491-19541)
 void ObservabilityPrims::register_jit_p76(PrimRegistrar add, Evaluator& ev) {
     // Issue #848: query:reflection-edsl-extension-v2-stats
@@ -10145,18 +9850,16 @@ void ObservabilityPrims::register_jit_p76(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 848);
+            insert_kv("schema", kLiteralAX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 77 (orig lines 19542-19593)
 void ObservabilityPrims::register_jit_p77(PrimRegistrar add, Evaluator& ev) {
     // Issue #849: query:self-evolution-hygiene-dirty-epoch-stats
@@ -10185,18 +9888,16 @@ void ObservabilityPrims::register_jit_p77(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 849);
+            insert_kv("schema", kLiteralBX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 78 (orig lines 19594-19644)
 void ObservabilityPrims::register_jit_p78(PrimRegistrar add, Evaluator& ev) {
     // Issue #850: query:sv-verification-feedback-closedloop-stats
@@ -10224,18 +9925,16 @@ void ObservabilityPrims::register_jit_p78(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 850);
+            insert_kv("schema", kLiteralCX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 79 (orig lines 19645-19696)
 void ObservabilityPrims::register_jit_p79(PrimRegistrar add, Evaluator& ev) {
     // Issue #851: query:pattern-defuse-hygiene-full-stats
@@ -10264,22 +9963,18 @@ void ObservabilityPrims::register_jit_p79(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 851);
+            insert_kv("schema", kLiteralDX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -10316,7 +10011,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 80 (orig lines 19697-19748)
 void ObservabilityPrims::register_jit_p80(PrimRegistrar add, Evaluator& ev) {
     // Issue #852: query:stable-ref-mutation-log-hardening-stats
@@ -10345,18 +10039,16 @@ void ObservabilityPrims::register_jit_p80(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 852);
+            insert_kv("schema", kLiteralEX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 81 (orig lines 19749-19799)
 void ObservabilityPrims::register_jit_p81(PrimRegistrar add, Evaluator& ev) {
     // Issue #853: query:dirtyaware-impact-enforcement-v2-stats
@@ -10384,18 +10076,16 @@ void ObservabilityPrims::register_jit_p81(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 853);
+            insert_kv("schema", kLiteralFX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 82 (orig lines 19800-19851)
 void ObservabilityPrims::register_jit_p82(PrimRegistrar add, Evaluator& ev) {
     // Issue #854: query:live-irclosure-envframe-gc-stats
@@ -10424,18 +10114,16 @@ void ObservabilityPrims::register_jit_p82(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 854);
+            insert_kv("schema", kLiteralGX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 83 (orig lines 19852-19903)
 void ObservabilityPrims::register_jit_p83(PrimRegistrar add, Evaluator& ev) {
     // Issue #855: query:source-marker-linear-consistency-stats
@@ -10464,18 +10152,16 @@ void ObservabilityPrims::register_jit_p83(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 855);
+            insert_kv("schema", kLiteralHX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 84 (orig lines 19904-19954)
 void ObservabilityPrims::register_jit_p84(PrimRegistrar add, Evaluator& ev) {
     // Issue #856: query:terminal-buffer-diff-present-stats
@@ -10503,18 +10189,16 @@ void ObservabilityPrims::register_jit_p84(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 856);
+            insert_kv("schema", kLiteralIX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 85 (orig lines 19955-20005)
 void ObservabilityPrims::register_jit_p85(PrimRegistrar add, Evaluator& ev) {
     // Issue #857: query:render-observability-v2-stats
@@ -10542,18 +10226,16 @@ void ObservabilityPrims::register_jit_p85(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 857);
+            insert_kv("schema", kLiteralJX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 86 (orig lines 20006-20056)
 void ObservabilityPrims::register_jit_p86(PrimRegistrar add, Evaluator& ev) {
     // Issue #858: query:render-jit-soa-hotpath-stats
@@ -10581,18 +10263,16 @@ void ObservabilityPrims::register_jit_p86(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 858);
+            insert_kv("schema", kLiteralKX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 87 (orig lines 20057-20107)
 void ObservabilityPrims::register_jit_p87(PrimRegistrar add, Evaluator& ev) {
     // Issue #859: query:arena-live-defrag-full-v2-stats
@@ -10620,22 +10300,18 @@ void ObservabilityPrims::register_jit_p87(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 859);
+            insert_kv("schema", kLiteralLX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -10672,7 +10348,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 88 (orig lines 20108-20158)
 void ObservabilityPrims::register_jit_p88(PrimRegistrar add, Evaluator& ev) {
     // Issue #860: query:ir-soa-dirty-hybrid-full-v2-stats
@@ -10717,18 +10392,16 @@ void ObservabilityPrims::register_jit_p88(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 860);
+            insert_kv("schema", kLiteralMX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 89 (orig lines 20159-20210)
 void ObservabilityPrims::register_jit_p89(PrimRegistrar add, Evaluator& ev) {
     // Issue #861: query:value-shape-consteval-full-v2-stats
@@ -10774,18 +10447,16 @@ void ObservabilityPrims::register_jit_p89(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 861);
+            insert_kv("schema", kLiteralNX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 90 (orig lines 20211-20262)
 void ObservabilityPrims::register_jit_p90(PrimRegistrar add, Evaluator& ev) {
     // Issue #862: query:defuse-infer-partial-stats
@@ -10831,18 +10502,16 @@ void ObservabilityPrims::register_jit_p90(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 862);
+            insert_kv("schema", kLiteralOX);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 91 (orig lines 20263-20313)
 void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
     // Issue #863: query:ownership-escape-postmutate-stats
@@ -10867,8 +10536,8 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
             // #2899 + #2964 + #3006 + #3032 + #3063 + #3085 + #3171 (~74 keys).
             // 64 silently dropped schema-2507 / steal-densify-clear
             // (insert_kv full-scan return). Same class as #2432 64→128.
-            auto* ht =
-                FlatHashTable::create(query_hash_capacity_for(74)) /* #1141 / #2344 / #3085 */;
+            auto* ht = FlatHashTable::create(
+                query_hash_capacity_for(kLiteralPX)) /* #1141 / #2344 / #3085 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -10892,14 +10561,13 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 863);
+            insert_kv("schema", kLiteralQX);
             // Issue #2263: MoveOp elision gated by OwnershipEscapeSummary
             insert_kv("linear-move-elision-blocked-escape-total",
                       static_cast<std::int64_t>(g_linear_move_elision_blocked_escape_total.load(
@@ -10912,10 +10580,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                           g_linear_escape_move_gate_wired.load(std::memory_order_relaxed)));
             insert_kv("linear-move-elided-total",
                       static_cast<std::int64_t>(linear_move_elided_total()));
-            (insert_kv("schema-2263", 2263),
-             insert_kv("schema-linear-move-elided-total-compat", 2263));
-            (insert_kv("issue-2263", 2263),
-             insert_kv("signature-linear-move-elided-total-compat", 2263));
+            (insert_kv("schema-2263", kLiteralRX),
+             insert_kv("schema-linear-move-elided-total-compat", kLiteralRX));
+            (insert_kv("issue-2263", kLiteralRX),
+             insert_kv("signature-linear-move-elided-total-compat", kLiteralRX));
             // Issue #2899: proven Move/Drop IR fast-path after TypeLinear proof.
             // Additive to #2263/#2854; zero cost when no recent proof stamp.
             {
@@ -10931,10 +10599,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                 insert_kv("linear-ir-fastpath-wired",
                           static_cast<std::int64_t>(
                               g_linear_ir_fastpath_wired.load(std::memory_order_relaxed)));
-                (insert_kv("schema-2899", 2899),
-                 insert_kv("schema-linear-ir-fastpath-wired-compat", 2899));
-                (insert_kv("issue-2899", 2899),
-                 insert_kv("signature-linear-ir-fastpath-wired-compat", 2899));
+                (insert_kv("schema-2899", kLiteralSX),
+                 insert_kv("schema-linear-ir-fastpath-wired-compat", kLiteralSX));
+                (insert_kv("issue-2899", kLiteralSX),
+                 insert_kv("signature-linear-ir-fastpath-wired-compat", kLiteralSX));
                 // Issue #2964: unified linear fast-path gate + force revalidate.
                 // Additive to #2899; Soft observe / production force counters.
                 {
@@ -10953,10 +10621,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                     insert_kv("linear-fast-path-unified-wired",
                               static_cast<std::int64_t>(g_linear_fast_path_unified_wired.load(
                                   std::memory_order_relaxed)));
-                    (insert_kv("schema-2964", 2964),
-                     insert_kv("schema-linear-fast-path-unified-wired-compat", 2964));
-                    (insert_kv("issue-2964", 2964),
-                     insert_kv("signature-linear-fast-path-unified-wired-compat", 2964));
+                    (insert_kv("schema-2964", kLiteralTX),
+                     insert_kv("schema-linear-fast-path-unified-wired-compat", kLiteralTX));
+                    (insert_kv("issue-2964", kLiteralTX),
+                     insert_kv("signature-linear-fast-path-unified-wired-compat", kLiteralTX));
                     // Issue #3006: dirty-root revalidate + Production no-elide.
                     using aura::compiler::typed_audit::g_linear_fast_path_dirty_revalidate_total;
                     using aura::compiler::typed_audit::g_linear_fast_path_dirty_revalidate_wired;
@@ -10978,10 +10646,12 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                         "linear-fast-path-dirty-revalidate-wired",
                         static_cast<std::int64_t>(g_linear_fast_path_dirty_revalidate_wired.load(
                             std::memory_order_relaxed)));
-                    (insert_kv("schema-3006", 3006),
-                     insert_kv("schema-linear-fast-path-dirty-revalidate-wired-compat", 3006));
-                    (insert_kv("issue-3006", 3006),
-                     insert_kv("signature-linear-fast-path-dirty-revalidate-wired-compat", 3006));
+                    (insert_kv("schema-3006", kLiteralUX),
+                     insert_kv("schema-linear-fast-path-dirty-revalidate-wired-compat",
+                               kLiteralUX));
+                    (insert_kv("issue-3006", kLiteralUX),
+                     insert_kv("signature-linear-fast-path-dirty-revalidate-wired-compat",
+                               kLiteralUX));
                     // Issue #3030: abort clears proof face (additive).
                     using aura::compiler::typed_audit::g_type_linear_proof_cleared_on_abort_wired;
                     using aura::compiler::typed_audit::
@@ -10998,14 +10668,14 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                         "type-linear-proof-cleared-on-abort-wired",
                         static_cast<std::int64_t>(g_type_linear_proof_cleared_on_abort_wired.load(
                             std::memory_order_relaxed)));
-                    (insert_kv("schema-3030", 3030),
+                    (insert_kv("schema-3030", kLiteralVX),
                      insert_kv(
                          "schema-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
-                         3030));
-                    (insert_kv("issue-3030", 3030),
+                         kLiteralVX));
+                    (insert_kv("issue-3030", kLiteralVX),
                      insert_kv(
                          "signature-aura-compiler-typed-audit-k-type-linear-proof-cleared-on-abort",
-                         3030));
+                         kLiteralVX));
                     // Issue #3031: pending_full_solve residual at commit.
                     using aura::compiler::typed_audit::g_pending_full_solve_residual_wired;
                     using aura::compiler::typed_audit::kPendingFullSolveResidualIssue;
@@ -11109,8 +10779,9 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                 }
             }
             // Issue #2286: per-(eval, cow_gen) gate scoping.
-            (insert_kv("schema-2286", 2286), insert_kv("schema-marker-compat-l", 2286));
-            (insert_kv("issue-2286", 2286), insert_kv("signature-marker-compat-h", 2286));
+            (insert_kv("schema-2286", kLiteralWX), insert_kv("schema-marker-compat-l", kLiteralWX));
+            (insert_kv("issue-2286", kLiteralWX),
+             insert_kv("signature-marker-compat-h", kLiteralWX));
             insert_kv("linear-escape-gate-cross-eval-miss-total",
                       static_cast<std::int64_t>(g_linear_escape_gate_cross_eval_miss_total.load(
                           std::memory_order_relaxed)));
@@ -11124,10 +10795,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
             insert_kv("linear-escape-gate-clear-on-rollback-total",
                       static_cast<std::int64_t>(g_linear_escape_gate_clear_on_rollback_total.load(
                           std::memory_order_relaxed)));
-            (insert_kv("schema-2309", 2309),
-             insert_kv("schema-linear-escape-gate-clear-on-rollback-total-compat", 2309));
-            (insert_kv("issue-2309", 2309),
-             insert_kv("signature-linear-escape-gate-clear-on-rollback-total-compat", 2309));
+            (insert_kv("schema-2309", kLiteralXX),
+             insert_kv("schema-linear-escape-gate-clear-on-rollback-total-compat", kLiteralXX));
+            (insert_kv("issue-2309", kLiteralXX),
+             insert_kv("signature-linear-escape-gate-clear-on-rollback-total-compat", kLiteralXX));
             // Wired sentinel — confirms the #2309 rollback-clear fix
             // landed at every reject / force-rollback site.
             insert_kv("escape-gate-rollback-clear-wired", 1);
@@ -11141,10 +10812,10 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
             insert_kv("escape-gate-key-contract-wired",
                       static_cast<std::int64_t>(
                           g_linear_escape_gate_key_contract_wired.load(std::memory_order_relaxed)));
-            (insert_kv("schema-2344", 2344),
-             insert_kv("schema-escape-gate-key-contract-wired-compat", 2344));
-            (insert_kv("issue-2344", 2344),
-             insert_kv("signature-escape-gate-key-contract-wired-compat", 2344));
+            (insert_kv("schema-2344", kLiteralYX),
+             insert_kv("schema-escape-gate-key-contract-wired-compat", kLiteralYX));
+            (insert_kv("issue-2344", kLiteralYX),
+             insert_kv("signature-escape-gate-key-contract-wired-compat", kLiteralYX));
             // Issue #2507: steal-complete / densify-success clear-by-eval.
             insert_kv("linear-escape-gate-steal-clear-total",
                       static_cast<std::int64_t>(
@@ -11160,14 +10831,14 @@ void ObservabilityPrims::register_jit_p91(PrimRegistrar add, Evaluator& ev) {
                 static_cast<std::int64_t>(g_linear_escape_gate_densify_clear_entries_total.load(
                     std::memory_order_relaxed)));
             insert_kv("linear-escape-gate-steal-densify-clear-wired", 1);
-            (insert_kv("schema-2507", 2507),
-             insert_kv("schema-linear-escape-gate-steal-densify-clear-wired-compat", 2507));
-            (insert_kv("issue-2507", 2507),
-             insert_kv("signature-linear-escape-gate-steal-densify-clear-wired-compat", 2507));
+            (insert_kv("schema-2507", kLiteralZX),
+             insert_kv("schema-linear-escape-gate-steal-densify-clear-wired-compat", kLiteralZX));
+            (insert_kv("issue-2507", kLiteralZX),
+             insert_kv("signature-linear-escape-gate-steal-densify-clear-wired-compat",
+                       kLiteralZX));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 92 (orig lines 20314-20364)
 void ObservabilityPrims::register_jit_p92(PrimRegistrar add, Evaluator& ev) {
     // Issue #864: query:typed-mutation-audit-pass-stats
@@ -11212,18 +10883,16 @@ void ObservabilityPrims::register_jit_p92(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 864);
+            insert_kv("schema", kLiteralAY);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 93 (orig lines 20365-20415)
 void ObservabilityPrims::register_jit_p93(PrimRegistrar add, Evaluator& ev) {
     // Issue #865: query:sv-backend-emit-bidirectional-stats
@@ -11268,18 +10937,16 @@ void ObservabilityPrims::register_jit_p93(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 865);
+            insert_kv("schema", kLiteralBY);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 94 (orig lines 20416-20466)
 void ObservabilityPrims::register_jit_p94(PrimRegistrar add, Evaluator& ev) {
     // Issue #866: query:large-sv-pattern-defuse-stats
@@ -11324,18 +10991,16 @@ void ObservabilityPrims::register_jit_p94(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 866);
+            insert_kv("schema", kLiteralCY);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 95 (orig lines 20467-20518)
 void ObservabilityPrims::register_jit_p95(PrimRegistrar add, Evaluator& ev) {
     // Issue #867: query:longrunning-stable-ref-dirty-stats
@@ -11381,22 +11046,18 @@ void ObservabilityPrims::register_jit_p95(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 867);
+            insert_kv("schema", kLiteralDY);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -11433,10 +11094,8 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 96 (orig lines 20519-20569)
 void ObservabilityPrims::register_jit_p96(PrimRegistrar add, Evaluator& ev) {}
-
 // Issue #909 part 97 (orig lines 20570-20620)
 // Issue #5031: (query:primitives-resource-quota-fiber-stats) registration phase.
 void register_jit_p97_primitives_resource_quota_fiber_stats(Evaluator& ev) {
@@ -11482,18 +11141,16 @@ void register_jit_p97_primitives_resource_quota_fiber_stats(Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 869);
+            insert_kv("schema", kLiteralEY);
             return query_hash_finish(ht, ev.string_heap_mut(), overflowed, ev);
         });
 }
-
 // Issue #5031: (query:resource-quota-stats) registration phase.
 void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& temp_arena,
                                            auto& arena_group) {
@@ -11538,7 +11195,7 @@ void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& tem
                 static_cast<std::int64_t>(ev.resource_quota_memory_total());
             const std::int64_t mut_used = static_cast<std::int64_t>(ev.mutation_quota_used());
             auto* ht = FlatHashTable::create(
-                query_hash_capacity_for(83)) /* #1141 / #1498 / #1590 / #1618 more keys */;
+                query_hash_capacity_for(kLiteralFY)) /* #1141 / #1498 / #1590 / #1618 more keys */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -11562,7 +11219,6 @@ void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& tem
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             const std::int64_t temp_wired = (temp_arena && temp_arena->has_arena_owner()) ? 1 : 0;
@@ -11583,7 +11239,6 @@ void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& tem
                 static_cast<std::int64_t>(pq.rejects_total.load(std::memory_order_relaxed));
             const std::int64_t overflow_guards =
                 static_cast<std::int64_t>(pq.overflow_guards_total.load(std::memory_order_relaxed));
-
             insert_kv("checks_total", checks_total);
             insert_kv("rejects_total", rejects_total);
             insert_kv("exceeded_count", rejects_total); // #1498 AC2 alias
@@ -11711,23 +11366,23 @@ void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& tem
                           pq.agent_arena_release_total.load(std::memory_order_relaxed)));
             insert_kv("orch_agent_body_try_acquire_wired", 1);
             insert_kv("orch_spawn_memory_preflight_wired", 1);
-            (insert_kv("schema-1880", 1880), insert_kv("schema-marker-compat-a", 1880));
+            (insert_kv("schema-1880", kLiteralFC), insert_kv("schema-marker-compat-a", kLiteralFC));
             // Issue #2155: storm-clean gauges (usage must restore after rejects).
             insert_kv("fibers_used", static_cast<std::int64_t>(
                                          pq.used(aura::core::resource_quota::Dimension::Fibers)));
             insert_kv("agent-arena-usage-bytes",
                       static_cast<std::int64_t>(
                           pq.agent_arena_usage_bytes.load(std::memory_order_relaxed)));
-            (insert_kv("schema-2155", 2155),
-             insert_kv("schema-aura-orch-k-spawn-quota-no-leak", 2155));
-            (insert_kv("issue-2155", 2155),
-             insert_kv("signature-aura-orch-k-spawn-quota-no-leak", 2155));
+            (insert_kv("schema-2155", kLiteralGY),
+             insert_kv("schema-aura-orch-k-spawn-quota-no-leak", kLiteralGY));
+            (insert_kv("issue-2155", kLiteralGY),
+             insert_kv("signature-aura-orch-k-spawn-quota-no-leak", kLiteralGY));
             insert_kv("spawn-quota-no-leak-wired", 1);
             // Issue #3049: per-tenant ResourceQuota (additive keys; schema stays 1634).
-            (insert_kv("schema-3049", 3049),
-             insert_kv("schema-spawn-quota-no-leak-wired-compat", 3049));
-            (insert_kv("issue-3049", 3049),
-             insert_kv("signature-spawn-quota-no-leak-wired-compat", 3049));
+            (insert_kv("schema-3049", kLiteralHY),
+             insert_kv("schema-spawn-quota-no-leak-wired-compat", kLiteralHY));
+            (insert_kv("issue-3049", kLiteralHY),
+             insert_kv("signature-spawn-quota-no-leak-wired-compat", kLiteralHY));
             insert_kv("quota-per-tenant-wired", 1);
             insert_kv("quota-per-tenant-enabled",
                       aura::core::resource_quota::quota_per_tenant_enabled() ? 1 : 0);
@@ -11737,12 +11392,12 @@ void register_jit_p97_resource_quota_stats(Evaluator& ev, auto& arena, auto& tem
             insert_kv("quota-last-reject-tenant",
                       static_cast<std::int64_t>(
                           pq.quota_last_reject_tenant.load(std::memory_order_relaxed)));
-            insert_kv("issue", 1634);  // primary lineage id (1628|1618|1600…)
-            insert_kv("schema", 1634); // keep stable; Agents use schema-1880 for #1880 fields
+            insert_kv("issue", kLiteralIY); // primary lineage id (1628|1618|1600…)
+            insert_kv("schema",
+                      kLiteralIY); // keep stable; Agents use schema-1880 for #1880 fields
             return query_hash_finish(ht, ev.string_heap_mut(), overflowed, ev);
         });
 }
-
 // Issue #5031: (query:per-fiber-mutation-stack-stats) registration phase.
 void register_jit_p97_per_fiber_mutation_stack_stats(Evaluator& ev) {
     // Issue #1483 C3: query:per-fiber-mutation-stack-stats — exposes
@@ -11773,7 +11428,7 @@ void register_jit_p97_per_fiber_mutation_stack_stats(Evaluator& ev) {
             const std::int64_t live_depth =
                 static_cast<std::int64_t>(Evaluator::mutation_boundary_depth());
             auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(19)) /* #1141 */;
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kLiteralSR)) /* #1141 */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -11797,7 +11452,6 @@ void register_jit_p97_per_fiber_mutation_stack_stats(Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("lifetime-max", lifetime_max);
@@ -11827,12 +11481,11 @@ void register_jit_p97_per_fiber_mutation_stack_stats(Evaluator& ev) {
                 insert_kv("hist-b2-plus", 0);
             }
             insert_kv("hist-samples", hist_total);
-            insert_kv("issue", 1591);
-            insert_kv("schema", 1493); // keep 1493; #1591 alias below
+            insert_kv("issue", kLiteralJY);
+            insert_kv("schema", kLiteralKY); // keep 1493; #1591 alias below
             return query_hash_finish(ht, ev.string_heap_mut(), overflowed, ev);
         });
 }
-
 // Issue #5031: (query:per-fiber-mutation-depth-stats) registration phase.
 void register_jit_p97_per_fiber_mutation_depth_stats(Evaluator& ev) {
     // Issue #1591 / #1635: query:per-fiber-mutation-depth-stats
@@ -11847,7 +11500,8 @@ void register_jit_p97_per_fiber_mutation_depth_stats(Evaluator& ev) {
                 static_cast<std::int64_t>(Evaluator::mutation_boundary_depth());
             auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_mut(), FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, ev.string_heap_mut(),
+                FlatHashTable::create(query_hash_capacity_for(kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("lifetime-max", lifetime_max);
@@ -11866,12 +11520,11 @@ void register_jit_p97_per_fiber_mutation_depth_stats(Evaluator& ev) {
                 static_cast<std::int64_t>(aura::gc_hooks::safepoint_wait_while_mutation_held_us()));
             insert_kv("gc-safepoint-depth-check-wired", 1);
             insert_kv("safe-yield-mandate-active", 1);
-            insert_kv("issue", 1635);
-            insert_kv("schema", 1635); // lineage 1591 / 1504
+            insert_kv("issue", kLiteralWJ);
+            insert_kv("schema", kLiteralWJ); // lineage 1591 / 1504
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:gc-safepoint-adaptive-stats) registration phase.
 void register_jit_p97_gc_safepoint_adaptive_stats(Evaluator& ev) {
     // Issue #1483 C4: query:gc-safepoint-adaptive-stats — exposes
@@ -11925,8 +11578,8 @@ void register_jit_p97_gc_safepoint_adaptive_stats(Evaluator& ev) {
                 m ? static_cast<std::int64_t>(
                         m->safepoint_frequency_adapt_down_total.load(std::memory_order_relaxed))
                   : 0;
-            auto* ht =
-                FlatHashTable::create(query_hash_capacity_for(20)) /* #1141 / #1599 hist buckets */;
+            auto* ht = FlatHashTable::create(
+                query_hash_capacity_for(kTwenty)) /* #1141 / #1599 hist buckets */;
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -11950,7 +11603,6 @@ void register_jit_p97_gc_safepoint_adaptive_stats(Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("threshold", threshold);
@@ -11978,12 +11630,11 @@ void register_jit_p97_gc_safepoint_adaptive_stats(Evaluator& ev) {
                 }
             }
             insert_kv("mutation_stack_depth_histogram", hist_sum);
-            insert_kv("issue", 1599);
-            insert_kv("schema", 1599); // lineage 1493|1483
+            insert_kv("issue", kLiteralLY);
+            insert_kv("schema", kLiteralLY); // lineage 1493|1483
             return query_hash_finish(ht, ev.string_heap_mut(), overflowed, ev);
         });
 }
-
 // Issue #5031: (query:gc-defer-reason-stats) live arm/policy keys phase.
 void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     const std::uint32_t reasons = aura::gc_hooks::defer_reasons_snapshot();
@@ -12031,9 +11682,9 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     }
     const std::uint64_t arm_rejected_overflow_total =
         aura::gc_hooks::g_gc_defer_arm_rejected_overflow_total.load(std::memory_order_relaxed);
-    insert_kv("schema", 2088);
-    (insert_kv("schema-2088", 2088), insert_kv("schema-schema-compat-l", 2088));
-    (insert_kv("issue-2088", 2088), insert_kv("signature-schema-compat-d", 2088));
+    insert_kv("schema", kLiteralMY);
+    (insert_kv("schema-2088", kLiteralMY), insert_kv("schema-schema-compat-l", kLiteralMY));
+    (insert_kv("issue-2088", kLiteralMY), insert_kv("signature-schema-compat-d", kLiteralMY));
     insert_kv("reasons", static_cast<std::int64_t>(reasons));
     insert_kv("panic-bit",
               static_cast<std::int64_t>(static_cast<bool>(
@@ -12059,15 +11710,17 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     insert_kv("render-pin-depth", static_cast<std::int64_t>(render_pin_depth));
     insert_kv("defer-because-render", static_cast<std::int64_t>(defer_because_render));
     insert_kv("request-deferred-render-total", static_cast<std::int64_t>(request_deferred_render));
-    (insert_kv("schema-2160", 2160),
-     insert_kv("schema-request-deferred-render-total-compat", 2160));
-    (insert_kv("issue-2160", 2160),
-     insert_kv("signature-request-deferred-render-total-compat", 2160));
+    (insert_kv("schema-2160", kLiteralNY),
+     insert_kv("schema-request-deferred-render-total-compat", kLiteralNY));
+    (insert_kv("issue-2160", kLiteralNY),
+     insert_kv("signature-request-deferred-render-total-compat", kLiteralNY));
     insert_kv("render-pin-wired", 1);
     insert_kv("unified-defer-wired", 1);
     // Issue #2204: MutationHold (outermost Guard) hard GC gate.
-    (insert_kv("schema-2204", 2204), insert_kv("schema-unified-defer-wired-compat", 2204));
-    (insert_kv("issue-2204", 2204), insert_kv("signature-unified-defer-wired-compat", 2204));
+    (insert_kv("schema-2204", kLiteralOY),
+     insert_kv("schema-unified-defer-wired-compat", kLiteralOY));
+    (insert_kv("issue-2204", kLiteralOY),
+     insert_kv("signature-unified-defer-wired-compat", kLiteralOY));
     insert_kv("mutation-hold-wired", 1);
     insert_kv("mutation-hold-depth",
               static_cast<std::int64_t>(aura::gc_hooks::mutation_hold_defer_depth()));
@@ -12084,9 +11737,10 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     // fallback). ProcessWide path bumps table-overflow-total;
     // HardFail path bumps arm-rejected-overflow-total without
     // touching process-wide depth (see gc_hooks.h).
-    (insert_kv("schema-2173", 2173), insert_kv("schema-defer-because-mutation-hold-compat", 2173));
-    (insert_kv("issue-2173", 2173),
-     insert_kv("signature-defer-because-mutation-hold-compat", 2173));
+    (insert_kv("schema-2173", kLiteralPY),
+     insert_kv("schema-defer-because-mutation-hold-compat", kLiteralPY));
+    (insert_kv("issue-2173", kLiteralPY),
+     insert_kv("signature-defer-because-mutation-hold-compat", kLiteralPY));
     insert_kv("max-armed-effective", static_cast<std::int64_t>(max_armed));
     insert_kv("overflow-policy", static_cast<std::int64_t>(static_cast<std::uint8_t>(policy)));
     insert_kv("overflow-policy-name", *policy_name == 'H' ? 1 : (*policy_name == 'E' ? 2 : 0));
@@ -12107,12 +11761,11 @@ void gc_defer_reason_stats_live_kv(const auto& insert_kv) {
     // can confirm the gate is engaged end-to-end.
     insert_kv("gc-defer-overflow-production-locked",
               aura::gc_hooks::gc_defer_production_locked() ? 1 : 0);
-    (insert_kv("schema-2338", 2338),
-     insert_kv("schema-gc-defer-overflow-production-locked-compat", 2338));
-    (insert_kv("issue-2338", 2338),
-     insert_kv("signature-gc-defer-overflow-production-locked-compat", 2338));
+    (insert_kv("schema-2338", kLiteralQY),
+     insert_kv("schema-gc-defer-overflow-production-locked-compat", kLiteralQY));
+    (insert_kv("issue-2338", kLiteralQY),
+     insert_kv("signature-gc-defer-overflow-production-locked-compat", kLiteralQY));
 }
-
 // Issue #5031: (query:gc-defer-reason-stats) steal-complete keys phase.
 void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     // Issue #2203 / #2377 / #3779: steal-complete single entry metrics
@@ -12121,9 +11774,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     // mirrors at on_steal_complete entry (#3779) and :group dump
     // overlays gc_hooks for steal_complete_total. #2377: entry-missing
     // counts light/sandbox weak-no-op or null ABI (production must stay 0).
-    (insert_kv("schema-2203", 2203), insert_kv("schema-gc-defer-production-locked-compat", 2203));
-    (insert_kv("issue-2203", 2203),
-     insert_kv("signature-gc-defer-reason-stats-steal-complete-kv-compat", 2203));
+    (insert_kv("schema-2203", kLiteralRY),
+     insert_kv("schema-gc-defer-production-locked-compat", kLiteralRY));
+    (insert_kv("issue-2203", kLiteralRY),
+     insert_kv("signature-gc-defer-reason-stats-steal-complete-kv-compat", kLiteralRY));
     insert_kv("steal-complete-wired", 1);
     insert_kv("steal-complete-total",
               static_cast<std::int64_t>(aura::gc_hooks::steal_complete_total()));
@@ -12138,10 +11792,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     insert_kv("steal_complete_entry_missing_total",
               static_cast<std::int64_t>(aura::gc_hooks::steal_complete_entry_missing_total()));
     insert_kv("steal-complete-strong-required-wired", 1);
-    (insert_kv("schema-2377", 2377),
-     insert_kv("schema-steal-complete-strong-required-wired-compat", 2377));
-    (insert_kv("issue-2377", 2377),
-     insert_kv("signature-steal-complete-strong-required-wired-compat", 2377));
+    (insert_kv("schema-2377", kLiteralSY),
+     insert_kv("schema-steal-complete-strong-required-wired-compat", kLiteralSY));
+    (insert_kv("issue-2377", kLiteralSY),
+     insert_kv("signature-steal-complete-strong-required-wired-compat", kLiteralSY));
     // Issue #2955: production ABI self-check (strong steal/mutation/GC hooks).
     insert_kv("production-abi-selfcheck-ok-total",
               static_cast<std::int64_t>(aura::serve::production_abi_selfcheck_ok_total_v_read()));
@@ -12152,10 +11806,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         static_cast<std::int64_t>(aura::serve::production_abi_selfcheck_last_fail_bits_v_read()));
     insert_kv("production-abi-selfcheck-wired",
               static_cast<std::int64_t>(aura::serve::production_abi_selfcheck_wired_v_read()));
-    (insert_kv("schema-2955", 2955),
-     insert_kv("schema-production-abi-selfcheck-wired-compat", 2955));
-    (insert_kv("issue-2955", 2955),
-     insert_kv("signature-production-abi-selfcheck-wired-compat", 2955));
+    (insert_kv("schema-2955", kLiteralTY),
+     insert_kv("schema-production-abi-selfcheck-wired-compat", kLiteralTY));
+    (insert_kv("issue-2955", kLiteralTY),
+     insert_kv("signature-production-abi-selfcheck-wired-compat", kLiteralTY));
     // Issue #2351: steal-complete LayoutStamp dual-check (lineage with #2203).
     {
         std::int64_t steal_mm = 0;
@@ -12167,9 +11821,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         insert_kv("layout-stamp-steal-mismatch-total", steal_mm);
         insert_kv("layout-stamp-steal-missing-total", steal_miss);
         insert_kv("layout-stamp-steal-wired", 1);
-        (insert_kv("schema-2351", 2351), insert_kv("schema-layout-stamp-steal-wired-compat", 2351));
-        (insert_kv("issue-2351", 2351),
-         insert_kv("signature-layout-stamp-steal-wired-compat", 2351));
+        (insert_kv("schema-2351", kLiteralUY),
+         insert_kv("schema-layout-stamp-steal-wired-compat", kLiteralUY));
+        (insert_kv("issue-2351", kLiteralUY),
+         insert_kv("signature-layout-stamp-steal-wired-compat", kLiteralUY));
     }
     // Issue #2510: transactional LayoutStamp + provenance restamp on
     // steal-complete (sole success-path restamp entry under strong ABI).
@@ -12186,10 +11841,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         insert_kv("steal-snapshot-hard-fail-total",
                   static_cast<std::int64_t>(aura::serve::Fiber::steal_snapshot_hard_fail_total()));
         insert_kv("steal-complete-restamp-wired", 1);
-        (insert_kv("schema-2510", 2510),
-         insert_kv("schema-steal-complete-restamp-wired-compat", 2510));
-        (insert_kv("issue-2510", 2510),
-         insert_kv("signature-steal-complete-restamp-wired-compat", 2510));
+        (insert_kv("schema-2510", kLiteralRO),
+         insert_kv("schema-steal-complete-restamp-wired-compat", kLiteralRO));
+        (insert_kv("issue-2510", kLiteralRO),
+         insert_kv("signature-steal-complete-restamp-wired-compat", kLiteralRO));
     }
     // Issue #2314: residual GcDeferReason clear invoked from the
     // steal-complete entry when defer_reasons_snapshot() != 0 post
@@ -12203,10 +11858,10 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
     insert_kv("residual_defer_cleared_on_steal_total",
               static_cast<std::int64_t>(aura::gc_hooks::residual_defer_cleared_on_steal_total()));
     insert_kv("residual-defer-steal-interlock-wired", 1);
-    (insert_kv("schema-2314", 2314),
-     insert_kv("schema-residual-defer-steal-interlock-wired-compat", 2314));
-    (insert_kv("issue-2314", 2314),
-     insert_kv("signature-residual-defer-steal-interlock-wired-compat", 2314));
+    (insert_kv("schema-2314", kLiteralNJ),
+     insert_kv("schema-residual-defer-steal-interlock-wired-compat", kLiteralNJ));
+    (insert_kv("issue-2314", kLiteralNJ),
+     insert_kv("signature-residual-defer-steal-interlock-wired-compat", kLiteralNJ));
     // Issue #2546: hard-AND residual == 0 on steal-complete success.
     insert_kv("residual-defer-steal-hard-fail-total",
               static_cast<std::int64_t>(aura::gc_hooks::residual_defer_steal_hard_fail_total()));
@@ -12214,12 +11869,11 @@ void gc_defer_reason_stats_steal_complete_kv(const auto& insert_kv) {
         "residual-defer-steal-soft-leftover-total",
         static_cast<std::int64_t>(aura::gc_hooks::residual_defer_steal_soft_leftover_total()));
     insert_kv("residual-defer-steal-hard-and-wired", 1);
-    (insert_kv("schema-2546", 2546),
-     insert_kv("schema-residual-defer-steal-hard-and-wired-compat", 2546));
-    (insert_kv("issue-2546", 2546),
-     insert_kv("signature-residual-defer-steal-hard-and-wired-compat", 2546));
+    (insert_kv("schema-2546", kLiteralOJ),
+     insert_kv("schema-residual-defer-steal-hard-and-wired-compat", kLiteralOJ));
+    (insert_kv("issue-2546", kLiteralOJ),
+     insert_kv("signature-residual-defer-steal-hard-and-wired-compat", kLiteralOJ));
 }
-
 // Issue #5031: (query:gc-defer-reason-stats) steal-invariant keys phase.
 void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
     // Issue #2929: StealInvariant table + per-invariant fail totals
@@ -12256,10 +11910,10 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
         insert_kv("steal-safety-residual-envframe-lag-total",
                   static_cast<std::int64_t>(
                       aura::serve::steal_safety_residual_envframe_lag_total_v_read()));
-        (insert_kv("schema-2745", 2745),
-         insert_kv("schema-steal-safety-residual-envframe-lag-total-compat", 2745));
-        (insert_kv("issue-2745", 2745),
-         insert_kv("signature-steal-safety-residual-envframe-lag-total-compat", 2745));
+        (insert_kv("schema-2745", kLiteralVY),
+         insert_kv("schema-steal-safety-residual-envframe-lag-total-compat", kLiteralVY));
+        (insert_kv("issue-2745", kLiteralVY),
+         insert_kv("signature-steal-safety-residual-envframe-lag-total-compat", kLiteralVY));
         insert_kv("steal-invariant-last-reject-bits",
                   static_cast<std::int64_t>(
                       aura::serve::steal_safety_last_reject_invariant_bits_v_read()));
@@ -12286,10 +11940,10 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
         insert_kv(
             "steal-invariant-table-wired",
             static_cast<std::int64_t>(aura::serve::steal_safety_invariant_table_wired_v_read()));
-        (insert_kv("schema-2929", 2929),
-         insert_kv("schema-steal-invariant-table-wired-compat", 2929));
-        (insert_kv("issue-2929", 2929),
-         insert_kv("signature-steal-invariant-table-wired-compat", 2929));
+        (insert_kv("schema-2929", kLiteralWY),
+         insert_kv("schema-steal-invariant-table-wired-compat", kLiteralWY));
+        (insert_kv("issue-2929", kLiteralWY),
+         insert_kv("signature-steal-invariant-table-wired-compat", kLiteralWY));
         // Issue #3072: static sole-enqueue proof. ok_total is
         // the authorized stolen-enqueue count; delta is 0 by
         // construction (no extra hot-path increment). Additive
@@ -12297,18 +11951,18 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
         insert_kv("steal-enqueue-sole-gate-wired",
                   static_cast<std::int64_t>(aura::serve::steal_enqueue_sole_gate_wired_v_read()));
         insert_kv("steal-enqueue-vs-ok-delta", 0);
-        (insert_kv("schema-3072", 3072),
-         insert_kv("schema-steal-enqueue-vs-ok-delta-compat-b", 3072));
-        (insert_kv("issue-3072", 3072),
-         insert_kv("signature-steal-enqueue-vs-ok-delta-compat-b", 3072));
-        (insert_kv("schema-2721", 2721),
-         insert_kv("schema-steal-enqueue-vs-ok-delta-compat-a", 2721));
-        (insert_kv("issue-2721", 2721),
-         insert_kv("signature-steal-enqueue-vs-ok-delta-compat-a", 2721));
-        (insert_kv("schema-2699", 2699),
-         insert_kv("schema-steal-enqueue-vs-ok-delta-compat", 2699));
-        (insert_kv("issue-2699", 2699),
-         insert_kv("signature-steal-enqueue-vs-ok-delta-compat", 2699));
+        (insert_kv("schema-3072", kLiteralXY),
+         insert_kv("schema-steal-enqueue-vs-ok-delta-compat-b", kLiteralXY));
+        (insert_kv("issue-3072", kLiteralXY),
+         insert_kv("signature-steal-enqueue-vs-ok-delta-compat-b", kLiteralXY));
+        (insert_kv("schema-2721", kLiteralYY),
+         insert_kv("schema-steal-enqueue-vs-ok-delta-compat-a", kLiteralYY));
+        (insert_kv("issue-2721", kLiteralYY),
+         insert_kv("signature-steal-enqueue-vs-ok-delta-compat-a", kLiteralYY));
+        (insert_kv("schema-2699", kLiteralZY),
+         insert_kv("schema-steal-enqueue-vs-ok-delta-compat", kLiteralZY));
+        (insert_kv("issue-2699", kLiteralZY),
+         insert_kv("signature-steal-enqueue-vs-ok-delta-compat", kLiteralZY));
         // Issue #2901 residual re-arm + #2954 per-Fiber decision.
         insert_kv("steal-safety-residual-rearm-race-total",
                   static_cast<std::int64_t>(
@@ -12317,32 +11971,31 @@ void gc_defer_reason_stats_steal_invariant_kv(const auto& insert_kv) {
                   static_cast<std::int64_t>(aura::serve::steal_decision_contention_total_v_read()));
         insert_kv("steal-decision-per-fiber-wired",
                   static_cast<std::int64_t>(aura::serve::steal_decision_per_fiber_wired_v_read()));
-        (insert_kv("schema-2901", 2901),
-         insert_kv("schema-steal-decision-per-fiber-wired-compat", 2901));
-        (insert_kv("issue-2901", 2901),
-         insert_kv("signature-steal-decision-per-fiber-wired-compat", 2901));
-        (insert_kv("schema-2954", 2954),
-         insert_kv("schema-steal-decision-per-fiber-wired-compat-a", 2954));
-        (insert_kv("issue-2954", 2954),
-         insert_kv("signature-steal-decision-per-fiber-wired-compat-a", 2954));
+        (insert_kv("schema-2901", kLiteralAZ),
+         insert_kv("schema-steal-decision-per-fiber-wired-compat", kLiteralAZ));
+        (insert_kv("issue-2901", kLiteralAZ),
+         insert_kv("signature-steal-decision-per-fiber-wired-compat", kLiteralAZ));
+        (insert_kv("schema-2954", kLiteralBZ),
+         insert_kv("schema-steal-decision-per-fiber-wired-compat-a", kLiteralBZ));
+        (insert_kv("issue-2954", kLiteralBZ),
+         insert_kv("signature-steal-decision-per-fiber-wired-compat-a", kLiteralBZ));
         // Issue #3038: post-clear re-sample under per-Fiber window.
         // residual_rearm_race_total remains SSOT (no new race counter).
-        (insert_kv("schema-3038", 3038),
-         insert_kv("schema-steal-decision-per-fiber-wired-compat-b", 3038));
-        (insert_kv("issue-3038", 3038),
-         insert_kv("signature-steal-decision-per-fiber-wired-compat-b", 3038));
+        (insert_kv("schema-3038", kLiteralCZ),
+         insert_kv("schema-steal-decision-per-fiber-wired-compat-b", kLiteralCZ));
+        (insert_kv("issue-3038", kLiteralCZ),
+         insert_kv("signature-steal-decision-per-fiber-wired-compat-b", kLiteralCZ));
         insert_kv("steal-safety-residual-rearm-resample-wired", 1);
         // Issue #2957: residual arm (f) last LifetimeConsistencyProof.
-        (insert_kv("schema-2957", 2957),
-         insert_kv("schema-steal-safety-residual-rearm-resample-wired-compat-a", 2957));
-        (insert_kv("issue-2957", 2957),
-         insert_kv("signature-steal-safety-residual-rearm-resample-wired-compat", 2957));
-        (insert_kv("schema-2888", 2888),
+        (insert_kv("schema-2957", kLiteralDZ),
+         insert_kv("schema-steal-safety-residual-rearm-resample-wired-compat-a", kLiteralDZ));
+        (insert_kv("issue-2957", kLiteralDZ),
+         insert_kv("signature-steal-safety-residual-rearm-resample-wired-compat", kLiteralDZ));
+        (insert_kv("schema-2888", kLiteralEZ),
          insert_kv("schema-steal-safety-residual-rearm-resample-wired-compat",
-                   2888)); // #2888 surfaces non-regressing
+                   kLiteralEZ)); // #2888 surfaces non-regressing
     }
 }
-
 // Issue #5031: (query:gc-defer-reason-stats) panic-checkpoint keys phase.
 void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert_kv) {
     // Issue #2667: production-only hard residual GcDefer on
@@ -12359,10 +12012,10 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
     insert_kv("panic_checkpoint_cleared_on_steal_total",
               static_cast<std::int64_t>(aura::gc_hooks::panic_checkpoint_cleared_on_steal_total()));
     insert_kv("panic-checkpoint-cleared-on-steal-wired", 1);
-    (insert_kv("schema-2667", 2667),
-     insert_kv("schema-panic-checkpoint-cleared-on-steal-wired-compat", 2667));
-    (insert_kv("issue-2667", 2667),
-     insert_kv("signature-panic-checkpoint-cleared-on-steal-wired-compat", 2667));
+    (insert_kv("schema-2667", kLiteralFZ),
+     insert_kv("schema-panic-checkpoint-cleared-on-steal-wired-compat", kLiteralFZ));
+    (insert_kv("issue-2667", kLiteralFZ),
+     insert_kv("signature-panic-checkpoint-cleared-on-steal-wired-compat", kLiteralFZ));
     // Issue #2710: production-hard panic checkpoint policy on
     // steal-complete (unify residual clear). Closes the
     // residual half-open loop where a stolen fiber with a
@@ -12384,8 +12037,10 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
         static_cast<std::int64_t>(aura::gc_hooks::panic_checkpoint_cleared_on_steal_ok_total()));
     insert_kv("panic-contract-hard-wired",
               aura::gc_hooks::panic_contract_hard_pref_v_read() > 0 ? 1 : 0);
-    (insert_kv("schema-2710", 2710), insert_kv("schema-panic-contract-hard-wired-compat", 2710));
-    (insert_kv("issue-2710", 2710), insert_kv("signature-panic-contract-hard-wired-compat", 2710));
+    (insert_kv("schema-2710", kLiteralGZ),
+     insert_kv("schema-panic-contract-hard-wired-compat", kLiteralGZ));
+    (insert_kv("issue-2710", kLiteralGZ),
+     insert_kv("signature-panic-contract-hard-wired-compat", kLiteralGZ));
     // Issue #2890: cross-fiber steal residual — previous-host
     // PanicCheckpoint force-clear (production) vs same-eval transfer
     // continuity. Closes the residual where the stolen fiber's
@@ -12407,8 +12062,8 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
               static_cast<std::int64_t>(
                   aura::gc_hooks::residual_defer_steal_checkpoint_transfer_total()));
     insert_kv("residual-defer-steal-checkpoint-wired", 1);
-    (insert_kv("schema-2890", 2890),
-     insert_kv("schema-residual-defer-steal-checkpoint-wired-compat", 2890));
+    (insert_kv("schema-2890", kLiteralHZ),
+     insert_kv("schema-residual-defer-steal-checkpoint-wired-compat", kLiteralHZ));
     (insert_kv("issue-2890", aura::gc_hooks::kResidualDeferStealCheckpointIssue),
      insert_kv("signature-aura-gc-hooks-k-residual-defer-steal-checkpoint",
                aura::gc_hooks::kResidualDeferStealCheckpointIssue));
@@ -12443,13 +12098,12 @@ void gc_defer_reason_stats_panic_checkpoint_kv(Evaluator& ev, const auto& insert
                           std::memory_order_relaxed))
                     : 0);
         insert_kv("steal-densify-linear-type-hard-and-wired", 1);
-        (insert_kv("schema-2609", 2609),
-         insert_kv("schema-steal-densify-linear-type-hard-and-wired-compat", 2609));
-        (insert_kv("issue-2609", 2609),
-         insert_kv("signature-steal-densify-linear-type-hard-and-wired-compat", 2609));
+        (insert_kv("schema-2609", kLiteralIZ),
+         insert_kv("schema-steal-densify-linear-type-hard-and-wired-compat", kLiteralIZ));
+        (insert_kv("issue-2609", kLiteralIZ),
+         insert_kv("signature-steal-densify-linear-type-hard-and-wired-compat", kLiteralIZ));
     }
 }
-
 // Issue #5031: (query:gc-defer-reason-stats) registration phase.
 void register_jit_p97_gc_defer_reason_stats(Evaluator& ev) {
     // Issue #2088: query:gc-defer-reason-stats — unified GcDeferReason
@@ -12464,7 +12118,8 @@ void register_jit_p97_gc_defer_reason_stats(Evaluator& ev) {
             // Capacity 256: #2088 + #2160 + #2173 + #2203 + #2204 MutationHold
             // + #2929 StealInvariant table keys (additive).
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_mut(), FlatHashTable::create(query_hash_capacity_for(135)));
+                ev, ev.string_heap_mut(),
+                FlatHashTable::create(query_hash_capacity_for(kLiteralJZ)));
             if (!insert_kv.ok())
                 return make_void();
             gc_defer_reason_stats_live_kv(insert_kv);
@@ -12474,7 +12129,6 @@ void register_jit_p97_gc_defer_reason_stats(Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:lifetime-contract-snapshot) registration phase.
 void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
     // Issue #2300: query:lifetime-contract-snapshot — single pure Agent
@@ -12502,12 +12156,12 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                 aura::core::lifetime::lifetime_pin_contract_fail_total(), linear.pin_miss_total,
                 residual_hard, aura::gc_hooks::gc_defer_orphan_cleared_on_steal_total(),
                 aura::core::lifetime_contract::residual_defer_policy_from_env(), moving_on);
-
             // Capacity 128: #2300 base + #2341 densify axes + #2342 pin shards +
             // #2353 post-densify linear/type + #2365/#2368 pairing keys.
             // create(32) silently dropped late keys when the open-address table filled.
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_mut(), FlatHashTable::create(query_hash_capacity_for(93)));
+                ev, ev.string_heap_mut(),
+                FlatHashTable::create(query_hash_capacity_for(kLiteralKZ)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("lifetime-pin-live-count",
@@ -12533,8 +12187,8 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
             // force-reason string → stable code already exposed; Agents map
             // 0=none 1=pin-miss 2=linear-miss 3=residual 4=defer-orphan.
             insert_kv("lifetime-contract-wired", 1);
-            (insert_kv("schema-2300", 2300),
-             insert_kv("schema-lifetime-contract-wired-compat", 2300));
+            (insert_kv("schema-2300", kLiteralLZ),
+             insert_kv("schema-lifetime-contract-wired-compat", kLiteralLZ));
             // Issue #3023: leftover linear_roots unpin on abort/reclaim.
             insert_kv("linear-root-abort-release-total",
                       static_cast<std::int64_t>(
@@ -12617,10 +12271,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura::core::densify_consistency::densify_consistency_fail_total()));
             insert_kv("densify-consistency-wired", 1);
-            (insert_kv("schema-2341", 2341),
-             insert_kv("schema-densify-consistency-wired-compat", 2341));
-            (insert_kv("issue-2341", 2341),
-             insert_kv("signature-densify-consistency-wired-compat", 2341));
+            (insert_kv("schema-2341", kLiteralMZ),
+             insert_kv("schema-densify-consistency-wired-compat", kLiteralMZ));
+            (insert_kv("issue-2341", kLiteralMZ),
+             insert_kv("signature-densify-consistency-wired-compat", kLiteralMZ));
             // Issue #2361: densify ownership-scan fail counter + envframe
             // axis wired sentinel (real check, not force-true).
             insert_kv("densify-ownership-scan-fail-total",
@@ -12632,28 +12286,28 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                           aura::core::envframe_lifetime::
                               envframe_lifetime_densify_ownership_scan_fail_total()));
             insert_kv("densify-envframe-axis-wired", 1);
-            (insert_kv("schema-2361", 2361),
-             insert_kv("schema-densify-envframe-axis-wired-compat", 2361));
-            (insert_kv("issue-2361", 2361),
-             insert_kv("signature-densify-envframe-axis-wired-compat", 2361));
+            (insert_kv("schema-2361", kLiteralNZ),
+             insert_kv("schema-densify-envframe-axis-wired-compat", kLiteralNZ));
+            (insert_kv("issue-2361", kLiteralNZ),
+             insert_kv("signature-densify-envframe-axis-wired-compat", kLiteralNZ));
             // Issue #2497: densify ownership-scan fail delta gates Phase 5
             // success metrics the same way pin_contract_held does (no path
             // where scan fail is metrics-only). Sentinel surfaces gate wired.
             insert_kv("densify-ownership-scan-fail-gate-wired", 1);
             insert_kv("densify_ownership_scan_fail_gate_wired", 1);
-            (insert_kv("schema-2497", 2497),
-             insert_kv("schema-densify-ownership-scan-fail-gate-wired-compat", 2497));
-            (insert_kv("issue-2497", 2497),
-             insert_kv("signature-densify-ownership-scan-fail-gate-wired-compat", 2497));
+            (insert_kv("schema-2497", kLiteralOZ),
+             insert_kv("schema-densify-ownership-scan-fail-gate-wired-compat", kLiteralOZ));
+            (insert_kv("issue-2497", kLiteralOZ),
+             insert_kv("signature-densify-ownership-scan-fail-gate-wired-compat", kLiteralOZ));
             // Issue #2365: RootRemap + closure remount last-call closed-loop
             // (Soft vacuous; Moving uses last densify publish).
             insert_kv("densify-root-remap-axis-wired", 1);
             insert_kv("densify-closure-remount-axis-wired", 1);
             insert_kv("densify-dual-epoch-closed-loop-wired", 1);
-            (insert_kv("schema-2365", 2365),
-             insert_kv("schema-densify-dual-epoch-closed-loop-wired-compat", 2365));
-            (insert_kv("issue-2365", 2365),
-             insert_kv("signature-densify-dual-epoch-closed-loop-wired-compat", 2365));
+            (insert_kv("schema-2365", kLiteralPZ),
+             insert_kv("schema-densify-dual-epoch-closed-loop-wired-compat", kLiteralPZ));
+            (insert_kv("issue-2365", kLiteralPZ),
+             insert_kv("signature-densify-dual-epoch-closed-loop-wired-compat", kLiteralPZ));
             // Issue #2368: forced remap-context pairing (order never optional
             // on Moving success). Soft leaves pairing-forced=0 / dual-ok=1.
             insert_kv("densify-dual-epoch-ok",
@@ -12665,10 +12319,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
             insert_kv("densify_remap_pairing_forced",
                       aura::core::densify_consistency::last_densify_remap_pairing_forced() ? 1 : 0);
             insert_kv("densify-remap-pairing-forced-wired", 1);
-            (insert_kv("schema-2368", 2368),
-             insert_kv("schema-densify-remap-pairing-forced-wired-compat", 2368));
-            (insert_kv("issue-2368", 2368),
-             insert_kv("signature-densify-remap-pairing-forced-wired-compat", 2368));
+            (insert_kv("schema-2368", kLiteralQZ),
+             insert_kv("schema-densify-remap-pairing-forced-wired-compat", kLiteralQZ));
+            (insert_kv("issue-2368", kLiteralQZ),
+             insert_kv("signature-densify-remap-pairing-forced-wired-compat", kLiteralQZ));
             // Issue #2376: densify last-call contract sealed for envframe +
             // closure axes (not cumulative / not force-true under Moving).
             // call-seq + fail codes for Agent debug; Soft leaves seq advancing
@@ -12692,10 +12346,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura::core::densify_consistency::last_densify_closure_fail_code()));
             insert_kv("densify-last-call-axes-wired", 1);
-            (insert_kv("schema-2376", 2376),
-             insert_kv("schema-densify-last-call-axes-wired-compat", 2376));
-            (insert_kv("issue-2376", 2376),
-             insert_kv("signature-densify-last-call-axes-wired-compat", 2376));
+            (insert_kv("schema-2376", kLiteralRZ),
+             insert_kv("schema-densify-last-call-axes-wired-compat", kLiteralRZ));
+            (insert_kv("issue-2376", kLiteralRZ),
+             insert_kv("signature-densify-last-call-axes-wired-compat", kLiteralRZ));
             // Issue #2436: Arena × IR SoA × Shape × fiber post-compact lifecycle
             insert_kv("post-compact-lifecycle-ran-total",
                       static_cast<std::int64_t>(
@@ -12730,10 +12384,10 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura::core::post_compact_lifecycle::post_compact_lifecycle_wired.load(
                               std::memory_order_relaxed)));
-            (insert_kv("schema-2436", 2436),
-             insert_kv("schema-post-compact-lifecycle-wired-compat", 2436));
-            (insert_kv("issue-2436", 2436),
-             insert_kv("signature-post-compact-lifecycle-wired-compat", 2436));
+            (insert_kv("schema-2436", kLiteralSZ),
+             insert_kv("schema-post-compact-lifecycle-wired-compat", kLiteralSZ));
+            (insert_kv("issue-2436", kLiteralSZ),
+             insert_kv("signature-post-compact-lifecycle-wired-compat", kLiteralSZ));
             // Issue #2353: post-densify / post-steal Linear+Type revalidate counters.
             insert_kv("post-densify-linear-type-revalidate-total",
                       static_cast<std::int64_t>(post_densify_reval));
@@ -12744,15 +12398,14 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
             insert_kv("post_densify_linear_type_fail_total",
                       static_cast<std::int64_t>(post_densify_fail));
             insert_kv("post-densify-linear-type-wired", 1);
-            (insert_kv("schema-2353", 2353),
-             insert_kv("schema-post-densify-linear-type-wired-compat", 2353));
-            (insert_kv("issue-2353", 2353),
-             insert_kv("signature-post-densify-linear-type-wired-compat", 2353));
+            (insert_kv("schema-2353", kLiteralTZ),
+             insert_kv("schema-post-densify-linear-type-wired-compat", kLiteralTZ));
+            (insert_kv("issue-2353", kLiteralTZ),
+             insert_kv("signature-post-densify-linear-type-wired-compat", kLiteralTZ));
             // Issue #2342: sharded pin registry surface. Live reads
             // of shard count + max pin count + cumulative lock-wait
             // microseconds + wired sentinel + schema/issue cite.
             // Soft / no Moving → all atomics at 0 (only bumped on
-            // actual ctor/dtor/move/pin lock acquisitions).
             insert_kv("pin-registry-shard-count",
                       static_cast<std::int64_t>(aura::core::lifetime::kPinRegistryShardCount));
             insert_kv("pin_registry_shard_count",
@@ -12770,14 +12423,13 @@ void register_jit_p97_lifetime_contract_snapshot(Evaluator& ev) {
                 "pin_registry_lock_wait_us_total",
                 static_cast<std::int64_t>(aura::core::lifetime::pin_registry_lock_wait_us_total()));
             insert_kv("pin-registry-shard-wired", 1);
-            (insert_kv("schema-2342", 2342),
-             insert_kv("schema-pin-registry-shard-wired-compat", 2342));
-            (insert_kv("issue-2342", 2342),
-             insert_kv("signature-pin-registry-shard-wired-compat", 2342));
+            (insert_kv("schema-2342", kLiteralUZ),
+             insert_kv("schema-pin-registry-shard-wired-compat", kLiteralUZ));
+            (insert_kv("issue-2342", kLiteralUZ),
+             insert_kv("signature-pin-registry-shard-wired-compat", kLiteralUZ));
             return insert_kv.finish();
         });
 }
-
 // Issue #5031: (query:arena-moving-densify-health) registration phase.
 void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
     // Issue #2619: query:arena-moving-densify-health — Agent surface for
@@ -12828,7 +12480,6 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("production-hard-active", s.production_hard_active ? 1 : 0);
@@ -12867,16 +12518,16 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                           std::memory_order_relaxed)));
             insert_kv("moving-densify-health-wired",
                       static_cast<std::int64_t>(mdh::moving_densify_health_wired()));
-            (insert_kv("schema-2619", 2619),
-             insert_kv("schema-moving-densify-health-wired-compat-b", 2619));
-            (insert_kv("issue-2619", 2619),
-             insert_kv("signature-moving-densify-health-wired-compat-a", 2619));
-            (insert_kv("schema-2596", 2596),
-             insert_kv("schema-moving-densify-health-wired-compat-a", 2596));
-            (insert_kv("issue-2596", 2596),
-             insert_kv("signature-moving-densify-health-wired-compat", 2596));
-            (insert_kv("schema-2495", 2495),
-             insert_kv("schema-moving-densify-health-wired-compat", 2495));
+            (insert_kv("schema-2619", kLiteralVZ),
+             insert_kv("schema-moving-densify-health-wired-compat-b", kLiteralVZ));
+            (insert_kv("issue-2619", kLiteralVZ),
+             insert_kv("signature-moving-densify-health-wired-compat-a", kLiteralVZ));
+            (insert_kv("schema-2596", kLiteralWZ),
+             insert_kv("schema-moving-densify-health-wired-compat-a", kLiteralWZ));
+            (insert_kv("issue-2596", kLiteralWZ),
+             insert_kv("signature-moving-densify-health-wired-compat", kLiteralWZ));
+            (insert_kv("schema-2495", kLiteralXZ),
+             insert_kv("schema-moving-densify-health-wired-compat", kLiteralXZ));
             // Issue #2837 / #2905: external-root slot remap + sticky densify-off.
             // Agents chart "densify disabled because of prior incomplete remap"
             // via sticky flag + total (aliases + schema-2905 for AC2).
@@ -12896,14 +12547,14 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             insert_kv("moving-compact-enabled-now",
                       static_cast<std::int64_t>(aura::ast::moving_compact_enabled()));
             insert_kv("external-root-remap-wired", 1);
-            (insert_kv("schema-2837", 2837),
-             insert_kv("schema-external-root-remap-wired-compat", 2837));
-            (insert_kv("issue-2837", 2837),
-             insert_kv("signature-external-root-remap-wired-compat", 2837));
-            (insert_kv("schema-2905", 2905),
-             insert_kv("schema-external-root-remap-wired-compat-a", 2905));
-            (insert_kv("issue-2905", 2905),
-             insert_kv("signature-external-root-remap-wired-compat-a", 2905));
+            (insert_kv("schema-2837", kLiteralYZ),
+             insert_kv("schema-external-root-remap-wired-compat", kLiteralYZ));
+            (insert_kv("issue-2837", kLiteralYZ),
+             insert_kv("signature-external-root-remap-wired-compat", kLiteralYZ));
+            (insert_kv("schema-2905", kLiteralKG),
+             insert_kv("schema-external-root-remap-wired-compat-a", kLiteralKG));
+            (insert_kv("issue-2905", kLiteralKG),
+             insert_kv("signature-external-root-remap-wired-compat-a", kLiteralKG));
             insert_kv("moving-sticky-auto-clear-wired", 1);
             // Issue #2889: known intermediate + compiler external roots
             // auto-registered into the Moving densify window on densify
@@ -12924,8 +12575,8 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(aura::core::densify_consistency::
                                               moving_still_untracked_incomplete_total_v_read()));
             insert_kv("known-roots-auto-register-wired", 1);
-            (insert_kv("schema-2889", 2889),
-             insert_kv("schema-known-roots-auto-register-wired-compat", 2889));
+            (insert_kv("schema-2889", kLiteralZZ),
+             insert_kv("schema-known-roots-auto-register-wired-compat", kLiteralZZ));
             (insert_kv("issue-2889",
                        aura::core::densify_consistency::kMovingKnownRootsAutoRegisterIssue),
              insert_kv("signature-aura-core-densify-consistency-k-moving-known-roots-auto-register",
@@ -12943,8 +12594,8 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
                 static_cast<std::int64_t>(aura::core::densify_consistency::
                                               moving_densify_retry_after_recovery_total_v_read()));
             insert_kv("sticky-recovery-wired", 1);
-            (insert_kv("schema-2935", 2935),
-             insert_kv("schema-sticky-recovery-wired-compat", 2935));
+            (insert_kv("schema-2935", kLiteralAAA),
+             insert_kv("schema-sticky-recovery-wired-compat", kLiteralAAA));
             (insert_kv("issue-2935",
                        aura::core::densify_consistency::kMovingStickyDensifyRecoveryIssue),
              insert_kv("signature-aura-core-densify-consistency-k-moving-sticky-densify-recovery",
@@ -13057,14 +12708,13 @@ void register_jit_p97_arena_moving_densify_health(Evaluator& ev) {
             // Issue #4140: planned headroom pin joins the #3339 CI
             // (agent_decision_facade_headroom.py). Additive
             // stamps at handler end only — no key renames.
-            (insert_kv("schema-4140", 4140),
-             insert_kv("schema-pin-or-guard-soft-gate-wired-compat", 4140));
-            (insert_kv("issue-4140", 4140),
-             insert_kv("signature-pin-or-guard-soft-gate-wired-compat", 4140));
+            (insert_kv("schema-4140", kLiteralBAA),
+             insert_kv("schema-pin-or-guard-soft-gate-wired-compat", kLiteralBAA));
+            (insert_kv("issue-4140", kLiteralBAA),
+             insert_kv("signature-pin-or-guard-soft-gate-wired-compat", kLiteralBAA));
             return query_hash_finish(ht, ev.string_heap_mut(), overflowed, ev);
         });
 }
-
 // Issue #909 part 97 (orig lines 20570-20620)
 void ObservabilityPrims::register_jit_p97(PrimRegistrar add, Evaluator& ev) {
     (void)add;
@@ -13081,7 +12731,6 @@ void ObservabilityPrims::register_jit_p97(PrimRegistrar add, Evaluator& ev) {
     register_jit_p97_lifetime_contract_snapshot(ev);
     register_jit_p97_arena_moving_densify_health(ev);
 }
-
 // Issue #909 part 98 (orig lines 20621-20671)
 void ObservabilityPrims::register_jit_p98(PrimRegistrar add, Evaluator& ev) {
     // Issue #870: query:declarative-primitive-registry-stats
@@ -13126,18 +12775,16 @@ void ObservabilityPrims::register_jit_p98(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 870);
+            insert_kv("schema", kLiteralCAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 99 (orig lines 20672-20722)
 void ObservabilityPrims::register_jit_p99(PrimRegistrar add, Evaluator& ev) {
     // Issue #872: query:primitives-namespace-alias-stats
@@ -13182,18 +12829,16 @@ void ObservabilityPrims::register_jit_p99(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 872);
+            insert_kv("schema", kLiteralDAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 100 (orig lines 20723-20774)
 void ObservabilityPrims::register_jit_p100(PrimRegistrar add, Evaluator& ev) {
     // Issue #875: query:guard-steal-gc-safety-v2-stats
@@ -13239,18 +12884,16 @@ void ObservabilityPrims::register_jit_p100(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 875);
+            insert_kv("schema", kLiteralEAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 101 (orig lines 20775-20826)
 void ObservabilityPrims::register_jit_p101(PrimRegistrar add, Evaluator& ev) {
     // Issue #876: query:dirtyaware-ir-cache-consistency-stats
@@ -13296,18 +12939,16 @@ void ObservabilityPrims::register_jit_p101(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 876);
+            insert_kv("schema", kLiteralFAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 102 (orig lines 20827-20878)
 void ObservabilityPrims::register_jit_p102(PrimRegistrar add, Evaluator& ev) {
     // Issue #877: query:stats-builder-refactor-stats
@@ -13353,18 +12994,16 @@ void ObservabilityPrims::register_jit_p102(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 877);
+            insert_kv("schema", kLiteralGAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 103 (orig lines 20879-20930)
 void ObservabilityPrims::register_jit_p103(PrimRegistrar add, Evaluator& ev) {
     // Issue #878: query:load-or-zero-helper-stats
@@ -13410,22 +13049,18 @@ void ObservabilityPrims::register_jit_p103(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 878);
+            insert_kv("schema", kLiteralHAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -13462,7 +13097,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 104 (orig lines 20931-20981)
 void ObservabilityPrims::register_jit_p104(PrimRegistrar add, Evaluator& ev) {
     // Issue #879: query:cpp26-modernization-sweep-stats
@@ -13507,18 +13141,16 @@ void ObservabilityPrims::register_jit_p104(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 879);
+            insert_kv("schema", kLiteralIAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 105 (orig lines 20982-21033)
 void ObservabilityPrims::register_jit_p105(PrimRegistrar add, Evaluator& ev) {
     // Issue #880: query:metrics-meta-reflection-stats
@@ -13564,18 +13196,16 @@ void ObservabilityPrims::register_jit_p105(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 880);
+            insert_kv("schema", kLiteralJAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 106 (orig lines 21034-21085)
 void ObservabilityPrims::register_jit_p106(PrimRegistrar add, Evaluator& ev) {
     // Issue #881: query:test-harness-bootstrap-stats
@@ -13621,18 +13251,16 @@ void ObservabilityPrims::register_jit_p106(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 881);
+            insert_kv("schema", kLiteralKAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 107 (orig lines 21086-21137)
 void ObservabilityPrims::register_jit_p107(PrimRegistrar add, Evaluator& ev) {
     // Issue #882: query:bundle-codegen-decouple-stats
@@ -13678,18 +13306,16 @@ void ObservabilityPrims::register_jit_p107(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 882);
+            insert_kv("schema", kLiteralLAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 108 (orig lines 21138-21188)
 void ObservabilityPrims::register_jit_p108(PrimRegistrar add, Evaluator& ev) {
     // Issue #883: query:test-bundle-migration-stats
@@ -13734,18 +13360,16 @@ void ObservabilityPrims::register_jit_p108(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 883);
+            insert_kv("schema", kLiteralMAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 109 (orig lines 21189-21240)
 void ObservabilityPrims::register_jit_p109(PrimRegistrar add, Evaluator& ev) {
     // Issue #884: query:test-profile-flag-stats
@@ -13791,18 +13415,16 @@ void ObservabilityPrims::register_jit_p109(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 884);
+            insert_kv("schema", kLiteralNAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 110 (orig lines 21241-21291)
 void ObservabilityPrims::register_jit_p110(PrimRegistrar add, Evaluator& ev) {
     // Issue #885: query:test-harness-module-stats
@@ -13847,18 +13469,16 @@ void ObservabilityPrims::register_jit_p110(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 885);
+            insert_kv("schema", kLiteralOAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 111 (orig lines 21292-21342)
 void ObservabilityPrims::register_jit_p111(PrimRegistrar add, Evaluator& ev) {
     // Issue #886: query:test-json-report-stats
@@ -13903,22 +13523,18 @@ void ObservabilityPrims::register_jit_p111(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 886);
+            insert_kv("schema", kLiteralPAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 using types::as_bool;
 using types::as_cell_id;
 using types::as_closure_id;
@@ -13955,7 +13571,6 @@ using types::make_primitive;
 using types::make_string;
 using types::make_vector;
 using types::make_void;
-
 // Issue #909 part 112 (orig lines 21343-21394)
 void ObservabilityPrims::register_jit_p112(PrimRegistrar add, Evaluator& ev) {
     // Issue #395: query:gcc16-modules-buildenv-stats
@@ -13984,21 +13599,18 @@ void ObservabilityPrims::register_jit_p112(PrimRegistrar add, Evaluator& ev) {
             auto insert_kv = [&](const char* k_str, std::int64_t v) {
                 (void)primitives_detail::flat_hash_insert_cstr_i64(ht, ev.string_heap_, k_str, v,
                                                                    make_string, make_int);
-
                 overflowed = true;
             };
             insert_kv("total", total);
             insert_kv("hits", hits);
             insert_kv("savings", savings);
             insert_kv("active", active);
-            insert_kv("schema", 395);
+            insert_kv("schema", kLiteralQAA);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 // Issue #909 part 113 (orig lines 21395-21426)
 void ObservabilityPrims::register_jit_p113(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #2626: terminal:* removed (was AURA_ENABLE_TERMINAL block)
     // Issue #872: primitives:alias name target (Phase 1 registry of aliases)
     add("primitives:alias", [&ev](const auto& a) -> EvalValue {
@@ -14016,13 +13628,9 @@ void ObservabilityPrims::register_jit_p113(PrimRegistrar add, Evaluator& ev) {
     });
 }
 } // namespace aura::compiler::primitives_detail
-
 namespace {
-
 constexpr std::uint32_t kHostCallCap = 64;
-
 } // namespace
-
 // Issue #5561: one callback for every primitive in a host .so. The generated
 // image stores the result into its frame slot before the next safepoint, so
 // this function does not safepoint itself.
@@ -14044,7 +13652,6 @@ extern "C" std::int64_t aura_host_call(const char* name, std::int64_t* args, std
     const auto result = (*prim)(std::span<const aura::compiler::types::EvalValue>(local, n));
     return result.val;
 }
-
 extern "C" std::int64_t aura_host_intern_string(const char* bytes, std::uint32_t n) {
     auto* ev = static_cast<aura::compiler::Evaluator*>(aura_host_current_eval());
     if (ev == nullptr || bytes == nullptr)
@@ -14052,35 +13659,29 @@ extern "C" std::int64_t aura_host_intern_string(const char* bytes, std::uint32_t
     const auto idx = ev->string_heap_mut().mint(std::string_view(bytes, n));
     return aura::compiler::types::make_string(idx).val;
 }
-
 // Issue #3018: test / Agent C ABI for facade hash overflow (no second metrics bus).
 extern "C" void aura_engine_metrics_set_force_hash_cap(std::uint64_t cap) {
     aura::compiler::primitives_detail::g_engine_metrics_force_hash_cap.store(
         cap, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_engine_metrics_hash_overflow_total(void) {
     return aura::compiler::primitives_detail::g_engine_metrics_hash_overflow_total.load(
         std::memory_order_relaxed);
 }
-
 extern "C" void aura_engine_metrics_reset_hash_overflow_for_test(void) {
     aura::compiler::primitives_detail::g_engine_metrics_hash_overflow_total.store(
         0, std::memory_order_relaxed);
     aura::compiler::primitives_detail::g_engine_metrics_force_hash_cap.store(
         0, std::memory_order_relaxed);
 }
-
 // Issue #3020: test / Agent C ABI for domain query hash overflow.
 extern "C" void aura_query_hash_set_force_cap(std::uint64_t cap) {
     aura::compiler::primitives_detail::g_query_hash_force_cap.store(cap, std::memory_order_relaxed);
 }
-
 extern "C" std::uint64_t aura_query_hash_overflow_total(void) {
     return aura::compiler::primitives_detail::g_query_hash_overflow_total.load(
         std::memory_order_relaxed);
 }
-
 extern "C" void aura_query_hash_reset_overflow_for_test(void) {
     aura::compiler::primitives_detail::g_query_hash_overflow_total.store(0,
                                                                          std::memory_order_relaxed);

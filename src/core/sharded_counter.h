@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ── sharded hot-path counter (#4717 P4 step 3) ────────────────────────────
 // A hot-path counter that every evaluator fiber bumps is a single shared
 // cache line: on aarch64 each bump is an exclusive ldadd on that word, so
@@ -37,7 +38,7 @@ class ShardedCounter {
 public:
     static constexpr std::size_t kShards = 16;
 
-    struct alignas(64) Shard {
+    struct alignas(::aura::scale::kBits64) Shard {
         std::atomic<std::uint64_t> v{0};
     };
 

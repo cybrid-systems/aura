@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/worker.cpp — Worker thread with work-stealing
 #include "worker.h"
 #include "scheduler.h"
@@ -25,7 +26,8 @@ namespace aura::serve {
 namespace {
 #if defined(__linux__)
     thread_local bool t_worker_alt_stack = false;
-    thread_local std::array<char, 64 * 1024> t_worker_alt_stack_buf{};
+    thread_local std::array<char, ::aura::scale::kBits64* ::aura::scale::kOneK>
+        t_worker_alt_stack_buf{};
 #endif
 } // namespace
 
@@ -173,7 +175,7 @@ static inline void maybe_scheduler_gc_step() noexcept {
                          std::chrono::steady_clock::now().time_since_epoch())
                          .count();
     auto prev = last_us.load(std::memory_order_relaxed);
-    if (prev != 0 && now - prev < 2000)
+    if (prev != 0 && now - prev < ::aura::scale::kTwoThousand)
         return;
     if (!last_us.compare_exchange_strong(prev, now, std::memory_order_relaxed))
         return;
@@ -568,18 +570,18 @@ bool WorkerThread::try_steal_from(WorkerThread* victim) {
                 int score = 0;
                 // +100: depth-safe (outermost-safe) victim is the strongest
                 // candidate (per AC1).
-                score += 100;
+                score += ::aura::scale::kHundred;
                 // +50: existing one-shot boost consumed on success
                 // (clear below; before the clear so the score reflects
                 // the boost that influenced the pick).
                 if (stolen->has_steal_priority_boost())
-                    score += 50;
+                    score += ::aura::scale::kFifty;
                 // +20: short-yield victims (Explicit / OperationBoundary /
                 // PassPipeline) finish fast and free the worker.
                 const auto yr = snap.last_yield;
                 if (yr == YieldReason::Explicit || yr == YieldReason::OperationBoundary ||
                     yr == YieldReason::PassPipeline) {
-                    score += 20;
+                    score += ::aura::scale::kTwenty;
                 }
                 // -40: long-hold penalty so a victim that recently held
                 // the Guard is deprioritized until other workers make
@@ -587,17 +589,17 @@ bool WorkerThread::try_steal_from(WorkerThread* victim) {
                 const auto recent_hold = stolen->last_hold_us();
                 constexpr std::uint64_t kRecentHoldPenaltyBpUs = 100000; // 100 ms p90
                 if (recent_hold > kRecentHoldPenaltyBpUs)
-                    score -= 40;
+                    score -= ::aura::scale::kForty;
                 // AC3: bump total + bucket histogram (issue body option).
                 auto& ads_score = metrics::adaptive_steal_stats();
                 ads_score.steal_score_selected_total.fetch_add(1, std::memory_order_relaxed);
-                if (score < 50)
+                if (score < ::aura::scale::kFifty)
                     ads_score.steal_score_bucket_0_49.fetch_add(1, std::memory_order_relaxed);
-                else if (score < 100)
+                else if (score < ::aura::scale::kHundred)
                     ads_score.steal_score_bucket_50_99.fetch_add(1, std::memory_order_relaxed);
                 else if (score < 150)
                     ads_score.steal_score_bucket_100_149.fetch_add(1, std::memory_order_relaxed);
-                else if (score < 200)
+                else if (score < ::aura::scale::kTwoHundred)
                     ads_score.steal_score_bucket.fetch_add(1, std::memory_order_relaxed);
                 else
                     ads_score.steal_score_bucket_200p.fetch_add(1, std::memory_order_relaxed);
@@ -682,8 +684,9 @@ bool WorkerThread::try_steal_from(WorkerThread* victim) {
                 // Pressure ≈ skips / max(attempts, skips) as basis points, capped 10000.
                 const auto den = attempts > skips ? attempts : (skips == 0 ? 1 : skips);
                 const auto bp = (skips * 10000ull) / den;
-                ads.steal_starvation_boundary_pressure.store(bp > 10000 ? 10000 : bp,
-                                                             std::memory_order_relaxed);
+                ads.steal_starvation_boundary_pressure.store(
+                    bp > ::aura::scale::kTenThousand ? ::aura::scale::kTenThousand : bp,
+                    std::memory_order_relaxed);
             }
             // Issue #2118: orch agent soft-boundary steal skip (C ABI; no orch dep).
             if (stolen->orch_agent_boundary_active() && aura_orch_note_agent_steal_skipped_boundary)
@@ -758,7 +761,7 @@ void WorkerThread::run() {
     // Grab metrics pointer (set by scheduler before start)
     auto* my_metrics = worker_metrics_.load(std::memory_order_acquire);
 
-    const size_t MAX_ITER_PER_ROUND = 1000;
+    const size_t MAX_ITER_PER_ROUND = ::aura::scale::kThousand;
 
     while (running_.load(std::memory_order_acquire)) {
         auto cycle_start = std::chrono::steady_clock::now();
@@ -1054,8 +1057,9 @@ void WorkerThread::run() {
             // Issue #3071/#3325: when hold-budget cancel is armed, shrink
             // park wait so the watchdog polls well inside 2×SLO (match
             // scheduler idle 10ms).
-            const auto park_ms = aura_hold_budget_cancel_armed() ? std::chrono::milliseconds(10)
-                                                                 : std::chrono::milliseconds(100);
+            const auto park_ms = aura_hold_budget_cancel_armed()
+                                     ? std::chrono::milliseconds(10)
+                                     : std::chrono::milliseconds(::aura::scale::kHundred);
 
             // Wait on condition variable. Issue #5728: publish parked_
             // under the same mutex the remote enqueue takes; the predicate

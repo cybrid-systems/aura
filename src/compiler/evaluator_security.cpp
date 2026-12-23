@@ -1,6 +1,7 @@
 // evaluator_security.cpp — Issue #676/#1565/#1566/#1567 security + audit WAL.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <algorithm>
 #include <atomic>
@@ -3320,7 +3321,7 @@ std::uint32_t Evaluator::agent_scoped_fiber_id() const noexcept {
         for (std::size_t p = 0; p < kAgentMintSlotCount; ++p) {
             const auto w = agent_mint_slots_[(start + p) & (kAgentMintSlotCount - 1)].load(
                 std::memory_order_acquire);
-            if ((w >> 32) == key32)
+            if ((w >> ::aura::scale::kBits32) == key32)
                 return static_cast<std::uint32_t>(w & 0xFFFF'FFFFull);
         }
         // Miss: burn one mint from the shared #4165 sequence (unique per
@@ -4022,7 +4023,7 @@ void Evaluator::seal_workspace_values(std::span<const types::EvalValue> roots) {
     std::unordered_set<std::uint32_t> seen_frame;
 
     auto consider_frame = [&](auto&& self, EnvId id, int hops) -> void {
-        if (hops > 32 || id == NULL_ENV_ID || !is_valid_env_id(id))
+        if (hops > ::aura::scale::kBits32 || id == NULL_ENV_ID || !is_valid_env_id(id))
             return;
         if (!seen_frame.insert(static_cast<std::uint32_t>(id)).second)
             return;

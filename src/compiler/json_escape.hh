@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Shared JSON string escaping (RFC 8259 section 7).
 //
 // #5234: main --serve, serve-async, reflect, the evo log, the LSP writer and
@@ -33,7 +34,7 @@ inline void escape_into(std::string& out, std::string_view text) {
                 out += "\\t";
                 break;
             default:
-                if (code < 0x20) {
+                if (code < ::aura::scale::kMask20) {
                     const auto byte = static_cast<unsigned>(code);
                     out += "\\u00";
                     out += kHex[(byte >> 4u) & 0xfu];

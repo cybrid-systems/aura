@@ -8,6 +8,7 @@
 // See docs/m4.md.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "core/fiber_context.hh"          // Issue #4735: try-body stderr face
 #include "regex_utf8.hh"                  // Issue #5892: code-point regex
@@ -136,7 +137,7 @@ namespace {
                 if (n > 0)
                     return n;
             }
-            return 100;
+            return ::aura::scale::kHundred;
         }();
         return v;
     }
@@ -150,7 +151,7 @@ namespace {
                 if (n > 0)
                     return static_cast<std::size_t>(n);
             }
-            return static_cast<std::size_t>(1) << 20;
+            return static_cast<std::size_t>(1) << ::aura::scale::kTwenty;
         }();
         return v;
     }
@@ -391,7 +392,8 @@ void RegSplitParts::register_math_regex_primitives(
             (void)a;
             return make_void();
         },
-        mutate_general(255, "(...forms) -> any", "Define a linear binding (M4 stub)."));
+        mutate_general(::aura::scale::kMaskFF, "(...forms) -> any",
+                       "Define a linear binding (M4 stub)."));
 
     // ── Regex ──────────────────────────────────────────────────
     // Issue #668: math regex primitive error consistency.
@@ -1092,7 +1094,8 @@ void RegSplitParts::register_math_minmax_primitives(
                 r = std::min(r, as_int(a[i]));
             return make_sat_int(r);
         },
-        pure_general(255, "(...numbers) -> number", "Minimum of numeric arguments."));
+        pure_general(::aura::scale::kMaskFF, "(...numbers) -> number",
+                     "Minimum of numeric arguments."));
     register_prim(
         add, ev, "max",
         [&ev, &string_heap, &error_values, primitive_error_counter](std::span<const EvalValue> a) {
@@ -1123,7 +1126,8 @@ void RegSplitParts::register_math_minmax_primitives(
                 r = std::max(r, as_int(a[i]));
             return make_sat_int(r);
         },
-        pure_general(255, "(...numbers) -> number", "Maximum of numeric arguments."));
+        pure_general(::aura::scale::kMaskFF, "(...numbers) -> number",
+                     "Maximum of numeric arguments."));
 }
 
 void register_math_regex_and_arithmetic_primitives(

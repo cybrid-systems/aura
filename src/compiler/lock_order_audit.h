@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // lock_order_audit.h — Issue #1523 / #1388 / #2043 / #2316 / #2354 / #2557 / #3119
 // canonical lock-order verifier.
 //
@@ -171,7 +172,7 @@ enum class Level : std::uint8_t {
     // Issue #5727: Scheduler::socket_wait_mutex_ (fd readiness waiters).
     // Leaf lock, taken alone; no other audited lock is acquired under it.
     SocketWait = 15,
-    kCount = 16,
+    kCount = ::aura::scale::kBits16,
 };
 
 // Process-wide observability (mirrored into CompilerMetrics by Agents).

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // typed_mutation_audit.h — Issue #1589 / #1216 / #1882: production TypedMutationAuditPass.
 // Thread-safe strategy gate, contextual event capture, in-memory ring trail.
 // #1882: AOT hot-update + JIT hotpath audit capture.
@@ -1695,7 +1696,7 @@ struct CommitReadinessInput {
 };
 
 struct CommitReadiness {
-    std::uint32_t readiness_bp = 10000;
+    std::uint32_t readiness_bp = ::aura::scale::kTenThousand;
     bool would_allow_commit = true;
     // empty_cs | auto_partial | truncate | cone_truncate | linear | blame | solve | ok
     std::string_view force_reason = "ok";
@@ -1733,7 +1734,7 @@ struct CommitReadiness {
 // (AC3): Agents re-check after the remap event by comparing
 // defuse_or_epoch_stamp against the current live stamp.
 struct TypeLinearCommitProof {
-    std::uint64_t readiness_bp = 10000;
+    std::uint64_t readiness_bp = ::aura::scale::kTenThousand;
     std::uint32_t force_reason_code = 0;
     bool would_allow_commit = true;
     bool linear_ok = true;
@@ -1834,7 +1835,7 @@ inline std::atomic<std::uint8_t> g_last_proof_linear_ok{0};
 // Issue #4534: last stamped proof face scalars for the fidelity stats
 // handler (readiness bp / force reason code / occurrence consistency).
 // Stored at the builder end alongside the epoch stamp.
-inline std::atomic<std::int64_t> g_last_proof_readiness_bp{10000};
+inline std::atomic<std::int64_t> g_last_proof_readiness_bp{::aura::scale::kTenThousand};
 inline std::atomic<std::int64_t> g_last_proof_force_reason_code{0};
 inline std::atomic<std::uint8_t> g_last_proof_occurrence_consistent{1};
 [[nodiscard]] inline std::int64_t last_proof_readiness_bp_v_read() noexcept {
@@ -2549,7 +2550,7 @@ struct LastProofFace {
     // The explicit-outcome proof builder defaults its force reason to the
     // (uint32)-1 sentinel ("no explicit reason recorded"). Normalize it
     // to 0 so the fold never publishes a 4-billion reason code.
-    if (f.force_reason_code < 0 || f.force_reason_code > 64)
+    if (f.force_reason_code < 0 || f.force_reason_code > ::aura::scale::kBits64)
         f.force_reason_code = 0;
     return f;
 }
@@ -3762,7 +3763,7 @@ inline void reject_stamp_last_look_mismatch(TypeLinearCommitProof& p,
     p.would_allow_commit = false;
     p.linear_ok = false;
     p.occurrence_consistent = false;
-    p.force_reason_code = 16;
+    p.force_reason_code = ::aura::scale::kBits16;
     // Fail-closed gauges: do not publish the torn freeze as last_proof.
     truth.live_goal_count = 0;
     truth.goal_fingerprint = 0;
@@ -3788,7 +3789,7 @@ inline void reject_fingerprint_cap_overflow(TypeLinearCommitProof& p,
     p.would_allow_commit = false;
     p.linear_ok = false;
     p.occurrence_consistent = false;
-    p.force_reason_code = 16;
+    p.force_reason_code = ::aura::scale::kBits16;
     publish_type_linear_proof_outcome(kTypeLinearProofOutcomeReject);
     (void)invalidate_fast_path_on_rehydrate_miss();
 }
@@ -3809,7 +3810,7 @@ inline void reject_stamper_live_goal_linear_root_mismatch(TypeLinearCommitProof&
     p.would_allow_commit = false;
     p.linear_ok = false;
     p.occurrence_consistent = false;
-    p.force_reason_code = 16;
+    p.force_reason_code = ::aura::scale::kBits16;
     publish_type_linear_proof_outcome(kTypeLinearProofOutcomeReject);
     (void)invalidate_fast_path_on_rehydrate_miss();
 }
@@ -4364,10 +4365,10 @@ inline void strip_green_face_on_remount_last_zero() noexcept {
     if (r == "refined_drift")
         return 15; // #2911
     if (r == "pending_full_solve_residual")
-        return 16; // #3031
+        return ::aura::scale::kBits16; // #3031
     if (r == "remount_last_zero")
-        return 17; // #3789 / #4011 (documented overlay code)
-    return 0;      // ok
+        return ::aura::scale::kSeventeen; // #3789 / #4011 (documented overlay code)
+    return 0;                             // ok
 }
 
 // Issue #2716 / #2750: occurrence hard-face recover state (must be declared
@@ -4676,7 +4677,7 @@ inline void clear_occurrence_empty_after_fence_for_test() noexcept;
                 return (set("cone_outside_goal_drop", false, 800), r);
             }
         } else if (in.truncate_hard) {
-            return (set(reason, false, 1000), r);
+            return (set(reason, false, ::aura::scale::kThousand), r);
         } else {
             return (set(reason, true, 7000), r); // Soft observe
         }
@@ -4685,7 +4686,7 @@ inline void clear_occurrence_empty_after_fence_for_test() noexcept;
     // 3) linear — escape / invariant fail (#2108).
     if (!in.linear_ok) {
         if (in.linear_hard)
-            return (set("linear", false, 500), r);
+            return (set("linear", false, ::aura::scale::kFiveHundred), r);
         return (set("linear", true, 5500), r); // Soft observe
     }
 
@@ -4693,7 +4694,7 @@ inline void clear_occurrence_empty_after_fence_for_test() noexcept;
     if (!in.blame_ok) {
         if (in.blame_hard)
             return (set("blame", false, 1500), r);
-        return (set("blame", true, 5000), r); // Soft observe
+        return (set("blame", true, ::aura::scale::kFiveThousand), r); // Soft observe
     }
 
     // 5) solve — CONFLICT / TIMEOUT (not SOLVED).
@@ -4836,7 +4837,7 @@ inline void clear_occurrence_empty_after_fence_for_test() noexcept;
     }
 
     // 7) ok — clean SOLVED + linear + blame + !truncated + no face hit.
-    return (set("ok", true, 10000), r);
+    return (set("ok", true, ::aura::scale::kTenThousand), r);
 }
 
 // Issue #4170: thin by-value delegate — the pinned #2728/#3108/#3623 contract

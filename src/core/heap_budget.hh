@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // heap_budget.hh — Issue #5742: process-wide memory budget for small machines.
 //
 // The budget is over everything the runtime occupies (heap objects, region /
@@ -124,15 +125,15 @@ inline std::uint64_t parse_bytes(std::string_view text) noexcept {
                 break;
             case 'M':
             case 'm':
-                shift = 20;
+                shift = ::aura::scale::kTwenty;
                 break;
             case 'G':
             case 'g':
-                shift = 30;
+                shift = ::aura::scale::kThirty;
                 break;
             case 'T':
             case 't':
-                shift = 40;
+                shift = ::aura::scale::kForty;
                 break;
             default:
                 break;
@@ -302,7 +303,8 @@ inline std::uint64_t budget_bytes() noexcept {
     if (limit == 0)
         return 0;
     const std::uint64_t sixty = limit - (limit * 2 / 5);
-    return std::max<std::uint64_t>(sixty, std::uint64_t{64} << 20);
+    return std::max<std::uint64_t>(sixty,
+                                   std::uint64_t{::aura::scale::kBits64} << ::aura::scale::kTwenty);
 }
 
 // Current resident set of this process: counts object bytes, metadata and
@@ -431,7 +433,7 @@ inline void clear_pressure_isolation_for_test() noexcept {
 }
 
 [[nodiscard]] inline int admission_http_status(std::uint64_t tenant_id = 0) noexcept {
-    return request_should_reject(tenant_id) ? 503 : 200;
+    return request_should_reject(tenant_id) ? 503 : ::aura::scale::kTwoHundred;
 }
 
 inline Snapshot snapshot() noexcept {

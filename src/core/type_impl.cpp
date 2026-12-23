@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include "compiler/hash_meta.h"  // FNV constants (#901)
 #include "core/fiber_context.hh" // Issue #4716: fiber-local execution context
 
@@ -895,7 +896,7 @@ bool TypeRegistry::is_subtype(TypeId sub, TypeId sup) const {
 bool TypeRegistry::is_subtype_impl(TypeId sub, TypeId sup, int depth) {
     // Safety net: pathological types could cycle if someone interns them
     // (shouldn't happen, but bounded recursion keeps us safe).
-    if (depth > 64)
+    if (depth > ::aura::scale::kBits64)
         return false;
 
     // Reflexivity: T <: T.

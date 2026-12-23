@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aura_jit_bridge_stub.cpp — minimal C-linkage stubs for tests that
 // link aura_jit.cpp + aura_jit_runtime.cpp but don't include the
 // full aura_jit_bridge.cpp (which is a module .cpp and can't be
@@ -938,7 +939,7 @@ aura_cross_cow_soft_migrate_max_drift(void) noexcept {
         if (end != e)
             return static_cast<std::uint64_t>(v);
     }
-    return 4096;
+    return ::aura::scale::kFourK;
 }
 // Issue #2547: weak stubs for workspace COW gen (full impl in aura_jit_bridge.cpp).
 extern "C" __attribute__((weak)) void
@@ -1030,7 +1031,7 @@ extern "C" void aura_set_long_mutation_threshold_us(std::uint64_t us) {
     (void)us;
 }
 extern "C" std::uint64_t aura_get_long_mutation_threshold_us(void) {
-    return 500'000;
+    return ::aura::scale::kLiteralAW;
 }
 extern "C" void aura_set_long_mutation_strict_mode(int on) {
     (void)on;
@@ -1174,7 +1175,8 @@ extern "C" bool aura_aot_parse_full_version_suffix(const char* mangled, std::uin
         if (end && *end == '_' && *(end + 1) == 'l') {
             unsigned long long lv = std::strtoull(end + 2, &end, 10);
             if (end && *end == '\0')
-                lin = static_cast<std::uint8_t>(lv > 255 ? 255 : lv);
+                lin = static_cast<std::uint8_t>(lv > ::aura::scale::kMaskFF ? ::aura::scale::kMaskFF
+                                                                            : lv);
             else
                 env = 0;
         } else {
@@ -1278,7 +1280,8 @@ static std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_off_total_s
 static std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_wrong_mode_total_stub{0};
 static std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_rate_limited_total_stub{0};
 static std::atomic<std::uint64_t> g_epoch_invariant_periodic_skipped_disabled_total_stub{0};
-static std::atomic<std::uint64_t> g_epoch_invariant_periodic_period_ms_stub{5000};
+static std::atomic<std::uint64_t> g_epoch_invariant_periodic_period_ms_stub{
+    ::aura::scale::kFiveThousand};
 
 extern "C" __attribute__((weak)) std::uint64_t
 aura_epoch_invariant_periodic_walks_total_v_read(void) {

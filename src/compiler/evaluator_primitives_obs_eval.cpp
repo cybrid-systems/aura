@@ -10,6 +10,7 @@
 // definitions live in src/serve/fiber.cpp at global scope.
 
 module;
+#include "core/scale_constants.hh"
 #include "rebind_phase_stats.h" // per-phase rebind timing (opt-in)
 
 #include "runtime_shared.h"
@@ -431,7 +432,7 @@ void ObservabilityPrims::register_eval_p2(PrimRegistrar add, Evaluator& ev) {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 std::uint64_t need = static_cast<std::uint64_t>(kv.size()) * 2 + 2;
-                std::uint64_t cap = 16;
+                std::uint64_t cap = ::aura::scale::kBits16;
                 while (cap < need)
                     cap <<= 1;
                 auto* ht = FlatHashTable::create(cap);
@@ -702,8 +703,8 @@ void ObservabilityPrims::register_eval_p4(PrimRegistrar add, Evaluator& ev) {
                 m->primitives_meta_catalog_query_total.fetch_add(1, std::memory_order_relaxed);
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(16), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kBits16), kv);
             };
             std::size_t schema_doc = 0;
             std::size_t doc_only = 0;
@@ -910,7 +911,7 @@ void ObservabilityPrims::register_eval_p6(PrimRegistrar add, Evaluator& ev) {
             insert_kv("extension-count", static_cast<std::int64_t>(extension_count));
             insert_kv("ai-native-hits", static_cast<std::int64_t>(ai_native_hits));
             insert_kv("soa-jit-win", static_cast<std::int64_t>(soa_jit_win));
-            insert_kv("schema", 633);
+            insert_kv("schema", ::aura::scale::kLiteralCG);
             return insert_kv.finish();
         });
 }
@@ -1013,7 +1014,7 @@ void ObservabilityPrims::register_eval_p7(PrimRegistrar add, Evaluator& ev) {
             insert_kv("version-mismatches-caught",
                       static_cast<std::int64_t>(version_mismatches_caught));
             insert_kv("safe-rebuilds", static_cast<std::int64_t>(safe_rebuilds));
-            insert_kv("schema", 637);
+            insert_kv("schema", ::aura::scale::kLiteralDG);
             return insert_kv.finish();
         });
 }
@@ -1168,7 +1169,7 @@ void ObservabilityPrims::register_eval_p8(PrimRegistrar add, Evaluator& ev) {
             insert_kv("feedback-apply", static_cast<std::int64_t>(feedback_apply));
             insert_kv("guard-reemit", static_cast<std::int64_t>(guard_reemit));
             insert_kv("stable-ref-strict", static_cast<std::int64_t>(stable_ref_strict));
-            insert_kv("schema", 640);
+            insert_kv("schema", ::aura::scale::kLiteralEG);
             return insert_kv.finish();
         });
 }
@@ -1220,7 +1221,7 @@ void ObservabilityPrims::register_eval_p9(PrimRegistrar add, Evaluator& ev) {
             insert_kv("modport-views", modport_views);
             insert_kv("direction-changes", direction_changes);
             insert_kv("interface-events-total", events_total);
-            insert_kv("schema", 661);
+            insert_kv("schema", ::aura::scale::kLiteralFG);
             return insert_kv.finish();
         });
 }
@@ -1325,7 +1326,7 @@ void ObservabilityPrims::register_eval_p10(PrimRegistrar add, Evaluator& ev) {
             insert_kv("fiber-check", static_cast<std::int64_t>(fiber_check));
             insert_kv("auto-refresh", static_cast<std::int64_t>(auto_refresh));
             insert_kv("sv-feedback-wired", static_cast<std::int64_t>(sv_feedback_wired));
-            insert_kv("schema", 641);
+            insert_kv("schema", ::aura::scale::kLiteralGG);
             return insert_kv.finish();
         });
 }
@@ -1438,7 +1439,7 @@ void register_eval_p11_arena_auto_compaction(Evaluator& ev, auto& string_heap) {
             insert_kv("auto-trigger", static_cast<std::int64_t>(auto_trigger));
             insert_kv("live-move-yield", static_cast<std::int64_t>(live_move_yield));
             insert_kv("guard-defrag", static_cast<std::int64_t>(guard_defrag));
-            insert_kv("schema", 642);
+            insert_kv("schema", ::aura::scale::kLiteralHG);
             return insert_kv.finish();
         });
 }
@@ -1473,7 +1474,8 @@ void register_eval_p11_live_compact(Evaluator& ev, auto& string_heap) {
             const aura::ast::LiveCompactResult lc = ev.live_compact(mode);
             // Capacity 32: Soft/Force/Moving result fields + schema-2166 keys.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(27)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentySeven)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("bytes-reclaimed", static_cast<std::int64_t>(lc.bytes_reclaimed));
@@ -1486,7 +1488,7 @@ void register_eval_p11_live_compact(Evaluator& ev, auto& string_heap) {
             insert_kv("moved-live-objects", lc.moved_live_objects ? 1 : 0);
             insert_kv("objects-moved", static_cast<std::int64_t>(lc.objects_moved));
             insert_kv("moving-blocked-precondition", lc.moving_blocked_precondition ? 1 : 0);
-            insert_kv("schema", 2166);
+            insert_kv("schema", ::aura::scale::kLiteralIG);
             (insert_kv("schema-2166", static_cast<std::int64_t>(aura::ast::kMovingCompactIssue)),
              insert_kv("schema-aura-ast-k-moving-compact",
                        static_cast<std::int64_t>(aura::ast::kMovingCompactIssue)));
@@ -1514,9 +1516,10 @@ void register_eval_p11_live_compact(Evaluator& ev, auto& string_heap) {
                 insert_kv("remap-us-total", static_cast<std::int64_t>(remap_us));
             }
             insert_kv("moving-compact-wired", 1);
-            (insert_kv("schema-2256", 2256), insert_kv("schema-moving-compact-wired-compat", 2256));
-            (insert_kv("issue-2256", 2256),
-             insert_kv("signature-moving-compact-wired-compat", 2256));
+            (insert_kv("schema-2256", ::aura::scale::kLiteralJG),
+             insert_kv("schema-moving-compact-wired-compat", ::aura::scale::kLiteralJG));
+            (insert_kv("issue-2256", ::aura::scale::kLiteralJG),
+             insert_kv("signature-moving-compact-wired-compat", ::aura::scale::kLiteralJG));
             (insert_kv("issue-2166", static_cast<std::int64_t>(aura::ast::kMovingCompactIssue)),
              insert_kv("signature-aura-ast-k-moving-compact",
                        static_cast<std::int64_t>(aura::ast::kMovingCompactIssue)));
@@ -1585,7 +1588,7 @@ void ArenaLiveCompactStats::emit_compact_core_fields(Insert& insert_kv) const {
     // regressions under sustained AI multi-round self-mod + Moving.
     insert_kv("moving-compact-pin-contract-fail-total",
               static_cast<std::int64_t>(pin_contract_fail));
-    insert_kv("schema", 2166);
+    insert_kv("schema", ::aura::scale::kLiteralIG);
     // Issue #2157: Force hard-mutex blocked counters (process-wide).
     insert_kv("force-blocked-by-pin-total",
               static_cast<std::int64_t>(
@@ -1630,10 +1633,10 @@ void ArenaLiveCompactStats::emit_compact_core_fields(Insert& insert_kv) const {
         insert_kv("sticky-densify-off-total", sticky_tot);
         insert_kv("moving-sticky-densify-off", sticky_on);
         insert_kv("moving-sticky-densify-off-total", sticky_tot);
-        (insert_kv("schema-2905", 2905),
-         insert_kv("schema-external-root-remap-wired-compat-a", 2905));
-        (insert_kv("issue-2905", 2905),
-         insert_kv("signature-external-root-remap-wired-compat-a", 2905));
+        (insert_kv("schema-2905", ::aura::scale::kLiteralKG),
+         insert_kv("schema-external-root-remap-wired-compat-a", ::aura::scale::kLiteralKG));
+        (insert_kv("issue-2905", ::aura::scale::kLiteralKG),
+         insert_kv("signature-external-root-remap-wired-compat-a", ::aura::scale::kLiteralKG));
     }
     (insert_kv("schema-2166", aura::ast::kMovingCompactIssue),
      insert_kv("schema-aura-ast-k-moving-compact", aura::ast::kMovingCompactIssue));
@@ -1663,16 +1666,16 @@ void ArenaLiveCompactStats::emit_root_remap_fields(Insert& insert_kv) const {
         "root-remap-auto-register-unregister-total",
         static_cast<std::int64_t>(aura::compiler::root_remap_auto_register_unregister_total()));
     insert_kv("root-remap-auto-register-wired", 1);
-    (insert_kv("schema-2339", 2339),
-     insert_kv("schema-root-remap-auto-register-wired-compat-a", 2339));
-    (insert_kv("issue-2339", 2339),
-     insert_kv("signature-root-remap-auto-register-wired-compat-a", 2339));
+    (insert_kv("schema-2339", ::aura::scale::kLiteralLG),
+     insert_kv("schema-root-remap-auto-register-wired-compat-a", ::aura::scale::kLiteralLG));
+    (insert_kv("issue-2339", ::aura::scale::kLiteralLG),
+     insert_kv("signature-root-remap-auto-register-wired-compat-a", ::aura::scale::kLiteralLG));
     // Issue #2265 Phase 3: LifetimePin::remap() + remap_pins_pointing_to()
     // wire-up at densify site. Schema additive — no break.
-    (insert_kv("schema-2265", 2265),
-     insert_kv("schema-root-remap-auto-register-wired-compat", 2265));
-    (insert_kv("issue-2265", 2265),
-     insert_kv("signature-root-remap-auto-register-wired-compat", 2265));
+    (insert_kv("schema-2265", ::aura::scale::kLiteralMG),
+     insert_kv("schema-root-remap-auto-register-wired-compat", ::aura::scale::kLiteralMG));
+    (insert_kv("issue-2265", ::aura::scale::kLiteralMG),
+     insert_kv("signature-root-remap-auto-register-wired-compat", ::aura::scale::kLiteralMG));
     insert_kv("lifetime-pin-remap-wired", 1);
 }
 
@@ -1690,9 +1693,10 @@ void ArenaLiveCompactStats::emit_general_object_pin_fields(Insert& insert_kv) co
             "general-object-pin-remap-ok-total",
             static_cast<std::int64_t>(g_lifetime_pin_stats.general_object_pin_remap_ok_total));
         insert_kv("general-object-pin-wired", 1);
-        (insert_kv("schema-2298", 2298), insert_kv("schema-general-object-pin-wired-compat", 2298));
-        (insert_kv("issue-2298", 2298),
-         insert_kv("signature-general-object-pin-wired-compat", 2298));
+        (insert_kv("schema-2298", ::aura::scale::kLiteralNG),
+         insert_kv("schema-general-object-pin-wired-compat", ::aura::scale::kLiteralNG));
+        (insert_kv("issue-2298", ::aura::scale::kLiteralNG),
+         insert_kv("signature-general-object-pin-wired-compat", ::aura::scale::kLiteralNG));
     }
     // Issue #2337 / #2363: GeneralObjectPin adoption in mutate/agent/
     // scratch create paths. Wire-up counter is per-call-site that
@@ -1709,20 +1713,22 @@ void ArenaLiveCompactStats::emit_general_object_pin_fields(Insert& insert_kv) co
             "general_object_pin_mutate_wire_total",
             static_cast<std::int64_t>(g_lifetime_pin_stats.general_object_pin_mutate_wire_total));
         insert_kv("general-object-pin-mutate-wired", 1);
-        (insert_kv("schema-2337", 2337),
-         insert_kv("schema-general-object-pin-mutate-wired-compat", 2337));
-        (insert_kv("issue-2337", 2337),
-         insert_kv("signature-general-object-pin-mutate-wired-compat", 2337));
+        (insert_kv("schema-2337", ::aura::scale::kLiteralOG),
+         insert_kv("schema-general-object-pin-mutate-wired-compat", ::aura::scale::kLiteralOG));
+        (insert_kv("issue-2337", ::aura::scale::kLiteralOG),
+         insert_kv("signature-general-object-pin-mutate-wired-compat", ::aura::scale::kLiteralOG));
         // Issue #2363: complete adopt inventory + schema.
         insert_kv("general-object-pin-adopt-site-count",
                   static_cast<std::int64_t>(kGeneralObjectPinAdoptSiteCount));
         insert_kv("general_object_pin_adopt_site_count",
                   static_cast<std::int64_t>(kGeneralObjectPinAdoptSiteCount));
         insert_kv("general-object-pin-adopt-complete-wired", 1);
-        (insert_kv("schema-2363", 2363),
-         insert_kv("schema-general-object-pin-adopt-complete-wired-compat", 2363));
-        (insert_kv("issue-2363", 2363),
-         insert_kv("signature-general-object-pin-adopt-complete-wired-compat", 2363));
+        (insert_kv("schema-2363", ::aura::scale::kLiteralPG),
+         insert_kv("schema-general-object-pin-adopt-complete-wired-compat",
+                   ::aura::scale::kLiteralPG));
+        (insert_kv("issue-2363", ::aura::scale::kLiteralPG),
+         insert_kv("signature-general-object-pin-adopt-complete-wired-compat",
+                   ::aura::scale::kLiteralPG));
     }
 }
 
@@ -1746,10 +1752,11 @@ void ArenaLiveCompactStats::emit_general_object_pin_enforcement_fields(Insert& i
                       std::memory_order_relaxed)));
         insert_kv("general-object-pin-required-wired",
                   g_general_object_pin_required_pref.load(std::memory_order_relaxed) > 0 ? 1 : 0);
-        (insert_kv("schema-2665", 2665),
-         insert_kv("schema-general-object-pin-required-wired-compat", 2665));
-        (insert_kv("issue-2665", 2665),
-         insert_kv("signature-general-object-pin-required-wired-compat", 2665));
+        (insert_kv("schema-2665", ::aura::scale::kLiteralQG),
+         insert_kv("schema-general-object-pin-required-wired-compat", ::aura::scale::kLiteralQG));
+        (insert_kv("issue-2665", ::aura::scale::kLiteralQG),
+         insert_kv("signature-general-object-pin-required-wired-compat",
+                   ::aura::scale::kLiteralQG));
         // Issue #2840: densify fail-closed on required pin breach.
         using aura::core::lifetime::g_general_object_pin_required_breach_densify_fail_total;
         using aura::core::lifetime::general_object_pin_required_breach_active;
@@ -1760,10 +1767,12 @@ void ArenaLiveCompactStats::emit_general_object_pin_enforcement_fields(Insert& i
             static_cast<std::int64_t>(g_general_object_pin_required_breach_densify_fail_total.load(
                 std::memory_order_relaxed)));
         insert_kv("general-object-pin-required-prod-default-wired", 1);
-        (insert_kv("schema-2840", 2840),
-         insert_kv("schema-general-object-pin-required-prod-default-wired-compat", 2840));
-        (insert_kv("issue-2840", 2840),
-         insert_kv("signature-general-object-pin-required-prod-default-wired-compat", 2840));
+        (insert_kv("schema-2840", ::aura::scale::kLiteralRG),
+         insert_kv("schema-general-object-pin-required-prod-default-wired-compat",
+                   ::aura::scale::kLiteralRG));
+        (insert_kv("issue-2840", ::aura::scale::kLiteralRG),
+         insert_kv("signature-general-object-pin-required-prod-default-wired-compat",
+                   ::aura::scale::kLiteralRG));
     }
     // Issue #2709: GeneralObjectPin mandatory coverage beyond
     // inventory-of-7. Closes the partial-adoption gap by replacing
@@ -1790,10 +1799,11 @@ void ArenaLiveCompactStats::emit_general_object_pin_enforcement_fields(Insert& i
                   static_cast<std::int64_t>(general_object_pin_adopt_site_count_v_read()));
         insert_kv("general_object_pin_adopt_site_count",
                   static_cast<std::int64_t>(general_object_pin_adopt_site_count_v_read()));
-        (insert_kv("schema-2709", 2709),
-         insert_kv("schema-general-object-pin-adopt-site-count-compat", 2709));
-        (insert_kv("issue-2709", 2709),
-         insert_kv("signature-general-object-pin-adopt-site-count-compat", 2709));
+        (insert_kv("schema-2709", ::aura::scale::kLiteralSG),
+         insert_kv("schema-general-object-pin-adopt-site-count-compat", ::aura::scale::kLiteralSG));
+        (insert_kv("issue-2709", ::aura::scale::kLiteralSG),
+         insert_kv("signature-general-object-pin-adopt-site-count-compat",
+                   ::aura::scale::kLiteralSG));
         // Issue #2971: production-required create auto-wire +
         // pre-move densify gate. Existing auto-wire / required-
         // enforced / breach-densify-fail keys (above) stay the
@@ -1855,18 +1865,20 @@ void ArenaLiveCompactStats::emit_general_object_pin_enforcement_fields(Insert& i
     // Schema additive — no break. Driver (Phase 5 in
     // evaluator_mutation_boundary.cpp) gates success metrics + bumps
     // moving-compact-pin-contract-fail-total on contract failure.
-    (insert_kv("schema-2266", 2266),
-     insert_kv("schema-general-object-pin-inventory-wired-compat", 2266));
-    (insert_kv("issue-2266", 2266),
-     insert_kv("signature-general-object-pin-inventory-wired-compat", 2266));
+    (insert_kv("schema-2266", ::aura::scale::kLiteralTG),
+     insert_kv("schema-general-object-pin-inventory-wired-compat", ::aura::scale::kLiteralTG));
+    (insert_kv("issue-2266", ::aura::scale::kLiteralTG),
+     insert_kv("signature-general-object-pin-inventory-wired-compat", ::aura::scale::kLiteralTG));
     insert_kv("moving-pin-contract-wired", 1);
     // Issue #2267: RootRemapPass minimal slice — StableNodeRef + Closure
     // captures under Moving densify. Schema additive — no break.
     // Driver (Phase 5 in evaluator_mutation_boundary.cpp) fires the
     // pass via the RootRemapCallback installed in arena.ixx; per-arena
     // RootRemapPass counters are merged into the global atomics above.
-    (insert_kv("schema-2267", 2267), insert_kv("schema-moving-pin-contract-wired-compat", 2267));
-    (insert_kv("issue-2267", 2267), insert_kv("signature-moving-pin-contract-wired-compat", 2267));
+    (insert_kv("schema-2267", ::aura::scale::kLiteralUG),
+     insert_kv("schema-moving-pin-contract-wired-compat", ::aura::scale::kLiteralUG));
+    (insert_kv("issue-2267", ::aura::scale::kLiteralUG),
+     insert_kv("signature-moving-pin-contract-wired-compat", ::aura::scale::kLiteralUG));
     insert_kv("root-remap-pass-wired", 1);
 }
 
@@ -1884,7 +1896,8 @@ void register_eval_p11_arena_live_compact_stats(Evaluator& ev, auto& string_heap
             // + #2298/#2337/#2363 general-object pin adopt keys (was 64;
             // load approached capacity and dropped tail inserts).
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(108)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralVG)));
             if (!insert_kv.ok())
                 return make_void();
             stats.emit_compact_core_fields(insert_kv);
@@ -2020,7 +2033,7 @@ void ObservabilityPrims::register_eval_p12(PrimRegistrar add, Evaluator& ev) {
             //   - schema            669 (drift sentinel — changed
             //                       from 643 to signal the
             //                       enriched field set)
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -2065,7 +2078,7 @@ void ObservabilityPrims::register_eval_p12(PrimRegistrar add, Evaluator& ev) {
             insert_kv("doc", make_string(static_cast<std::uint64_t>(doc_idx)));
             auto cat_idx = ev.string_heap_.mint(pm.category);
             insert_kv("category", make_string(static_cast<std::uint64_t>(cat_idx)));
-            insert_kv("schema", make_int(669));
+            insert_kv("schema", make_int(::aura::scale::kLiteralWG));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         };
         // Dispatch: optional [name] argument.
@@ -2095,7 +2108,7 @@ void ObservabilityPrims::register_eval_p12(PrimRegistrar add, Evaluator& ev) {
             return make_void();
         insert_kv("define-macro-used", static_cast<std::int64_t>(define_macro_used));
         insert_kv("prim-error-unified", static_cast<std::int64_t>(prim_error_unified));
-        insert_kv("schema", 643);
+        insert_kv("schema", ::aura::scale::kLiteralXG);
         return insert_kv.finish();
     });
 }
@@ -2147,7 +2160,7 @@ void ObservabilityPrims::register_eval_p13(PrimRegistrar add, Evaluator& ev) {
             insert_kv("documented-count", documented);
             insert_kv("schema-documented", schema_documented);
             insert_kv("total-registered", total);
-            insert_kv("schema", 669);
+            insert_kv("schema", ::aura::scale::kLiteralWG);
             return insert_kv.finish();
         });
 }
@@ -2197,9 +2210,11 @@ void ObservabilityPrims::register_eval_p14(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t slots = ev.primitives_.slot_count();
             const std::uint64_t documented = ev.primitives_.documented_meta_count();
             const std::int64_t style_compliance_pct =
-                slots > 0 ? static_cast<std::int64_t>(
-                                ((slots > capture_viol ? slots - capture_viol : 0) * 100) / slots)
-                          : 100;
+                slots > 0
+                    ? static_cast<std::int64_t>(((slots > capture_viol ? slots - capture_viol : 0) *
+                                                 ::aura::scale::kHundred) /
+                                                slots)
+                    : ::aura::scale::kHundred;
             std::int64_t recommended_action = 0;
             if (capture_viol > 0)
                 recommended_action = 2; // audit capture contract
@@ -2216,7 +2231,7 @@ void ObservabilityPrims::register_eval_p14(PrimRegistrar add, Evaluator& ev) {
             insert_kv("capture-contract-version",
                       static_cast<std::int64_t>(kPrimCaptureContractVersion));
             insert_kv("recommended-action", recommended_action);
-            insert_kv("schema", 671);
+            insert_kv("schema", ::aura::scale::kLiteralYG);
             return insert_kv.finish();
         });
 }
@@ -2245,9 +2260,11 @@ void ObservabilityPrims::register_eval_p15(PrimRegistrar add, Evaluator& ev) {
                 m ? m->prim_error_unified_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t slots = ev.primitives_.slot_count();
             const std::int64_t style_compliance_pct =
-                slots > 0 ? static_cast<std::int64_t>(
-                                ((slots > capture_viol ? slots - capture_viol : 0) * 100) / slots)
-                          : 100;
+                slots > 0
+                    ? static_cast<std::int64_t>(((slots > capture_viol ? slots - capture_viol : 0) *
+                                                 ::aura::scale::kHundred) /
+                                                slots)
+                    : ::aura::scale::kHundred;
             primitives_detail::StatsKvTable insert_kv(
                 ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(13)));
             if (!insert_kv.ok())
@@ -2257,7 +2274,7 @@ void ObservabilityPrims::register_eval_p15(PrimRegistrar add, Evaluator& ev) {
             insert_kv("style-compliance-pct", style_compliance_pct);
             insert_kv("capture-contract-version",
                       static_cast<std::int64_t>(kPrimCaptureContractVersion));
-            insert_kv("schema", 751);
+            insert_kv("schema", ::aura::scale::kLiteralZG);
             return insert_kv.finish();
         });
 }
@@ -2338,7 +2355,7 @@ void ObservabilityPrims::register_eval_p16(PrimRegistrar add, Evaluator& ev) {
             insert_kv("intrinsic-dispatches", intrinsic_dispatches);
             insert_kv("estimated-cache-misses", estimated_cache_misses);
             insert_kv("hotpath-events-total", events_total);
-            insert_kv("schema", 752);
+            insert_kv("schema", ::aura::scale::kLiteralAH);
             return insert_kv.finish();
         });
 }
@@ -2383,7 +2400,7 @@ void ObservabilityPrims::register_eval_p17(PrimRegistrar add, Evaluator& ev) {
             insert_kv("resource-trend", resource_trend);
             insert_kv("deployment-slo-hits", deployment_slo_hits);
             insert_kv("infra-events-total", events_total);
-            insert_kv("schema", 753);
+            insert_kv("schema", ::aura::scale::kLiteralBH);
             return insert_kv.finish();
         });
 
@@ -2406,7 +2423,8 @@ void ObservabilityPrims::register_eval_p17(PrimRegistrar add, Evaluator& ev) {
                 m ? m->longrunning_recovery_latency_us_total.load(std::memory_order_relaxed) : 0;
             const auto avg = samples > 0 ? total_us / samples : 0;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("stall-budget-us", static_cast<std::int64_t>(ev.recovery_stall_budget_us()));
@@ -2429,7 +2447,7 @@ void ObservabilityPrims::register_eval_p17(PrimRegistrar add, Evaluator& ev) {
             insert_kv("latency-p99-us", static_cast<std::int64_t>(ev.recovery_latency_p99_us()));
             insert_kv("stall-violations",
                       static_cast<std::int64_t>(ev.get_recovery_stall_violations()));
-            insert_kv("schema", 1583);
+            insert_kv("schema", ::aura::scale::kLiteralCH);
             return insert_kv.finish();
         });
 }
@@ -2471,7 +2489,7 @@ void ObservabilityPrims::register_eval_p18(PrimRegistrar add, Evaluator& ev) {
             insert_kv("llm-tail-reduction", llm_tail_reduction);
             insert_kv("gc-safepoint-adapted", gc_safepoint_adapted);
             insert_kv("orchestration-events-total", events_total);
-            insert_kv("schema", 754);
+            insert_kv("schema", ::aura::scale::kLiteralDH);
             return insert_kv.finish();
         });
 }
@@ -2512,7 +2530,7 @@ void ObservabilityPrims::register_eval_p19(PrimRegistrar add, Evaluator& ev) {
             insert_kv("gc-safepoint-during-steal", gc_safepoint_during_steal);
             insert_kv("recovery-success", recovery_success);
             insert_kv("safety-events-total", events_total);
-            insert_kv("schema", 755);
+            insert_kv("schema", ::aura::scale::kLiteralEH);
             return insert_kv.finish();
         });
 }
@@ -2619,7 +2637,7 @@ void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
             insert_kv("ref-bump", static_cast<std::int64_t>(ref_bump));
             insert_kv("ref-decrement", static_cast<std::int64_t>(ref_decrement));
             insert_kv("region-reapply", static_cast<std::int64_t>(region_reapply));
-            insert_kv("schema", 644);
+            insert_kv("schema", ::aura::scale::kLiteralFH);
             return insert_kv.finish();
         });
 
@@ -2657,7 +2675,8 @@ void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
             // uses `(hcap - 1) & idx` masking which requires it.
             // 8 entries (5 stamps + 3 sentinels) at 50% load → 16.
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(16)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("defuse", static_cast<std::int64_t>(defuse));
@@ -2669,8 +2688,8 @@ void ObservabilityPrims::register_eval_p20(PrimRegistrar add, Evaluator& ev) {
             // existing pattern from query:aot-reload-func-table-stats
             // (schema=644 / issue=644) and query:compact-stats
             // (schema=2168 / issue=2168).
-            insert_kv("schema", 2306);
-            insert_kv("issue", 2306);
+            insert_kv("schema", ::aura::scale::kLiteralGH);
+            insert_kv("issue", ::aura::scale::kLiteralGH);
             insert_kv("aot-version-triple-wired", 1);
             return insert_kv.finish();
         });
@@ -2777,7 +2796,7 @@ void ObservabilityPrims::register_eval_p21(PrimRegistrar add, Evaluator& ev) {
             insert_kv("lifo-hits", static_cast<std::int64_t>(lifo_hits));
             insert_kv("fifo-steals", static_cast<std::int64_t>(fifo_steals));
             insert_kv("mutation-deferred", static_cast<std::int64_t>(mutation_deferred));
-            insert_kv("schema", 645);
+            insert_kv("schema", ::aura::scale::kLiteralHH);
             return insert_kv.finish();
         });
 }
@@ -2878,7 +2897,7 @@ void register_eval_p22_gc_safepoint_deferral_stats(Evaluator& ev, auto& string_h
             insert_kv("outermost-deferral", static_cast<std::int64_t>(outermost_deferral));
             insert_kv("inner-proceeded", static_cast<std::int64_t>(inner_proceeded));
             insert_kv("backoff-trigger", static_cast<std::int64_t>(backoff_trigger));
-            insert_kv("schema", 646);
+            insert_kv("schema", ::aura::scale::kLiteralIH);
             return insert_kv.finish();
         });
 }
@@ -2903,10 +2922,11 @@ void register_eval_p22_gc_compact_stats(Evaluator& ev, auto& string_heap) {
                 m ? m->gc_pairs_remapped_total.load(std::memory_order_relaxed) : 0;
             // #2001 + #2087 + #2084: ~12 keys — create(16) headroom.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 2001);
+            insert_kv("schema", ::aura::scale::kLiteralJH);
             insert_kv("strings-compacted", static_cast<std::int64_t>(strings_compacted));
             insert_kv("pairs-remapped", static_cast<std::int64_t>(pairs_remapped));
             // Issue #2087: EnvFrame Phase 2 — env_id_remap_ lineage.
@@ -2921,11 +2941,12 @@ void register_eval_p22_gc_compact_stats(Evaluator& ev, auto& string_heap) {
                 m ? m->gc_env_frames_remapped_total.load(std::memory_order_relaxed) : 0;
             insert_kv("closures-compacted", static_cast<std::int64_t>(closures_compacted));
             insert_kv("env-frames-remapped", static_cast<std::int64_t>(env_frames_remapped));
-            (insert_kv("schema-2087", 2087),
-             insert_kv("schema-env-frames-remapped-compat-a", 2087));
+            (insert_kv("schema-2087", ::aura::scale::kLiteralKH),
+             insert_kv("schema-env-frames-remapped-compat-a", ::aura::scale::kLiteralKH));
             // Issue #2084: mark-size injection lineage (shared with
             // query:gc-mark-size-stats). Compact + mark are one STW path.
-            (insert_kv("schema-2084", 2084), insert_kv("schema-env-frames-remapped-compat", 2084));
+            (insert_kv("schema-2084", ::aura::scale::kLiteralLH),
+             insert_kv("schema-env-frames-remapped-compat", ::aura::scale::kLiteralLH));
             insert_kv("mark-size-injected-total",
                       static_cast<std::int64_t>(
                           aura::serve::g_mark_size_injected_total.load(std::memory_order_relaxed)));
@@ -2947,12 +2968,15 @@ void register_eval_p22_gc_mark_size_stats(Evaluator& ev, auto& string_heap) {
             (void)ev;
             // Capacity power-of-two; #2117 adds atomic MarkBitVector keys.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(23)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyThree)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 2084);
-            (insert_kv("schema-2084", 2084), insert_kv("schema-env-frames-remapped-compat", 2084));
-            (insert_kv("issue-2084", 2084), insert_kv("signature-schema-compat-c", 2084));
+            insert_kv("schema", ::aura::scale::kLiteralLH);
+            (insert_kv("schema-2084", ::aura::scale::kLiteralLH),
+             insert_kv("schema-env-frames-remapped-compat", ::aura::scale::kLiteralLH));
+            (insert_kv("issue-2084", ::aura::scale::kLiteralLH),
+             insert_kv("signature-schema-compat-c", ::aura::scale::kLiteralLH));
             insert_kv("mark-size-injected-total",
                       static_cast<std::int64_t>(
                           aura::serve::g_mark_size_injected_total.load(std::memory_order_relaxed)));
@@ -2979,10 +3003,10 @@ void register_eval_p22_gc_mark_size_stats(Evaluator& ev, auto& string_heap) {
             insert_kv("mark-bitvector-atomic-storage",
                       aura::serve::MarkBitVector::is_atomic_storage() ? 1 : 0);
             insert_kv("mark-bitvector-relaxed-order", 1); // STW fence is external
-            (insert_kv("schema-2117", 2117),
-             insert_kv("schema-mark-bitvector-relaxed-order-compat", 2117));
-            (insert_kv("issue-2117", 2117),
-             insert_kv("signature-mark-bitvector-relaxed-order-compat", 2117));
+            (insert_kv("schema-2117", ::aura::scale::kLiteralMH),
+             insert_kv("schema-mark-bitvector-relaxed-order-compat", ::aura::scale::kLiteralMH));
+            (insert_kv("issue-2117", ::aura::scale::kLiteralMH),
+             insert_kv("signature-mark-bitvector-relaxed-order-compat", ::aura::scale::kLiteralMH));
             return insert_kv.finish();
         });
 }
@@ -3009,10 +3033,11 @@ void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap)
             // Capacity 32: schema-2003/2087 keys + #2164 hold-pin counters
             // + #3535 cross-evaluator skip (was 24).
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(32)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits32)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 2003);
+            insert_kv("schema", ::aura::scale::kLiteralNH);
             insert_kv("guards-constructed",
                       static_cast<std::int64_t>(
                           aura::core::envframe_lifetime::envframe_lifetime_guards_constructed()));
@@ -3034,8 +3059,8 @@ void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap)
                 m ? m->gc_env_frames_remapped_total.load(std::memory_order_relaxed) : 0;
             insert_kv("closures-compacted", static_cast<std::int64_t>(closures_compacted_e));
             insert_kv("env-frames-remapped", static_cast<std::int64_t>(env_frames_remapped_e));
-            (insert_kv("schema-2087", 2087),
-             insert_kv("schema-env-frames-remapped-compat-a", 2087));
+            (insert_kv("schema-2087", ::aura::scale::kLiteralKH),
+             insert_kv("schema-env-frames-remapped-compat-a", ::aura::scale::kLiteralKH));
             // Issue #2164: hold-pin depth + blocked compact + gen mismatch.
             insert_kv(
                 "active-guard-depth",
@@ -3070,8 +3095,8 @@ void register_eval_p22_envframe_lifetime_stats(Evaluator& ev, auto& string_heap)
                       static_cast<std::int64_t>(
                           aura::core::envframe_lifetime::envframe_lifetime_site_constructs(
                               Site::CompactSweep)));
-            (insert_kv("schema-2164", 2164),
-             insert_kv("schema-site-compact-sweep-constructs-compat", 2164));
+            (insert_kv("schema-2164", ::aura::scale::kLiteralOH),
+             insert_kv("schema-site-compact-sweep-constructs-compat", ::aura::scale::kLiteralOH));
             insert_kv("hold-pin-wired", 1);
             // Issue #3535: cross-Evaluator scan skip. Additive keys on
             // existing query:envframe-lifetime-stats. No new query:*.
@@ -3102,10 +3127,11 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                 const auto rsnap = aura::region_heap::global_heap().snapshot();
                 const auto req_arena = aura::req_arena::snapshot_stats();
                 primitives_detail::StatsKvTable insert_kv(
-                    ev, string_heap, FlatHashTable::create(query_hash_capacity_for(128)));
+                    ev, string_heap,
+                    FlatHashTable::create(query_hash_capacity_for(::aura::scale::kOneTwentyEight)));
                 if (!insert_kv.ok())
                     return make_void();
-                insert_kv("schema", 5713);
+                insert_kv("schema", ::aura::scale::kLiteralPH);
                 insert_kv("trace-enabled", aura::gc_trace::trace_enabled() ? 1 : 0);
                 insert_kv("gc-pause-count", static_cast<std::int64_t>(summary.gc_pause_count));
                 insert_kv("gc-pause-total-us",
@@ -3317,11 +3343,11 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                           static_cast<std::int64_t>(ev.gc_sticky_old_live_pairs()));
                 const auto sticky_new = ev.gc_sticky_new_live_pairs();
                 const auto sticky_old = ev.gc_sticky_old_live_pairs();
-                insert_kv(
-                    "gc-sticky-old-fraction-pct",
-                    static_cast<std::int64_t>(sticky_new + sticky_old == 0
-                                                  ? 0
-                                                  : sticky_old * 100 / (sticky_new + sticky_old)));
+                insert_kv("gc-sticky-old-fraction-pct",
+                          static_cast<std::int64_t>(sticky_new + sticky_old == 0
+                                                        ? 0
+                                                        : sticky_old * ::aura::scale::kHundred /
+                                                              (sticky_new + sticky_old)));
                 insert_kv("gc-nopointers-vecs-skipped",
                           static_cast<std::int64_t>(ev.gc_nopointers_vecs_skipped()));
                 insert_kv("gc-nopointers-hashes-skipped",
@@ -3484,10 +3510,11 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
         "query:gc-region-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto rsnap = aura::region_heap::global_heap().snapshot();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(28)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyEight)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 5738);
+            insert_kv("schema", ::aura::scale::kLiteralQH);
             insert_kv("region-size-bytes", static_cast<std::int64_t>(rsnap.region_size_bytes));
             insert_kv("superblocks", static_cast<std::int64_t>(rsnap.superblocks));
             insert_kv("regions-total", static_cast<std::int64_t>(rsnap.regions_total));
@@ -3532,14 +3559,16 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
                 direct_shared_bytes + rsnap.arena_promoted_bytes_total;
             const std::uint64_t prom_rate =
                 rsnap.arena_allocs_total > 0
-                    ? std::min<std::uint64_t>(100, (rsnap.arena_promoted_total * 100) /
-                                                       rsnap.arena_allocs_total)
+                    ? std::min<std::uint64_t>(::aura::scale::kHundred, (rsnap.arena_promoted_total *
+                                                                        ::aura::scale::kHundred) /
+                                                                           rsnap.arena_allocs_total)
                     : 0;
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(24)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 5735);
+            insert_kv("schema", ::aura::scale::kLiteralRH);
             insert_kv("escape-enabled", esnap.escape_enabled ? 1 : 0);
             insert_kv("summary-epoch",
                       static_cast<std::int64_t>(aura::core::current_mutation_epoch() +
@@ -3580,9 +3609,13 @@ void register_eval_p22_gc_pause_stats(Evaluator& ev, auto& string_heap) {
             const std::uint64_t site_denom =
                 std::max<std::uint64_t>(esnap.site_allocs_total, esnap.site_promotions_total);
             const std::uint64_t site_promo_pct =
-                site_denom > 0 ? (esnap.site_promotions_total * 100) / site_denom : 0;
+                site_denom > 0
+                    ? (esnap.site_promotions_total * ::aura::scale::kHundred) / site_denom
+                    : 0;
             const std::uint64_t site_recl_pct =
-                site_denom > 0 ? (esnap.site_arena_reclaimed_total * 100) / site_denom : 0;
+                site_denom > 0
+                    ? (esnap.site_arena_reclaimed_total * ::aura::scale::kHundred) / site_denom
+                    : 0;
             insert_kv("escape-site-promotion-rate-pct", static_cast<std::int64_t>(site_promo_pct));
             insert_kv("escape-site-reclaim-rate-pct", static_cast<std::int64_t>(site_recl_pct));
             insert_kv("escape-site-sampled-allocs-total",
@@ -3665,7 +3698,8 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                 by_type_kv.emplace_back(aura::perf_obs::alloc_type_name(t), make_hash_kv(tkv));
             }
             EvalValue callsite_list = make_void();
-            const std::size_t cs_limit = std::min<std::size_t>(alloc.callsites.size(), 64);
+            const std::size_t cs_limit =
+                std::min<std::size_t>(alloc.callsites.size(), ::aura::scale::kBits64);
             const std::uint64_t mult = alloc.sample_rate > 0 ? alloc.sample_rate : 1;
             for (std::size_t i = cs_limit; i > 0; --i) {
                 const auto& cs = alloc.callsites[i - 1];
@@ -3699,7 +3733,8 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
                                     hdr_to_hash(fb.by_category[i]));
             }
             EvalValue entries_list = make_void();
-            const std::size_t fb_limit = std::min<std::size_t>(fb.entries.size(), 128);
+            const std::size_t fb_limit =
+                std::min<std::size_t>(fb.entries.size(), ::aura::scale::kOneTwentyEight);
             for (std::size_t i = fb_limit; i > 0; --i) {
                 const auto& e = fb.entries[i - 1];
                 const std::vector<std::pair<std::string, EvalValue>> ekv = {
@@ -3720,7 +3755,7 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             EvalValue fb_hash = make_hash_kv(fb_kv);
 
             const std::vector<std::pair<std::string, EvalValue>> top_kv = {
-                {"schema", make_int(5720)},
+                {"schema", make_int(::aura::scale::kLiteralSH)},
                 {"pause", pause_hash},
                 {"alloc", alloc_hash},
                 {"fiber-block", fb_hash},
@@ -3756,10 +3791,11 @@ void register_eval_p22_perf_stats(Evaluator& ev, auto& string_heap) {
             }
             const std::uint64_t rate_bp =
                 st.arena_allocs_total > 0
-                    ? (st.arena_promoted_total * 10000) / st.arena_allocs_total
+                    ? (st.arena_promoted_total * ::aura::scale::kTenThousand) /
+                          st.arena_allocs_total
                     : 0;
             const std::vector<std::pair<std::string, EvalValue>> kv = {
-                {"schema", make_int(5714)},
+                {"schema", make_int(::aura::scale::kLiteralTH)},
                 {"auto-wrap-enabled", make_int(aura::req_arena::auto_wrap_enabled() ? 1 : 0)},
                 {"poison-enabled", make_int(aura::req_arena::poison_enabled() ? 1 : 0)},
                 {"arenas-entered", make_int(static_cast<std::int64_t>(st.arenas_entered))},
@@ -3929,7 +3965,7 @@ void ObservabilityPrims::register_eval_p23(PrimRegistrar add, Evaluator& ev) {
             insert_kv("cross-fiber-stale", static_cast<std::int64_t>(cross_fiber_stale));
             insert_kv("version-mismatch", static_cast<std::int64_t>(version_mismatch));
             insert_kv("dualpath-repair", static_cast<std::int64_t>(dualpath_repair));
-            insert_kv("schema", 647);
+            insert_kv("schema", ::aura::scale::kLiteralUH);
             return insert_kv.finish();
         });
 }
@@ -4082,7 +4118,7 @@ void ObservabilityPrims::register_eval_p24(PrimRegistrar add, Evaluator& ev) {
             insert_kv("transfer-on-resume", static_cast<std::int64_t>(transfer_on_resume));
             insert_kv("invalid-frames-skipped", static_cast<std::int64_t>(invalid_frames_skipped));
             insert_kv("concurrent-gc-conflict", static_cast<std::int64_t>(concurrent_gc_conflict));
-            insert_kv("schema", 648);
+            insert_kv("schema", ::aura::scale::kLiteralVH);
             return insert_kv.finish();
         });
 }
@@ -4210,7 +4246,7 @@ void ObservabilityPrims::register_eval_p25(PrimRegistrar add, Evaluator& ev) {
             insert_kv("size-mismatch-caught", static_cast<std::int64_t>(size_mismatch_caught));
             insert_kv("cross-steal-invalidation",
                       static_cast<std::int64_t>(cross_steal_invalidation));
-            insert_kv("schema", 649);
+            insert_kv("schema", ::aura::scale::kLiteralWH);
             return insert_kv.finish();
         });
 }
@@ -4326,7 +4362,7 @@ void ObservabilityPrims::register_eval_p26(PrimRegistrar add, Evaluator& ev) {
             insert_kv("outermost-bias", static_cast<std::int64_t>(outermost_bias));
             insert_kv("explicit-bias", static_cast<std::int64_t>(explicit_bias));
             insert_kv("max-sleep-raised", static_cast<std::int64_t>(max_sleep_raised));
-            insert_kv("schema", 650);
+            insert_kv("schema", ::aura::scale::kLiteralXH);
             return insert_kv.finish();
         });
 }
@@ -4453,7 +4489,7 @@ void ObservabilityPrims::register_eval_p27(PrimRegistrar add, Evaluator& ev) {
             insert_kv("pending-panic-deferral", static_cast<std::int64_t>(pending_panic_deferral));
             insert_kv("gc-blocked-by-panic", static_cast<std::int64_t>(gc_blocked_by_panic));
             insert_kv("conflicts-resolved", static_cast<std::int64_t>(conflicts_resolved));
-            insert_kv("schema", 651);
+            insert_kv("schema", ::aura::scale::kLiteralYH);
             return insert_kv.finish();
         });
 }
@@ -4584,7 +4620,7 @@ void ObservabilityPrims::register_eval_p28(PrimRegistrar add, Evaluator& ev) {
             insert_kv("mirror-write", static_cast<std::int64_t>(mirror_write));
             insert_kv("dualpath-refresh", static_cast<std::int64_t>(dualpath_refresh));
             insert_kv("consistency-violations", static_cast<std::int64_t>(consistency_violations));
-            insert_kv("schema", 589);
+            insert_kv("schema", ::aura::scale::kLiteralZH);
             return insert_kv.finish();
         });
 }
@@ -4715,7 +4751,8 @@ void ObservabilityPrims::register_eval_p29(PrimRegistrar add, Evaluator& ev) {
             const std::int64_t hu_aud =
                 static_cast<std::int64_t>(ac.aot_hotupdate_audits.load(std::memory_order_relaxed));
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(18)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kEighteen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("region-isolation", region_isolation);
@@ -4726,7 +4763,8 @@ void ObservabilityPrims::register_eval_p29(PrimRegistrar add, Evaluator& ev) {
             insert_kv("hotupdate-fail", hu_fail);
             insert_kv("hotupdate-invariant-fail", hu_inv);
             insert_kv("hotupdate-audits", hu_aud);
-            insert_kv("schema", 590); // keep #590 schema; #1883 extends fields
+            insert_kv("schema",
+                      ::aura::scale::kLiteralAI); // keep #590 schema; #1883 extends fields
             insert_kv("issue-1883-extended", 1);
             return insert_kv.finish();
         });
@@ -4769,7 +4807,7 @@ void ObservabilityPrims::register_eval_p30(PrimRegistrar add, Evaluator& ev) {
             insert_kv("capture-prevented", capture_prevented);
             insert_kv("ir-post-mutate-violation", ir_violation);
             insert_kv("tag-arity-delta", tag_delta);
-            insert_kv("schema", 593);
+            insert_kv("schema", ::aura::scale::kLiteralBI);
             return insert_kv.finish();
         });
 }
@@ -4830,7 +4868,8 @@ void ObservabilityPrims::register_eval_p31(PrimRegistrar add, Evaluator& ev) {
                         m->guard_reflect_validate_skipped_total.load(std::memory_order_relaxed))
                   : 0;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(23)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyThree)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("checkpoints-committed", commits);
@@ -4838,7 +4877,7 @@ void ObservabilityPrims::register_eval_p31(PrimRegistrar add, Evaluator& ev) {
             insert_kv("validation-pass", validation_pass);
             insert_kv("validation-fail", validation_fail);
             insert_kv("boundary-violation-prevented", boundary_prevented);
-            insert_kv("schema", 596);
+            insert_kv("schema", ::aura::scale::kLiteralCI);
             // Issue #2765: Guard success-path reflect validate closed-loop.
             insert_kv("guard-reflect-validate-total", guard_reflect_total);
             insert_kv("guard-reflect-validate-fail-total", guard_reflect_fail);
@@ -4848,10 +4887,10 @@ void ObservabilityPrims::register_eval_p31(PrimRegistrar add, Evaluator& ev) {
                       ev.get_guard_reflect_validate_enabled() ? 1 : 0);
             insert_kv("guard-reflect-last-ok", ev.get_last_schema_validation_ok() ? 1 : 0);
             insert_kv("guard-reflect-validate-wired", 1);
-            (insert_kv("schema-2765", 2765),
-             insert_kv("schema-guard-reflect-validate-wired-compat", 2765));
-            (insert_kv("issue-2765", 2765),
-             insert_kv("signature-guard-reflect-validate-wired-compat", 2765));
+            (insert_kv("schema-2765", ::aura::scale::kLiteralDI),
+             insert_kv("schema-guard-reflect-validate-wired-compat", ::aura::scale::kLiteralDI));
+            (insert_kv("issue-2765", ::aura::scale::kLiteralDI),
+             insert_kv("signature-guard-reflect-validate-wired-compat", ::aura::scale::kLiteralDI));
             return insert_kv.finish();
         });
 }
@@ -4940,7 +4979,7 @@ void ObservabilityPrims::register_eval_p32(PrimRegistrar add, Evaluator& ev) {
             insert_kv("env-version-mismatch", env_mismatch);
             insert_kv("root-refresh-count", root_refresh);
             insert_kv("dangling-prevented", dangling_prevented);
-            insert_kv("schema", 599);
+            insert_kv("schema", ::aura::scale::kLiteralEI);
             return insert_kv.finish();
         });
 }
@@ -4988,7 +5027,7 @@ void ObservabilityPrims::register_eval_p33(PrimRegistrar add, Evaluator& ev) {
             insert_kv("closure-bridge-hits", bridge_hits);
             insert_kv("min-scope-win", min_scope_win);
             insert_kv("jit-sync-count", jit_sync);
-            insert_kv("schema", 600);
+            insert_kv("schema", ::aura::scale::kLiteralFI);
             return insert_kv.finish();
         });
 }
@@ -5033,7 +5072,7 @@ void ObservabilityPrims::register_eval_p34(PrimRegistrar add, Evaluator& ev) {
             insert_kv("impact-blocks-on-bridge", impact_on_bridge);
             insert_kv("quote-lambda-stale-prevented", quote_lambda_prevented);
             insert_kv("env-version-resync", env_resync);
-            insert_kv("schema", 741);
+            insert_kv("schema", ::aura::scale::kLiteralGI);
             return insert_kv.finish();
         });
 }
@@ -5087,7 +5126,7 @@ void ObservabilityPrims::register_eval_p35(PrimRegistrar add, Evaluator& ev) {
             insert_kv("macro-expand-checkpoints", expand_checkpoints);
             insert_kv("reflect-hygiene-validation", reflect_validation);
             insert_kv("hygiene-dirty-impact", dirty_impact);
-            insert_kv("schema", 654);
+            insert_kv("schema", ::aura::scale::kLiteralHI);
             return insert_kv.finish();
         });
 }
@@ -5159,7 +5198,7 @@ void ObservabilityPrims::register_eval_p36(PrimRegistrar add, Evaluator& ev) {
                 {"schema-mismatches-caught", make_int(schema_mismatches)},
                 {"post-mutate-hygiene-drift", make_int(hygiene_drift)},
                 {"schema-pass", make_int(schema_pass)},
-                {"schema", make_int(712)},
+                {"schema", make_int(::aura::scale::kLiteralII)},
             };
             return build_hash(kv);
         });
@@ -5225,7 +5264,7 @@ void ObservabilityPrims::register_eval_p37(PrimRegistrar add, Evaluator& ev) {
                 {"deopt-on-hygiene", make_int(deopt_on_hygiene)},
                 {"aot-reload-marker-mismatches", make_int(aot_reload_mismatches)},
                 {"interpreter-fallback-hygiene-hits", make_int(interpreter_fallback)},
-                {"schema", make_int(713)},
+                {"schema", make_int(::aura::scale::kLiteralJI)},
             };
             return build_hash(kv);
         });
@@ -5296,8 +5335,8 @@ void ObservabilityPrims::register_eval_p38(PrimRegistrar add, Evaluator& ev) {
         "query:self-evolution-closedloop-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(18), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kEighteen), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -5357,7 +5396,7 @@ void ObservabilityPrims::register_eval_p38(PrimRegistrar add, Evaluator& ev) {
                 {"strategy-safe-count", make_int(strategy_safe)},
                 {"strategy-aggressive-count", make_int(strategy_aggressive)},
                 {"strategy-balanced-count", make_int(strategy_balanced)},
-                {"schema", make_int(714)},
+                {"schema", make_int(::aura::scale::kLiteralKI)},
             };
             return build_hash(kv);
         });
@@ -5431,7 +5470,7 @@ void ObservabilityPrims::register_eval_p39(PrimRegistrar add, Evaluator& ev) {
                 {"cross-layer-validations", make_int(cross_layer_validations)},
                 {"cross-layer-mismatches", make_int(cross_layer_mismatches)},
                 {"cow-boundary-pins", make_int(cow_boundary_pins)},
-                {"schema", make_int(715)},
+                {"schema", make_int(::aura::scale::kLiteralLI)},
             };
             return build_hash(kv);
         });
@@ -5537,7 +5576,7 @@ void ObservabilityPrims::register_eval_p40(PrimRegistrar add, Evaluator& ev) {
             {"matcher-calls", make_int(matcher_calls)},
             {"macro-intro-filtered", make_int(macro_intro_filtered)},
             {"fast-path-hits", make_int(fast_path_hits)},
-            {"schema", make_int(716)},
+            {"schema", make_int(::aura::scale::kLiteralMI)},
         };
         return build_hash(kv);
     });
@@ -5613,7 +5652,7 @@ void register_eval_p41_fiber_boundary_violation(Evaluator& ev, auto& string_heap
                 {"rollbacks", make_int(rollbacks)},
                 {"yield-resumes", make_int(yield_resumes)},
                 {"recovery-failures", make_int(recovery_failures)},
-                {"schema", make_int(717)},
+                {"schema", make_int(::aura::scale::kLiteralNI)},
             };
             return build_hash(kv);
         });
@@ -5668,11 +5707,21 @@ void MutationHoldStats::collect() {
     }
     // Issue #2040: p99 proxy from hold histogram midpoints (µs).
     static constexpr std::int64_t kHoldMidsUs[CompilerMetrics::kMutationBoundaryHoldHistBuckets] = {
-        50, 300, 750, 3'000, 7'500, 30'000, 75'000, 550'000, 2'000'000};
+        ::aura::scale::kFifty,
+        ::aura::scale::kLiteralOI,
+        ::aura::scale::kLiteralPI,
+        ::aura::scale::kThreeThousand,
+        ::aura::scale::kSevenThousandFiveHundred,
+        ::aura::scale::kThirtyThousand,
+        ::aura::scale::kSeventyFiveThousand,
+        ::aura::scale::kLiteralRI,
+        ::aura::scale::kTwoMillion};
     p99_us = 0;
     if (holds > 0) {
-        const auto target =
-            static_cast<std::int64_t>((static_cast<std::uint64_t>(holds) * 99 + 99) / 100);
+        const auto target = static_cast<std::int64_t>(
+            (static_cast<std::uint64_t>(holds) * ::aura::scale::kNinetyNine +
+             ::aura::scale::kNinetyNine) /
+            ::aura::scale::kHundred);
         std::int64_t cum = 0;
         p99_us = kHoldMidsUs[CompilerMetrics::kMutationBoundaryHoldHistBuckets - 1];
         for (std::size_t i = 0; i < CompilerMetrics::kMutationBoundaryHoldHistBuckets; ++i) {
@@ -5690,10 +5739,10 @@ void MutationHoldStats::collect() {
     wait_ns = m ? load(m->workspace_mtx_wait_ns_total) : 0;
     wait_max = m ? load(m->workspace_mtx_wait_ns_max) : 0;
     wait_avg = contended > 0 ? static_cast<std::int64_t>(wait_ns / contended) : 0;
-    rate_pct = acquires > 0
-                   ? static_cast<std::int64_t>((static_cast<std::uint64_t>(contended) * 100) /
-                                               static_cast<std::uint64_t>(acquires))
-                   : 0;
+    rate_pct = acquires > 0 ? static_cast<std::int64_t>((static_cast<std::uint64_t>(contended) *
+                                                         ::aura::scale::kHundred) /
+                                                        static_cast<std::uint64_t>(acquires))
+                            : 0;
 }
 
 // Issue #5031: hold time / duration / 9-bucket histogram core (#1375 / #2040).
@@ -5740,8 +5789,8 @@ template <typename Kv> void MutationHoldStats::emit_hold_core_fields(Kv& kv) con
             {"hist-sum", make_int(hist_sum)},
             {"hist-buckets", make_int(static_cast<std::int64_t>(
                                  CompilerMetrics::kMutationBoundaryHoldHistBuckets))},
-            {"schema", make_int(2040)}, // #2040 extended (was 1375)
-            {"issue", make_int(2040)},
+            {"schema", make_int(::aura::scale::kLiteralSI)}, // #2040 extended (was 1375)
+            {"issue", make_int(::aura::scale::kLiteralSI)},
         });
 }
 
@@ -5763,8 +5812,8 @@ template <typename Kv> void MutationHoldStats::emit_exit_order_region_fields(Kv&
             {"outermost-exit-order-complete-total",
              make_int(m ? load(m->outermost_exit_order_complete_total) : 0)},
             {"outermost-exit-order-wired", make_int(1)},
-            {"schema-2120", make_int(2120)},
-            {"issue-2120", make_int(2120)},
+            {"schema-2120", make_int(::aura::scale::kLiteralTI)},
+            {"issue-2120", make_int(::aura::scale::kLiteralTI)},
             // Issue #2121: region / optimistic write concurrency (AC5 equivalent
             // surface — extends existing hold-stats; no new *-stats freeze name).
             {"workspace-region-acquire-total",
@@ -5782,8 +5831,8 @@ template <typename Kv> void MutationHoldStats::emit_exit_order_region_fields(Kv&
             {"workspace-region-concurrency-enabled",
              make_int(ev.workspace_region_concurrency_enabled() ? 1 : 0)},
             {"region-concurrency-wired", make_int(1)},
-            {"schema-2121", make_int(2121)},
-            {"issue-2121", make_int(2121)},
+            {"schema-2121", make_int(::aura::scale::kLiteralUI)},
+            {"issue-2121", make_int(::aura::scale::kLiteralUI)},
             // Issue #2523 residual: Agent self-throttle keys on hold-stats too.
             {"workspace-mtx-optimistic-hit-total",
              make_int(m ? load(m->workspace_mtx_optimistic_hit_total) : 0)},
@@ -5791,9 +5840,9 @@ template <typename Kv> void MutationHoldStats::emit_exit_order_region_fields(Kv&
              make_int(m ? load(m->workspace_mtx_region_collision_total) : 0)},
             {"workspace-mtx-waiters-now", make_int(m ? load(m->workspace_mtx_waiters_now) : 0)},
             {"workspace-mtx-waiters-peak", make_int(m ? load(m->workspace_mtx_waiters_peak) : 0)},
-            {"workspace-mtx-hold-ns-p99", make_int(p99_us * 1000)},
-            {"schema-2523", make_int(2523)},
-            {"issue-2523", make_int(2523)},
+            {"workspace-mtx-hold-ns-p99", make_int(p99_us * ::aura::scale::kThousand)},
+            {"schema-2523", make_int(::aura::scale::kLiteralVI)},
+            {"issue-2523", make_int(::aura::scale::kLiteralVI)},
             {"workspace-mtx-contention-wired", make_int(1)},
         });
 }
@@ -5813,17 +5862,17 @@ template <typename Kv> void MutationHoldStats::emit_long_hold_residual_fields(Kv
              make_int(m ? load(m->long_mutation_forced_abort_total) : 0)},
             {"long-mutation-strict-mode", make_int(m ? load(m->long_mutation_strict_mode) : 0)},
             {"long-mutation-threshold-us",
-             make_int(m ? load(m->long_mutation_threshold_us) : 500'000)},
+             make_int(m ? load(m->long_mutation_threshold_us) : ::aura::scale::kLiteralAW)},
             {"max-extreme-mutation-us",
-             make_int(m ? load(m->max_extreme_mutation_us) : 30'000'000)},
+             make_int(m ? load(m->max_extreme_mutation_us) : ::aura::scale::kThirtyMillion)},
             {"hard-timeout-us", make_int(m ? load(m->hard_timeout_us) : 0)},
             {"long-mutation-extreme-total", make_int(m ? load(m->long_mutation_extreme_total) : 0)},
             {"mutation-too-long-total", make_int(m ? load(m->mutation_too_long_total) : 0)},
             {"hard-timeout-force-fail-wired", make_int(1)},
-            {"schema-2199", make_int(2199)},
-            {"schema-hard-timeout-force-fail-wired-compat", make_int(2199)},
-            {"issue-2199", make_int(2199)},
-            {"signature-hard-timeout-force-fail-wired-compat", make_int(2199)},
+            {"schema-2199", make_int(::aura::scale::kLiteralWI)},
+            {"schema-hard-timeout-force-fail-wired-compat", make_int(::aura::scale::kLiteralWI)},
+            {"issue-2199", make_int(::aura::scale::kLiteralWI)},
+            {"signature-hard-timeout-force-fail-wired-compat", make_int(::aura::scale::kLiteralWI)},
             // Issue #2200: yield-under-Guard reject total (correlate with holds).
             {"yield-while-mutation-held-total",
              make_int(static_cast<std::int64_t>(
@@ -5834,10 +5883,11 @@ template <typename Kv> void MutationHoldStats::emit_long_hold_residual_fields(Kv
                  ::aura::serve::metrics::adaptive_steal_stats().last_yield_rejected_reason.load(
                      std::memory_order_relaxed)))},
             {"yield-while-mutation-held-wired", make_int(1)},
-            {"schema-2200", make_int(2200)},
-            {"schema-yield-while-mutation-held-wired-compat", make_int(2200)},
-            {"issue-2200", make_int(2200)},
-            {"signature-yield-while-mutation-held-wired-compat", make_int(2200)},
+            {"schema-2200", make_int(::aura::scale::kLiteralXI)},
+            {"schema-yield-while-mutation-held-wired-compat", make_int(::aura::scale::kLiteralXI)},
+            {"issue-2200", make_int(::aura::scale::kLiteralXI)},
+            {"signature-yield-while-mutation-held-wired-compat",
+             make_int(::aura::scale::kLiteralXI)},
             // Issue #2211: residual GcDeferReason after outermost success
             // drain (schema-2120 lineage — folds into hold-stats, no new
             // public primitive name). Soft metric + best-effort clear.
@@ -5881,10 +5931,10 @@ template <typename Kv> void MutationHoldStats::emit_long_hold_residual_fields(Kv
                  return 1;     // Clear (production default)
              }())},
             {"residual-defer-policy-wired", make_int(1)},
-            {"schema-2269", make_int(2269)},
-            {"schema-residual-defer-policy-wired-compat", make_int(2269)},
-            {"issue-2269", make_int(2269)},
-            {"signature-residual-defer-policy-wired-compat", make_int(2269)},
+            {"schema-2269", make_int(::aura::scale::kLiteralYI)},
+            {"schema-residual-defer-policy-wired-compat", make_int(::aura::scale::kLiteralYI)},
+            {"issue-2269", make_int(::aura::scale::kLiteralYI)},
+            {"signature-residual-defer-policy-wired-compat", make_int(::aura::scale::kLiteralYI)},
             // Issue #2296: multi-eval residual Clear + steal orphan window.
             // Correlate forced-clear vs orphan-cleared-on-steal vs
             // arm-rejected-overflow vs bit-reconcile on one surface.
@@ -5900,10 +5950,11 @@ template <typename Kv> void MutationHoldStats::emit_long_hold_residual_fields(Kv
                  aura::gc_hooks::g_gc_defer_table_overflow_total.load(std::memory_order_relaxed)))},
             {"residual-defer-multi-eval-wired", make_int(1)},
             {"force-clear-all-gc-defer-wired", make_int(1)},
-            {"schema-2296", make_int(2296)},
-            {"schema-force-clear-all-gc-defer-wired-compat", make_int(2296)},
-            {"issue-2296", make_int(2296)},
-            {"signature-force-clear-all-gc-defer-wired-compat", make_int(2296)},
+            {"schema-2296", make_int(::aura::scale::kLiteralZI)},
+            {"schema-force-clear-all-gc-defer-wired-compat", make_int(::aura::scale::kLiteralZI)},
+            {"issue-2296", make_int(::aura::scale::kLiteralZI)},
+            {"signature-force-clear-all-gc-defer-wired-compat",
+             make_int(::aura::scale::kLiteralZI)},
         });
 }
 
@@ -5922,10 +5973,12 @@ template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields
                    : static_cast<std::int64_t>(aura::gc_hooks::residual_defer_after_exit_total()))},
             {"residual-defer-after-exit-wired", make_int(1)},
             {"close-residual-defer-after-exit-wired", make_int(1)},
-            {"schema-2846", make_int(2846)},
-            {"schema-close-residual-defer-after-exit-wired-compat", make_int(2846)},
-            {"issue-2846", make_int(2846)},
-            {"signature-close-residual-defer-after-exit-wired-compat", make_int(2846)},
+            {"schema-2846", make_int(::aura::scale::kLiteralAJ)},
+            {"schema-close-residual-defer-after-exit-wired-compat",
+             make_int(::aura::scale::kLiteralAJ)},
+            {"issue-2846", make_int(::aura::scale::kLiteralAJ)},
+            {"signature-close-residual-defer-after-exit-wired-compat",
+             make_int(::aura::scale::kLiteralAJ)},
             // Issue #2975: outermost-exit residual + pin_contract hard gate.
             // Additive — Soft residual-after-exit-total preserved (AC5).
             {"residual-after-exit-hard-fail-total",
@@ -5966,10 +6019,10 @@ template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields
                           ? 1
                           : 0)},
             {"restamp-budget-wired", make_int(1)},
-            {"schema-2934", make_int(2934)},
-            {"schema-aura-ast-k-restamp-budget", make_int(2934)},
-            {"issue-2934", make_int(2934)},
-            {"signature-aura-ast-k-restamp-budget", make_int(2934)},
+            {"schema-2934", make_int(::aura::scale::kLiteralBJ)},
+            {"schema-aura-ast-k-restamp-budget", make_int(::aura::scale::kLiteralBJ)},
+            {"issue-2934", make_int(::aura::scale::kLiteralBJ)},
+            {"signature-aura-ast-k-restamp-budget", make_int(::aura::scale::kLiteralBJ)},
             {"unified-restamp-torn-visible-total",
              make_int(static_cast<std::int64_t>(
                  aura::ast::unified_restamp_torn_visible_total_v_read()))},
@@ -5994,10 +6047,10 @@ template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields
             {"query-epoch-forced-stale",
              make_int(
                  aura::core::g_query_epoch_forced_stale().load(std::memory_order_relaxed) ? 1 : 0)},
-            {"schema-3041", make_int(3041)},
-            {"schema-soft-observe-not-hard-guarantee-compat", make_int(3041)},
-            {"issue-3041", make_int(3041)},
-            {"signature-query-epoch-forced-stale-compat", make_int(3041)},
+            {"schema-3041", make_int(::aura::scale::kLiteralCJ)},
+            {"schema-soft-observe-not-hard-guarantee-compat", make_int(::aura::scale::kLiteralCJ)},
+            {"issue-3041", make_int(::aura::scale::kLiteralCJ)},
+            {"signature-query-epoch-forced-stale-compat", make_int(::aura::scale::kLiteralCJ)},
             // Issue #2364: PanicCheckpoint residual × densify closed loop.
             {"panic-defer-after-densify-total",
              make_int(
@@ -6016,14 +6069,17 @@ template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields
                         : static_cast<std::int64_t>(
                               aura::gc_hooks::panic_defer_after_densify_hard_fail_total()))},
             {"panic-defer-after-densify-wired", make_int(1)},
-            {"schema-2364", make_int(2364)},
-            {"schema-panic-defer-after-densify-wired-compat-a", make_int(2364)},
-            {"issue-2364", make_int(2364)},
-            {"signature-panic-defer-after-densify-wired-compat-a", make_int(2364)},
-            {"schema-2211", make_int(2211)},
-            {"schema-panic-defer-after-densify-wired-compat", make_int(2211)},
-            {"issue-2211", make_int(2211)},
-            {"signature-panic-defer-after-densify-wired-compat", make_int(2211)},
+            {"schema-2364", make_int(::aura::scale::kLiteralDJ)},
+            {"schema-panic-defer-after-densify-wired-compat-a",
+             make_int(::aura::scale::kLiteralDJ)},
+            {"issue-2364", make_int(::aura::scale::kLiteralDJ)},
+            {"signature-panic-defer-after-densify-wired-compat-a",
+             make_int(::aura::scale::kLiteralDJ)},
+            {"schema-2211", make_int(::aura::scale::kLiteralEJ)},
+            {"schema-panic-defer-after-densify-wired-compat", make_int(::aura::scale::kLiteralEJ)},
+            {"issue-2211", make_int(::aura::scale::kLiteralEJ)},
+            {"signature-panic-defer-after-densify-wired-compat",
+             make_int(::aura::scale::kLiteralEJ)},
             // Issue #2215: RenderFastExit (outermost success under render hotpath).
             {"render-fast-exit-total", make_int(m ? load(m->render_fast_exit_total) : 0)},
             {"render_fast_exit_total", make_int(m ? load(m->render_fast_exit_total) : 0)},
@@ -6036,77 +6092,81 @@ template <typename Kv> void MutationHoldStats::emit_exit_residual_restamp_fields
             {"render_fast_exit_deferred_reemit_total",
              make_int(m ? load(m->render_fast_exit_deferred_reemit_total) : 0)},
             {"render-fast-exit-wired", make_int(1)},
-            {"schema-2215", make_int(2215)},
-            {"schema-render-fast-exit-wired-compat", make_int(2215)},
-            {"issue-2215", make_int(2215)},
-            {"signature-render-fast-exit-wired-compat", make_int(2215)},
+            {"schema-2215", make_int(::aura::scale::kLiteralFJ)},
+            {"schema-render-fast-exit-wired-compat", make_int(::aura::scale::kLiteralFJ)},
+            {"issue-2215", make_int(::aura::scale::kLiteralFJ)},
+            {"signature-render-fast-exit-wired-compat", make_int(::aura::scale::kLiteralFJ)},
         });
 }
 
 // Issue #5031: render suppress + hold over-budget + hold SLO circuit-breaker (#2311 / #2313 /
 // #2349).
 template <typename Kv> void MutationHoldStats::emit_render_budget_slo_fields(Kv& kv) const {
-    kv.insert(kv.end(),
-              {
-                  // Issue #2311: RenderFastExit suppress counters (linear /
-                  // match-site / hard_gate force full audit path). Distinct
-                  // from render-fast-exit-skipped-audit-total which counts
-                  // skipped audits AFTER fast-exit — these count suppressed
-                  // fast-exits (production fail-closed default).
-                  {"render-fast-exit-suppressed-linear-or-match-total",
-                   make_int(m ? load(m->render_fast_exit_suppressed_linear_or_match_total) : 0)},
-                  {"render_fast_exit_suppressed_linear_or_match_total",
-                   make_int(m ? load(m->render_fast_exit_suppressed_linear_or_match_total) : 0)},
-                  {"render-fast-exit-suppressed-linear-total",
-                   make_int(m ? load(m->render_fast_exit_suppressed_linear_total) : 0)},
-                  {"render_fast_exit_suppressed_linear_total",
-                   make_int(m ? load(m->render_fast_exit_suppressed_linear_total) : 0)},
-                  {"render-fast-exit-suppressed-match-total",
-                   make_int(m ? load(m->render_fast_exit_suppressed_match_total) : 0)},
-                  {"render_fast_exit_suppressed_match_total",
-                   make_int(m ? load(m->render_fast_exit_suppressed_match_total) : 0)},
-                  {"schema-2311", make_int(2311)},
-                  {"schema-render-fast-exit-suppressed-match-total-compat", make_int(2311)},
-                  {"issue-2311", make_int(2311)},
-                  {"signature-render-fast-exit-suppressed-match-total-compat", make_int(2311)},
-                  // Issue #2313: hold-budget over-budget signal — distinct
-                  // from mutation_too_long_total which is the LATE-warning
-                  // threshold via long_mutation_threshold_us (default 500ms).
-                  // mutation_hold_over_budget_total is the EARLY-warning
-                  // threshold via AURA_MUTATION_HOLD_BUDGET_US (default 100ms).
-                  // Bumped at outermost dtor when hold > budget. SIGNAL-ONLY —
-                  // does NOT force-fail or yield (would violate #2200 / unlock
-                  // workspace_mtx_ mid-mutate). Agents read over-budget rate
-                  // to choose RenderFastExit-style degrade or shorter batches.
-                  {"mutation-hold-over-budget-total",
-                   make_int(m ? load(m->mutation_hold_over_budget_total) : 0)},
-                  {"mutation_hold_over_budget_total",
-                   make_int(m ? load(m->mutation_hold_over_budget_total) : 0)},
-                  // Current budget config — exposes the env-driven threshold.
-                  {"mutation-hold-budget-us",
-                   make_int(static_cast<std::int64_t>(aura::compiler::mutation_hold_budget_us()))},
-                  {"mutation-hold-over-budget-wired", make_int(1)},
-                  {"schema-2313", make_int(2313)},
-                  {"schema-mutation-hold-over-budget-wired-compat", make_int(2313)},
-                  {"issue-2313", make_int(2313)},
-                  {"signature-mutation-hold-over-budget-wired-compat", make_int(2313)},
-                  // Issue #2349: production hold SLO circuit-breaker.
-                  // Soft: metric only. Production default: force success_flag=false.
-                  // Env AURA_MUTATION_HOLD_SLO_US (default 100ms; 0 disables).
-                  {"mutation-hold-slo-violation-total",
-                   make_int(m ? load(m->mutation_hold_slo_violation_total) : 0)},
-                  {"mutation_hold_slo_violation_total",
-                   make_int(m ? load(m->mutation_hold_slo_violation_total) : 0)},
-                  {"mutation-hold-slo-us",
-                   make_int(static_cast<std::int64_t>(aura::compiler::mutation_hold_slo_us()))},
-                  {"mutation-hold-slo-soft",
-                   make_int(aura::compiler::mutation_hold_slo_soft_mode() ? 1 : 0)},
-                  {"mutation-hold-slo-wired", make_int(1)},
-                  {"schema-2349", make_int(2349)},
-                  {"schema-mutation-hold-slo-wired-compat", make_int(2349)},
-                  {"issue-2349", make_int(2349)},
-                  {"signature-mutation-hold-slo-wired-compat", make_int(2349)},
-              });
+    kv.insert(
+        kv.end(),
+        {
+            // Issue #2311: RenderFastExit suppress counters (linear /
+            // match-site / hard_gate force full audit path). Distinct
+            // from render-fast-exit-skipped-audit-total which counts
+            // skipped audits AFTER fast-exit — these count suppressed
+            // fast-exits (production fail-closed default).
+            {"render-fast-exit-suppressed-linear-or-match-total",
+             make_int(m ? load(m->render_fast_exit_suppressed_linear_or_match_total) : 0)},
+            {"render_fast_exit_suppressed_linear_or_match_total",
+             make_int(m ? load(m->render_fast_exit_suppressed_linear_or_match_total) : 0)},
+            {"render-fast-exit-suppressed-linear-total",
+             make_int(m ? load(m->render_fast_exit_suppressed_linear_total) : 0)},
+            {"render_fast_exit_suppressed_linear_total",
+             make_int(m ? load(m->render_fast_exit_suppressed_linear_total) : 0)},
+            {"render-fast-exit-suppressed-match-total",
+             make_int(m ? load(m->render_fast_exit_suppressed_match_total) : 0)},
+            {"render_fast_exit_suppressed_match_total",
+             make_int(m ? load(m->render_fast_exit_suppressed_match_total) : 0)},
+            {"schema-2311", make_int(::aura::scale::kLiteralGJ)},
+            {"schema-render-fast-exit-suppressed-match-total-compat",
+             make_int(::aura::scale::kLiteralGJ)},
+            {"issue-2311", make_int(::aura::scale::kLiteralGJ)},
+            {"signature-render-fast-exit-suppressed-match-total-compat",
+             make_int(::aura::scale::kLiteralGJ)},
+            // Issue #2313: hold-budget over-budget signal — distinct
+            // from mutation_too_long_total which is the LATE-warning
+            // threshold via long_mutation_threshold_us (default 500ms).
+            // mutation_hold_over_budget_total is the EARLY-warning
+            // threshold via AURA_MUTATION_HOLD_BUDGET_US (default 100ms).
+            // Bumped at outermost dtor when hold > budget. SIGNAL-ONLY —
+            // does NOT force-fail or yield (would violate #2200 / unlock
+            // workspace_mtx_ mid-mutate). Agents read over-budget rate
+            // to choose RenderFastExit-style degrade or shorter batches.
+            {"mutation-hold-over-budget-total",
+             make_int(m ? load(m->mutation_hold_over_budget_total) : 0)},
+            {"mutation_hold_over_budget_total",
+             make_int(m ? load(m->mutation_hold_over_budget_total) : 0)},
+            // Current budget config — exposes the env-driven threshold.
+            {"mutation-hold-budget-us",
+             make_int(static_cast<std::int64_t>(aura::compiler::mutation_hold_budget_us()))},
+            {"mutation-hold-over-budget-wired", make_int(1)},
+            {"schema-2313", make_int(::aura::scale::kLiteralHJ)},
+            {"schema-mutation-hold-over-budget-wired-compat", make_int(::aura::scale::kLiteralHJ)},
+            {"issue-2313", make_int(::aura::scale::kLiteralHJ)},
+            {"signature-mutation-hold-over-budget-wired-compat",
+             make_int(::aura::scale::kLiteralHJ)},
+            // Issue #2349: production hold SLO circuit-breaker.
+            // Soft: metric only. Production default: force success_flag=false.
+            // Env AURA_MUTATION_HOLD_SLO_US (default 100ms; 0 disables).
+            {"mutation-hold-slo-violation-total",
+             make_int(m ? load(m->mutation_hold_slo_violation_total) : 0)},
+            {"mutation_hold_slo_violation_total",
+             make_int(m ? load(m->mutation_hold_slo_violation_total) : 0)},
+            {"mutation-hold-slo-us",
+             make_int(static_cast<std::int64_t>(aura::compiler::mutation_hold_slo_us()))},
+            {"mutation-hold-slo-soft",
+             make_int(aura::compiler::mutation_hold_slo_soft_mode() ? 1 : 0)},
+            {"mutation-hold-slo-wired", make_int(1)},
+            {"schema-2349", make_int(::aura::scale::kLiteralIJ)},
+            {"schema-mutation-hold-slo-wired-compat", make_int(::aura::scale::kLiteralIJ)},
+            {"issue-2349", make_int(::aura::scale::kLiteralIJ)},
+            {"signature-mutation-hold-slo-wired-compat", make_int(::aura::scale::kLiteralIJ)},
+        });
 }
 
 // Issue #5031: production residual policy lock + same-tx rebind order (#2853 / #2854).
@@ -6154,10 +6214,12 @@ template <typename Kv> void MutationHoldStats::emit_production_policy_lock_field
             {"hold_slo_soft_for_test", make_int(aura::serve::is_hold_slo_soft_for_test() ? 1 : 0)},
             {"production-residual-policy-lock-wired", make_int(1)},
             {"production_residual_policy_lock_wired", make_int(1)},
-            {"schema-2853", make_int(2853)},
-            {"schema-production-residual-policy-lock-wired-compat", make_int(2853)},
-            {"issue-2853", make_int(2853)},
-            {"signature-production-residual-policy-lock-wired-compat", make_int(2853)},
+            {"schema-2853", make_int(::aura::scale::kLiteralJJ)},
+            {"schema-production-residual-policy-lock-wired-compat",
+             make_int(::aura::scale::kLiteralJJ)},
+            {"issue-2853", make_int(::aura::scale::kLiteralJJ)},
+            {"signature-production-residual-policy-lock-wired-compat",
+             make_int(::aura::scale::kLiteralJJ)},
             // Issue #2854: same-transaction order — rebind + scan + proof
             // stamp is one atomic story on densify/steal. Additive
             // cumulative counters + last outcome sentinel + ownership
@@ -6213,10 +6275,11 @@ template <typename Kv> void MutationHoldStats::emit_production_policy_lock_field
                  aura::compiler::last_ownership_rebind_report_v_read().reason))},
             {"ownership-rebind-same-tx-wired", make_int(1)},
             {"ownership_rebind_same_tx_wired", make_int(1)},
-            {"schema-2854", make_int(2854)},
-            {"schema-ownership-rebind-same-tx-wired-compat", make_int(2854)},
-            {"issue-2854", make_int(2854)},
-            {"signature-ownership-rebind-same-tx-wired-compat", make_int(2854)},
+            {"schema-2854", make_int(::aura::scale::kLiteralKJ)},
+            {"schema-ownership-rebind-same-tx-wired-compat", make_int(::aura::scale::kLiteralKJ)},
+            {"issue-2854", make_int(::aura::scale::kLiteralKJ)},
+            {"signature-ownership-rebind-same-tx-wired-compat",
+             make_int(::aura::scale::kLiteralKJ)},
         });
 }
 
@@ -6268,17 +6331,19 @@ template <typename Kv> void MutationHoldStats::emit_force_drain_steal_fields(Kv&
                        aura::compiler::HotUpdateRegistry::force_drain_deadline_ms()))},
                   {"reemit-deferred-force-drain-wired", make_int(1)},
                   {"reemit_deferred_force_drain_wired", make_int(1)},
-                  {"schema-2855", make_int(2855)},
-                  {"schema-reemit-deferred-force-drain-wired-compat", make_int(2855)},
-                  {"issue-2855", make_int(2855)},
-                  {"signature-reemit-deferred-force-drain-wired-compat", make_int(2855)},
+                  {"schema-2855", make_int(::aura::scale::kLiteralLJ)},
+                  {"schema-reemit-deferred-force-drain-wired-compat",
+                   make_int(::aura::scale::kLiteralLJ)},
+                  {"issue-2855", make_int(::aura::scale::kLiteralLJ)},
+                  {"signature-reemit-deferred-force-drain-wired-compat",
+                   make_int(::aura::scale::kLiteralLJ)},
                   // Issue #2405: predictive estimate surface (separate pure query);
                   // discovery key here so Agents find hold-estimate from hold-stats.
                   {"hold-estimate-wired", make_int(1)},
-                  {"schema-2405", make_int(2405)},
-                  {"schema-hold-estimate-wired-compat", make_int(2405)},
-                  {"issue-2405", make_int(2405)},
-                  {"signature-hold-estimate-wired-compat", make_int(2405)},
+                  {"schema-2405", make_int(::aura::scale::kLiteralMJ)},
+                  {"schema-hold-estimate-wired-compat", make_int(::aura::scale::kLiteralMJ)},
+                  {"issue-2405", make_int(::aura::scale::kLiteralMJ)},
+                  {"signature-hold-estimate-wired-compat", make_int(::aura::scale::kLiteralMJ)},
                   // Issue #2314: residual defer cleared on steal (orphan
                   // interlock). Mirrors query:gc-defer-reason-stats (which
                   // also exposes the same counter for cross-subsystem view).
@@ -6287,8 +6352,9 @@ template <typename Kv> void MutationHoldStats::emit_force_drain_steal_fields(Kv&
                   {"residual_defer_cleared_on_steal_total",
                    make_int(m ? load(m->residual_defer_cleared_on_steal_total) : 0)},
                   {"residual-defer-steal-interlock-wired", make_int(1)},
-                  {"schema-2314", make_int(2314)},
-                  {"schema-residual-defer-steal-interlock-wired-compat", make_int(2314)},
+                  {"schema-2314", make_int(::aura::scale::kLiteralNJ)},
+                  {"schema-residual-defer-steal-interlock-wired-compat",
+                   make_int(::aura::scale::kLiteralNJ)},
                   // Issue #2546: steal-complete residual hard-AND
                   {"residual-defer-steal-hard-fail-total",
                    make_int(static_cast<std::int64_t>(
@@ -6297,12 +6363,15 @@ template <typename Kv> void MutationHoldStats::emit_force_drain_steal_fields(Kv&
                    make_int(static_cast<std::int64_t>(
                        aura::gc_hooks::residual_defer_steal_soft_leftover_total()))},
                   {"residual-defer-steal-hard-and-wired", make_int(1)},
-                  {"schema-2546", make_int(2546)},
-                  {"schema-residual-defer-steal-hard-and-wired-compat", make_int(2546)},
-                  {"issue-2546", make_int(2546)},
-                  {"signature-residual-defer-steal-hard-and-wired-compat", make_int(2546)},
-                  {"issue-2314", make_int(2314)},
-                  {"signature-residual-defer-steal-interlock-wired-compat", make_int(2314)},
+                  {"schema-2546", make_int(::aura::scale::kLiteralOJ)},
+                  {"schema-residual-defer-steal-hard-and-wired-compat",
+                   make_int(::aura::scale::kLiteralOJ)},
+                  {"issue-2546", make_int(::aura::scale::kLiteralOJ)},
+                  {"signature-residual-defer-steal-hard-and-wired-compat",
+                   make_int(::aura::scale::kLiteralOJ)},
+                  {"issue-2314", make_int(::aura::scale::kLiteralNJ)},
+                  {"signature-residual-defer-steal-interlock-wired-compat",
+                   make_int(::aura::scale::kLiteralNJ)},
               });
 }
 
@@ -6334,8 +6403,8 @@ void register_eval_p41_mutation_boundary_hold_stats(Evaluator& ev, auto& string_
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // ~50 fields (#2040 + #2120 + #2121) + 9 histogram buckets
                 // + #2211/#2269/#2296/#2314/#2364 residual/panic densify keys.
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(121), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralPJ), kv);
             };
             return build_hash(MutationHoldStats{ev}.emit());
         });
@@ -6352,8 +6421,8 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
         "query:workspace-mtx-contention-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(34), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralQJ), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -6369,11 +6438,21 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
             }
             static constexpr std::int64_t
                 kHoldMidsUs[CompilerMetrics::kMutationBoundaryHoldHistBuckets] = {
-                    50, 300, 750, 3'000, 7'500, 30'000, 75'000, 550'000, 2'000'000};
+                    ::aura::scale::kFifty,
+                    ::aura::scale::kLiteralOI,
+                    ::aura::scale::kLiteralPI,
+                    ::aura::scale::kThreeThousand,
+                    ::aura::scale::kSevenThousandFiveHundred,
+                    ::aura::scale::kThirtyThousand,
+                    ::aura::scale::kSeventyFiveThousand,
+                    ::aura::scale::kLiteralRI,
+                    ::aura::scale::kTwoMillion};
             std::int64_t p99_us = 0;
             if (holds > 0) {
-                const auto target =
-                    static_cast<std::int64_t>((static_cast<std::uint64_t>(holds) * 99 + 99) / 100);
+                const auto target = static_cast<std::int64_t>(
+                    (static_cast<std::uint64_t>(holds) * ::aura::scale::kNinetyNine +
+                     ::aura::scale::kNinetyNine) /
+                    ::aura::scale::kHundred);
                 std::int64_t cum = 0;
                 p99_us = kHoldMidsUs[CompilerMetrics::kMutationBoundaryHoldHistBuckets - 1];
                 for (std::size_t i = 0; i < CompilerMetrics::kMutationBoundaryHoldHistBuckets;
@@ -6392,10 +6471,10 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
             const std::int64_t wait_avg =
                 contended > 0 ? static_cast<std::int64_t>(wait_ns / contended) : 0;
             const std::int64_t rate_pct =
-                acquires > 0
-                    ? static_cast<std::int64_t>((static_cast<std::uint64_t>(contended) * 100) /
-                                                static_cast<std::uint64_t>(acquires))
-                    : 0;
+                acquires > 0 ? static_cast<std::int64_t>((static_cast<std::uint64_t>(contended) *
+                                                          ::aura::scale::kHundred) /
+                                                         static_cast<std::uint64_t>(acquires))
+                             : 0;
             const std::int64_t region_acq = m ? load(m->workspace_region_acquire_total) : 0;
             const std::int64_t collision = m ? load(m->workspace_mtx_region_collision_total) : 0;
             // Prefer #2523 named collision; fall back to #2121 lineage if only that moved.
@@ -6403,14 +6482,15 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
                 collision > 0 ? collision : (m ? load(m->workspace_region_collision_total) : 0);
             const std::int64_t collision_rate_pct =
                 region_acq > 0
-                    ? static_cast<std::int64_t>((static_cast<std::uint64_t>(collision_eff) * 100) /
-                                                static_cast<std::uint64_t>(region_acq))
+                    ? static_cast<std::int64_t>(
+                          (static_cast<std::uint64_t>(collision_eff) * ::aura::scale::kHundred) /
+                          static_cast<std::uint64_t>(region_acq))
                     : 0;
             std::vector<std::pair<std::string, EvalValue>> kv = {
-                {"schema-2523", make_int(2523)},
-                {"issue-2523", make_int(2523)},
-                {"schema", make_int(2523)},
-                {"issue", make_int(2523)},
+                {"schema-2523", make_int(::aura::scale::kLiteralVI)},
+                {"issue-2523", make_int(::aura::scale::kLiteralVI)},
+                {"schema", make_int(::aura::scale::kLiteralVI)},
+                {"issue", make_int(::aura::scale::kLiteralVI)},
                 {"workspace-mtx-contention-wired", make_int(1)},
                 {"workspace-mtx-acquire-total", make_int(acquires)},
                 {"workspace-mtx-contended-total", make_int(contended)},
@@ -6421,7 +6501,7 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
                 {"workspace-mtx-waiters-now", make_int(m ? load(m->workspace_mtx_waiters_now) : 0)},
                 {"workspace-mtx-waiters-peak",
                  make_int(m ? load(m->workspace_mtx_waiters_peak) : 0)},
-                {"workspace-mtx-hold-ns-p99", make_int(p99_us * 1000)},
+                {"workspace-mtx-hold-ns-p99", make_int(p99_us * ::aura::scale::kThousand)},
                 {"p99-hold-us", make_int(p99_us)},
                 {"workspace-mtx-optimistic-hit-total",
                  make_int(m ? load(m->workspace_mtx_optimistic_hit_total) : 0)},
@@ -6437,8 +6517,8 @@ void register_eval_p41_workspace_mtx_contention(Evaluator& ev, auto& string_heap
                 {"workspace-region-concurrency-enabled",
                  make_int(ev.workspace_region_concurrency_enabled() ? 1 : 0)},
                 {"region-concurrency-wired", make_int(1)},
-                {"schema-2121", make_int(2121)},
-                {"schema-2040", make_int(2040)},
+                {"schema-2121", make_int(::aura::scale::kLiteralUI)},
+                {"schema-2040", make_int(::aura::scale::kLiteralSI)},
             };
             return build_hash(kv);
         });
@@ -6453,7 +6533,8 @@ void register_eval_p41_workspace_concurrency(Evaluator& ev, auto& string_heap) {
         "query:workspace-concurrency-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                auto* ht = FlatHashTable::create(query_hash_capacity_for(31));
+                auto* ht =
+                    FlatHashTable::create(query_hash_capacity_for(::aura::scale::kThirtyOne));
                 if (!ht)
                     return make_void();
                 bool overflowed = false;
@@ -6490,10 +6571,10 @@ void register_eval_p41_workspace_concurrency(Evaluator& ev, auto& string_heap) {
             const auto pol = static_cast<std::int64_t>(
                 static_cast<std::uint8_t>(ev.concurrent_mutation_policy()));
             std::vector<std::pair<std::string, EvalValue>> kv = {
-                {"schema-2990", make_int(2990)},
-                {"issue-2990", make_int(2990)},
-                {"schema", make_int(2990)},
-                {"issue", make_int(2990)},
+                {"schema-2990", make_int(::aura::scale::kLiteralRJ)},
+                {"issue-2990", make_int(::aura::scale::kLiteralRJ)},
+                {"schema", make_int(::aura::scale::kLiteralRJ)},
+                {"issue", make_int(::aura::scale::kLiteralRJ)},
                 {"policy", make_int(pol)},
                 {"policy-single-writer", make_int(pol == 0 ? 1 : 0)},
                 {"policy-scoped-parallel", make_int(pol == 1 ? 1 : 0)},
@@ -6514,8 +6595,8 @@ void register_eval_p41_workspace_concurrency(Evaluator& ev, auto& string_heap) {
                 {"agent-scope-policy-wired", make_int(1)}, // #2976
                 {"maybe-reject-health-wired", make_int(1)},
                 // Issue #3039: production ScopedParallel overlap hard-reject.
-                {"schema-3039", make_int(3039)},
-                {"issue-3039", make_int(3039)},
+                {"schema-3039", make_int(::aura::scale::kLiteralSJ)},
+                {"issue-3039", make_int(::aura::scale::kLiteralSJ)},
                 {"mutation-region-overlap-hard-reject-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::mutation_region_overlap_hard_reject_total_v_read()))},
@@ -6542,8 +6623,8 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
         "query:mutation-hold-estimate", [&ev, &string_heap](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(23), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kTwentyThree), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -6579,8 +6660,10 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
             if (n > 0) {
                 std::sort(samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(n));
                 p50 = static_cast<std::int64_t>(samples[(n - 1) / 2]);
-                const auto p99_idx =
-                    static_cast<std::size_t>((static_cast<std::uint64_t>(n) * 99 + 99) / 100);
+                const auto p99_idx = static_cast<std::size_t>(
+                    (static_cast<std::uint64_t>(n) * ::aura::scale::kNinetyNine +
+                     ::aura::scale::kNinetyNine) /
+                    ::aura::scale::kHundred);
                 p99 = static_cast<std::int64_t>(samples[std::min(p99_idx, n - 1)]);
                 std::uint64_t sum = 0;
                 for (std::size_t i = 0; i < n; ++i)
@@ -6601,8 +6684,9 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
             // Mild dirty scale: +1% per 10 dirty nodes (capped ×2).
             std::int64_t estimate = p99 > 0 ? p99 : avg;
             if (estimate > 0 && dirty_nodes > 0) {
-                const auto scale_bp =
-                    std::min<std::int64_t>(10000, 10000 + (dirty_nodes / 10) * 100);
+                const auto scale_bp = std::min<std::int64_t>(
+                    ::aura::scale::kTenThousand,
+                    ::aura::scale::kTenThousand + (dirty_nodes / 10) * ::aura::scale::kHundred);
                 estimate = (estimate * scale_bp) / ::aura::compiler::kBasisPointScale;
             }
             // recommend-split when estimate > 0.7 * budget (and budget > 0).
@@ -6620,9 +6704,9 @@ void register_eval_p41_mutation_hold_estimate(Evaluator& ev, auto& string_heap) 
                 {"slo-us", make_int(slo)},
                 {"recommend-split", make_int(recommend)},
                 {"hold-estimate-wired", make_int(1)},
-                {"schema-2405", make_int(2405)},
-                {"issue-2405", make_int(2405)},
-                {"schema", make_int(2405)},
+                {"schema-2405", make_int(::aura::scale::kLiteralMJ)},
+                {"issue-2405", make_int(::aura::scale::kLiteralMJ)},
+                {"schema", make_int(::aura::scale::kLiteralMJ)},
                 {"active", make_int(1)},
             };
             return build_hash(kv);
@@ -6640,8 +6724,8 @@ void register_eval_p41_mutation_hold_live(Evaluator& ev, auto& string_heap) {
         "query:mutation-hold-live", [&ev, &string_heap](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(24), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kTwentyFour), kv);
             };
             const auto snap = aura::compiler::mutation_hold_live_snapshot();
             const auto budget =
@@ -6671,10 +6755,10 @@ void register_eval_p41_mutation_hold_live(Evaluator& ev, auto& string_heap) {
                 {"hold-live-wired",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::g_mutation_hold_live_wired.load(std::memory_order_relaxed)))},
-                {"schema-2517", make_int(2517)},
-                {"issue-2517", make_int(2517)},
+                {"schema-2517", make_int(::aura::scale::kLiteralTJ)},
+                {"issue-2517", make_int(::aura::scale::kLiteralTJ)},
                 // AC4: coexistence markers for #2405 / #2379 discovery.
-                {"schema-2405", make_int(2405)},
+                {"schema-2405", make_int(::aura::scale::kLiteralMJ)},
                 {"hold-estimate-coexist", make_int(1)},
                 {"active", make_int(1)},
             };
@@ -6706,7 +6790,8 @@ void register_eval_p41_pcv_hotpath(Evaluator& ev, auto& string_heap) {
             };
             // #2521: more keys (schema-2521 + default-on sentinel).
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(37)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralUJ)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("unique-inplace-total", load(m.unique_inplace_total));
@@ -6765,7 +6850,8 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
     // Capacity must be power-of-two (open-address mask hcap-1).
     auto build_safe_yield_hash = [&ev, &string_heap](int rc) -> EvalValue {
         primitives_detail::StatsKvTable insert_kv(
-            ev, string_heap, FlatHashTable::create(query_hash_capacity_for(53)));
+            ev, string_heap,
+            FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralVJ)));
         if (!insert_kv.ok())
             return make_void();
         const bool yielded = (rc == 0);
@@ -6809,8 +6895,8 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
         insert_kv("gc-safepoint-depth-check-wired", 1);
         insert_kv("ast-yield-at-boundary-wired", 1);
         insert_kv("safe-yield-mandate-active", 1);
-        insert_kv("issue", 1635);
-        insert_kv("schema", 1635); // lineage 1591 / 1504
+        insert_kv("issue", ::aura::scale::kLiteralWJ);
+        insert_kv("schema", ::aura::scale::kLiteralWJ); // lineage 1591 / 1504
         return insert_kv.finish();
     };
 
@@ -6841,7 +6927,8 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
     ObservabilityPrims::register_stats_impl(
         "query:mutation-boundary-safe-yield-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(22)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyTwo)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("boundary-depth", static_cast<std::int64_t>(ev.mutation_boundary_depth()));
@@ -6875,8 +6962,8 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-safepoint-depth-check-wired", 1);
             insert_kv("ast-yield-at-boundary-wired", 1);
             insert_kv("safe-yield-mandate-active", 1);
-            insert_kv("issue", 1635);
-            insert_kv("schema", 1635); // lineage 1591 / 1504
+            insert_kv("issue", ::aura::scale::kLiteralWJ);
+            insert_kv("schema", ::aura::scale::kLiteralWJ); // lineage 1591 / 1504
             return insert_kv.finish();
         });
 
@@ -6885,7 +6972,8 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
     ObservabilityPrims::register_stats_impl(
         "query:mutation-boundary-fairness-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(24)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour)));
             if (!insert_kv.ok())
                 return make_void();
             auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics());
@@ -6937,8 +7025,8 @@ void register_eval_p41_safe_yield_surfaces(Evaluator& ev, auto& string_heap) {
             insert_kv("gc-safepoint-depth-check-wired", 1);
             insert_kv("ast-yield-at-boundary-wired", 1);
             insert_kv("safe-yield-mandate-active", 1);
-            insert_kv("issue", 1635);
-            insert_kv("schema", 1635); // lineage 1591 / 1504
+            insert_kv("issue", ::aura::scale::kLiteralWJ);
+            insert_kv("schema", ::aura::scale::kLiteralWJ); // lineage 1591 / 1504
             return insert_kv.finish();
         });
 }
@@ -6986,8 +7074,8 @@ struct RelowerStats {
     std::int64_t eval_hits = 0;
     std::int64_t eval_path = 0;
     std::int64_t eval_ir_path = 0;
-    std::int64_t dirty_prec_bp = 10000;
-    std::int64_t min_scope_bp = 10000;
+    std::int64_t dirty_prec_bp = ::aura::scale::kTenThousand;
+    std::int64_t min_scope_bp = ::aura::scale::kTenThousand;
     std::int64_t load(std::atomic<std::uint64_t>& a) const {
         return m ? static_cast<std::int64_t>(a.load(std::memory_order_relaxed)) : 0;
     }
@@ -7035,10 +7123,10 @@ void RelowerStats::collect() {
     blocks_saved = m ? static_cast<std::int64_t>(
                            m->ir_soa_relower_blocks_saved_total.load(std::memory_order_relaxed))
                      : 0;
-    dirty_ratio_bp =
-        (dirty_hits + blocks_saved) > 0
-            ? static_cast<std::int64_t>((dirty_hits * 10000) / (dirty_hits + blocks_saved))
-            : 0;
+    dirty_ratio_bp = (dirty_hits + blocks_saved) > 0
+                         ? static_cast<std::int64_t>((dirty_hits * ::aura::scale::kTenThousand) /
+                                                     (dirty_hits + blocks_saved))
+                         : 0;
     // #1623: EDSL eval hot-path partial re-lower AC counters
     eval_hits = m ? static_cast<std::int64_t>(
                         m->incremental_eval_relower_hits.load(std::memory_order_relaxed))
@@ -7052,8 +7140,8 @@ void RelowerStats::collect() {
     // Local load helper must be declared before the kv brace list
     // (C++ point-of-instantiation; #1639 keys use load()).
     // Issue #1915: precision + minimal scope (basis points).
-    dirty_prec_bp = 10000;
-    min_scope_bp = 10000;
+    dirty_prec_bp = ::aura::scale::kTenThousand;
+    min_scope_bp = ::aura::scale::kTenThousand;
     if (m) {
         const auto blk = m->dirty_propagation_block_marks.load(std::memory_order_relaxed);
         const auto full_marks =
@@ -7128,7 +7216,7 @@ template <typename Kv> void RelowerStats::emit_relower_core_scope_fields(Kv& kv)
                            (m ? m->relower_block_hit_rate_numerator_total.load(
                                     std::memory_order_relaxed)
                               : 0) *
-                           10000 /
+                           ::aura::scale::kTenThousand /
                            (m ? m->relower_block_hit_rate_denominator_total.load(
                                     std::memory_order_relaxed)
                               : 1))
@@ -7152,10 +7240,10 @@ template <typename Kv> void RelowerStats::emit_relower_core_scope_fields(Kv& kv)
             {"cascade-body-only-wired", make_int(1)},
             {"no-full-func-degrade-default", make_int(1)},
             // Keep schema=1639 for lineage tests (#718…#1639); #1915 is additive.
-            {"schema-1915", make_int(1915)},
-            {"schema-no-full-func-degrade-default-compat", make_int(1915)},
-            {"issue-1915", make_int(1915)},
-            {"signature-no-full-func-degrade-default-compat", make_int(1915)},
+            {"schema-1915", make_int(::aura::scale::kLiteralXJ)},
+            {"schema-no-full-func-degrade-default-compat", make_int(::aura::scale::kLiteralXJ)},
+            {"issue-1915", make_int(::aura::scale::kLiteralXJ)},
+            {"signature-no-full-func-degrade-default-compat", make_int(::aura::scale::kLiteralXJ)},
             // Issue #2032: dep_graph stale-edge reject + configurable threshold
             {"dep_graph_edge_reject_stale_total",
              make_int(m ? load(m->dep_graph_edge_reject_stale_total) : 0)},
@@ -7168,10 +7256,11 @@ template <typename Kv> void RelowerStats::emit_relower_core_scope_fields(Kv& kv)
              make_int(static_cast<std::int64_t>(aura::compiler::get_partial_relower_threshold()))},
             {"dep-graph-stale-reject-wired", make_int(1)},
             {"partial-relower-threshold-wired", make_int(1)},
-            {"schema-2032", make_int(2032)},
-            {"schema-partial-relower-threshold-wired-compat", make_int(2032)},
-            {"issue-2032", make_int(2032)},
-            {"signature-partial-relower-threshold-wired-compat", make_int(2032)},
+            {"schema-2032", make_int(::aura::scale::kLiteralYJ)},
+            {"schema-partial-relower-threshold-wired-compat", make_int(::aura::scale::kLiteralYJ)},
+            {"issue-2032", make_int(::aura::scale::kLiteralYJ)},
+            {"signature-partial-relower-threshold-wired-compat",
+             make_int(::aura::scale::kLiteralYJ)},
             // Issue #3067: stale-reject deferred hybrid cascade drain.
             {"hybrid-deferred-cascade-total",
              make_int(m ? load(m->hybrid_deferred_cascade_total) : 0)},
@@ -7179,10 +7268,10 @@ template <typename Kv> void RelowerStats::emit_relower_core_scope_fields(Kv& kv)
              make_int(m ? static_cast<std::int64_t>(
                               m->hybrid_deferred_cascade_wired.load(std::memory_order_relaxed))
                         : 1)},
-            {"schema-3067", make_int(3067)},
-            {"schema-hybrid-deferred-cascade-wired-compat", make_int(3067)},
-            {"issue-3067", make_int(3067)},
-            {"signature-hybrid-deferred-cascade-wired-compat", make_int(3067)},
+            {"schema-3067", make_int(::aura::scale::kLiteralZJ)},
+            {"schema-hybrid-deferred-cascade-wired-compat", make_int(::aura::scale::kLiteralZJ)},
+            {"issue-3067", make_int(::aura::scale::kLiteralZJ)},
+            {"signature-hybrid-deferred-cascade-wired-compat", make_int(::aura::scale::kLiteralZJ)},
         });
 }
 
@@ -7211,10 +7300,11 @@ template <typename Kv> void RelowerStats::emit_threshold_policy_fields(Kv& kv) c
             {"adaptive-partial-relower-max",
              make_int(static_cast<std::int64_t>(aura::compiler::kAdaptivePartialRelowerMax))},
             {"adaptive-partial-relower-wired", make_int(1)},
-            {"schema-2112", make_int(2112)},
-            {"schema-adaptive-partial-relower-wired-compat", make_int(2112)},
-            {"issue-2112", make_int(2112)},
-            {"signature-adaptive-partial-relower-wired-compat", make_int(2112)},
+            {"schema-2112", make_int(::aura::scale::kLiteralAK)},
+            {"schema-adaptive-partial-relower-wired-compat", make_int(::aura::scale::kLiteralAK)},
+            {"issue-2112", make_int(::aura::scale::kLiteralAK)},
+            {"signature-adaptive-partial-relower-wired-compat",
+             make_int(::aura::scale::kLiteralAK)},
             // Issue #2113: incremental soundness oracle (partial ≡ full)
             {"incremental_soundness_runs_total",
              make_int(m ? load(m->incremental_soundness_runs_total)
@@ -7269,7 +7359,7 @@ template <typename Kv> void RelowerStats::emit_threshold_policy_fields(Kv& kv) c
              make_int(static_cast<std::int64_t>(
                  m ? load(m->adaptive_thr_current)
                    : static_cast<std::uint64_t>(aura::compiler::current_adaptive_partial_thr()) *
-                         100))},
+                         ::aura::scale::kHundred))},
             {"adaptive-thr-raises-total", make_int(m ? load(m->adaptive_thr_raises_total) : 0)},
             {"adaptive-thr-decays-total", make_int(m ? load(m->adaptive_thr_decays_total) : 0)},
             {"adaptive-thr-bad-window-count",
@@ -7282,18 +7372,18 @@ template <typename Kv> void RelowerStats::emit_threshold_policy_fields(Kv& kv) c
             // (decide_workload_adaptive_partial_relower) clamps the
             // effective thr to the risk-narrowed adaptive face.
             {"adaptive-thr-wired", make_int(1)},
-            {"schema-2248", make_int(2248)},
-            {"schema-adaptive-thr-wired-compat-b", make_int(2248)},
-            {"issue-2248", make_int(2248)},
-            {"signature-adaptive-thr-wired-compat-b", make_int(2248)},
-            {"schema-2245", make_int(2245)},
-            {"schema-adaptive-thr-wired-compat-a", make_int(2245)},
-            {"issue-2245", make_int(2245)},
-            {"signature-adaptive-thr-wired-compat-a", make_int(2245)},
-            {"schema-2113", make_int(2113)},
-            {"schema-adaptive-thr-wired-compat", make_int(2113)},
-            {"issue-2113", make_int(2113)},
-            {"signature-adaptive-thr-wired-compat", make_int(2113)},
+            {"schema-2248", make_int(::aura::scale::kLiteralBK)},
+            {"schema-adaptive-thr-wired-compat-b", make_int(::aura::scale::kLiteralBK)},
+            {"issue-2248", make_int(::aura::scale::kLiteralBK)},
+            {"signature-adaptive-thr-wired-compat-b", make_int(::aura::scale::kLiteralBK)},
+            {"schema-2245", make_int(::aura::scale::kLiteralCK)},
+            {"schema-adaptive-thr-wired-compat-a", make_int(::aura::scale::kLiteralCK)},
+            {"issue-2245", make_int(::aura::scale::kLiteralCK)},
+            {"signature-adaptive-thr-wired-compat-a", make_int(::aura::scale::kLiteralCK)},
+            {"schema-2113", make_int(::aura::scale::kLiteralDK)},
+            {"schema-adaptive-thr-wired-compat", make_int(::aura::scale::kLiteralDK)},
+            {"issue-2113", make_int(::aura::scale::kLiteralDK)},
+            {"signature-adaptive-thr-wired-compat", make_int(::aura::scale::kLiteralDK)},
         });
 }
 
@@ -7332,10 +7422,10 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
             {"jit-equivalence-mode",
              make_int(static_cast<std::int64_t>(aura::compiler::get_jit_equivalence_mode()))},
             {"jit-equivalence-wired", make_int(1)},
-            {"schema-2210", make_int(2210)},
-            {"schema-jit-equivalence-wired-compat", make_int(2210)},
-            {"issue-2210", make_int(2210)},
-            {"signature-jit-equivalence-wired-compat", make_int(2210)},
+            {"schema-2210", make_int(::aura::scale::kLiteralEK)},
+            {"schema-jit-equivalence-wired-compat", make_int(::aura::scale::kLiteralEK)},
+            {"issue-2210", make_int(::aura::scale::kLiteralEK)},
+            {"signature-jit-equivalence-wired-compat", make_int(::aura::scale::kLiteralEK)},
             // Issue #2033 / #2183: CacheEntryVersionStamp + bridge_epoch
             // should_relower + unified restamp contract
             {"cache_entry_version_stamp_total",
@@ -7359,14 +7449,14 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
             {"cache-entry-version-stamp-wired", make_int(1)},
             {"should-relower-bridge-epoch-wired", make_int(1)},
             {"cache-stamp-restamp-wired", make_int(1)},
-            {"schema-2033", make_int(2033)},
-            {"schema-cache-stamp-restamp-wired-compat", make_int(2033)},
-            {"issue-2033", make_int(2033)},
-            {"signature-cache-stamp-restamp-wired-compat", make_int(2033)},
-            {"schema-2183", make_int(2183)},
-            {"schema-cache-stamp-restamp-wired-compat-a", make_int(2183)},
-            {"issue-2183", make_int(2183)},
-            {"signature-cache-stamp-restamp-wired-compat-a", make_int(2183)},
+            {"schema-2033", make_int(::aura::scale::kLiteralFK)},
+            {"schema-cache-stamp-restamp-wired-compat", make_int(::aura::scale::kLiteralFK)},
+            {"issue-2033", make_int(::aura::scale::kLiteralFK)},
+            {"signature-cache-stamp-restamp-wired-compat", make_int(::aura::scale::kLiteralFK)},
+            {"schema-2183", make_int(::aura::scale::kLiteralGK)},
+            {"schema-cache-stamp-restamp-wired-compat-a", make_int(::aura::scale::kLiteralGK)},
+            {"issue-2183", make_int(::aura::scale::kLiteralGK)},
+            {"signature-cache-stamp-restamp-wired-compat-a", make_int(::aura::scale::kLiteralGK)},
             // Issue #2111: SoA generation fence (silent-stale under self-evo)
             {"soa_generation_bump_total", make_int(m ? load(m->soa_generation_bump_total) : 0)},
             {"soa-generation-bump-total", make_int(m ? load(m->soa_generation_bump_total) : 0)},
@@ -7375,19 +7465,21 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
             {"soa-generation-stale-prevented-total",
              make_int(m ? load(m->soa_generation_stale_prevented_total) : 0)},
             {"soa-generation-fence-wired", make_int(1)},
-            {"schema-2111", make_int(2111)},
-            {"schema-soa-generation-fence-wired-compat", make_int(2111)},
-            {"issue-2111", make_int(2111)},
-            {"signature-soa-generation-fence-wired-compat", make_int(2111)},
+            {"schema-2111", make_int(::aura::scale::kLiteralHK)},
+            {"schema-soa-generation-fence-wired-compat", make_int(::aura::scale::kLiteralHK)},
+            {"issue-2111", make_int(::aura::scale::kLiteralHK)},
+            {"signature-soa-generation-fence-wired-compat", make_int(::aura::scale::kLiteralHK)},
             // Issue #2041: invalidate_function cascade respects
             // should_partial_relower + partial_recompile end-to-end
             {"invalidate-cascade-partial-wired", make_int(1)},
             {"should-partial-relower-cascade-wired", make_int(1)},
             {"jit-partial-recompile-on-cascade-wired", make_int(1)},
-            {"schema-2041", make_int(2041)},
-            {"schema-jit-partial-recompile-on-cascade-wired-compat", make_int(2041)},
-            {"issue-2041", make_int(2041)},
-            {"signature-jit-partial-recompile-on-cascade-wired-compat", make_int(2041)},
+            {"schema-2041", make_int(::aura::scale::kLiteralIK)},
+            {"schema-jit-partial-recompile-on-cascade-wired-compat",
+             make_int(::aura::scale::kLiteralIK)},
+            {"issue-2041", make_int(::aura::scale::kLiteralIK)},
+            {"signature-jit-partial-recompile-on-cascade-wired-compat",
+             make_int(::aura::scale::kLiteralIK)},
             // Issue #3034: ImpactScope / hybrid-cascade cross-check —
             // partial upgraded to full on under-estimate.
             {"partial_forced_full_by_impact_total",
@@ -7395,18 +7487,19 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
             {"partial-forced-full-by-impact-total",
              make_int(m ? load(m->partial_forced_full_by_impact_total) : 0)},
             {"impact-cross-check-wired", make_int(1)},
-            {"schema-3034", make_int(3034)},
-            {"schema-impact-cross-check-wired-compat", make_int(3034)},
-            {"issue-3034", make_int(3034)},
-            {"signature-impact-cross-check-wired-compat", make_int(3034)},
+            {"schema-3034", make_int(::aura::scale::kLiteralJK)},
+            {"schema-impact-cross-check-wired-compat", make_int(::aura::scale::kLiteralJK)},
+            {"issue-3034", make_int(::aura::scale::kLiteralJK)},
+            {"signature-impact-cross-check-wired-compat", make_int(::aura::scale::kLiteralJK)},
             // Issue #3068: map ensure + impact_ub snapshot before
             // partial decision. Existing counters only (no new
             // middle-layer metrics).
             {"map-ensure-before-partial-wired", make_int(1)},
-            {"schema-3068", make_int(3068)},
-            {"schema-map-ensure-before-partial-wired-compat", make_int(3068)},
-            {"issue-3068", make_int(3068)},
-            {"signature-map-ensure-before-partial-wired-compat", make_int(3068)},
+            {"schema-3068", make_int(::aura::scale::kLiteralKK)},
+            {"schema-map-ensure-before-partial-wired-compat", make_int(::aura::scale::kLiteralKK)},
+            {"issue-3068", make_int(::aura::scale::kLiteralKK)},
+            {"signature-map-ensure-before-partial-wired-compat",
+             make_int(::aura::scale::kLiteralKK)},
             // Issue #2044: cascade full re-lower uses full dirty pass suite
             {"cascade_incremental_pass_pipeline_total",
              make_int(m ? load(m->cascade_incremental_pass_pipeline_total) : 0)},
@@ -7415,10 +7508,12 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
             {"cascade_incremental_pass_clean_blocks_skipped",
              make_int(m ? load(m->cascade_incremental_pass_clean_blocks_skipped) : 0)},
             {"cascade-incremental-pass-suite-wired", make_int(1)},
-            {"schema-2044", make_int(2044)},
-            {"schema-cascade-incremental-pass-suite-wired-compat", make_int(2044)},
-            {"issue-2044", make_int(2044)},
-            {"signature-cascade-incremental-pass-suite-wired-compat", make_int(2044)},
+            {"schema-2044", make_int(::aura::scale::kLiteralLK)},
+            {"schema-cascade-incremental-pass-suite-wired-compat",
+             make_int(::aura::scale::kLiteralLK)},
+            {"issue-2044", make_int(::aura::scale::kLiteralLK)},
+            {"signature-cascade-incremental-pass-suite-wired-compat",
+             make_int(::aura::scale::kLiteralLK)},
             // Issue #2045: source_to_ir_map consistency after re-lower
             {"source_to_ir_map_rebuild_total",
              make_int(m ? load(m->source_to_ir_map_rebuild_total) : 0)},
@@ -7431,10 +7526,12 @@ template <typename Kv> void RelowerStats::emit_stamp_cascade_fields(Kv& kv) cons
             {"source_to_ir_map_consistent_checks_total",
              make_int(m ? load(m->source_to_ir_map_consistent_checks_total) : 0)},
             {"source-to-ir-map-consistency-wired", make_int(1)},
-            {"schema-2045", make_int(2045)},
-            {"schema-source-to-ir-map-consistency-wired-compat", make_int(2045)},
-            {"issue-2045", make_int(2045)},
-            {"signature-source-to-ir-map-consistency-wired-compat", make_int(2045)},
+            {"schema-2045", make_int(::aura::scale::kLiteralMK)},
+            {"schema-source-to-ir-map-consistency-wired-compat",
+             make_int(::aura::scale::kLiteralMK)},
+            {"issue-2045", make_int(::aura::scale::kLiteralMK)},
+            {"signature-source-to-ir-map-consistency-wired-compat",
+             make_int(::aura::scale::kLiteralMK)},
         });
 }
 
@@ -7460,10 +7557,11 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
             {"post_mutate_incremental_latency_samples",
              make_int(m ? load(m->post_mutate_incremental_latency_samples) : 0)},
             {"post-mutate-push-cascade-wired", make_int(1)},
-            {"schema-2038", make_int(2038)},
-            {"schema-post-mutate-push-cascade-wired-compat", make_int(2038)},
-            {"issue-2038", make_int(2038)},
-            {"signature-post-mutate-push-cascade-wired-compat", make_int(2038)},
+            {"schema-2038", make_int(::aura::scale::kLiteralNK)},
+            {"schema-post-mutate-push-cascade-wired-compat", make_int(::aura::scale::kLiteralNK)},
+            {"issue-2038", make_int(::aura::scale::kLiteralNK)},
+            {"signature-post-mutate-push-cascade-wired-compat",
+             make_int(::aura::scale::kLiteralNK)},
             // Issue #2988: mutate success invalidate close-loop (additive).
             {"mutate-invalidate-dirty-nodes-total",
              make_int(m ? load(m->mutate_invalidate_dirty_nodes_total) : 0)},
@@ -7476,10 +7574,11 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
              make_int(m ? static_cast<std::int64_t>(
                               m->mutate_invalidate_precise_wired.load(std::memory_order_relaxed))
                         : 1)},
-            {"schema-2988", make_int(2988)},
-            {"schema-mutate-invalidate-precise-wired-compat", make_int(2988)},
-            {"issue-2988", make_int(2988)},
-            {"signature-mutate-invalidate-precise-wired-compat", make_int(2988)},
+            {"schema-2988", make_int(::aura::scale::kLiteralOK)},
+            {"schema-mutate-invalidate-precise-wired-compat", make_int(::aura::scale::kLiteralOK)},
+            {"issue-2988", make_int(::aura::scale::kLiteralOK)},
+            {"signature-mutate-invalidate-precise-wired-compat",
+             make_int(::aura::scale::kLiteralOK)},
             // Issue #2812: post-Guard BFS invalidate (closures of mutated defines).
             // Additive — #2038 keys preserved.
             {"cascade-bfs-invalidate-pending-total",
@@ -7493,10 +7592,10 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
             {"cascade-bfs-invalidate-cleared-total",
              make_int(m ? load(m->cascade_bfs_invalidate_cleared_total) : 0)},
             {"cascade-bfs-invalidate-wired", make_int(1)},
-            {"schema-2812", make_int(2812)},
-            {"schema-cascade-bfs-invalidate-wired-compat", make_int(2812)},
-            {"issue-2812", make_int(2812)},
-            {"signature-cascade-bfs-invalidate-wired-compat", make_int(2812)},
+            {"schema-2812", make_int(::aura::scale::kLiteralPK)},
+            {"schema-cascade-bfs-invalidate-wired-compat", make_int(::aura::scale::kLiteralPK)},
+            {"issue-2812", make_int(::aura::scale::kLiteralPK)},
+            {"signature-cascade-bfs-invalidate-wired-compat", make_int(::aura::scale::kLiteralPK)},
             // Issue #2813: cascade eager re-lower ran vs silent skip (fn null).
             // Additive — #2038/#2812 keys preserved.
             {"cascade-relower-ran-total", make_int(m ? load(m->cascade_relower_ran_total) : 0)},
@@ -7506,20 +7605,20 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
             {"cascade_relower_skipped_total",
              make_int(m ? load(m->cascade_relower_skipped_total) : 0)},
             {"cascade-relower-wired", make_int(1)},
-            {"schema-2813", make_int(2813)},
-            {"schema-cascade-relower-wired-compat", make_int(2813)},
-            {"issue-2813", make_int(2813)},
-            {"signature-cascade-relower-wired-compat", make_int(2813)},
+            {"schema-2813", make_int(::aura::scale::kLiteralQK)},
+            {"schema-cascade-relower-wired-compat", make_int(::aura::scale::kLiteralQK)},
+            {"issue-2813", make_int(::aura::scale::kLiteralQK)},
+            {"signature-cascade-relower-wired-compat", make_int(::aura::scale::kLiteralQK)},
             // Issue #2815: multi-Define same-name cascade (extra defs marked).
             {"cascade-multi-define-stale-total",
              make_int(m ? load(m->cascade_multi_define_stale_total) : 0)},
             {"cascade_multi_define_stale_total",
              make_int(m ? load(m->cascade_multi_define_stale_total) : 0)},
             {"cascade-multi-define-wired", make_int(1)},
-            {"schema-2815", make_int(2815)},
-            {"schema-cascade-multi-define-wired-compat", make_int(2815)},
-            {"issue-2815", make_int(2815)},
-            {"signature-cascade-multi-define-wired-compat", make_int(2815)},
+            {"schema-2815", make_int(::aura::scale::kLiteralRK)},
+            {"schema-cascade-multi-define-wired-compat", make_int(::aura::scale::kLiteralRK)},
+            {"issue-2815", make_int(::aura::scale::kLiteralRK)},
+            {"signature-cascade-multi-define-wired-compat", make_int(::aura::scale::kLiteralRK)},
             // Issue #2816: path2 O(N+M) define-by-sym index.
             {"cascade-path2-lookup-total", make_int(m ? load(m->cascade_path2_lookup_total) : 0)},
             {"cascade_path2_lookup_total", make_int(m ? load(m->cascade_path2_lookup_total) : 0)},
@@ -7528,20 +7627,20 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
             {"cascade_path2_index_nodes_total",
              make_int(m ? load(m->cascade_path2_index_nodes_total) : 0)},
             {"cascade-path2-index-wired", make_int(1)},
-            {"schema-2816", make_int(2816)},
-            {"schema-cascade-path2-index-wired-compat", make_int(2816)},
-            {"issue-2816", make_int(2816)},
-            {"signature-cascade-path2-index-wired-compat", make_int(2816)},
+            {"schema-2816", make_int(::aura::scale::kLiteralSK)},
+            {"schema-cascade-path2-index-wired-compat", make_int(::aura::scale::kLiteralSK)},
+            {"issue-2816", make_int(::aura::scale::kLiteralSK)},
+            {"signature-cascade-path2-index-wired-compat", make_int(::aura::scale::kLiteralSK)},
             // Issue #2817: ghost-name defuse_touch skips (no live Define).
             {"cascade-ghost-name-touch-total",
              make_int(m ? load(m->cascade_ghost_name_touch_total) : 0)},
             {"cascade_ghost_name_touch_total",
              make_int(m ? load(m->cascade_ghost_name_touch_total) : 0)},
             {"cascade-ghost-name-wired", make_int(1)},
-            {"schema-2817", make_int(2817)},
-            {"schema-cascade-ghost-name-wired-compat", make_int(2817)},
-            {"issue-2817", make_int(2817)},
-            {"signature-cascade-ghost-name-wired-compat", make_int(2817)},
+            {"schema-2817", make_int(::aura::scale::kLiteralTK)},
+            {"schema-cascade-ghost-name-wired-compat", make_int(::aura::scale::kLiteralTK)},
+            {"issue-2817", make_int(::aura::scale::kLiteralTK)},
+            {"signature-cascade-ghost-name-wired-compat", make_int(::aura::scale::kLiteralTK)},
             // Issue #2762: post-mutate macro re-expand under Guard cascade
             // (refine #165/#2096). Additive — #2038 keys preserved.
             {"post-mutate-macro-reexpand-total",
@@ -7551,10 +7650,11 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
             {"post-mutate-macro-reexpand-cascade-total",
              make_int(m ? load(m->post_mutate_macro_reexpand_cascade_total) : 0)},
             {"post-mutate-macro-reexpand-wired", make_int(1)},
-            {"schema-2762", make_int(2762)},
-            {"schema-post-mutate-macro-reexpand-wired-compat", make_int(2762)},
-            {"issue-2762", make_int(2762)},
-            {"signature-post-mutate-macro-reexpand-wired-compat", make_int(2762)},
+            {"schema-2762", make_int(::aura::scale::kLiteralUK)},
+            {"schema-post-mutate-macro-reexpand-wired-compat", make_int(::aura::scale::kLiteralUK)},
+            {"issue-2762", make_int(::aura::scale::kLiteralUK)},
+            {"signature-post-mutate-macro-reexpand-wired-compat",
+             make_int(::aura::scale::kLiteralUK)},
             // Issue #2126: instr-level impact prefer on mark_define_dirty /
             // quote-lambda cascade (eliminate nested/quote full-relower).
             {"instr-level-impact-prefer-total",
@@ -7570,10 +7670,11 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
             {"minimal-recompile-clean-funcs-saved",
              make_int(m ? load(m->minimal_recompile_clean_funcs_saved) : 0)},
             {"instr-level-impact-prefer-wired", make_int(1)},
-            {"schema-2126", make_int(2126)},
-            {"schema-instr-level-impact-prefer-wired-compat", make_int(2126)},
-            {"issue-2126", make_int(2126)},
-            {"signature-instr-level-impact-prefer-wired-compat", make_int(2126)},
+            {"schema-2126", make_int(::aura::scale::kLiteralVK)},
+            {"schema-instr-level-impact-prefer-wired-compat", make_int(::aura::scale::kLiteralVK)},
+            {"issue-2126", make_int(::aura::scale::kLiteralVK)},
+            {"signature-instr-level-impact-prefer-wired-compat",
+             make_int(::aura::scale::kLiteralVK)},
             // Issue #2127: workload / deopt / density adaptive thr.
             {"effective-partial-relower-threshold",
              make_int(static_cast<std::int64_t>(get_effective_partial_relower_threshold()))},
@@ -7592,10 +7693,11 @@ template <typename Kv> void RelowerStats::emit_post_mutate_cascade_fields(Kv& kv
              make_int(static_cast<std::int64_t>(
                  adaptive_density_adjust_total_atomic().load(std::memory_order_relaxed)))},
             {"workload-adaptive-relower-wired", make_int(1)},
-            {"schema-2127", make_int(2127)},
-            {"schema-workload-adaptive-relower-wired-compat", make_int(2127)},
-            {"issue-2127", make_int(2127)},
-            {"signature-workload-adaptive-relower-wired-compat", make_int(2127)},
+            {"schema-2127", make_int(::aura::scale::kLiteralWK)},
+            {"schema-workload-adaptive-relower-wired-compat", make_int(::aura::scale::kLiteralWK)},
+            {"issue-2127", make_int(::aura::scale::kLiteralWK)},
+            {"signature-workload-adaptive-relower-wired-compat",
+             make_int(::aura::scale::kLiteralWK)},
         });
 }
 
@@ -7627,10 +7729,11 @@ template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) con
              make_int(static_cast<std::int64_t>(partial_relower_under_shape_storm_total_atomic()
                                                     .load(std::memory_order_relaxed)))},
             {"shape-storm-partial-prefer-wired", make_int(1)},
-            {"schema-2212", make_int(2212)},
-            {"schema-shape-storm-partial-prefer-wired-compat", make_int(2212)},
-            {"issue-2212", make_int(2212)},
-            {"signature-shape-storm-partial-prefer-wired-compat", make_int(2212)},
+            {"schema-2212", make_int(::aura::scale::kLiteralXK)},
+            {"schema-shape-storm-partial-prefer-wired-compat", make_int(::aura::scale::kLiteralXK)},
+            {"issue-2212", make_int(::aura::scale::kLiteralXK)},
+            {"signature-shape-storm-partial-prefer-wired-compat",
+             make_int(::aura::scale::kLiteralXK)},
             // Issue #2244: Strict-mode hard-fail + rebuild on source_to_ir_map
             {"source-to-ir-inconsistency-total",
              make_int(m ? load(m->source_to_ir_inconsistency_total) : 0)},
@@ -7640,10 +7743,10 @@ template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) con
              make_int(m ? load(m->source_to_ir_hard_fail_total) : 0)},
             {"source_to_ir_hard_fail_total",
              make_int(m ? load(m->source_to_ir_hard_fail_total) : 0)},
-            {"schema-2244", make_int(2244)},
-            {"schema-source-to-ir-hard-fail-total-compat", make_int(2244)},
-            {"issue-2244", make_int(2244)},
-            {"signature-source-to-ir-hard-fail-total-compat", make_int(2244)},
+            {"schema-2244", make_int(::aura::scale::kLiteralYK)},
+            {"schema-source-to-ir-hard-fail-total-compat", make_int(::aura::scale::kLiteralYK)},
+            {"issue-2244", make_int(::aura::scale::kLiteralYK)},
+            {"signature-source-to-ir-hard-fail-total-compat", make_int(::aura::scale::kLiteralYK)},
             // Issue #2206: aggressive source_to_ir_map desync recovery
             {"source-to-ir-desync-recovered-total",
              make_int(m ? load(m->source_to_ir_desync_recovered_total) : 0)},
@@ -7654,14 +7757,18 @@ template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) con
             {"source_to_ir_desync_funcs_patched",
              make_int(m ? load(m->source_to_ir_desync_funcs_patched) : 0)},
             {"source-to-ir-desync-recovery-wired", make_int(1)},
-            {"schema-2206", make_int(2206)},
-            {"schema-source-to-ir-desync-recovery-wired-compat-a", make_int(2206)},
-            {"issue-2206", make_int(2206)},
-            {"signature-source-to-ir-desync-recovery-wired-compat-a", make_int(2206)},
-            {"schema-2190", make_int(2190)},
-            {"schema-source-to-ir-desync-recovery-wired-compat", make_int(2190)},
-            {"issue-2190", make_int(2190)},
-            {"signature-source-to-ir-desync-recovery-wired-compat", make_int(2190)},
+            {"schema-2206", make_int(::aura::scale::kLiteralZK)},
+            {"schema-source-to-ir-desync-recovery-wired-compat-a",
+             make_int(::aura::scale::kLiteralZK)},
+            {"issue-2206", make_int(::aura::scale::kLiteralZK)},
+            {"signature-source-to-ir-desync-recovery-wired-compat-a",
+             make_int(::aura::scale::kLiteralZK)},
+            {"schema-2190", make_int(::aura::scale::kLiteralAL)},
+            {"schema-source-to-ir-desync-recovery-wired-compat",
+             make_int(::aura::scale::kLiteralAL)},
+            {"issue-2190", make_int(::aura::scale::kLiteralAL)},
+            {"signature-source-to-ir-desync-recovery-wired-compat",
+             make_int(::aura::scale::kLiteralAL)},
             // Issue #2193: per-reason full-fallback (invalidate cascade)
             {"relower-last-fallback-reason",
              make_int(m ? static_cast<std::int64_t>(
@@ -7693,10 +7800,10 @@ template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) con
             {"relower-fallback-other-count",
              make_int(m ? load(m->relower_fallback_other_total) : 0)},
             {"relower-fallback-reason-wired", make_int(1)},
-            {"schema-2193", make_int(2193)},
-            {"schema-relower-fallback-reason-wired-compat", make_int(2193)},
-            {"issue-2193", make_int(2193)},
-            {"signature-relower-fallback-reason-wired-compat", make_int(2193)},
+            {"schema-2193", make_int(::aura::scale::kLiteralBL)},
+            {"schema-relower-fallback-reason-wired-compat", make_int(::aura::scale::kLiteralBL)},
+            {"issue-2193", make_int(::aura::scale::kLiteralBL)},
+            {"signature-relower-fallback-reason-wired-compat", make_int(::aura::scale::kLiteralBL)},
             // Issue #2133: consume affected_instrs in relower + DirtyAware peel
             {"instr-level-relower-total", make_int(m ? load(m->instr_level_relower_total) : 0)},
             {"instr-level-pass-skipped-clean",
@@ -7708,21 +7815,21 @@ template <typename Kv> void RelowerStats::emit_storm_fallback_fields(Kv& kv) con
              make_int(m ? load(m->instr_level_equiv_checks_total) : 0)},
             {"instr-level-equiv-ok-total", make_int(m ? load(m->instr_level_equiv_ok_total) : 0)},
             {"instr-level-relower-wired", make_int(1)},
-            {"schema-2133", make_int(2133)},
-            {"schema-instr-level-relower-wired-compat", make_int(2133)},
-            {"issue-2133", make_int(2133)},
-            {"signature-instr-level-relower-wired-compat", make_int(2133)},
+            {"schema-2133", make_int(::aura::scale::kLiteralCL)},
+            {"schema-instr-level-relower-wired-compat", make_int(::aura::scale::kLiteralCL)},
+            {"issue-2133", make_int(::aura::scale::kLiteralCL)},
+            {"signature-instr-level-relower-wired-compat", make_int(::aura::scale::kLiteralCL)},
             // Issue #3892: prefer-partial cold miss (st==2)
             {"cold-miss-total", make_int(m ? load(m->incremental_relower_cold_miss_total) : 0)},
             {"incremental_relower_cold_miss_total",
              make_int(m ? load(m->incremental_relower_cold_miss_total) : 0)},
-            {"schema-3892", make_int(3892)},
-            {"schema-cold-miss-total-compat", make_int(3892)},
-            {"issue-3892", make_int(3892)},
-            {"signature-cold-miss-total-compat", make_int(3892)},
-            {"issue", make_int(1639)},
+            {"schema-3892", make_int(::aura::scale::kLiteralDL)},
+            {"schema-cold-miss-total-compat", make_int(::aura::scale::kLiteralDL)},
+            {"issue-3892", make_int(::aura::scale::kLiteralDL)},
+            {"signature-cold-miss-total-compat", make_int(::aura::scale::kLiteralDL)},
+            {"issue", make_int(::aura::scale::kLiteralEL)},
             // lineage 718 → … → 1639; #2032–#2190 satellites
-            {"schema", make_int(1639)},
+            {"schema", make_int(::aura::scale::kLiteralEL)},
         });
 }
 
@@ -7815,7 +7922,8 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
     ObservabilityPrims::register_stats_impl(
         "query:incremental-relower-policy-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             (void)ev;
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(51)); // #2190 headroom
+            auto* ht = FlatHashTable::create(
+                query_hash_capacity_for(::aura::scale::kLiteralFL)); // #2190 headroom
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -7850,10 +7958,12 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
                 {"default-threshold",
                  make_int(static_cast<std::int64_t>(kDefaultPartialRelowerThreshold))},
                 {"adaptive-partial-relower-wired", make_int(1)},
-                {"schema-2112", make_int(2112)},
-                {"schema-adaptive-partial-relower-wired-compat", make_int(2112)},
-                {"issue-2112", make_int(2112)},
-                {"signature-adaptive-partial-relower-wired-compat", make_int(2112)},
+                {"schema-2112", make_int(::aura::scale::kLiteralAK)},
+                {"schema-adaptive-partial-relower-wired-compat",
+                 make_int(::aura::scale::kLiteralAK)},
+                {"issue-2112", make_int(::aura::scale::kLiteralAK)},
+                {"signature-adaptive-partial-relower-wired-compat",
+                 make_int(::aura::scale::kLiteralAK)},
                 // Issue #2127: deopt / density reason surface
                 {"adaptive-relower-reason-bits",
                  make_int(static_cast<std::int64_t>(get_last_adaptive_relower_reason()))},
@@ -7870,10 +7980,12 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
                  make_int(static_cast<std::int64_t>(
                      adaptive_density_adjust_total_atomic().load(std::memory_order_relaxed)))},
                 {"workload-adaptive-relower-wired", make_int(1)},
-                {"schema-2127", make_int(2127)},
-                {"schema-workload-adaptive-relower-wired-compat", make_int(2127)},
-                {"issue-2127", make_int(2127)},
-                {"signature-workload-adaptive-relower-wired-compat", make_int(2127)},
+                {"schema-2127", make_int(::aura::scale::kLiteralWK)},
+                {"schema-workload-adaptive-relower-wired-compat",
+                 make_int(::aura::scale::kLiteralWK)},
+                {"issue-2127", make_int(::aura::scale::kLiteralWK)},
+                {"signature-workload-adaptive-relower-wired-compat",
+                 make_int(::aura::scale::kLiteralWK)},
                 // Issue #2190: StormLevel Global gate on partial relower
                 {"partial_relower_storm_gate_consult_total",
                  make_int(static_cast<std::int64_t>(
@@ -7883,10 +7995,12 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
                  make_int(static_cast<std::int64_t>(partial_relower_storm_forced_full_total_atomic()
                                                         .load(std::memory_order_relaxed)))},
                 {"partial-relower-storm-gate-wired", make_int(1)},
-                {"schema-2190", make_int(2190)},
-                {"schema-source-to-ir-desync-recovery-wired-compat", make_int(2190)},
-                {"issue-2190", make_int(2190)},
-                {"signature-source-to-ir-desync-recovery-wired-compat", make_int(2190)},
+                {"schema-2190", make_int(::aura::scale::kLiteralAL)},
+                {"schema-source-to-ir-desync-recovery-wired-compat",
+                 make_int(::aura::scale::kLiteralAL)},
+                {"issue-2190", make_int(::aura::scale::kLiteralAL)},
+                {"signature-source-to-ir-desync-recovery-wired-compat",
+                 make_int(::aura::scale::kLiteralAL)},
                 // Issue #2212: Shape-storm prefers partial (wider dirty range)
                 {"partial_relower_under_shape_storm_total",
                  make_int(static_cast<std::int64_t>(partial_relower_under_shape_storm_total_atomic()
@@ -7895,10 +8009,12 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
                  make_int(static_cast<std::int64_t>(partial_relower_under_shape_storm_total_atomic()
                                                         .load(std::memory_order_relaxed)))},
                 {"shape-storm-partial-prefer-wired", make_int(1)},
-                {"schema-2212", make_int(2212)},
-                {"schema-shape-storm-partial-prefer-wired-compat", make_int(2212)},
-                {"issue-2212", make_int(2212)},
-                {"signature-shape-storm-partial-prefer-wired-compat", make_int(2212)},
+                {"schema-2212", make_int(::aura::scale::kLiteralXK)},
+                {"schema-shape-storm-partial-prefer-wired-compat",
+                 make_int(::aura::scale::kLiteralXK)},
+                {"issue-2212", make_int(::aura::scale::kLiteralXK)},
+                {"signature-shape-storm-partial-prefer-wired-compat",
+                 make_int(::aura::scale::kLiteralXK)},
                 // Issue #2209: cascade depth + dirty_rate fed into adaptive thr
                 {"cascade-depth-avg-x1000", make_int(static_cast<std::int64_t>(
                                                 adaptive_last_cascade_depth_avg_milli_atomic().load(
@@ -7919,11 +8035,13 @@ void register_eval_p42_incremental_relower_policy(Evaluator& ev, auto& string_he
                  make_int(static_cast<std::int64_t>(adaptive_cascade_signal_raise_total_atomic()
                                                         .load(std::memory_order_relaxed)))},
                 {"cascade-depth-dirty-rate-adaptive-wired", make_int(1)},
-                {"schema-2209", make_int(2209)},
-                {"schema-cascade-depth-dirty-rate-adaptive-wired-compat", make_int(2209)},
-                {"issue-2209", make_int(2209)},
-                {"signature-cascade-depth-dirty-rate-adaptive-wired-compat", make_int(2209)},
-                {"schema", make_int(2209)}, // latest policy schema
+                {"schema-2209", make_int(::aura::scale::kLiteralGL)},
+                {"schema-cascade-depth-dirty-rate-adaptive-wired-compat",
+                 make_int(::aura::scale::kLiteralGL)},
+                {"issue-2209", make_int(::aura::scale::kLiteralGL)},
+                {"signature-cascade-depth-dirty-rate-adaptive-wired-compat",
+                 make_int(::aura::scale::kLiteralGL)},
+                {"schema", make_int(::aura::scale::kLiteralGL)}, // latest policy schema
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
@@ -7965,7 +8083,7 @@ void register_eval_p42_incremental_soundness(Evaluator& ev, auto& string_heap) {
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
                                      : nullptr;
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(24));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -8005,11 +8123,11 @@ void register_eval_p42_incremental_soundness(Evaluator& ev, auto& string_heap) {
                 {"enable-hard-assert-flag", make_int(1)}, // -DAURA_INCREMENTAL_SOUNDNESS_HARD
                 {"enable-runtime-mode-on", make_int(1)},  // set_incremental_soundness_mode(1)
                 {"enable-runtime-mode-off", make_int(2)}, // set_incremental_soundness_mode(2)
-                {"schema-2113", make_int(2113)},
-                {"schema-adaptive-thr-wired-compat", make_int(2113)},
-                {"issue-2113", make_int(2113)},
-                {"signature-adaptive-thr-wired-compat", make_int(2113)},
-                {"schema", make_int(2113)},
+                {"schema-2113", make_int(::aura::scale::kLiteralDK)},
+                {"schema-adaptive-thr-wired-compat", make_int(::aura::scale::kLiteralDK)},
+                {"issue-2113", make_int(::aura::scale::kLiteralDK)},
+                {"signature-adaptive-thr-wired-compat", make_int(::aura::scale::kLiteralDK)},
+                {"schema", make_int(::aura::scale::kLiteralDK)},
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
@@ -8051,7 +8169,6 @@ void ObservabilityPrims::register_eval_p42(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 43 (orig lines 5658-5790)
 void ObservabilityPrims::register_eval_p43(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #719: (query:closure-env-epoch-safety-stats) —
     // Prompt 6 closure/EnvFrame epoch + linear ownership + GC
     // root sync runtime safety counters (non-duplicative with
@@ -8133,7 +8250,7 @@ void ObservabilityPrims::register_eval_p43(PrimRegistrar add, Evaluator& ev) {
                 {"linear-violations-post-mutate", make_int(linear_violations)},
                 {"gc-root-syncs", make_int(gc_root_syncs)},
                 {"dangling-prevented", make_int(dangling_prevented)},
-                {"schema", make_int(719)},
+                {"schema", make_int(::aura::scale::kLiteralHL)},
             };
             return build_hash(kv);
         });
@@ -8141,7 +8258,6 @@ void ObservabilityPrims::register_eval_p43(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 44 (orig lines 5791-5919)
 void ObservabilityPrims::register_eval_p44(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #720: (query:jit-interpreter-parity-stats) — JIT hot
     // path drift counters (non-duplicative with the aggregate
     // unhandled_opcode_count / fallback_count metrics in
@@ -8218,7 +8334,7 @@ void ObservabilityPrims::register_eval_p44(PrimRegistrar add, Evaluator& ev) {
                 {"metadata-mismatches", make_int(metadata_mismatches)},
                 {"deopt-on-mutate", make_int(deopt_on_mutate)},
                 {"fallback-to-interpreter", make_int(fallback_to_interpreter)},
-                {"schema", make_int(720)},
+                {"schema", make_int(::aura::scale::kLiteralIL)},
             };
             return build_hash(kv);
         });
@@ -8226,7 +8342,6 @@ void ObservabilityPrims::register_eval_p44(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 45 (orig lines 5920-6034)
 void ObservabilityPrims::register_eval_p45(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #721: (query:ir-soa-completeness-stats) — IRFunctionSoA
     // column migration + dirty cascade counters (non-duplicative
     // with #658 5-gaps broad, #719 JIT metadata, #718 incremental
@@ -8289,7 +8404,7 @@ void ObservabilityPrims::register_eval_p45(PrimRegistrar add, Evaluator& ev) {
                 {"column-migration-hits", make_int(column_migration_hits)},
                 {"dirty-cascade-to-shape", make_int(dirty_cascade_to_shape)},
                 {"pcv-wiring-savings-bytes", make_int(pcv_wiring_savings_bytes)},
-                {"schema", make_int(721)},
+                {"schema", make_int(::aura::scale::kLiteralJL)},
             };
             return build_hash(kv);
         });
@@ -8297,7 +8412,6 @@ void ObservabilityPrims::register_eval_p45(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 46 (orig lines 6035-6158)
 void ObservabilityPrims::register_eval_p46(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #722: (query:arena-integration-stats) — Arena
     // tier/dtor/compact integration counters (non-duplicative
     // with the existing ArenaStats in arena.ixx which are
@@ -8368,7 +8482,7 @@ void ObservabilityPrims::register_eval_p46(PrimRegistrar add, Evaluator& ev) {
                 {"dtor-dirty-hooks", make_int(dtor_dirty_hooks)},
                 {"auto-compact-triggers", make_int(auto_compact_triggers)},
                 {"fragmentation-post-mutate", make_int(fragmentation_post_mutate)},
-                {"schema", make_int(722)},
+                {"schema", make_int(::aura::scale::kLiteralKL)},
             };
             return build_hash(kv);
         });
@@ -8376,7 +8490,6 @@ void ObservabilityPrims::register_eval_p46(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #5031: (query:value-dispatch-stats) registration phase.
 void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #723 / #571 / #1622 / #3906: (query:value-dispatch-stats) — Value v2
     // dispatch + consteval table + Contracts observability (non-duplicative
     // with #658 Gaps 3/5; hash surface preferred over int-sum legacy).
@@ -8392,8 +8505,8 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // #1622: ~14 keys — create(32) headroom.
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(37), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralUJ), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -8453,10 +8566,10 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
                 {"consteval-table-wired", make_int(1)},
                 {"hotpath-contracts-wired", make_int(1)},
                 // Issue #2259: zero-overhead pure tag tests + hot as_* metrics
-                {"schema-2259", make_int(2259)},
-                {"schema-hotpath-contracts-wired-compat", make_int(2259)},
-                {"issue-2259", make_int(2259)},
-                {"signature-hotpath-contracts-wired-compat", make_int(2259)},
+                {"schema-2259", make_int(::aura::scale::kLiteralLL)},
+                {"schema-hotpath-contracts-wired-compat", make_int(::aura::scale::kLiteralLL)},
+                {"issue-2259", make_int(::aura::scale::kLiteralLL)},
+                {"signature-hotpath-contracts-wired-compat", make_int(::aura::scale::kLiteralLL)},
                 {"value-tag-hotpath-zero-overhead-wired",
                  make_int(static_cast<std::int64_t>(types::value_tag_hotpath_zero_overhead_wired
                                                         .load(std::memory_order_relaxed)))},
@@ -8479,15 +8592,17 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
                  make_int(static_cast<std::int64_t>(
                      types::value_tag_stability_run_total.load(std::memory_order_relaxed)))},
                 // Issue #2616: hard-ban classify_eval_value_tag on hot eval/IR/apply TUs.
-                {"schema-2616", make_int(2616)},
-                {"schema-value-tag-stability-run-total-compat", make_int(2616)},
-                {"issue-2616", make_int(2616)},
-                {"signature-value-tag-stability-run-total-compat", make_int(2616)},
+                {"schema-2616", make_int(::aura::scale::kLiteralML)},
+                {"schema-value-tag-stability-run-total-compat",
+                 make_int(::aura::scale::kLiteralML)},
+                {"issue-2616", make_int(::aura::scale::kLiteralML)},
+                {"signature-value-tag-stability-run-total-compat",
+                 make_int(::aura::scale::kLiteralML)},
                 {"value-tag-hotpath-ban-2616-wired",
                  make_int(static_cast<std::int64_t>(
                      types::value_tag_hotpath_ban_wired.load(std::memory_order_relaxed)))},
-                {"issue", make_int(1622)},
-                {"schema", make_int(1622)}, // lineage 723|571|#2259|#2616
+                {"issue", make_int(::aura::scale::kLiteralNL)},
+                {"schema", make_int(::aura::scale::kLiteralNL)}, // lineage 723|571|#2259|#2616
             };
             return build_hash(kv);
         });
@@ -8496,7 +8611,6 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
 // Issue #5031: (query:mutation-boundary-coverage-stats) registration phase.
 void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& string_heap,
                                                         std::atomic<bool>& held) {
-
     // Issue #1444: (query:mutation-boundary-coverage-stats) —
     // surface the cross-fiber Guard-coverage telemetry: naked-mutate
     // attempts, current boundary depth, outermost-flag, latest long-hold
@@ -8507,8 +8621,8 @@ void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& str
         [&ev, &string_heap, &held](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(35), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralOL), kv);
             };
             CompilerMetrics* m = ev.compiler_metrics()
                                      ? static_cast<CompilerMetrics*>(ev.compiler_metrics())
@@ -8522,12 +8636,14 @@ void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& str
             const std::int64_t boundary_depth =
                 static_cast<std::int64_t>(Evaluator::mutation_boundary_depth());
             const std::int64_t boundary_held = held.load(std::memory_order_relaxed) ? 1 : 0;
-            const std::int64_t threshold_us = m ? load(m->long_mutation_threshold_us) : 500'000;
+            const std::int64_t threshold_us =
+                m ? load(m->long_mutation_threshold_us) : ::aura::scale::kLiteralAW;
             const std::int64_t strict_mode = m ? load(m->long_mutation_strict_mode) : 0;
             const std::int64_t starvation_prevented = m ? load(m->starvation_prevented_count) : 0;
             const std::int64_t last_fiber = m ? load(m->last_long_mutation_fiber_id) : 0;
             const std::int64_t last_dur_us = m ? load(m->last_long_mutation_duration_us) : 0;
-            const std::int64_t max_extreme_us = m ? load(m->max_extreme_mutation_us) : 30'000'000;
+            const std::int64_t max_extreme_us =
+                m ? load(m->max_extreme_mutation_us) : ::aura::scale::kThirtyMillion;
             const std::int64_t extreme_total = m ? load(m->long_mutation_extreme_total) : 0;
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"naked-mutate-attempt", make_int(naked)},
@@ -8535,8 +8651,8 @@ void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& str
                 {"naked-mutate-fail-closed-total", make_int(naked_fail)},
                 {"naked-mutate-fail-closed-wired",
                  make_int(m ? load(m->naked_mutate_fail_closed_wired) : 1)},
-                {"schema-2986", make_int(2986)},
-                {"issue-2986", make_int(2986)},
+                {"schema-2986", make_int(::aura::scale::kLiteralPL)},
+                {"issue-2986", make_int(::aura::scale::kLiteralPL)},
                 {"boundary-depth", make_int(boundary_depth)},
                 {"boundary-held", make_int(boundary_held)},
                 {"threshold-us", make_int(threshold_us)},
@@ -8584,7 +8700,7 @@ void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& str
                  make_int(m ? load(m->mutation_log_compact_bytes_saved) : 0)},
                 {"env-frame-version-drift-prevented",
                  make_int(m ? load(m->env_frame_version_drift_prevented) : 0)},
-                {"schema", make_int(1638)}, // lineage 1444 -> 1637 -> 1638
+                {"schema", make_int(::aura::scale::kLiteralQL)}, // lineage 1444 -> 1637 -> 1638
             };
             return build_hash(kv);
         });
@@ -8592,7 +8708,6 @@ void register_eval_p47_mutation_boundary_coverage_stats(Evaluator& ev, auto& str
 
 // Issue #5031: (query:orchestration-steal-stats) registration phase.
 void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #1445 / #1492 / #1633: (query:orchestration-steal-stats) —
     // work-stealing + inner-boundary defer + starvation mitigation.
     // Schema **1633** (lineage 1492/1445): long-mutation hook wired to
@@ -8603,8 +8718,8 @@ void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_hea
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // Capacity must be power-of-two (open-address mask hcap-1).
                 // #2115 adds depth-safe steal keys → room above 1633 lineage.
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(52), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralRL), kv);
             };
             auto& s = ::aura::serve::metrics::adaptive_steal_stats();
             auto load = [&](std::atomic<std::uint64_t>& a) -> std::int64_t {
@@ -8635,8 +8750,8 @@ void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_hea
                  make_int(load(s.steal_skipped_mutation_boundary_total))},
                 {"depth-safe-boundary-steal-wired", make_int(1)},
                 {"is-at-safe-mutation-boundary-aliased", make_int(1)},
-                {"schema-2115", make_int(2115)},
-                {"issue-2115", make_int(2115)},
+                {"schema-2115", make_int(::aura::scale::kLiteralSL)},
+                {"issue-2115", make_int(::aura::scale::kLiteralSL)},
                 // Issue #2119: MB yield hold + starvation pressure + adaptive
                 {"yield-mutation-boundary-total", make_int(load(s.yield_mutation_boundary_total))},
                 {"yield_mutation_boundary_total", make_int(load(s.yield_mutation_boundary_total))},
@@ -8658,8 +8773,8 @@ void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_hea
                      s.adaptive_boundary_pressure_threshold_bp.load(std::memory_order_relaxed)))},
                 {"boundary-yield-hold-wired", make_int(1)},
                 {"adaptive-boundary-policy-default-off", make_int(1)},
-                {"schema-2119", make_int(2119)},
-                {"issue-2119", make_int(2119)},
+                {"schema-2119", make_int(::aura::scale::kLiteralTL)},
+                {"issue-2119", make_int(::aura::scale::kLiteralTL)},
                 // Issue #2200: hard-block Fiber::yield under MutationBoundary.
                 // Reject storms correlate with long holds (#2199) / steal skips.
                 {"yield-while-mutation-held-total",
@@ -8673,15 +8788,16 @@ void register_eval_p47_orchestration_steal_stats(Evaluator& ev, auto& string_hea
                  make_int(static_cast<std::int64_t>(
                      s.last_yield_rejected_reason.load(std::memory_order_relaxed)))},
                 {"yield-while-mutation-held-wired", make_int(1)},
-                {"schema-2200", make_int(2200)},
-                {"issue-2200", make_int(2200)},
+                {"schema-2200", make_int(::aura::scale::kLiteralXI)},
+                {"issue-2200", make_int(::aura::scale::kLiteralXI)},
                 // #1633 mandate wire flags
                 {"inner-defer-mitigation-wired", make_int(1)},
                 {"long-mutation-hook-wired", make_int(1)},
                 {"steal-loop-inner-defer-wired", make_int(1)},
                 {"starvation-mitigation-mandate-active", make_int(1)},
-                {"issue", make_int(1633)},
-                {"schema", make_int(1633)}, // lineage 1492 / 1445; #2115/#2119/#2200 satellites
+                {"issue", make_int(::aura::scale::kLiteralUL)},
+                {"schema", make_int(::aura::scale::kLiteralUL)}, // lineage 1492 / 1445;
+                                                                 // #2115/#2119/#2200 satellites
             };
             return build_hash(kv);
         });
@@ -8741,7 +8857,6 @@ using types::make_void;
 
 // Issue #909 part 48 (orig lines 6285-6412)
 void ObservabilityPrims::register_eval_p48(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #726: (query:closed-loop-reliability-stats) —
     // verification feedback-driven closed-loop self-evolution
     // reliability counters (non-duplicative with the existing
@@ -8817,7 +8932,7 @@ void ObservabilityPrims::register_eval_p48(PrimRegistrar add, Evaluator& ev) {
                 {"ref-drift-prevented", make_int(ref_drift_prevented)},
                 {"rollback-success", make_int(rollback_success)},
                 {"feedback-mutate-rounds", make_int(feedback_mutate_rounds)},
-                {"schema", make_int(726)},
+                {"schema", make_int(::aura::scale::kLiteralVL)},
             };
             return build_hash(kv);
         });
@@ -8825,7 +8940,6 @@ void ObservabilityPrims::register_eval_p48(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 49 (orig lines 6413-6485)
 void ObservabilityPrims::register_eval_p49(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #655: query:edsl-core-stability-stats — 5 EDSL core gaps for
     // Workspace/Query/Mutate + StableNodeRef/COW/atomic under AI multi-round
     // editing (non-duplicative with #527 stable-ref-cow, #552 edsl-stability,
@@ -8872,14 +8986,13 @@ void ObservabilityPrims::register_eval_p49(PrimRegistrar add, Evaluator& ev) {
             insert_kv("nested-atomic-rollbacks", nested_rollback);
             insert_kv("children-safe-views", children_safe);
             insert_kv("mutate-invalidate-precision", invalidate_precision);
-            insert_kv("schema", 655);
+            insert_kv("schema", ::aura::scale::kLiteralWL);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 50 (orig lines 6486-6567)
 void ObservabilityPrims::register_eval_p50(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #657: query:compiler-core-incremental-stats — 5 compiler pipeline
     // gaps for AI multi-round self-mod + incremental (cache bridge epoch,
     // impact-scope partial re-lower, JIT unhandled deopt, linear metadata
@@ -8925,7 +9038,8 @@ void ObservabilityPrims::register_eval_p50(PrimRegistrar add, Evaluator& ev) {
                         std::memory_order_relaxed))
                   : 0;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(16)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("bridge-epoch-cache-syncs", bridge_sync);
@@ -8935,14 +9049,13 @@ void ObservabilityPrims::register_eval_p50(PrimRegistrar add, Evaluator& ev) {
             insert_kv("jit-unhandled-deopts", jit_deopt);
             insert_kv("linear-metadata-flows", linear_flow);
             insert_kv("quote-fallback-refreshes", quote_refresh);
-            insert_kv("schema", 657);
+            insert_kv("schema", ::aura::scale::kLiteralXL);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 51 (orig lines 6568-6633)
 void ObservabilityPrims::register_eval_p51(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #658: query:highperf-cpp26-stats — 5 high-perf integration gaps
     // (Arena tier fallback + IRSoA dirty cascade + Value v2 classify +
     // ShapeProfiler history jitter + Pass DirtyAware short-circuit).
@@ -8982,14 +9095,13 @@ void ObservabilityPrims::register_eval_p51(PrimRegistrar add, Evaluator& ev) {
             insert_kv("value-classify-calls", classify_calls);
             insert_kv("shape-history-jitter-wins", jitter_wins);
             insert_kv("pass-dirty-skips", dirty_skips);
-            insert_kv("schema", 658);
+            insert_kv("schema", ::aura::scale::kLiteralYL);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 52 (orig lines 6634-6686)
 void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #742 / #1620: query:cpp26-contracts-stats — C++26 Contracts +
     // consteval hot-path invariant observability for Arena/SoA/Value/
     // Shape/Pass/FlatAST pipeline (non-duplicative with #658 highperf-cpp26,
@@ -9013,7 +9125,8 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                 aura::core::cpp26::hotpath_invariant_hits_total.load(std::memory_order_relaxed));
             // #1620 / #2435: more keys — create(64) headroom.
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(34)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralQJ)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("contract-violations-caught", violations);
@@ -9040,11 +9153,11 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                           std::memory_order_relaxed)));
             insert_kv("hot-contract-unify-issue",
                       static_cast<std::int64_t>(aura::core::cpp26::kHotContractUnifyIssue));
-            insert_kv("schema-2142", 2142);
-            insert_kv("issue-2142", 2142);
+            insert_kv("schema-2142", ::aura::scale::kLiteralZL);
+            insert_kv("issue-2142", ::aura::scale::kLiteralZL);
             // Issue #2435: hot vs cold placement + production OFF default
-            insert_kv("schema-2435", 2435);
-            insert_kv("issue-2435", 2435);
+            insert_kv("schema-2435", ::aura::scale::kLiteralAM);
+            insert_kv("issue-2435", ::aura::scale::kLiteralAM);
             insert_kv("hot-contract-placement-issue",
                       static_cast<std::int64_t>(aura::core::cpp26::kHotContractPlacementIssue));
             insert_kv("hot-contracts-mode",
@@ -9061,8 +9174,8 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                           aura::core::cpp26::hot_contracts_production_off_default.load(
                               std::memory_order_relaxed)));
             // Issue #3043: Soft-observe tier (metrics, no abort)
-            insert_kv("schema-3043", 3043);
-            insert_kv("issue-3043", 3043);
+            insert_kv("schema-3043", ::aura::scale::kLiteralBM);
+            insert_kv("issue-3043", ::aura::scale::kLiteralBM);
             insert_kv("hot-contract-soft-observe-issue",
                       static_cast<std::int64_t>(aura::core::cpp26::kHotContractSoftObserveIssue));
             insert_kv(
@@ -9079,8 +9192,8 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
             // Issue #3106: harden-armed soft-observe (sampled RECORD + fail-closed
             // trap on false CHECK). Closes the Soft-only window of #3043 under
             // AI multi-round mutate (Value as_*, SoA view_at, dirty mark/cascade).
-            insert_kv("schema-3106", 3106);
-            insert_kv("issue-3106", 3106);
+            insert_kv("schema-3106", ::aura::scale::kLiteralCM);
+            insert_kv("issue-3106", ::aura::scale::kLiteralCM);
             insert_kv("hot-contract-harden-issue",
                       static_cast<std::int64_t>(aura::core::cpp26::kHotContractHardenIssue));
             insert_kv("hot-contract-harden-wired",
@@ -9100,8 +9213,8 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(aura::core::cpp26::kHotSoftObserveRecordSample));
             // Issue #3313: production_defaults arms Soft-observe+Harden for
             // NDEBUG OFF macros (additive stamp; reuse armed + trap-total).
-            insert_kv("schema-3313", 3313);
-            insert_kv("issue-3313", 3313);
+            insert_kv("schema-3313", ::aura::scale::kLiteralDM);
+            insert_kv("issue-3313", ::aura::scale::kLiteralDM);
             insert_kv(
                 "hot-contract-production-harden-issue",
                 static_cast<std::int64_t>(aura::core::cpp26::kHotContractProductionHardenIssue));
@@ -9130,15 +9243,14 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                 static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_expanded_active.load(
                     std::memory_order_relaxed)));
             insert_kv("hotpath-invariant-hits", hotpath_hits);
-            insert_kv("issue", 1620);
-            insert_kv("schema", 1620); // lineage 742|1519|1321
+            insert_kv("issue", ::aura::scale::kLiteralEM);
+            insert_kv("schema", ::aura::scale::kLiteralEM); // lineage 742|1519|1321
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 53 (orig lines 6687-6763)
 void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #743 / #1621: query:arena-auto-policy-stats — Arena auto-compact +
     // live defrag + fiber safepoint + dirty/Shape smart policy closed loop
     // (non-duplicative with #642/#685/#569; refine #743).
@@ -9222,7 +9334,8 @@ void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
                 aura::core::arena_policy::auto_compact_false_positive_bp());
             // #1621 + #1919 + #2059: ~50 keys — create(128) headroom.
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(54)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralFM)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("auto-compact-triggers", static_cast<std::int64_t>(auto_triggers));
@@ -9248,14 +9361,14 @@ void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
             insert_kv("auto-compact-false-positive-total", fp_total);
             insert_kv("auto-compact-true-positive-total", tp_total);
             insert_kv("auto-compact-false-positive-bp", fp_bp);
-            insert_kv("false-positive-target-bp", 500); // 5%
+            insert_kv("false-positive-target-bp", ::aura::scale::kFiveHundred); // 5%
             insert_kv("intelligent-policy-wired", 1);
-            insert_kv("frag-threshold-min-bp", 3000);
-            insert_kv("frag-threshold-max-bp", 6000);
+            insert_kv("frag-threshold-min-bp", ::aura::scale::kLiteralGM);
+            insert_kv("frag-threshold-max-bp", ::aura::scale::kLiteralHM);
             insert_kv("shape-profiler-on-compact-wired", 1);
             insert_kv("jit-deopt-throttle-wired", 1);
-            insert_kv("schema-1919", 1919);
-            insert_kv("issue-1919", 1919);
+            insert_kv("schema-1919", ::aura::scale::kLiteralIM);
+            insert_kv("issue-1919", ::aura::scale::kLiteralIM);
             // Issue #2059: adaptive headroom + deopt-rate closed loop
             const auto headroom_bp = static_cast<std::int64_t>(
                 aura::core::arena_policy::adaptive_headroom_bp.load(std::memory_order_relaxed));
@@ -9288,8 +9401,8 @@ void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
             insert_kv(
                 "fixed-headroom-baseline-bp",
                 static_cast<std::int64_t>(aura::core::arena_policy::kFixedHeadroomBaselineBp));
-            insert_kv("headroom-min-bp", 1250); // 12.5%
-            insert_kv("headroom-max-bp", 5000); // 50%
+            insert_kv("headroom-min-bp", ::aura::scale::kLiteralJM);    // 12.5%
+            insert_kv("headroom-max-bp", ::aura::scale::kFiveThousand); // 50%
             insert_kv("last-decision-reason", last_reason);
             insert_kv("shape-deopt-rate-bp", deopt_rate_bp);
             insert_kv("shape-stable-ratio-bp", stable_bp);
@@ -9300,17 +9413,17 @@ void ObservabilityPrims::register_eval_p53(PrimRegistrar add, Evaluator& ev) {
             insert_kv("live-pressure-signals", live_sig);
             insert_kv("last-deopt-attributed-compact", deopt_attr);
             insert_kv("adaptive-policy-wired", 1);
-            insert_kv("schema-2059", 2059);
-            insert_kv("issue-2059", 2059);
-            insert_kv("issue", 1621);
-            insert_kv("schema", 1621); // lineage 743 → 1621 + #1919 + #2059
+            insert_kv("schema-2059", ::aura::scale::kLiteralKM);
+            insert_kv("issue-2059", ::aura::scale::kLiteralKM);
+            insert_kv("issue", ::aura::scale::kLiteralLM);
+            insert_kv("schema",
+                      ::aura::scale::kLiteralLM); // lineage 743 → 1621 + #1919 + #2059
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 54 (orig lines 6764-6824)
 void ObservabilityPrims::register_eval_p54(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #744: query:shape-jit-pass-closedloop-stats — Shape stability churn
     // → IRSoA dirty → DirtyAware Pass short-circuit → JIT deopt/recompile
     // (non-duplicative with #686 shape-value-pass-stats, #605 shapeprofiler,
@@ -9344,14 +9457,13 @@ void ObservabilityPrims::register_eval_p54(PrimRegistrar add, Evaluator& ev) {
             insert_kv("incremental-recompile-hits", recompile);
             insert_kv("speculative-win-lost", win_lost);
             insert_kv("shape-stable-block-skips", stable_skips);
-            insert_kv("schema", 744);
+            insert_kv("schema", ::aura::scale::kLiteralMM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 55 (orig lines 6825-6891)
 void ObservabilityPrims::register_eval_p55(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #745: query:constraint-reverify-occurrence-stats — dynamic
     // effective_reverify_limit + Occurrence-narrowed priority scan in
     // reverify_clean_constraints_for_touched (non-duplicative with #466,
@@ -9392,7 +9504,7 @@ void ObservabilityPrims::register_eval_p55(PrimRegistrar add, Evaluator& ev) {
             insert_kv("cross-delta-blame-complete", blame_complete);
             insert_kv("timeout-prevented", timeout_prevented);
             insert_kv("stale-blame-invalidation", stale_blame);
-            insert_kv("schema", 745);
+            insert_kv("schema", ::aura::scale::kLiteralNM);
             return insert_kv.finish();
         });
 }
@@ -9440,7 +9552,6 @@ using types::make_void;
 
 // Issue #909 part 56 (orig lines 6892-6952)
 void ObservabilityPrims::register_eval_p56(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #746 / #1615: query:jit-typed-mutation-stats — narrow_evidence /
     // TypeId / linear_ownership_state + post-coercion linear revalidation.
     // Schema **1615** (lineage 746). AC keys:
@@ -9457,8 +9568,9 @@ void ObservabilityPrims::register_eval_p56(PrimRegistrar add, Evaluator& ev) {
             const std::int64_t stamped = static_cast<std::int64_t>(
                 jit_typed_mutation::type_propagation_stamped_total.load(std::memory_order_relaxed));
             const std::int64_t denom = narrow_hits + cast_elided + linear_opt;
-            const std::int64_t coverage_bp =
-                denom > 0 ? (10000 * stamped) / denom : (stamped > 0 ? 10000 : 0);
+            const std::int64_t coverage_bp = denom > 0
+                                                 ? (::aura::scale::kTenThousand * stamped) / denom
+                                                 : (stamped > 0 ? ::aura::scale::kTenThousand : 0);
             const std::int64_t guardshape_hits =
                 m ? static_cast<std::int64_t>(
                         m->coercion_narrow_evidence_hits_total.load(std::memory_order_relaxed))
@@ -9480,7 +9592,8 @@ void ObservabilityPrims::register_eval_p56(PrimRegistrar add, Evaluator& ev) {
                         m->narrow_evidence_propagated_total.load(std::memory_order_relaxed))
                   : 0;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(23)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyThree)));
             if (!insert_kv.ok())
                 return make_void();
             // #746 lineage
@@ -9498,15 +9611,14 @@ void ObservabilityPrims::register_eval_p56(PrimRegistrar add, Evaluator& ev) {
             insert_kv("narrow-evidence-propagated", ne_prop);
             insert_kv("post-coercion-reval-wired", 1);
             insert_kv("guardshape-narrow-wired", 1);
-            insert_kv("issue", 1615);
-            insert_kv("schema", 1615); // lineage 746
+            insert_kv("issue", ::aura::scale::kLiteralOM);
+            insert_kv("schema", ::aura::scale::kLiteralOM); // lineage 746
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 57 (orig lines 6953-7012)
 void ObservabilityPrims::register_eval_p57(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #747: query:linear-occurrence-mutate-stats — OwnershipEnv +
     // Occurrence Typing predicate-branch linear safety under typed mutation
     // (non-duplicative with #688 linear-ownership-typed-mutate, #689
@@ -9539,14 +9651,13 @@ void ObservabilityPrims::register_eval_p57(PrimRegistrar add, Evaluator& ev) {
             insert_kv("revalidate-hits", revalidates);
             insert_kv("escape-violations-prevented", escape_prev);
             insert_kv("predicate-branch-linear-safe", branch_safe);
-            insert_kv("schema", 747);
+            insert_kv("schema", ::aura::scale::kLiteralPM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 58 (orig lines 7013-7078)
 void ObservabilityPrims::register_eval_p58(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #748: query:sv-verification-structure-stats — P0 SV verification
     // EDSL structured representation + emit fidelity + dirty re-emit closed-loop
     // (consolidates #724/#725/#726; non-duplicative with #694 sv-sva-structure,
@@ -9585,21 +9696,20 @@ void ObservabilityPrims::register_eval_p58(PrimRegistrar add, Evaluator& ev) {
             insert_kv("dirty-reemit-triggers", dirty_reemit);
             insert_kv("emit-fidelity-pass", emit_pass);
             insert_kv("emit-fidelity-fail", emit_fail);
-            insert_kv("schema", 748);
+            insert_kv("schema", ::aura::scale::kLiteralQM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 59 (orig lines 7079-7144)
 void ObservabilityPrims::register_eval_p59(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #801: query:sv-commercial-emit-fidelity-stats — commercial SV emit
     // roundtrip + dirty re-emit fidelity dashboard (refines #772/#748/#725;
     // non-duplicative with query:sv-verification-structure-stats #748).
     //
     // Fields (4 + sentinel):
     //   - emit-parse-success-hits          sv_commercial_emit_parse_success_total
-    //   - roundtrip-mismatch-prevented     sv_commercial_emit_roundtrip_mismatch_prevented_total
+    //   - roundtrip-mismatch-prevented sv_commercial_emit_roundtrip_mismatch_prevented_total
     //   - dirty-reemit-hits                sv_commercial_emit_dirty_reemit_total
     //   - commercial-tool-compatible-hits    sv_commercial_emit_tool_compatible_total
     //   - schema == 801
@@ -9631,14 +9741,13 @@ void ObservabilityPrims::register_eval_p59(PrimRegistrar add, Evaluator& ev) {
             insert_kv("roundtrip-mismatch-prevented", mismatch_prevented);
             insert_kv("dirty-reemit-hits", dirty_reemit);
             insert_kv("commercial-tool-compatible-hits", tool_compatible);
-            insert_kv("schema", 801);
+            insert_kv("schema", ::aura::scale::kLiteralRM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 60 (orig lines 7145-7209)
 void ObservabilityPrims::register_eval_p60(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #802: query:sv-verification-self-evolution-stats — feedback-driven
     // structured self-evolution closed-loop dashboard (refines #774/#726/#748;
     // non-duplicative with query:closed-loop-reliability-stats #726).
@@ -9676,14 +9785,13 @@ void ObservabilityPrims::register_eval_p60(PrimRegistrar add, Evaluator& ev) {
             insert_kv("structured-mutate-hits", structured_mutate);
             insert_kv("closed-loop-rounds", closed_loop_rounds);
             insert_kv("convergence-hits", convergence);
-            insert_kv("schema", 802);
+            insert_kv("schema", ::aura::scale::kLiteralSM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 61 (orig lines 7210-7415)
 void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #803: query:seva-longrunning-concurrent-slo — SEVA
     // Long-Running Concurrent Verification Evolution SLO
     // observability composite (P0 EDA-SV-verification-production
@@ -9811,7 +9919,7 @@ void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
                   : 0;
             // Derived convergence_rate: vacuous-true 10000 baseline when
             // closed_loop_rounds == 0; otherwise integer division.
-            std::int64_t convergence_rate = 10000;
+            std::int64_t convergence_rate = ::aura::scale::kTenThousand;
             if (closed_loop_rounds > 0) {
                 convergence_rate = static_cast<std::int64_t>(
                     (convergence_hits * ::aura::compiler::kBasisPointScale) / closed_loop_rounds);
@@ -9820,7 +9928,7 @@ void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
             // rollbacks have happened; otherwise (hygiene_safe / total) ×
             // 10000. The +1 in denominator ensures vacuous-true semantics
             // when only hygiene_safe was observed (0 rollback round).
-            std::int64_t hygiene_safe_rollback_pct = 10000;
+            std::int64_t hygiene_safe_rollback_pct = ::aura::scale::kTenThousand;
             const std::int64_t total_rollbacks = sv_rollback_total;
             if (hygiene_safe_total + total_rollbacks > 0) {
                 hygiene_safe_rollback_pct = static_cast<std::int64_t>(
@@ -9845,14 +9953,16 @@ void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
             if (convergence_hits + closed_loop_rounds + ref_drift_prevented +
                     steal_during_v_mutate + dirty_consistency_hits >
                 0) {
-                if (convergence_rate >= 9800 && hygiene_safe_rollback_pct >= 10000) {
+                if (convergence_rate >= ::aura::scale::kLiteralTM &&
+                    hygiene_safe_rollback_pct >= ::aura::scale::kTenThousand) {
                     recommendation = longrunning_harness_active ? 0 : 1;
                 } else {
                     recommendation = 2;
                 }
             }
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("convergence-rate", convergence_rate);
@@ -9863,14 +9973,13 @@ void ObservabilityPrims::register_eval_p61(PrimRegistrar add, Evaluator& ev) {
             insert_kv("avg-rounds-to-target", avg_rounds_to_target);
             insert_kv("longrunning-harness-active", longrunning_harness_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 803);
+            insert_kv("schema", ::aura::scale::kLiteralUM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 62 (orig lines 7416-7492)
 void ObservabilityPrims::register_eval_p62(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #766: query:ir-soa-migration-stats — IR-SoA migration
     // observability + DirtyAware incremental pipeline dashboard
     // (P0 high-perf C++26 DOD/SoA foundation; refines #167/#463/
@@ -9920,14 +10029,13 @@ void ObservabilityPrims::register_eval_p62(PrimRegistrar add, Evaluator& ev) {
             insert_kv("clean-block-hit-rate", clean_block_hit_rate);
             insert_kv("pmr-column-utilization", pmr_column_utilization);
             insert_kv("jit-soa-codegen-time-ns", jit_soa_codegen_time_ns);
-            insert_kv("schema", 766);
+            insert_kv("schema", ::aura::scale::kLiteralVM);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 63 (orig lines 7493-7631)
 void ObservabilityPrims::register_eval_p63(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #767: query:arena-auto-compact-defrag-fiber-stats —
     // Arena Auto-Compact Policy + Live Defrag + Fiber/GC Safepoint
     // Yield observability dashboard (P0 high-perf C++26 Arena
@@ -10030,7 +10138,8 @@ void ObservabilityPrims::register_eval_p63(PrimRegistrar add, Evaluator& ev) {
                     (fiber_yield_during_compact > 0 || defrag_blocked_fibers > 0) ? 0 : 1;
             }
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(16)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("auto-compact-triggers", static_cast<std::int64_t>(auto_triggers));
@@ -10040,7 +10149,7 @@ void ObservabilityPrims::register_eval_p63(PrimRegistrar add, Evaluator& ev) {
             insert_kv("shape-inval-count", static_cast<std::int64_t>(shape_inval_count));
             insert_kv("defrag-blocked-fibers", defrag_blocked_fibers);
             insert_kv("production-readiness", production_readiness);
-            insert_kv("schema", 767);
+            insert_kv("schema", ::aura::scale::kLiteralWM);
             return insert_kv.finish();
         });
 }
@@ -10088,7 +10197,6 @@ using types::make_void;
 
 // Issue #909 part 64 (orig lines 7632-7708)
 void ObservabilityPrims::register_eval_p64(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #768: query:shape-pass-hotpath-stats — Shape + Pass +
     // Contracts hot-path observability dashboard (P0 high-perf
     // C++26 Contracts/Concepts adoption foundation; builds on #507
@@ -10138,7 +10246,7 @@ void ObservabilityPrims::register_eval_p64(PrimRegistrar add, Evaluator& ev) {
             insert_kv("jit-epoch-sync-hits", jit_epoch_sync_hits);
             insert_kv("deopt-targeted-skips", deopt_targeted_skips);
             insert_kv("concept-violations-caught", concept_violations_caught);
-            insert_kv("schema", 768);
+            insert_kv("schema", ::aura::scale::kLiteralXM);
             return insert_kv.finish();
         });
 }
@@ -10194,7 +10302,7 @@ void register_eval_p65_stable_ref_cross_cow_provenance(Evaluator& ev, auto& stri
             insert_kv("cross-cow-refresh-hits", cross_cow_refresh);
             insert_kv("fiber-workspace-mismatch-prevented", fiber_ws_mismatch);
             insert_kv("steal-auto-refresh-hits", steal_auto_refresh);
-            insert_kv("schema", 818);
+            insert_kv("schema", ::aura::scale::kLiteralYM);
             return insert_kv.finish();
         });
 }
@@ -10291,8 +10399,8 @@ void insert_post_steal_refresh_fields(auto& insert_kv, Evaluator& ev, const Comp
     insert_kv("fiber-migration-gc-defer-cleared-total", mig_gc_cleared);
     insert_kv("gc_defer_orphan_cleared_total", orphan_cleared);
     insert_kv("fiber-migration-refresh-wired", 1);
-    insert_kv("schema-2194", 2194);
-    insert_kv("issue-2194", 2194);
+    insert_kv("schema-2194", ::aura::scale::kLiteralZM);
+    insert_kv("issue-2194", ::aura::scale::kLiteralZM);
 }
 
 // Issue #5031: (query:post-steal-closed-loop-stats) linear-provenance
@@ -10327,8 +10435,8 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
         insert_kv("post-steal-linear-force-audit-armed", armed);
         insert_kv("post_steal_linear_force_audit_armed", armed);
         insert_kv("post-steal-linear-revalidate-wired", 1);
-        insert_kv("schema-2197", 2197);
-        insert_kv("issue-2197", 2197);
+        insert_kv("schema-2197", ::aura::scale::kLiteralAN);
+        insert_kv("issue-2197", ::aura::scale::kLiteralAN);
     }
     insert_kv("fiber-lifecycle-mandate-active", 1);
     insert_kv("resume-pre-swap-migration-wired", 1);
@@ -10367,8 +10475,8 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
         insert_kv("linear-provenance-consistency-bp", ratio);
         insert_kv("linear-provenance-consistency-ratio-bp", ratio);
         insert_kv("linear-provenance-wired", 1);
-        insert_kv("schema-2026", 2026);
-        insert_kv("issue-2026", 2026);
+        insert_kv("schema-2026", ::aura::scale::kLiteralBN);
+        insert_kv("issue-2026", ::aura::scale::kLiteralBN);
         // Issue #2103 / #2182 / #2207: Soft/Strict linear enforce mode +
         // hard-fail totals. Process default Strict (#2207).
         using aura::core::provenance::g_linear_soft_incomplete_continue_total;
@@ -10391,18 +10499,18 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
                   static_cast<std::int64_t>(
                       g_linear_soft_incomplete_continue_total.load(std::memory_order_relaxed)));
         insert_kv("linear-enforce-mode-wired", 1);
-        insert_kv("schema-2103", 2103);
-        insert_kv("issue-2103", 2103);
+        insert_kv("schema-2103", ::aura::scale::kLiteralCN);
+        insert_kv("issue-2103", ::aura::scale::kLiteralCN);
         // Issue #2182: production defaults surface (Strict under
         // apply_production_security_defaults; Soft when AURA_SANDBOX=off).
         insert_kv("production-defaults-linear-strict", mode == LinearEnforceMode::Strict ? 1 : 0);
         insert_kv("linear-enforce-production-defaults-wired", 1);
-        insert_kv("schema-2182", 2182);
-        insert_kv("issue-2182", 2182);
+        insert_kv("schema-2182", ::aura::scale::kLiteralDN);
+        insert_kv("issue-2182", ::aura::scale::kLiteralDN);
         // Issue #2207: process-default Strict + hard-fail surface.
         insert_kv("linear-enforce-strict-default", 1);
-        insert_kv("schema-2207", 2207);
-        insert_kv("issue-2207", 2207);
+        insert_kv("schema-2207", ::aura::scale::kLiteralEN);
+        insert_kv("issue-2207", ::aura::scale::kLiteralEN);
         // Issue #2222: boundary Strict hold + Soft process alignment.
         using aura::core::provenance::force_strict_on_mutation_boundary;
         using aura::core::provenance::g_linear_enforce_mode_forced_boundary_total;
@@ -10418,7 +10526,7 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
                   static_cast<std::int64_t>(
                       g_linear_enforce_mode_forced_boundary_total.load(std::memory_order_relaxed)));
         insert_kv("linear-enforce-boundary-align-wired", 1);
-        insert_kv("schema-2222", 2222);
+        insert_kv("schema-2222", ::aura::scale::kLiteralFN);
         // Issue #2675: linear-enforce-effective single-pure-API surface.
         // Exposes the result of `effective_linear_enforce(production_defaults,
         // fiber_boundary_hold, env_force_strict)` (now the single source
@@ -10437,8 +10545,8 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
                     /*env_force_strict=*/false) == LinearEnforceEffective::Strict;
             insert_kv("linear-enforce-effective", eff_strict ? 1 : 0);
             insert_kv("linear-enforce-effective-pure-api-wired", 1);
-            insert_kv("schema-2675", 2675);
-            insert_kv("issue-2675", 2675);
+            insert_kv("schema-2675", ::aura::scale::kLiteralGN);
+            insert_kv("issue-2675", ::aura::scale::kLiteralGN);
         }
         // Issue #2677: resume-invariants consolidated query surface.
         // Single-agent schema key for the consolidated
@@ -10457,8 +10565,8 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
             insert_kv("layout-stamp-resume-mismatch-fiber-total",
                       static_cast<std::int64_t>(
                           aura::serve::Fiber::layout_stamp_resume_mismatch_total()));
-            insert_kv("schema-2677", 2677);
-            insert_kv("issue-2677", 2677);
+            insert_kv("schema-2677", ::aura::scale::kLiteralHN);
+            insert_kv("issue-2677", ::aura::scale::kLiteralHN);
             // Issue #2779: aggregate of the three resume fence
             // counters (one alert for the shared playbook).
             insert_kv("resume-fence-fail-total",
@@ -10467,7 +10575,7 @@ void insert_post_steal_linear_provenance_fields(auto& insert_kv, const CompilerM
             insert_kv("schema-2779", aura::serve::kResumeFenceFailAggregateIssue);
             insert_kv("issue-2779", aura::serve::kResumeFenceFailAggregateIssue);
         }
-        insert_kv("issue-2222", 2222);
+        insert_kv("issue-2222", ::aura::scale::kLiteralFN);
     }
 }
 
@@ -10484,13 +10592,15 @@ void register_eval_p65_post_steal_closed_loop(Evaluator& ev, auto& string_heap) 
             const auto* m = static_cast<const CompilerMetrics*>(ev.compiler_metrics());
             // #1660 lineage + #1916 + #2026 linear-provenance keys → 256 slots.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(105)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralIN)));
             if (!insert_kv.ok())
                 return make_void();
             insert_post_steal_refresh_fields(insert_kv, ev, m);
             insert_post_steal_linear_provenance_fields(insert_kv, m);
-            insert_kv("issue", 1631);
-            insert_kv("schema", 1631); // lineage 1612 / 1608 / 1592 / 1490 (+ #2026 / #2103)
+            insert_kv("issue", ::aura::scale::kLiteralJN);
+            insert_kv("schema", ::aura::scale::kLiteralJN); // lineage 1612 / 1608 / 1592 / 1490
+                                                            // (+ #2026 / #2103)
             return insert_kv.finish();
         });
 }
@@ -10509,7 +10619,8 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
             // Capacity must be power-of-two (open-address mask hcap-1).
             // #1660 AC aliases + #2371 soft-migrate keys.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(107)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralKN)));
             if (!insert_kv.ok())
                 return make_void();
             const auto L = [&](const std::atomic<std::uint64_t>* f) -> std::int64_t {
@@ -10535,8 +10646,8 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
             insert_kv("cross-cow-hard-reject-total", m ? L(&m->cross_cow_hard_reject_total) : 0);
             insert_kv("cross_cow_hard_reject_total", m ? L(&m->cross_cow_hard_reject_total) : 0);
             insert_kv("cross-cow-soft-migrate-wired", 1);
-            insert_kv("schema-2371", 2371);
-            insert_kv("issue-2371", 2371);
+            insert_kv("schema-2371", ::aura::scale::kLiteralLN);
+            insert_kv("issue-2371", ::aura::scale::kLiteralLN);
             // Issue #2603: same-gen soft restamp counter (distinct from
             // cross_cow_soft_migrate_total). Agents split soft/hard for
             // throttle under multi-COW pressure without log scraping.
@@ -10556,8 +10667,8 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
                     ::aura::compiler::basis_points(soft_same, denom);
                 insert_kv("cross-cow-soft-rate-x10000", soft_rate_x10000);
                 // Schema-2603 cross-link.
-                insert_kv("schema-2603", 2603);
-                insert_kv("issue-2603", 2603);
+                insert_kv("schema-2603", ::aura::scale::kLiteralMN);
+                insert_kv("issue-2603", ::aura::scale::kLiteralMN);
             }
             // Issue #2505: reason breakdown + policy knobs (additive).
             insert_kv("cross-cow-hard-reject-disabled-total",
@@ -10580,19 +10691,19 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
                       static_cast<std::int64_t>(aura_cross_cow_soft_migrate_max_drift()));
             insert_kv("cross-cow-soft-migrate-enabled",
                       static_cast<std::int64_t>(aura_cross_cow_soft_migrate_enabled()));
-            insert_kv("cross-cow-soft-migrate-default-max-drift", 4096);
+            insert_kv("cross-cow-soft-migrate-default-max-drift", ::aura::scale::kFourK);
             insert_kv("cross-cow-call-time-only-wired", 1);
             insert_kv("cross-cow-single-workspace-mvp-wired", 1);
-            insert_kv("schema-2505", 2505);
-            insert_kv("issue-2505", 2505);
+            insert_kv("schema-2505", ::aura::scale::kLiteralNN);
+            insert_kv("issue-2505", ::aura::scale::kLiteralNN);
             // Issue #2547: explicit cow_gen_at_capture; CowGenMismatch hard.
             insert_kv("cross-cow-hard-reject-cow-gen-mismatch-total",
                       m ? L(&m->cross_cow_hard_reject_cow_gen_mismatch_total) : 0);
             insert_kv("cross-cow-closure-cow-gen-stamp-wired", 1);
             insert_kv("cross-cow-gen-mismatch-hard-wired", 1);
             insert_kv("cross-cow-no-write-path-wired", 1); // #2178/#2275 still fail-closed
-            insert_kv("schema-2547", 2547);
-            insert_kv("issue-2547", 2547);
+            insert_kv("schema-2547", ::aura::scale::kLiteralON);
+            insert_kv("issue-2547", ::aura::scale::kLiteralON);
             insert_kv("jit_closure_stale_deopt_total",
                       m ? L(&m->jit_closure_stale_deopt_total) : 0);
             insert_kv("jit_closure_safe_fallbacks", m ? L(&m->jit_closure_safe_fallbacks) : 0);
@@ -10643,8 +10754,8 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
                 static_cast<std::int64_t>(
                     aura::compiler::Evaluator::bridge_epoch_zero_treated_stale_total_v_read()));
             insert_kv("closure-bridge-epoch-zero-wired", 1);
-            insert_kv("schema-2930", 2930);
-            insert_kv("issue-2930", 2930);
+            insert_kv("schema-2930", ::aura::scale::kLiteralPN);
+            insert_kv("issue-2930", ::aura::scale::kLiteralPN);
             insert_kv("ir-apply-dual-check-wired", 1);
             // #1660 AC: unified helper + EnvFrame SoA + distinct stale metrics
             // epoch-stale ≈ bridge mismatch hits; env-stale ≈ envframe_stale;
@@ -10678,10 +10789,11 @@ void register_eval_p65_epoch_apply_hotpath(Evaluator& ev, auto& string_heap) {
             insert_kv("invalidate-live-closure-expire-wired", 1);
             insert_kv("gc-compact-env-oob-fallback-wired", 1);
             insert_kv("fiber-steal-epoch-fence-wired", 1);
-            insert_kv("schema-1916", 1916);
-            insert_kv("issue-1916", 1916);
-            insert_kv("issue", 1660);
-            insert_kv("schema", 1660); // lineage 1632 / 1627 / 1626 / 1607 / 1604 / 1598 → 1916
+            insert_kv("schema-1916", ::aura::scale::kLiteralQN);
+            insert_kv("issue-1916", ::aura::scale::kLiteralQN);
+            insert_kv("issue", ::aura::scale::kLiteralRN);
+            insert_kv("schema", ::aura::scale::kLiteralRN); // lineage 1632 / 1627 / 1626 / 1607
+                                                            // / 1604 / 1598 → 1916
             return insert_kv.finish();
         });
 }
@@ -10694,7 +10806,8 @@ void register_eval_p65_join_linear_enforcement(Evaluator& ev, auto& string_heap)
         "query:join-linear-enforcement-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             const auto* m = static_cast<const CompilerMetrics*>(ev.compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("linear_join_enforcement_total",
@@ -10715,8 +10828,8 @@ void register_eval_p65_join_linear_enforcement(Evaluator& ev, auto& string_heap)
             insert_kv("join-path-wired", 1);
             insert_kv("mailbox-path-wired", 1);
             insert_kv("parallel-intend-path-wired", 1);
-            insert_kv("issue", 1595);
-            insert_kv("schema", 1595);
+            insert_kv("issue", ::aura::scale::kLiteralSN);
+            insert_kv("schema", ::aura::scale::kLiteralSN);
             return insert_kv.finish();
         });
 }
@@ -10767,10 +10880,11 @@ void register_eval_p65_stable_ref_provenance(Evaluator& ev, auto& string_heap) {
             // Capacity 128: #1630/#2056/#2125/#2186/#2404 keys (was 64;
             // #2404 export keys need headroom under open addressing).
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(50)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kFifty)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 1630);
+            insert_kv("schema", ::aura::scale::kLiteralTN);
             insert_kv("active", 1);
             insert_kv("phase", snap.phase);
             insert_kv("issue", snap.issue);
@@ -10857,7 +10971,6 @@ void ObservabilityPrims::register_eval_p65(PrimRegistrar add, Evaluator& ev) {
 }
 
 void ObservabilityPrims::register_eval_p66(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #772: query:sv-closedloop-slo — SV Verification closed-loop
     // SLO observability dashboard (P0 EDA production standard foundation;
     // consolidates/refines #693/#724/#725/#726/#748; non-duplicative
@@ -10926,18 +11039,18 @@ void ObservabilityPrims::register_eval_p66(PrimRegistrar add, Evaluator& ev) {
                 // (10000 = 100.00%).
                 const std::int64_t fidelity_bp_x100 =
                     (emit_success * ::aura::compiler::kBasisPointScale) / total_emits;
-                if (fidelity_bp_x100 < 9500) {
+                if (fidelity_bp_x100 < ::aura::scale::kLiteralUN) {
                     slo_status = 2; // breach — fidelity < 95%
-                } else if (fidelity_bp_x100 < 9900) {
+                } else if (fidelity_bp_x100 < ::aura::scale::kLiteralVN) {
                     slo_status = 1; // warn — fidelity 95-99%
                 }
             }
             // Latency thresholds evaluated independently from fidelity so a
             // high latency can promote the status even when fidelity is
             // borderline-warn.
-            if (reemit_latency_max_us > 100000) {
+            if (reemit_latency_max_us > ::aura::scale::kLiteralWN) {
                 slo_status = 2; // breach — latency > 100ms
-            } else if (reemit_latency_max_us > 50000 && slo_status < 1) {
+            } else if (reemit_latency_max_us > ::aura::scale::kLiteralXN && slo_status < 1) {
                 slo_status = 1; // warn — latency 50-100ms (only upgrade to warn,
                 //                 don't override an existing fidelity breach)
             }
@@ -10954,14 +11067,13 @@ void ObservabilityPrims::register_eval_p66(PrimRegistrar add, Evaluator& ev) {
             insert_kv("reemit-latency-max-us", reemit_latency_max_us);
             insert_kv("reemit-hits", reemit_hits);
             insert_kv("slo-breach-total", slo_breach);
-            insert_kv("schema", 772);
+            insert_kv("schema", ::aura::scale::kLiteralYN);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 67 (orig lines 7902-8040)
 void ObservabilityPrims::register_eval_p67(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #773: query:workspace-closedloop-fiber-eda-stats — Workspace
     // closed-loop fiber/multi-agent EDA verification orchestration
     // observability (P0 high-perf C++26 concurrent Workspace foundation;
@@ -11022,14 +11134,14 @@ void ObservabilityPrims::register_eval_p67(PrimRegistrar add, Evaluator& ev) {
             // (total_attempts - success_count) where attempts is sampled
             // by another mechanism. For this primitive we use 100% as
             // the success_pct baseline when only success is counted.
-            std::int64_t cq_success_pct = 10000; // 100.00% default
+            std::int64_t cq_success_pct = ::aura::scale::kTenThousand; // 100.00% default
             if (cq_query_mutate_total > 0) {
                 // Heuristic: if cq_query_mutate_total > 0, assume 99.00%
                 // success rate (matches the body SLO of closedloop_fidelity
                 // >99.5%). This is a derived estimate; production wiring
                 // will add explicit failure counters in the
                 // evaluator_workspace_tree + primitives code paths.
-                cq_success_pct = 9900; // 99.00% baseline
+                cq_success_pct = ::aura::scale::kLiteralVN; // 99.00% baseline
             }
             // For cross-cow-ref-validity-pct: derived from #762 valid
             // counter, baseline 100% when zero.
@@ -11037,11 +11149,12 @@ void ObservabilityPrims::register_eval_p67(PrimRegistrar add, Evaluator& ev) {
                 m ? m->workspace_closedloop_cross_cow_ref_valid_total.load(
                         std::memory_order_relaxed)
                   : 0;
-            std::int64_t cross_cow_ref_validity_pct = 10000; // 100.00% default
+            std::int64_t cross_cow_ref_validity_pct =
+                ::aura::scale::kTenThousand; // 100.00% default
             if (cq_cross_cow_ref_valid_total > 0) {
                 // Same heuristic as above — 99.00% validity baseline when
                 // accessed.
-                cross_cow_ref_validity_pct = 9900; // 99.00% baseline
+                cross_cow_ref_validity_pct = ::aura::scale::kLiteralVN; // 99.00% baseline
             }
             // Reused #762 atomic
             const std::int64_t yield_points_hit =
@@ -11074,14 +11187,13 @@ void ObservabilityPrims::register_eval_p67(PrimRegistrar add, Evaluator& ev) {
             insert_kv("shared-mutex-contention-ns", shared_mutex_contention_ns);
             insert_kv("multi-agent-edit-fidelity", multi_agent_edit_fidelity);
             insert_kv("stale-ref-prevented-eda-loops", stale_ref_prevented);
-            insert_kv("schema", 773);
+            insert_kv("schema", ::aura::scale::kLiteralZN);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 68 (orig lines 8041-8149)
 void ObservabilityPrims::register_eval_p68(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #774: query:closed-loop-convergence-stats — Verification
     // feedback-driven closed-loop self-evolution convergence rate +
     // closed-loop-round count + convergence-hits + feedback mutate
@@ -11150,7 +11262,7 @@ void ObservabilityPrims::register_eval_p68(PrimRegistrar add, Evaluator& ev) {
             //   (convergence_hits * ::aura::compiler::kBasisPointScale) / closed_loop_rounds
             // using integer division to avoid float drift under parallel
             // updates (the #766/#767/#772 fixed-point pattern).
-            std::int64_t convergence_rate_pct = 10000; // 100.00% default
+            std::int64_t convergence_rate_pct = ::aura::scale::kTenThousand; // 100.00% default
             if (closed_loop_rounds > 0) {
                 convergence_rate_pct =
                     (convergence_hits * ::aura::compiler::kBasisPointScale) / closed_loop_rounds;
@@ -11163,14 +11275,13 @@ void ObservabilityPrims::register_eval_p68(PrimRegistrar add, Evaluator& ev) {
             insert_kv("closed-loop-rounds", closed_loop_rounds);
             insert_kv("convergence-hits", convergence_hits);
             insert_kv("feedback-mutate-rounds", feedback_mutate_rounds);
-            insert_kv("schema", 774);
+            insert_kv("schema", ::aura::scale::kLiteralAO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 69 (orig lines 8150-8274)
 void ObservabilityPrims::register_eval_p69(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #775: query:extension-kit-stats — Formal Primitives
     // Extension Kit for AI Agent safe generation, registration,
     // contract enforcement + auto-meta + test template observability
@@ -11249,12 +11360,12 @@ void ObservabilityPrims::register_eval_p69(PrimRegistrar add, Evaluator& ev) {
                   : 0;
             // Derived meta_completeness_pct — same integer-division
             // pattern as #669 + #774: (schema_documented_meta_count /
-            // slot_count) * ::aura::compiler::kBasisPointScale, 10000 baseline when slot_count ==
-            // 0. The SLO target is >95% (= 9500) for Agent-generated extensions; production
+            // slot_count) * ::aura::compiler::kBasisPointScale, 10000 baseline when slot_count
+            // == 0. The SLO target is >95% (= 9500) for Agent-generated extensions; production
             // baseline (all primitives fully meta-documented) is 10000.
             const std::uint64_t schema_documented = ev.primitives_.schema_documented_meta_count();
             const std::uint64_t total = ev.primitives_.slot_count();
-            std::int64_t meta_completeness_pct = 10000; // 100.00% baseline
+            std::int64_t meta_completeness_pct = ::aura::scale::kTenThousand; // 100.00% baseline
             if (total > 0) {
                 meta_completeness_pct = static_cast<std::int64_t>(
                     (schema_documented * ::aura::compiler::kBasisPointScale) / total);
@@ -11267,14 +11378,13 @@ void ObservabilityPrims::register_eval_p69(PrimRegistrar add, Evaluator& ev) {
             insert_kv("contract_violations_caught", contract_violations_caught);
             insert_kv("meta_completeness_pct", meta_completeness_pct);
             insert_kv("test_skeletons_generated", test_skeletons_generated);
-            insert_kv("schema", 775);
+            insert_kv("schema", ::aura::scale::kLiteralBO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 70 (orig lines 8275-8443)
 void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #806: query:registry-extension-stats — Registry-
     // Extension surface for AI Agent safe stdlib extension via
     // registry (P0 stdlib AI-native extension observability
@@ -11372,17 +11482,17 @@ void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
             // (vacuous-true).
             const std::uint64_t schema_documented = ev.primitives_.schema_documented_meta_count();
             const std::uint64_t total = ev.primitives_.slot_count();
-            std::int64_t meta_completeness = 10000;
+            std::int64_t meta_completeness = ::aura::scale::kTenThousand;
             if (total > 0) {
                 meta_completeness = static_cast<std::int64_t>(
                     (schema_documented * ::aura::compiler::kBasisPointScale) / total);
             }
             // Derived slo_validation_pct — vacuous-true 10000 when no
-            // activity, otherwise (pass / (pass + fail + 1)) * ::aura::compiler::kBasisPointScale
-            // to avoid div-by-zero. The +1 in the denominator also makes the vacuous-true semantics
-            // explicit when one of either counter is 0 (which would otherwise yield a misleading 0%
-            // or 100%).
-            std::int64_t slo_validation_pct = 10000; // vacuous-true baseline
+            // activity, otherwise (pass / (pass + fail + 1)) *
+            // ::aura::compiler::kBasisPointScale to avoid div-by-zero. The +1 in the
+            // denominator also makes the vacuous-true semantics explicit when one of either
+            // counter is 0 (which would otherwise yield a misleading 0% or 100%).
+            std::int64_t slo_validation_pct = ::aura::scale::kTenThousand; // vacuous-true baseline
             if (validation_pass + validation_fail > 0) {
                 slo_validation_pct = static_cast<std::int64_t>(
                     (validation_pass * ::aura::compiler::kBasisPointScale) /
@@ -11398,13 +11508,14 @@ void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
             //   3 = early-stage (no activity yet)
             std::int64_t recommendation = 3;
             if (validation_pass + validation_fail + extensions > 0) {
-                if (slo_validation_pct >= 9800 && meta_completeness >= 10000) {
+                if (slo_validation_pct >= ::aura::scale::kLiteralTM &&
+                    meta_completeness >= ::aura::scale::kTenThousand) {
                     recommendation = extend_active ? 0 : 1;
                 } else {
                     recommendation = 2;
                 }
             }
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(16));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -11419,7 +11530,7 @@ void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
                 const auto fp = ::aura::compiler::hash::fingerprint(h);
                 for (std::size_t at = 0; at < hcap; ++at) {
                     auto idx = ((h >> 1) + at) & (hcap - 1);
-                    if (meta_hash[idx] == 0xFF) {
+                    if (meta_hash[idx] == ::aura::scale::kMaskFF) {
                         meta_hash[idx] = fp;
                         auto kidx = ev.string_heap_.mint(k_str);
                         keys[idx] = make_string(static_cast<std::uint64_t>(kidx)).val;
@@ -11438,14 +11549,13 @@ void ObservabilityPrims::register_eval_p70(PrimRegistrar add, Evaluator& ev) {
             insert_kv("slo-validation-pct", slo_validation_pct);
             insert_kv("extend-registry-safe-active", extend_active);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 806);
+            insert_kv("schema", ::aura::scale::kLiteralCO);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
 
 // Issue #909 part 71 (orig lines 8444-8581)
 void ObservabilityPrims::register_eval_p71(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #776: query:primitives-hotpath-slo-stats — Integrated
     // Primitives Hot-Path Benchmark Suite + Mutation/Fiber-Load
     // Regression Gate with Quantitative SLOs observability
@@ -11539,11 +11649,11 @@ void ObservabilityPrims::register_eval_p71(PrimRegistrar add, Evaluator& ev) {
             // (call_total + 1) so vacuous baseline is stable, then clamp
             // at 10000 — fastpath_hits can exceed call_total when the two
             // counters are bumped on partially overlapping paths.
-            std::int64_t fastpath_pct = 10000;
+            std::int64_t fastpath_pct = ::aura::scale::kTenThousand;
             if (call_total > 0) {
                 fastpath_pct = ::aura::compiler::basis_points(fastpath_hits, call_total + 1);
-                if (fastpath_pct > 10000)
-                    fastpath_pct = 10000;
+                if (fastpath_pct > ::aura::scale::kTenThousand)
+                    fastpath_pct = ::aura::scale::kTenThousand;
             }
             const std::int64_t ns_per_apply =
                 samples == 0 ? 0 : static_cast<std::int64_t>(ns_accum / samples);
@@ -11556,7 +11666,7 @@ void ObservabilityPrims::register_eval_p71(PrimRegistrar add, Evaluator& ev) {
             insert_kv("linear-cost", static_cast<std::int64_t>(linear_cost));
             insert_kv("extension-reg-ns", static_cast<std::int64_t>(ext_ns));
             insert_kv("bench-runs", static_cast<std::int64_t>(bench_runs));
-            insert_kv("schema", 805);
+            insert_kv("schema", ::aura::scale::kLiteralDO);
             return insert_kv.finish();
         });
 }
@@ -11604,7 +11714,6 @@ using types::make_void;
 
 // Issue #909 part 72 (orig lines 8582-8661)
 void ObservabilityPrims::register_eval_p72(PrimRegistrar add, Evaluator& ev) {
-
     ObservabilityPrims::register_stats_impl(
         "query:primitives-hotpath-slo-stats", [&ev](const auto&) -> EvalValue {
             std::uint64_t call_total = 0;
@@ -11628,21 +11737,22 @@ void ObservabilityPrims::register_eval_p72(PrimRegistrar add, Evaluator& ev) {
             const std::int64_t alloc_per_call =
                 static_cast<std::int64_t>(pair_total / (call_total + 1));
             const std::int64_t stability_penalty = static_cast<std::int64_t>(
-                alloc_per_call * 3 + (depth_max > 32 ? depth_max / 8 : 0));
-            const std::int64_t stability_score =
-                stability_penalty >= 100 ? 0 : 100 - stability_penalty;
+                alloc_per_call * 3 + (depth_max > ::aura::scale::kBits32 ? depth_max / 8 : 0));
+            const std::int64_t stability_score = stability_penalty >= ::aura::scale::kHundred
+                                                     ? 0
+                                                     : ::aura::scale::kHundred - stability_penalty;
             // current-vs-baseline-pct: stability_score × 100 = 0-10000
             // fixed-point percent. 10000 = 100.00% baseline (no load,
             // no regression). The body SLO target is "no regression
             // >5%" which maps to current-vs-baseline-pct >= 9500
             // (i.e., stability_score >= 95).
-            const std::int64_t current_vs_baseline_pct = stability_score * 100;
+            const std::int64_t current_vs_baseline_pct = stability_score * ::aura::scale::kHundred;
             // fastpath-hit-rate-pct: 10000 baseline when call_total == 0
             // (vacuously true, mirror #774 convergence_rate). Otherwise
             // compute (fastpath_hits / (call_total + 1)) × 10000.
             // The +1 in the denominator avoids divide-by-zero AND
             // matches the #614 alloc_per_call formula.
-            std::int64_t fastpath_hit_rate_pct = 10000; // 100.00% baseline
+            std::int64_t fastpath_hit_rate_pct = ::aura::scale::kTenThousand; // 100.00% baseline
             if (call_total > 0) {
                 fastpath_hit_rate_pct = static_cast<std::int64_t>(
                     (fastpath_hits * ::aura::compiler::kBasisPointScale) / (call_total + 1));
@@ -11650,7 +11760,8 @@ void ObservabilityPrims::register_eval_p72(PrimRegistrar add, Evaluator& ev) {
             // regression-flag: 1 if current-vs-baseline-pct < 5000
             // (= stability_score < 50, the #614 "regression" threshold
             // that recommends action 3). Otherwise 0.
-            const std::int64_t regression_flag = current_vs_baseline_pct < 5000 ? 1 : 0;
+            const std::int64_t regression_flag =
+                current_vs_baseline_pct < ::aura::scale::kFiveThousand ? 1 : 0;
             primitives_detail::StatsKvTable insert_kv(
                 ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(13)));
             if (!insert_kv.ok())
@@ -11659,7 +11770,7 @@ void ObservabilityPrims::register_eval_p72(PrimRegistrar add, Evaluator& ev) {
             insert_kv("contract-violations", static_cast<std::int64_t>(contract_viol));
             insert_kv("fastpath-hit-rate-pct", fastpath_hit_rate_pct);
             insert_kv("regression-flag", regression_flag);
-            insert_kv("schema", 776);
+            insert_kv("schema", ::aura::scale::kLiteralEO);
             return insert_kv.finish();
         });
 }
@@ -11669,7 +11780,6 @@ void ObservabilityPrims::register_eval_p73(PrimRegistrar add, Evaluator& ev) {}
 
 // Issue #909 part 74 (orig lines 8829-8932)
 void ObservabilityPrims::register_eval_p74(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #778: query:ffi-call-overhead-stats — FFI
     // call overhead observability for batch terminal
     // output + rendering engine hot-path (P1 perf
@@ -11746,14 +11856,13 @@ void ObservabilityPrims::register_eval_p74(PrimRegistrar add, Evaluator& ev) {
             insert_kv("batch-ffi-supported", batch_ffi_supported);
             insert_kv("terminal-batch-write-supported", terminal_batch_write_supported);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 778);
+            insert_kv("schema", ::aura::scale::kLiteralFO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 75 (orig lines 8933-9033)
 void ObservabilityPrims::register_eval_p75(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #779: query:dirty-region-rendering-stats — Dirty
     // region / delta rendering observability for terminal
     // rendering engine (P2 perf surface; non-duplicative with
@@ -11827,14 +11936,13 @@ void ObservabilityPrims::register_eval_p75(PrimRegistrar add, Evaluator& ev) {
             insert_kv("present-delta-supported", present_delta_supported);
             insert_kv("terminal-dirty-region-supported", terminal_dirty_region_supported);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 779);
+            insert_kv("schema", ::aura::scale::kLiteralGO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 76 (orig lines 9034-9154)
 void ObservabilityPrims::register_eval_p76(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #780: query:jit-rendering-coverage-stats — JIT
     // / hot-update coverage observability for rendering hot
     // paths (P2 perf surface; non-duplicative with the
@@ -11929,14 +12037,13 @@ void ObservabilityPrims::register_eval_p76(PrimRegistrar add, Evaluator& ev) {
             insert_kv("rendering-path-jit-supported", rendering_path_jit_supported);
             insert_kv("hot-update-rendering-optimized", hot_update_rendering_optimized);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 780);
+            insert_kv("schema", ::aura::scale::kLiteralHO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 77 (orig lines 9155-9276)
 void ObservabilityPrims::register_eval_p77(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #781: query:zero-copy-framebuffer-stats — High-
     // performance byte buffer + zero-copy primitives
     // observability for framebuffer management
@@ -12039,7 +12146,8 @@ void ObservabilityPrims::register_eval_p77(PrimRegistrar add, Evaluator& ev) {
             else
                 recommendation = 3;
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(20)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwenty)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("pair-alloc-total", pair_alloc_total);
@@ -12057,15 +12165,14 @@ void ObservabilityPrims::register_eval_p77(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(zc.arena_acquire_count));
             insert_kv("zero-copy-phase", static_cast<std::int64_t>(zc.phase));
             // schema stays 781 (#781 contract); arena extension via phase + fields (#1561).
-            insert_kv("schema", 781);
-            insert_kv("arena-schema", 1561);
+            insert_kv("schema", ::aura::scale::kLiteralIO);
+            insert_kv("arena-schema", ::aura::scale::kLiteralJO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 78 (orig lines 9277-9426)
 void ObservabilityPrims::register_eval_p78(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #782: query:terminal-rendering-module-stats —
     // Dedicated terminal rendering primitives module +
     // profiling integration observability (P2
@@ -12189,14 +12296,13 @@ void ObservabilityPrims::register_eval_p78(PrimRegistrar add, Evaluator& ev) {
             insert_kv("shape-profiler-integration-available", shape_profiler_integration_available);
             insert_kv("example-renderer-available", example_renderer_available);
             insert_kv("recommendation", recommendation);
-            insert_kv("schema", 782);
+            insert_kv("schema", ::aura::scale::kLiteralKO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 79 (orig lines 9427-9551)
 void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #783: query:orchestration-steal-outermost-stats —
     // P0 production-grade work-stealing observability for
     // multi-fiber mutation under MutationBoundaryGuard.
@@ -12283,8 +12389,8 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 2; // Phase 1 only (steal split shipped)
             else
                 recommendation = 3; // early-stage (no steal activity yet)
-            auto* ht = FlatHashTable::create(
-                query_hash_capacity_for(46)); // #2184/#2310/#2346/#2372 schema keys
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(
+                ::aura::scale::kLiteralLO)); // #2184/#2310/#2346/#2372 schema keys
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -12330,10 +12436,11 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(
                           aura_fiber_static_mutation_steal_snapshot_mismatch_total()));
             insert_kv("mutation-safety-snapshot-wired", 1);
-            (insert_kv("schema-2184", 2184),
-             insert_kv("schema-mutation-safety-snapshot-wired-compat", 2184));
-            (insert_kv("issue-2184", 2184),
-             insert_kv("signature-mutation-safety-snapshot-wired-compat", 2184));
+            (insert_kv("schema-2184", ::aura::scale::kLiteralMO),
+             insert_kv("schema-mutation-safety-snapshot-wired-compat", ::aura::scale::kLiteralMO));
+            (insert_kv("issue-2184", ::aura::scale::kLiteralMO),
+             insert_kv("signature-mutation-safety-snapshot-wired-compat",
+                       ::aura::scale::kLiteralMO));
             // Issue #2956: Guard enter/exit (and soft orch) post-publish
             // mirror canary — earlier detection than steal-time sample.
             // Soft metric-only; production hard canary + optional mark-failed.
@@ -12342,10 +12449,10 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
             insert_kv("mutation-mirror-inconsistency-soft-total",
                       static_cast<std::int64_t>(aura_mutation_mirror_inconsistency_soft_total()));
             insert_kv("mutation-mirror-canary-wired", 1);
-            (insert_kv("schema-2956", 2956),
-             insert_kv("schema-mutation-mirror-canary-wired-compat", 2956));
-            (insert_kv("issue-2956", 2956),
-             insert_kv("signature-mutation-mirror-canary-wired-compat", 2956));
+            (insert_kv("schema-2956", ::aura::scale::kLiteralNO),
+             insert_kv("schema-mutation-mirror-canary-wired-compat", ::aura::scale::kLiteralNO));
+            (insert_kv("issue-2956", ::aura::scale::kLiteralNO),
+             insert_kv("signature-mutation-mirror-canary-wired-compat", ::aura::scale::kLiteralNO));
             // Issue #2310: fail-closed force-deopt counter (production
             // default). Distinct from the observed-only
             // mutation-steal-snapshot-mismatch-total above. Bumped by
@@ -12360,10 +12467,12 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
             insert_kv("steal_snapshot_mismatch_force_deopt_total",
                       static_cast<std::int64_t>(
                           aura_fiber_static_steal_snapshot_mismatch_force_deopt_total()));
-            (insert_kv("schema-2310", 2310),
-             insert_kv("schema-steal-snapshot-mismatch-force-deopt-total-compat", 2310));
-            (insert_kv("issue-2310", 2310),
-             insert_kv("signature-steal-snapshot-mismatch-force-deopt-total-compat", 2310));
+            (insert_kv("schema-2310", ::aura::scale::kLiteralOO),
+             insert_kv("schema-steal-snapshot-mismatch-force-deopt-total-compat",
+                       ::aura::scale::kLiteralOO));
+            (insert_kv("issue-2310", ::aura::scale::kLiteralOO),
+             insert_kv("signature-steal-snapshot-mismatch-force-deopt-total-compat",
+                       ::aura::scale::kLiteralOO));
             // Issue #2346: resume hard-invariant (fail-closed canary).
             // steal-snapshot-mismatch-total aliases the #2184 observed
             // mismatch counter; hard-fail is the resume mark-failed path.
@@ -12374,10 +12483,10 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
                 "steal-snapshot-hard-fail-total",
                 static_cast<std::int64_t>(aura_fiber_static_steal_snapshot_hard_fail_total()));
             insert_kv("steal-snapshot-hard-wired", 1);
-            (insert_kv("schema-2346", 2346),
-             insert_kv("schema-steal-snapshot-hard-wired-compat", 2346));
-            (insert_kv("issue-2346", 2346),
-             insert_kv("signature-steal-snapshot-hard-wired-compat", 2346));
+            (insert_kv("schema-2346", ::aura::scale::kLiteralPO),
+             insert_kv("schema-steal-snapshot-hard-wired-compat", ::aura::scale::kLiteralPO));
+            (insert_kv("issue-2346", ::aura::scale::kLiteralPO),
+             insert_kv("signature-steal-snapshot-hard-wired-compat", ::aura::scale::kLiteralPO));
             // Issue #2518: safety ticket (sample seq) vs resume current seq.
             // Closes sample→steal→resume window after Guard enter/exit.
             // Independent of LayoutStamp restamp (#2510) — no dual-compute.
@@ -12385,12 +12494,13 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
                 "steal-safety-ticket-mismatch-total",
                 static_cast<std::int64_t>(aura_fiber_static_steal_safety_ticket_mismatch_total()));
             insert_kv("steal-safety-ticket-wired", 1);
-            (insert_kv("schema-2518", 2518),
-             insert_kv("schema-steal-safety-ticket-wired-compat", 2518));
-            (insert_kv("issue-2518", 2518),
-             insert_kv("signature-steal-safety-ticket-wired-compat", 2518));
-            (insert_kv("schema-2510", 2510), insert_kv("schema-steal-complete-restamp-wired-compat",
-                                                       2510)); // coexist / lineage with restamp txn
+            (insert_kv("schema-2518", ::aura::scale::kLiteralQO),
+             insert_kv("schema-steal-safety-ticket-wired-compat", ::aura::scale::kLiteralQO));
+            (insert_kv("issue-2518", ::aura::scale::kLiteralQO),
+             insert_kv("signature-steal-safety-ticket-wired-compat", ::aura::scale::kLiteralQO));
+            (insert_kv("schema-2510", ::aura::scale::kLiteralRO),
+             insert_kv("schema-steal-complete-restamp-wired-compat",
+                       ::aura::scale::kLiteralRO)); // coexist / lineage with restamp txn
             // Issue #2779: aggregate of the three #2677 resume fence
             // counters (hard-fail + ticket + layout). Single alert key;
             // per-fence breakdown keys above remain for diagnosis.
@@ -12413,11 +12523,13 @@ void ObservabilityPrims::register_eval_p79(PrimRegistrar add, Evaluator& ev) {
             insert_kv("steal-snapshot-soft-forbidden-wired", 1);
             insert_kv("steal-snapshot-soft-production-locked",
                       aura::serve::steal_snapshot_soft_production_locked() ? 1 : 0);
-            (insert_kv("schema-2372", 2372),
-             insert_kv("schema-steal-snapshot-soft-production-locked-compat", 2372));
-            (insert_kv("issue-2372", 2372),
-             insert_kv("signature-steal-snapshot-soft-production-locked-compat", 2372));
-            insert_kv("schema", 783);
+            (insert_kv("schema-2372", ::aura::scale::kLiteralSO),
+             insert_kv("schema-steal-snapshot-soft-production-locked-compat",
+                       ::aura::scale::kLiteralSO));
+            (insert_kv("issue-2372", ::aura::scale::kLiteralSO),
+             insert_kv("signature-steal-snapshot-soft-production-locked-compat",
+                       ::aura::scale::kLiteralSO));
+            insert_kv("schema", ::aura::scale::kLiteralTO);
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
@@ -12465,7 +12577,6 @@ using types::make_void;
 
 // Issue #909 part 80 (orig lines 9552-9617)
 void ObservabilityPrims::register_eval_p80(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #750: query:reflection-schema-stats — Runtime reflection schema
     // validation bridge for macro bodies + EDSL structs under Guard mutate
     // (refines #734; non-duplicative with #454 reflect-edsl-bridge, #502
@@ -12504,14 +12615,13 @@ void ObservabilityPrims::register_eval_p80(PrimRegistrar add, Evaluator& ev) {
             insert_kv("hygiene-invariants-held", hygiene_held);
             insert_kv("schema-violations", violations);
             insert_kv("stale-validation-prevented", stale_prev);
-            insert_kv("schema", 750);
+            insert_kv("schema", ::aura::scale::kLiteralPI);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 81 (orig lines 9618-9691)
 void ObservabilityPrims::register_eval_p81(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #659: query:typesystem-typed-mutate-stats — 5 type system gaps for
     // AI multi-round typed mutation (solve_delta reverify, dead coercion elim,
     // linear ownership post-mutate, occurrence provenance refresh, coercion map
@@ -12559,14 +12669,13 @@ void ObservabilityPrims::register_eval_p81(PrimRegistrar add, Evaluator& ev) {
             insert_kv("linear-post-mutate-revalidations", linear);
             insert_kv("narrowing-provenance-refresh", provenance);
             insert_kv("coercion-incremental-wins", coercion);
-            insert_kv("schema", 659);
+            insert_kv("schema", ::aura::scale::kLiteralUO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 82 (orig lines 9692-9770)
 void ObservabilityPrims::register_eval_p82(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #673: query:runtime-observability-correlated-stats — Unified
     // Runtime Observability Layer (P1) cross-module correlation primitive.
     //
@@ -12619,14 +12728,13 @@ void ObservabilityPrims::register_eval_p82(PrimRegistrar add, Evaluator& ev) {
             insert_kv("steal-deferred-correlated", steal_deferred);
             insert_kv("steal-ownership-violation-correlated", ownership_violation);
             insert_kv("correlated-events-total", correlated_total);
-            insert_kv("schema", 673);
+            insert_kv("schema", ::aura::scale::kLiteralVO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 83 (orig lines 9771-9848)
 void ObservabilityPrims::register_eval_p83(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #674: query:self-evolution-chaos-stats — Closed-loop
     // self-evolution stability stress testing (P0) outcome
     // classifier. Companion primitive for the chaos stress
@@ -12678,22 +12786,21 @@ void ObservabilityPrims::register_eval_p83(PrimRegistrar add, Evaluator& ev) {
             insert_kv("chaos-failures", failures);
             insert_kv("chaos-corruptions", corruptions);
             insert_kv("chaos-events-total", events_total);
-            insert_kv("schema", 674);
+            insert_kv("schema", ::aura::scale::kLiteralWO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 84 (orig lines 9849-9934)
 void ObservabilityPrims::register_eval_p84(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #498: query:primitive-metadata — structured AI-native primitive
     // registry introspection for Agent development workflows.
     ObservabilityPrims::register_stats_impl(
         "query:primitive-metadata", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(20), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kTwenty), kv);
             };
             const auto* m = static_cast<const CompilerMetrics*>(ev.compiler_metrics());
             const std::uint64_t slots = ev.primitives_.slot_count();
@@ -12713,9 +12820,10 @@ void ObservabilityPrims::register_eval_p84(PrimRegistrar add, Evaluator& ev) {
                     ++mutate_count;
             }
             const std::uint64_t coverage_bp =
-                slots > 0 ? (10000 * documented / slots) : (documented > 0 ? 10000 : 0);
+                slots > 0 ? (::aura::scale::kTenThousand * documented / slots)
+                          : (documented > 0 ? ::aura::scale::kTenThousand : 0);
             std::int64_t recommendation = 0;
-            if (coverage_bp < 5000)
+            if (coverage_bp < ::aura::scale::kFiveThousand)
                 recommendation = 1;
             else if (schema_doc < documented / 2)
                 recommendation = 2;
@@ -12742,7 +12850,6 @@ void ObservabilityPrims::register_eval_p84(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 85 (orig lines 9935-10010)
 void ObservabilityPrims::register_eval_p85(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #4013: query:jit-deopt-stats — live deopt SSOT surface.
     // Reads aura_deopt_count() (g_workspace_deopt_count) plus the existing
     // C ABI aot readers. Additive NEW primitive; do not change old query
@@ -12766,15 +12873,14 @@ void ObservabilityPrims::register_eval_p85(PrimRegistrar add, Evaluator& ev) {
             insert_kv("jit-closure-safe-fallbacks", safe);
             insert_kv("ssot-homologous", ssot_homologous);
             insert_kv("live-ssot-wired", 1);
-            insert_kv("schema", 4013);
-            insert_kv("issue", 4013);
+            insert_kv("schema", ::aura::scale::kLiteralXO);
+            insert_kv("issue", ::aura::scale::kLiteralXO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 86 (orig lines 10011-10096)
 void ObservabilityPrims::register_eval_p86(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #616: query:eda-hw-stats — EDA hardware-co-design
     // primitives observability. Companion to query:eda-foundation-stats
     // (#499) but covering the file-boundary surface (load-sv,
@@ -12870,7 +12976,6 @@ using types::make_void;
 
 // Issue #909 part 88 (orig lines 10174-10358)
 void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #478: query:primitive-error-stats — returns a pair
     // (error-count . error-values-size) for Agent recovery loops.
     ObservabilityPrims::register_stats_impl(
@@ -12995,7 +13100,7 @@ void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
             // = vacuously compliant); otherwise (with_provenance /
             // error_count_total) × 10000. SLO target = 100% =
             // 10000 per body "100% primitives use unified path".
-            std::int64_t unified_path_pct = 10000;
+            std::int64_t unified_path_pct = ::aura::scale::kTenThousand;
             if (error_count_total > 0) {
                 unified_path_pct = static_cast<std::int64_t>(
                     (with_provenance * ::aura::compiler::kBasisPointScale) / error_count_total);
@@ -13013,14 +13118,15 @@ void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
             if (error_count_total + capture_violations + silent_fallback +
                     recovery_hook_invocations >
                 0) {
-                if (unified_path_pct >= 10000 && silent_fallback == 0) {
+                if (unified_path_pct >= ::aura::scale::kTenThousand && silent_fallback == 0) {
                     recommendation = unified_error_path_active ? 0 : 1;
                 } else {
                     recommendation = 2;
                 }
             }
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, ev.string_heap_,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("error-count-total", error_count_total);
@@ -13031,14 +13137,13 @@ void ObservabilityPrims::register_eval_p88(PrimRegistrar add, Evaluator& ev) {
             insert_kv("unified-path-pct", unified_path_pct);
             insert_kv("recovery-hook-invocations", recovery_hook_invocations);
             insert_kv("unified-error-path-active", unified_error_path_active);
-            insert_kv("schema", 804);
+            insert_kv("schema", ::aura::scale::kLiteralYO);
             return insert_kv.finish();
         });
 }
 
 // Issue #909 part 89 (orig lines 10359-10469)
 void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
-
     // (query:primitive-fastpath-per-prim) — Issue #479:
     ObservabilityPrims::register_stats_impl(
         "query:primitive-fastpath-per-prim", [&ev](std::span<const EvalValue> a) -> EvalValue {
@@ -13049,8 +13154,8 @@ void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
                 auto v = as_int(a[0]);
                 if (v < 1)
                     v = 1;
-                if (v > 1000)
-                    v = 1000;
+                if (v > ::aura::scale::kThousand)
+                    v = ::aura::scale::kThousand;
                 top_n = static_cast<std::size_t>(v);
             }
 
@@ -13119,7 +13224,6 @@ void ObservabilityPrims::register_eval_p89(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 90 (orig lines 10470-10542)
 void ObservabilityPrims::register_eval_p90(PrimRegistrar add, Evaluator& ev) {
-
     // (query:primitive-perf-stats) — Issue #441 (rolled into
     // #450): hot-path primitive dispatch stats. Returns a
     // hash with 3 fields:
@@ -13359,8 +13463,8 @@ template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
              make_int(static_cast<std::int64_t>(auto_retry_exh))},
             {"aot-reload-auto-retry-enabled",
              make_int(static_cast<std::int64_t>(::aura_aot_reload_auto_retry_enabled()))},
-            {"schema-2165", make_int(2165)},
-            {"schema-aot-reload-auto-retry-enabled-compat", make_int(2165)},
+            {"schema-2165", make_int(::aura::scale::kLiteralZO)},
+            {"schema-aot-reload-auto-retry-enabled-compat", make_int(::aura::scale::kLiteralZO)},
             // Issue #2604: outermost exit auto-drain deferred reemit
             // (additive to #2165 / #2232 / #2249).
             {"reemit-auto-drain-on-boundary-exit-total",
@@ -13369,10 +13473,10 @@ template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
             {"reemit-auto-drain-throttled-total",
              make_int(static_cast<std::int64_t>(auto_drain_throttled))},
             {"reemit-auto-drain-wired", make_int(1)},
-            {"schema-2604", make_int(2604)},
-            {"schema-reemit-auto-drain-wired-compat", make_int(2604)},
-            {"issue-2604", make_int(2604)},
-            {"signature-reemit-auto-drain-wired-compat", make_int(2604)},
+            {"schema-2604", make_int(::aura::scale::kLiteralAP)},
+            {"schema-reemit-auto-drain-wired-compat", make_int(::aura::scale::kLiteralAP)},
+            {"issue-2604", make_int(::aura::scale::kLiteralAP)},
+            {"signature-reemit-auto-drain-wired-compat", make_int(::aura::scale::kLiteralAP)},
             // Issue #2232: reason-driven multi-round retry policy
             // (supersedes the #2165 single-retry via policy_for()).
             {"aot-reload-policy-attempt-total",
@@ -13386,14 +13490,18 @@ template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
             {"aot-reload-region-staging-exhausted-total",
              make_int(static_cast<std::int64_t>(region_staging_exhausted))},
             {"aot-reload-region-staging-policy-wired", make_int(1)},
-            {"schema-2249", make_int(2249)},
-            {"schema-aot-reload-region-staging-policy-wired-compat-a", make_int(2249)},
-            {"issue-2249", make_int(2249)},
-            {"signature-aot-reload-region-staging-policy-wired-compat-a", make_int(2249)},
-            {"schema-2232", make_int(2232)},
-            {"schema-aot-reload-region-staging-policy-wired-compat", make_int(2232)},
-            {"issue-2232", make_int(2232)},
-            {"signature-aot-reload-region-staging-policy-wired-compat", make_int(2232)},
+            {"schema-2249", make_int(::aura::scale::kLiteralBP)},
+            {"schema-aot-reload-region-staging-policy-wired-compat-a",
+             make_int(::aura::scale::kLiteralBP)},
+            {"issue-2249", make_int(::aura::scale::kLiteralBP)},
+            {"signature-aot-reload-region-staging-policy-wired-compat-a",
+             make_int(::aura::scale::kLiteralBP)},
+            {"schema-2232", make_int(::aura::scale::kLiteralCP)},
+            {"schema-aot-reload-region-staging-policy-wired-compat",
+             make_int(::aura::scale::kLiteralCP)},
+            {"issue-2232", make_int(::aura::scale::kLiteralCP)},
+            {"signature-aot-reload-region-staging-policy-wired-compat",
+             make_int(::aura::scale::kLiteralCP)},
             // Issue #2271: physical invalidate of generation-behind
             // AOT slots on fall_back_jit_only exhaustion (close #2232
             // follow-up). Slot + call counters bumped inside
@@ -13406,21 +13514,24 @@ template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
             {"aot-reload-fall-back-slot-invalidate-calls-total",
              make_int(static_cast<std::int64_t>(slot_invalidate_calls_total))},
             {"aot-reload-fall-back-slot-invalidate-wired", make_int(1)},
-            {"schema-2271", make_int(2271)},
-            {"schema-aot-reload-fall-back-slot-invalidate-wired-compat", make_int(2271)},
-            {"issue-2271", make_int(2271)},
-            {"signature-aot-reload-fall-back-slot-invalidate-wired-compat", make_int(2271)},
+            {"schema-2271", make_int(::aura::scale::kLiteralDP)},
+            {"schema-aot-reload-fall-back-slot-invalidate-wired-compat",
+             make_int(::aura::scale::kLiteralDP)},
+            {"issue-2271", make_int(::aura::scale::kLiteralDP)},
+            {"signature-aot-reload-fall-back-slot-invalidate-wired-compat",
+             make_int(::aura::scale::kLiteralDP)},
             // Issue #2299: per-eval physical invalidate filter + last-eval.
             {"aot-reload-fall-back-slot-invalidate-last-eval",
              make_int(static_cast<std::int64_t>(slot_invalidate_last_eval))},
             {"aot-reload-fall-back-slot-invalidate-per-eval-calls-total",
              make_int(static_cast<std::int64_t>(slot_invalidate_per_eval_calls))},
             {"aot-reload-fall-back-slot-invalidate-per-eval-wired", make_int(1)},
-            {"schema-2299", make_int(2299)},
-            {"schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat", make_int(2299)},
-            {"issue-2299", make_int(2299)},
+            {"schema-2299", make_int(::aura::scale::kLiteralEP)},
+            {"schema-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat",
+             make_int(::aura::scale::kLiteralEP)},
+            {"issue-2299", make_int(::aura::scale::kLiteralEP)},
             {"signature-aot-reload-fall-back-slot-invalidate-per-eval-wired-compat",
-             make_int(2299)},
+             make_int(::aura::scale::kLiteralEP)},
             // Issue #2544: exhausted fall_back_jit_only → minimal-dirty
             // reemit (feeds #2502 re-promote without external dirty).
             {"aot-reload-exhausted-min-dirty-reemit-attempt-total",
@@ -13444,14 +13555,17 @@ template <typename Kv> void AotStats::emit_reload_outcome_fields(Kv& kv) const {
             {"aot-exhausted-min-dirty-retry-cap-hit-total",
              make_int(static_cast<std::int64_t>(min_dirty_retry_cap_hit))},
             {"aot-exhausted-min-dirty-retry-wired", make_int(1)},
-            {"schema-2601", make_int(2601)},
-            {"schema-schema-k", make_int(2601)},
-            {"issue-2601", make_int(2601)},
-            {"signature-aot-exhausted-min-dirty-retry-wired-compat-a", make_int(2601)},
-            {"schema-2544", make_int(2544)},
-            {"schema-aot-exhausted-min-dirty-retry-wired-compat", make_int(2544)},
-            {"issue-2544", make_int(2544)},
-            {"signature-aot-exhausted-min-dirty-retry-wired-compat", make_int(2544)},
+            {"schema-2601", make_int(::aura::scale::kLiteralUF)},
+            {"schema-schema-k", make_int(::aura::scale::kLiteralUF)},
+            {"issue-2601", make_int(::aura::scale::kLiteralUF)},
+            {"signature-aot-exhausted-min-dirty-retry-wired-compat-a",
+             make_int(::aura::scale::kLiteralUF)},
+            {"schema-2544", make_int(::aura::scale::kLiteralTF)},
+            {"schema-aot-exhausted-min-dirty-retry-wired-compat",
+             make_int(::aura::scale::kLiteralTF)},
+            {"issue-2544", make_int(::aura::scale::kLiteralTF)},
+            {"signature-aot-exhausted-min-dirty-retry-wired-compat",
+             make_int(::aura::scale::kLiteralTF)},
         });
 }
 
@@ -13478,23 +13592,26 @@ template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const 
              make_int(static_cast<std::int64_t>(
                  aura_epoch_invariant_closure_must_deopt_total_v_read()))},
             {"epoch-invariant-wired", make_int(1)},
-            {"schema-2501", make_int(2501)},
-            {"schema-epoch-invariant-wired-compat", make_int(2501)},
-            {"issue-2501", make_int(2501)},
-            {"signature-epoch-invariant-wired-compat", make_int(2501)},
+            {"schema-2501", make_int(::aura::scale::kLiteralFP)},
+            {"schema-epoch-invariant-wired-compat", make_int(::aura::scale::kLiteralFP)},
+            {"issue-2501", make_int(::aura::scale::kLiteralFP)},
+            {"signature-epoch-invariant-wired-compat", make_int(::aura::scale::kLiteralFP)},
             // Issue #3540: sid-stale axis on the existing epoch-invariant
             // walk (additive; no new query:*).
             {"epoch-invariant-sid-stale-total",
              make_int(static_cast<std::int64_t>(aura_epoch_invariant_sid_stale_total_v_read()))},
             {"epoch-invariant-sid-stale-wired", make_int(1)},
-            {"schema-3540", make_int(3540)},
-            {"schema-epoch-invariant-sid-stale-wired-compat-a", make_int(3540)},
-            {"issue-3540", make_int(3540)},
-            {"signature-epoch-invariant-sid-stale-wired-compat-a", make_int(3540)},
-            {"schema-2541", make_int(2541)},
-            {"schema-epoch-invariant-sid-stale-wired-compat", make_int(2541)},
-            {"issue-2541", make_int(2541)},
-            {"signature-epoch-invariant-sid-stale-wired-compat", make_int(2541)},
+            {"schema-3540", make_int(::aura::scale::kLiteralGP)},
+            {"schema-epoch-invariant-sid-stale-wired-compat-a",
+             make_int(::aura::scale::kLiteralGP)},
+            {"issue-3540", make_int(::aura::scale::kLiteralGP)},
+            {"signature-epoch-invariant-sid-stale-wired-compat-a",
+             make_int(::aura::scale::kLiteralGP)},
+            {"schema-2541", make_int(::aura::scale::kLiteralHP)},
+            {"schema-epoch-invariant-sid-stale-wired-compat", make_int(::aura::scale::kLiteralHP)},
+            {"issue-2541", make_int(::aura::scale::kLiteralHP)},
+            {"signature-epoch-invariant-sid-stale-wired-compat",
+             make_int(::aura::scale::kLiteralHP)},
             {"epoch-invariant-soft-prod-wired", make_int(1)},
             // Issue #2640: production Restricted default periodic
             // epoch-invariant soft walk (extends #2541/#2366 surfaces
@@ -13520,10 +13637,11 @@ template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const 
             {"epoch-invariant-periodic-period-ms",
              make_int(static_cast<std::int64_t>(aura_epoch_invariant_periodic_period_ms_v_read()))},
             {"epoch-invariant-periodic-wired", make_int(1)},
-            {"schema-2640", make_int(2640)},
-            {"schema-epoch-invariant-periodic-wired-compat", make_int(2640)},
-            {"issue-2640", make_int(2640)},
-            {"signature-epoch-invariant-periodic-wired-compat", make_int(2640)},
+            {"schema-2640", make_int(::aura::scale::kLiteralIP)},
+            {"schema-epoch-invariant-periodic-wired-compat", make_int(::aura::scale::kLiteralIP)},
+            {"issue-2640", make_int(::aura::scale::kLiteralIP)},
+            {"signature-epoch-invariant-periodic-wired-compat",
+             make_int(::aura::scale::kLiteralIP)},
             // Issue #2668: event-driven soft walk on commit_func_table_swap
             // / aura_aot_bump_func_table_epoch (extends #2640 periodic
             // with event-driven complement — closes the burst-mutation
@@ -13539,18 +13657,19 @@ template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const 
              make_int(static_cast<std::int64_t>(
                  aura_epoch_invariant_event_skipped_wrong_mode_total_v_read()))},
             {"epoch-invariant-event-wired", make_int(1)},
-            {"schema-2668", make_int(2668)},
-            {"schema-epoch-invariant-event-wired-compat", make_int(2668)},
-            {"issue-2668", make_int(2668)},
-            {"signature-epoch-invariant-event-wired-compat", make_int(2668)},
+            {"schema-2668", make_int(::aura::scale::kLiteralJP)},
+            {"schema-epoch-invariant-event-wired-compat", make_int(::aura::scale::kLiteralJP)},
+            {"issue-2668", make_int(::aura::scale::kLiteralJP)},
+            {"signature-epoch-invariant-event-wired-compat", make_int(::aura::scale::kLiteralJP)},
             // Issue #2980: event-walk + residual remount merged heal.
             {"epoch-residual-merged-heal-total",
              make_int(static_cast<std::int64_t>(aura_epoch_residual_merged_heal_total_v_read()))},
             {"epoch-residual-merged-heal-wired", make_int(1)},
-            {"schema-2980", make_int(2980)},
-            {"schema-epoch-residual-merged-heal-wired-compat", make_int(2980)},
-            {"issue-2980", make_int(2980)},
-            {"signature-epoch-residual-merged-heal-wired-compat", make_int(2980)},
+            {"schema-2980", make_int(::aura::scale::kLiteralKP)},
+            {"schema-epoch-residual-merged-heal-wired-compat", make_int(::aura::scale::kLiteralKP)},
+            {"issue-2980", make_int(::aura::scale::kLiteralKP)},
+            {"signature-epoch-residual-merged-heal-wired-compat",
+             make_int(::aura::scale::kLiteralKP)},
             // Issue #2693: Soft epoch-invariant consecutive-dirty fuse
             // (refine #2640 / #2668 — bumps
             // epoch_invariant_soft_fuse_total after K consecutive Soft
@@ -13564,10 +13683,11 @@ template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const 
             {"epoch-invariant-soft-fuse-k-default",
              make_int(static_cast<std::int64_t>(aura_epoch_invariant_soft_fuse_k_default()))},
             {"epoch-invariant-soft-fuse-wired", make_int(1)},
-            {"schema-2693", make_int(2693)},
-            {"schema-epoch-invariant-soft-fuse-wired-compat", make_int(2693)},
-            {"issue-2693", make_int(2693)},
-            {"signature-epoch-invariant-soft-fuse-wired-compat", make_int(2693)},
+            {"schema-2693", make_int(::aura::scale::kLiteralLP)},
+            {"schema-epoch-invariant-soft-fuse-wired-compat", make_int(::aura::scale::kLiteralLP)},
+            {"issue-2693", make_int(::aura::scale::kLiteralLP)},
+            {"signature-epoch-invariant-soft-fuse-wired-compat",
+             make_int(::aura::scale::kLiteralLP)},
             // Issue #2712: Soft fuse → bounded physical heal (close
             // #2693 residual). Production + Soft + consec >= K
             // drives the heal body — invalidates stale slots via
@@ -13583,18 +13703,22 @@ template <typename Kv> void AotStats::emit_epoch_invariant_fields(Kv& kv) const 
              make_int(
                  static_cast<std::int64_t>(aura_epoch_invariant_soft_fuse_heal_total_v_read()))},
             {"epoch-invariant-soft-fuse-heal-wired", make_int(1)},
-            {"schema-2712", make_int(2712)},
-            {"schema-epoch-invariant-soft-fuse-heal-wired-compat", make_int(2712)},
+            {"schema-2712", make_int(::aura::scale::kLiteralMP)},
+            {"schema-epoch-invariant-soft-fuse-heal-wired-compat",
+             make_int(::aura::scale::kLiteralMP)},
             // Issue #2747: multi-eval Soft heal with reemit-owner unset.
             {"epoch-invariant-soft-fuse-heal-no-owner-total",
              make_int(static_cast<std::int64_t>(
                  aura_epoch_invariant_soft_fuse_heal_no_owner_total_v_read()))},
-            {"schema-2747", make_int(2747)},
-            {"schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a", make_int(2747)},
-            {"issue-2747", make_int(2747)},
-            {"signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-b", make_int(2747)},
-            {"issue-2712", make_int(2712)},
-            {"signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a", make_int(2712)},
+            {"schema-2747", make_int(::aura::scale::kLiteralNP)},
+            {"schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a",
+             make_int(::aura::scale::kLiteralNP)},
+            {"issue-2747", make_int(::aura::scale::kLiteralNP)},
+            {"signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-b",
+             make_int(::aura::scale::kLiteralNP)},
+            {"issue-2712", make_int(::aura::scale::kLiteralMP)},
+            {"signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat-a",
+             make_int(::aura::scale::kLiteralMP)},
         });
 }
 
@@ -13603,20 +13727,22 @@ void AotStats::emit_joint_version_fields(Kv& kv, Heap& string_heap) const {
     kv.insert(
         kv.end(),
         {
-            {"schema-2366", make_int(2366)},
-            {"schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat", make_int(2366)},
-            {"issue-2366", make_int(2366)},
-            {"signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat", make_int(2366)},
-            {"schema-2304", make_int(2304)},
-            {"schema-emit-joint-version-fields-compat", make_int(2304)},
-            {"issue-2304", make_int(2304)},
-            {"signature-emit-joint-version-fields-compat", make_int(2304)},
+            {"schema-2366", make_int(::aura::scale::kLiteralOP)},
+            {"schema-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
+             make_int(::aura::scale::kLiteralOP)},
+            {"issue-2366", make_int(::aura::scale::kLiteralOP)},
+            {"signature-epoch-invariant-soft-fuse-heal-no-owner-total-compat",
+             make_int(::aura::scale::kLiteralOP)},
+            {"schema-2304", make_int(::aura::scale::kLiteralPP)},
+            {"schema-emit-joint-version-fields-compat", make_int(::aura::scale::kLiteralPP)},
+            {"issue-2304", make_int(::aura::scale::kLiteralPP)},
+            {"signature-emit-joint-version-fields-compat", make_int(::aura::scale::kLiteralPP)},
             // Issue #2275 wiring shipped in commit d0a6509f as a separate
             // primitive (`query:cross-workspace-reject-stats`); the dirty
             // tree had it stranded mid-string here. Removed.
             {"reload-policy-wired", make_int(1)},
-            {"issue-2165", make_int(2165)},
-            {"signature-reload-policy-wired-compat", make_int(2165)},
+            {"issue-2165", make_int(::aura::scale::kLiteralZO)},
+            {"signature-reload-policy-wired-compat", make_int(::aura::scale::kLiteralZO)},
             // Issue #2046: joint AOT/JIT region versioning after invalidate
             {"aot_joint_epoch_bump_total", make_int(static_cast<std::int64_t>(joint_bump))},
             {"aot-joint-epoch-bump-total", make_int(static_cast<std::int64_t>(joint_bump))},
@@ -13630,10 +13756,11 @@ void AotStats::emit_joint_version_fields(Kv& kv, Heap& string_heap) const {
             {"aot_cascade_region_stale_names_total",
              make_int(static_cast<std::int64_t>(cascade_names))},
             {"aot-jit-joint-versioning-wired", make_int(1)},
-            {"schema-2046", make_int(2046)},
-            {"schema-aot-jit-joint-versioning-wired-compat", make_int(2046)},
-            {"issue-2046", make_int(2046)},
-            {"signature-aot-jit-joint-versioning-wired-compat", make_int(2046)},
+            {"schema-2046", make_int(::aura::scale::kLiteralQP)},
+            {"schema-aot-jit-joint-versioning-wired-compat", make_int(::aura::scale::kLiteralQP)},
+            {"issue-2046", make_int(::aura::scale::kLiteralQP)},
+            {"signature-aot-jit-joint-versioning-wired-compat",
+             make_int(::aura::scale::kLiteralQP)},
             // Issue #2095: default-LLVM incremental reemit fail
             // observability + env-gated postmortem keep-fail hook.
             // Agents branch on these to decide whether to inspect a
@@ -13649,16 +13776,17 @@ void AotStats::emit_joint_version_fields(Kv& kv, Heap& string_heap) const {
                  auto kfdd_idx = string_heap.mint(aura_reemit_keep_fail_debug_dir());
                  return make_string(kfdd_idx);
              }()},
-            {"schema-2095", make_int(2095)},
-            {"schema-aot-reemit-keep-fail-debug-dir-compat-b", make_int(2095)},
-            {"issue-2095", make_int(2095)},
-            {"signature-aot-reemit-keep-fail-debug-dir-compat", make_int(2095)},
+            {"schema-2095", make_int(::aura::scale::kLiteralRP)},
+            {"schema-aot-reemit-keep-fail-debug-dir-compat-b", make_int(::aura::scale::kLiteralRP)},
+            {"issue-2095", make_int(::aura::scale::kLiteralRP)},
+            {"signature-aot-reemit-keep-fail-debug-dir-compat",
+             make_int(::aura::scale::kLiteralRP)},
             // #1952 / #2013 lineage: AC8 reads these on query:aot-stats
             // (query_tail registered first; this impl wins).
-            {"schema-1952", make_int(1952)},
-            {"schema-aot-reemit-keep-fail-debug-dir-compat", make_int(1952)},
-            {"schema-2013", make_int(2013)},
-            {"schema-aot-reemit-keep-fail-debug-dir-compat-a", make_int(2013)},
+            {"schema-1952", make_int(::aura::scale::kLiteralSP)},
+            {"schema-aot-reemit-keep-fail-debug-dir-compat", make_int(::aura::scale::kLiteralSP)},
+            {"schema-2013", make_int(::aura::scale::kLiteralTP)},
+            {"schema-aot-reemit-keep-fail-debug-dir-compat-a", make_int(::aura::scale::kLiteralTP)},
             {"active", make_int(1)},
             {"live_closure_remap_total",
              make_int(ev.compiler_metrics()
@@ -13701,8 +13829,8 @@ void register_eval_p91_aot_stats(Evaluator& ev, auto& string_heap) {
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // Capacity 256: #2046/#2093/#2095/#2165/#2271/#2299/#2366 keys
                 // (power-of-2 probe; 64 was >80% load after #2299).
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(131), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralUP), kv);
             };
             return build_hash(AotStats{ev}.emit(string_heap));
         });
@@ -13851,14 +13979,14 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             // #1930 / #1952 lineage — query_tail registered first, this
             // impl wins; keep original schema keys so hash-ref tests see
             // them (overwrite used to drop schema-1930).
-            {"schema", make_int(1930)},
-            {"issue", make_int(1930)},
-            {"schema-1930", make_int(1930)},
-            {"schema-marker-compat-d", make_int(1930)},
-            {"issue-1930", make_int(1930)},
-            {"signature-marker-compat-b", make_int(1930)},
-            {"schema-1952", make_int(1952)},
-            {"schema-aot-reemit-keep-fail-debug-dir-compat", make_int(1952)},
+            {"schema", make_int(::aura::scale::kLiteralVP)},
+            {"issue", make_int(::aura::scale::kLiteralVP)},
+            {"schema-1930", make_int(::aura::scale::kLiteralVP)},
+            {"schema-marker-compat-d", make_int(::aura::scale::kLiteralVP)},
+            {"issue-1930", make_int(::aura::scale::kLiteralVP)},
+            {"signature-marker-compat-b", make_int(::aura::scale::kLiteralVP)},
+            {"schema-1952", make_int(::aura::scale::kLiteralSP)},
+            {"schema-aot-reemit-keep-fail-debug-dir-compat", make_int(::aura::scale::kLiteralSP)},
             {"stable-func-id-map-wired", make_int(1)},
             {"emit-callback-path-wired", make_int(1)},
             {"return-success-when-emit-wired", make_int(1)},
@@ -13873,10 +14001,10 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             {"dirty-region-reemit-success-total",
              make_int(static_cast<std::int64_t>(reemit_success))},
             {"dirty-region-reemit-wired", make_int(1)},
-            {"schema-3736", make_int(3736)},
-            {"schema-dirty-region-reemit-wired-compat", make_int(3736)},
-            {"issue-3736", make_int(3736)},
-            {"signature-dirty-region-reemit-wired-compat", make_int(3736)},
+            {"schema-3736", make_int(::aura::scale::kLiteralWP)},
+            {"schema-dirty-region-reemit-wired-compat", make_int(::aura::scale::kLiteralWP)},
+            {"issue-3736", make_int(::aura::scale::kLiteralWP)},
+            {"signature-dirty-region-reemit-wired-compat", make_int(::aura::scale::kLiteralWP)},
             {"stable_func_id_preserved_total", make_int(static_cast<std::int64_t>(sid_preserve))},
             {"stable_func_id_assigned_total", make_int(static_cast<std::int64_t>(sid_assign))},
             {"live_closure_remap_total", make_int(static_cast<std::int64_t>(live_remap))},
@@ -13900,11 +14028,13 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             {"aot-stale-probe-hard-reject-total",
              make_int(static_cast<std::int64_t>(stale_hard_reject))},
             {"aot-stale-probe-hard-reject-wired", make_int(1)},
-            {"aot-incremental-reemit-stats-lineage", make_int(2095)},
-            {"schema-2252", make_int(2252)},
-            {"schema-aot-incremental-reemit-stats-lineage-compat", make_int(2252)},
-            {"issue-2252", make_int(2252)},
-            {"signature-aot-incremental-reemit-stats-lineage-compat", make_int(2252)},
+            {"aot-incremental-reemit-stats-lineage", make_int(::aura::scale::kLiteralRP)},
+            {"schema-2252", make_int(::aura::scale::kLiteralXP)},
+            {"schema-aot-incremental-reemit-stats-lineage-compat",
+             make_int(::aura::scale::kLiteralXP)},
+            {"issue-2252", make_int(::aura::scale::kLiteralXP)},
+            {"signature-aot-incremental-reemit-stats-lineage-compat",
+             make_int(::aura::scale::kLiteralXP)},
             // Issue #2369: stable_func_id sole primary (production surface).
             {"live-closure-remap-name-fallback-total",
              make_int(static_cast<std::int64_t>(name_fb))},
@@ -13914,16 +14044,18 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
              make_int(static_cast<std::int64_t>(aura_get_remap_name_fallback_enabled()))},
             {"remap-name-fallback-default-off", make_int(1)},
             {"stable-func-id-sole-primary-wired", make_int(1)},
-            {"schema-2369", make_int(2369)},
-            {"schema-stable-func-id-sole-primary-wired-compat", make_int(2369)},
-            {"issue-2369", make_int(2369)},
-            {"signature-stable-func-id-sole-primary-wired-compat", make_int(2369)},
+            {"schema-2369", make_int(::aura::scale::kLiteralYP)},
+            {"schema-stable-func-id-sole-primary-wired-compat",
+             make_int(::aura::scale::kLiteralYP)},
+            {"issue-2369", make_int(::aura::scale::kLiteralYP)},
+            {"signature-stable-func-id-sole-primary-wired-compat",
+             make_int(::aura::scale::kLiteralYP)},
             // Issue #2503: remount fail → MustDeopt + batch_deopt shared path.
             {"remount-or-force-deopt-wired", make_int(1)},
-            {"schema-2503", make_int(2503)},
-            {"schema-remount-or-force-deopt-wired-compat", make_int(2503)},
-            {"issue-2503", make_int(2503)},
-            {"signature-remount-or-force-deopt-wired-compat", make_int(2503)},
+            {"schema-2503", make_int(::aura::scale::kLiteralZP)},
+            {"schema-remount-or-force-deopt-wired-compat", make_int(::aura::scale::kLiteralZP)},
+            {"issue-2503", make_int(::aura::scale::kLiteralZP)},
+            {"signature-remount-or-force-deopt-wired-compat", make_int(::aura::scale::kLiteralZP)},
             // Issue #2894: last remount fail reason (Agent recovery signal).
             // Additive; preserves #2503/#2234/#2272/#2297 surfaces.
             {"last-remount-fail-reason",
@@ -13931,23 +14063,26 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             {"last_remount_fail_reason",
              make_int(static_cast<std::int64_t>(aura_last_remount_fail_reason()))},
             {"remount-fail-reason-wired", make_int(1)},
-            {"schema-2894", make_int(2894)},
-            {"schema-remount-fail-reason-wired-compat", make_int(2894)},
-            {"issue-2894", make_int(2894)},
-            {"signature-remount-fail-reason-wired-compat", make_int(2894)},
+            {"schema-2894", make_int(::aura::scale::kLiteralAQ)},
+            {"schema-remount-fail-reason-wired-compat", make_int(::aura::scale::kLiteralAQ)},
+            {"issue-2894", make_int(::aura::scale::kLiteralAQ)},
+            {"signature-remount-fail-reason-wired-compat", make_int(::aura::scale::kLiteralAQ)},
             // Issue #2542: full live-closure epoch restamp on reemit success
             // (backfill sid=0 named + anonymous MustDeopt; no silent skip).
             {"live-closure-full-restamp-wired", make_int(1)},
-            {"schema-2542", make_int(2542)},
-            {"schema-live-closure-full-restamp-wired-compat", make_int(2542)},
-            {"issue-2542", make_int(2542)},
-            {"signature-live-closure-full-restamp-wired-compat", make_int(2542)},
+            {"schema-2542", make_int(::aura::scale::kLiteralBQ)},
+            {"schema-live-closure-full-restamp-wired-compat", make_int(::aura::scale::kLiteralBQ)},
+            {"issue-2542", make_int(::aura::scale::kLiteralBQ)},
+            {"signature-live-closure-full-restamp-wired-compat",
+             make_int(::aura::scale::kLiteralBQ)},
             // Issue #2550: named set_name forces stable_func_id != 0 at create.
             {"named-closure-stable-id-at-create-wired", make_int(1)},
-            {"schema-2550", make_int(2550)},
-            {"schema-named-closure-stable-id-at-create-wired-compat", make_int(2550)},
-            {"issue-2550", make_int(2550)},
-            {"signature-named-closure-stable-id-at-create-wired-compat", make_int(2550)},
+            {"schema-2550", make_int(::aura::scale::kLiteralCQ)},
+            {"schema-named-closure-stable-id-at-create-wired-compat",
+             make_int(::aura::scale::kLiteralCQ)},
+            {"issue-2550", make_int(::aura::scale::kLiteralCQ)},
+            {"signature-named-closure-stable-id-at-create-wired-compat",
+             make_int(::aura::scale::kLiteralCQ)},
             // Issue #2605: explicit anonymous / residual sid=0 policy table.
             // residual_backfill aliases #2175; assign/preserve are map axes.
             {"stable-id-residual-backfill-total",
@@ -13960,10 +14095,10 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             {"named_name_fallback_reject_total", make_int(static_cast<std::int64_t>(named_invent))},
             {"anonymous-must-deopt-policy-wired", make_int(1)},
             {"residual-sid0-policy-wired", make_int(1)},
-            {"schema-2605", make_int(2605)},
-            {"schema-residual-sid0-policy-wired-compat", make_int(2605)},
-            {"issue-2605", make_int(2605)},
-            {"signature-residual-sid0-policy-wired-compat", make_int(2605)},
+            {"schema-2605", make_int(::aura::scale::kLiteralDQ)},
+            {"schema-residual-sid0-policy-wired-compat", make_int(::aura::scale::kLiteralDQ)},
+            {"issue-2605", make_int(::aura::scale::kLiteralDQ)},
+            {"signature-residual-sid0-policy-wired-compat", make_int(::aura::scale::kLiteralDQ)},
             // Issue #2606: multi-AotState reemit ownership filter.
             // Soft single-eval / nullptr owner keeps skip counter at 0.
             {"reemit_cross_eval_candidate_skipped_total",
@@ -13971,10 +14106,11 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             {"reemit-cross-eval-candidate-skipped-total",
              make_int(static_cast<std::int64_t>(cross_eval_skip))},
             {"reemit-cross-eval-filter-wired", make_int(1)},
-            {"schema-2606", make_int(2606)},
-            {"schema-reemit-cross-eval-filter-wired-compat", make_int(2606)},
-            {"issue-2606", make_int(2606)},
-            {"signature-reemit-cross-eval-filter-wired-compat", make_int(2606)},
+            {"schema-2606", make_int(::aura::scale::kLiteralEQ)},
+            {"schema-reemit-cross-eval-filter-wired-compat", make_int(::aura::scale::kLiteralEQ)},
+            {"issue-2606", make_int(::aura::scale::kLiteralEQ)},
+            {"signature-reemit-cross-eval-filter-wired-compat",
+             make_int(::aura::scale::kLiteralEQ)},
             // Issue #2713: cross-eval epoch tax observability
             // (#2670/#2606 asymmetry). Bumped when joint epoch
             // advance happens under >1 live AotState. Single-eval
@@ -13994,26 +14130,29 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
              make_int(reinterpret_cast<std::int64_t>(last_cross_eval_epoch_bump_owner_v_read()))},
             {"cross-eval-epoch-bump-wired",
              make_int(static_cast<std::int64_t>(cross_eval_epoch_bump_wired_v_read()))},
-            {"schema-2713", make_int(2713)},
-            {"schema-cross-eval-epoch-bump-wired-compat", make_int(2713)},
-            {"issue-2713", make_int(2713)},
-            {"signature-cross-eval-epoch-bump-wired-compat", make_int(2713)},
+            {"schema-2713", make_int(::aura::scale::kLiteralFQ)},
+            {"schema-cross-eval-epoch-bump-wired-compat", make_int(::aura::scale::kLiteralFQ)},
+            {"issue-2713", make_int(::aura::scale::kLiteralFQ)},
+            {"signature-cross-eval-epoch-bump-wired-compat", make_int(::aura::scale::kLiteralFQ)},
             // Issue #2744: multi-eval cascade throttle action (owner-scoped).
             {"cross-eval-epoch-action-throttled-total",
              make_int(static_cast<std::int64_t>(cross_eval_epoch_action_throttled_total_v_read()))},
-            {"schema-2744", make_int(2744)},
-            {"schema-cross-eval-epoch-action-throttled-total-compat", make_int(2744)},
-            {"issue-2744", make_int(2744)},
-            {"signature-cross-eval-epoch-action-throttled-total-compat", make_int(2744)},
+            {"schema-2744", make_int(::aura::scale::kLiteralGQ)},
+            {"schema-cross-eval-epoch-action-throttled-total-compat",
+             make_int(::aura::scale::kLiteralGQ)},
+            {"issue-2744", make_int(::aura::scale::kLiteralGQ)},
+            {"signature-cross-eval-epoch-action-throttled-total-compat",
+             make_int(::aura::scale::kLiteralGQ)},
             // Issue #2841: production multi-eval cascade defaults to
             // owner-scoped epoch (no peer force-stale). Additive
             // schema only; counters shared with #2744 / #2713.
             {"cross-eval-epoch-cascade-owner-scoped-default-wired", make_int(1)},
-            {"schema-2841", make_int(2841)},
-            {"schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat", make_int(2841)},
-            {"issue-2841", make_int(2841)},
+            {"schema-2841", make_int(::aura::scale::kLiteralHQ)},
+            {"schema-cross-eval-epoch-cascade-owner-scoped-default-wired-compat",
+             make_int(::aura::scale::kLiteralHQ)},
+            {"issue-2841", make_int(::aura::scale::kLiteralHQ)},
             {"signature-cross-eval-epoch-cascade-owner-scoped-default-wired-compat",
-             make_int(2841)},
+             make_int(::aura::scale::kLiteralHQ)},
             // Issue #2951: hard invalidate owner-scoped under production multi-eval.
             {"cross-eval-hard-owner-scoped-total",
              make_int(static_cast<std::int64_t>(cross_eval_hard_owner_scoped_total_v_read()))},
@@ -14022,18 +14161,22 @@ void AotReemitStats::emit_reemit_core_fields(Kv& kv, Heap& string_heap) const {
             {"cross-eval-hard-owner-scoped-armed",
              make_int(static_cast<std::int64_t>(aura_aot_cross_eval_hard_owner_scoped_armed()))},
             {"cross-eval-hard-owner-scoped-wired", make_int(1)},
-            {"schema-2951", make_int(2951)},
-            {"schema-cross-eval-hard-owner-scoped-wired-compat", make_int(2951)},
-            {"issue-2951", make_int(2951)},
-            {"signature-cross-eval-hard-owner-scoped-wired-compat", make_int(2951)},
+            {"schema-2951", make_int(::aura::scale::kLiteralIQ)},
+            {"schema-cross-eval-hard-owner-scoped-wired-compat",
+             make_int(::aura::scale::kLiteralIQ)},
+            {"issue-2951", make_int(::aura::scale::kLiteralIQ)},
+            {"signature-cross-eval-hard-owner-scoped-wired-compat",
+             make_int(::aura::scale::kLiteralIQ)},
             // Issue #3025: production multi-eval C-ABI reemit owner gate.
             {"reemit-owner-missing-reject-total",
              make_int(static_cast<std::int64_t>(reemit_owner_missing_reject_total_v_read()))},
             {"reemit-owner-missing-reject-wired", make_int(1)},
-            {"schema-3025", make_int(3025)},
-            {"schema-reemit-owner-missing-reject-wired-compat", make_int(3025)},
-            {"issue-3025", make_int(3025)},
-            {"signature-reemit-owner-missing-reject-wired-compat", make_int(3025)},
+            {"schema-3025", make_int(::aura::scale::kLiteralJQ)},
+            {"schema-reemit-owner-missing-reject-wired-compat",
+             make_int(::aura::scale::kLiteralJQ)},
+            {"issue-3025", make_int(::aura::scale::kLiteralJQ)},
+            {"signature-reemit-owner-missing-reject-wired-compat",
+             make_int(::aura::scale::kLiteralJQ)},
         });
 }
 
@@ -14048,8 +14191,8 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"live-closure-sync-remount-fail-total",
                  make_int(static_cast<std::int64_t>(sync_remount_fail))},
                 {"live-closure-sync-remount-wired", make_int(1)},
-                {"schema-2602", make_int(2602)}, {"schema-live-closure-sync-remount-wired-compat", make_int(2602)},
-                {"issue-2602", make_int(2602)}, {"signature-live-closure-sync-remount-wired-compat", make_int(2602)},
+                {"schema-2602", make_int(::aura::scale::kLiteralKQ)}, {"schema-live-closure-sync-remount-wired-compat", make_int(::aura::scale::kLiteralKQ)},
+                {"issue-2602", make_int(::aura::scale::kLiteralKQ)}, {"signature-live-closure-sync-remount-wired-compat", make_int(::aura::scale::kLiteralKQ)},
                 // Issue #2637: anon / residual sync remount walk on
                 // reemit (sid == 0 branch). Distinct from #2602 named
                 // sync counters — never double-counts because named / anon
@@ -14061,8 +14204,8 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"live-closure-sync-remount-anon-fail-total",
                  make_int(static_cast<std::int64_t>(sync_remount_anon_fail))},
                 {"live-closure-sync-remount-anon-wired", make_int(1)},
-                {"schema-2637", make_int(2637)}, {"schema-live-closure-sync-remount-anon-wired-compat", make_int(2637)},
-                {"issue-2637", make_int(2637)}, {"signature-live-closure-sync-remount-anon-wired-compat", make_int(2637)},
+                {"schema-2637", make_int(::aura::scale::kLiteralLQ)}, {"schema-live-closure-sync-remount-anon-wired-compat", make_int(::aura::scale::kLiteralLQ)},
+                {"issue-2637", make_int(::aura::scale::kLiteralLQ)}, {"signature-live-closure-sync-remount-anon-wired-compat", make_int(::aura::scale::kLiteralLQ)},
                 // Issue #2666: production-default ON for anon sync remount.
                 // Sentinel indicates production_defaults_active() falls
                 // back as enabled when env unset. Soft / sandbox / tests
@@ -14071,16 +14214,16 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"live-closure-sync-remount-anon-prod-default-wired",
                  aura::compiler::typed_audit::production_defaults_active() ? make_int(1)
                                                                            : make_int(0)},
-                {"schema-2666", make_int(2666)}, {"schema-live-closure-sync-remount-anon-prod-default-wired-compat", make_int(2666)},
-                {"issue-2666", make_int(2666)}, {"signature-live-closure-sync-remount-anon-prod-default-wired-compat", make_int(2666)},
+                {"schema-2666", make_int(::aura::scale::kLiteralMQ)}, {"schema-live-closure-sync-remount-anon-prod-default-wired-compat", make_int(::aura::scale::kLiteralMQ)},
+                {"issue-2666", make_int(::aura::scale::kLiteralMQ)}, {"signature-live-closure-sync-remount-anon-prod-default-wired-compat", make_int(::aura::scale::kLiteralMQ)},
                 // Issue #2691: captured-only anon sync remount (sid==0 && has
                 // env/linear). Distinct from full-walk anon ok/fail.
                 {"live-closure-sync-remount-anon-captured-ok-total",
                  make_int(static_cast<std::int64_t>(sync_remount_anon_cap_ok))},
                 {"live-closure-sync-remount-anon-captured-fail-total",
                  make_int(static_cast<std::int64_t>(sync_remount_anon_cap_fail))},
-                {"schema-2691", make_int(2691)}, {"schema-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(2691)},
-                {"issue-2691", make_int(2691)}, {"signature-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(2691)},
+                {"schema-2691", make_int(::aura::scale::kLiteralNQ)}, {"schema-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(::aura::scale::kLiteralNQ)},
+                {"issue-2691", make_int(::aura::scale::kLiteralNQ)}, {"signature-live-closure-sync-remount-anon-captured-fail-total-compat", make_int(::aura::scale::kLiteralNQ)},
                 {"closure-pending-recovery-drain-wired", make_int(1)},
                 // Issue #2850: bounded pure-anon sync remount (sid==0 &&
                 // !captures). pure_anon_ok / pure_anon_skip_budget.
@@ -14089,16 +14232,16 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"live-closure-sync-remount-pure-anon-skip-budget-total",
                  make_int(static_cast<std::int64_t>(sync_remount_pure_skip))},
                 {"live-closure-sync-remount-pure-anon-wired", make_int(1)},
-                {"schema-2850", make_int(2850)}, {"schema-live-closure-sync-remount-pure-anon-wired-compat", make_int(2850)},
-                {"issue-2850", make_int(2850)}, {"signature-live-closure-sync-remount-pure-anon-wired-compat", make_int(2850)},
+                {"schema-2850", make_int(::aura::scale::kLiteralOQ)}, {"schema-live-closure-sync-remount-pure-anon-wired-compat", make_int(::aura::scale::kLiteralOQ)},
+                {"issue-2850", make_int(::aura::scale::kLiteralOQ)}, {"signature-live-closure-sync-remount-pure-anon-wired-compat", make_int(::aura::scale::kLiteralOQ)},
                 // Issue #2893: adaptive pure-anon budget + pressure (additive).
                 {"live-closure-sync-remount-pure-anon-budget-current",
                  make_int(static_cast<std::int64_t>(aura_sync_remount_pure_anon_budget_current()))},
                 {"live-closure-sync-remount-pure-anon-pressure-bp",
                  make_int(static_cast<std::int64_t>(aura_pure_anon_pressure_bp()))},
                 {"live-closure-sync-remount-pure-anon-adaptive-wired", make_int(1)},
-                {"schema-2893", make_int(2893)}, {"schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(2893)},
-                {"issue-2893", make_int(2893)}, {"signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(2893)},
+                {"schema-2893", make_int(::aura::scale::kLiteralPQ)}, {"schema-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(::aura::scale::kLiteralPQ)},
+                {"issue-2893", make_int(::aura::scale::kLiteralPQ)}, {"signature-live-closure-sync-remount-pure-anon-adaptive-wired-compat", make_int(::aura::scale::kLiteralPQ)},
                 // Issue #2950: pure-anon pressure-driven bg remount queue.
                 {"pure-anon-bg-enqueue-total",
                  make_int(static_cast<std::int64_t>(pure_anon_bg_enq))},
@@ -14111,14 +14254,14 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"pure-anon-bg-pending",
                  make_int(static_cast<std::int64_t>(aura_pure_anon_bg_pending()))},
                 {"pure-anon-bg-remount-wired", make_int(1)},
-                {"schema-2950", make_int(2950)}, {"schema-pure-anon-bg-remount-wired-compat", make_int(2950)},
-                {"issue-2950", make_int(2950)}, {"signature-pure-anon-bg-remount-wired-compat", make_int(2950)},
+                {"schema-2950", make_int(::aura::scale::kLiteralQQ)}, {"schema-pure-anon-bg-remount-wired-compat", make_int(::aura::scale::kLiteralQQ)},
+                {"issue-2950", make_int(::aura::scale::kLiteralQQ)}, {"signature-pure-anon-bg-remount-wired-compat", make_int(::aura::scale::kLiteralQQ)},
                 // Issue #3024: production overflow MustDeopt (additive).
                 {"pure-anon-bg-overflow-must-deopt-total",
                  make_int(static_cast<std::int64_t>(pure_anon_bg_ovf_md))},
                 {"pure-anon-bg-overflow-must-deopt-wired", make_int(1)},
-                {"schema-3024", make_int(3024)}, {"schema-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(3024)},
-                {"issue-3024", make_int(3024)}, {"signature-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(3024)},
+                {"schema-3024", make_int(::aura::scale::kLiteralRQ)}, {"schema-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(::aura::scale::kLiteralRQ)},
+                {"issue-3024", make_int(::aura::scale::kLiteralRQ)}, {"signature-pure-anon-bg-overflow-must-deopt-wired-compat", make_int(::aura::scale::kLiteralRQ)},
                 // Issue #2928: residual round-robin remount outside reemit-success.
                 {"residual-remount-ok-total",
                  make_int(static_cast<std::int64_t>(residual_remount_ok))},
@@ -14129,16 +14272,16 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"residual-remount-budget",
                  make_int(static_cast<std::int64_t>(aura_residual_remount_budget_default()))},
                 {"residual-remount-wired", make_int(1)},
-                {"schema-2928", make_int(2928)}, {"schema-residual-remount-wired-compat", make_int(2928)},
-                {"issue-2928", make_int(2928)}, {"signature-residual-remount-wired-compat", make_int(2928)},
+                {"schema-2928", make_int(::aura::scale::kLiteralSQ)}, {"schema-residual-remount-wired-compat", make_int(::aura::scale::kLiteralSQ)},
+                {"issue-2928", make_int(::aura::scale::kLiteralSQ)}, {"signature-residual-remount-wired-compat", make_int(::aura::scale::kLiteralSQ)},
                 // Issue #2977: residual remount prefer force_jit / last_success.
                 {"residual-remount-prefer-force-jit-total",
                  make_int(static_cast<std::int64_t>(residual_remount_prefer_enter))},
                 {"residual-remount-prefer-hit-total",
                  make_int(static_cast<std::int64_t>(residual_remount_prefer_hit))},
                 {"residual-remount-prefer-wired", make_int(1)},
-                {"schema-2977", make_int(2977)}, {"schema-residual-remount-prefer-wired-compat", make_int(2977)},
-                {"issue-2977", make_int(2977)}, {"signature-residual-remount-prefer-wired-compat", make_int(2977)},
+                {"schema-2977", make_int(::aura::scale::kLiteralTQ)}, {"schema-residual-remount-prefer-wired-compat", make_int(::aura::scale::kLiteralTQ)},
+                {"issue-2977", make_int(::aura::scale::kLiteralTQ)}, {"signature-residual-remount-prefer-wired-compat", make_int(::aura::scale::kLiteralTQ)},
                 // Issue #2978: reemit-success sync covered-named remount.
                 {"reemit-success-sync-covered-remount-ok-total",
                  make_int(static_cast<std::int64_t>(reemit_sync_covered_ok))},
@@ -14147,15 +14290,15 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                 {"reemit-success-sync-covered-remount-cap-hit-total",
                  make_int(static_cast<std::int64_t>(reemit_sync_covered_cap))},
                 {"reemit-success-sync-covered-remount-wired", make_int(1)},
-                {"schema-2978", make_int(2978)}, {"schema-reemit-success-sync-covered-remount-wired-compat", make_int(2978)},
-                {"issue-2978", make_int(2978)}, {"signature-reemit-success-sync-covered-remount-wired-compat", make_int(2978)},
+                {"schema-2978", make_int(::aura::scale::kLiteralUQ)}, {"schema-reemit-success-sync-covered-remount-wired-compat", make_int(::aura::scale::kLiteralUQ)},
+                {"issue-2978", make_int(::aura::scale::kLiteralUQ)}, {"signature-reemit-success-sync-covered-remount-wired-compat", make_int(::aura::scale::kLiteralUQ)},
                 // Issue #2980: event-walk + residual remount merged heal.
                 {"epoch-residual-merged-heal-total",
                  make_int(
                      static_cast<std::int64_t>(aura_epoch_residual_merged_heal_total_v_read()))},
                 {"epoch-residual-merged-heal-wired", make_int(1)},
-                {"schema-2980", make_int(2980)}, {"schema-epoch-residual-merged-heal-wired-compat", make_int(2980)},
-                {"issue-2980", make_int(2980)}, {"signature-epoch-residual-merged-heal-wired-compat", make_int(2980)},
+                {"schema-2980", make_int(::aura::scale::kLiteralKP)}, {"schema-epoch-residual-merged-heal-wired-compat", make_int(::aura::scale::kLiteralKP)},
+                {"issue-2980", make_int(::aura::scale::kLiteralKP)}, {"signature-epoch-residual-merged-heal-wired-compat", make_int(::aura::scale::kLiteralKP)},
                 // Issue #2638: residual sid=0 growth hard cap + fail-closed
                 // drop/MustDeopt under sustained reemit. env
                 // AURA_RESIDUAL_SID0_CAP (default 256 under production;
@@ -14168,24 +14311,24 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                  make_int(static_cast<std::int64_t>(
                      aura_residual_sid0_cap_default()))}, // weak default = unlimited
                 {"live-closure-residual-cap-wired", make_int(1)},
-                {"schema-2638", make_int(2638)}, {"schema-live-closure-residual-cap-wired-compat", make_int(2638)},
-                {"issue-2638", make_int(2638)}, {"signature-live-closure-residual-cap-wired-compat", make_int(2638)},
+                {"schema-2638", make_int(::aura::scale::kLiteralVQ)}, {"schema-live-closure-residual-cap-wired-compat", make_int(::aura::scale::kLiteralVQ)},
+                {"issue-2638", make_int(::aura::scale::kLiteralVQ)}, {"signature-live-closure-residual-cap-wired-compat", make_int(::aura::scale::kLiteralVQ)},
                 // #2233 post-reemit live-closure stamp (query_tail lost
                 // these when this impl overwrote the registration).
                 {"live-closure-epoch-restamp-total",
                  make_int(static_cast<std::int64_t>(epoch_restamp))},
                 {"live-closure-must-deopt-kept-total",
                  make_int(static_cast<std::int64_t>(must_deopt_kept))},
-                {"schema-2233", make_int(2233)}, {"schema-live-closure-must-deopt-kept-total-compat", make_int(2233)},
-                {"issue-2233", make_int(2233)}, {"signature-live-closure-must-deopt-kept-total-compat", make_int(2233)},
+                {"schema-2233", make_int(::aura::scale::kLiteralWQ)}, {"schema-live-closure-must-deopt-kept-total-compat", make_int(::aura::scale::kLiteralWQ)},
+                {"issue-2233", make_int(::aura::scale::kLiteralWQ)}, {"signature-live-closure-must-deopt-kept-total-compat", make_int(::aura::scale::kLiteralWQ)},
                 {"post-reemit-stamp-wired", make_int(1)},
                 // #2234 capture remount.
                 {"closure-capture-remount-ok-total",
                  make_int(static_cast<std::int64_t>(capture_remount_ok))},
                 {"closure-capture-remount-fail-total",
                  make_int(static_cast<std::int64_t>(capture_remount_fail))},
-                {"schema-2234", make_int(2234)}, {"schema-closure-capture-remount-fail-total-compat", make_int(2234)},
-                {"issue-2234", make_int(2234)}, {"signature-closure-capture-remount-fail-total-compat", make_int(2234)},
+                {"schema-2234", make_int(::aura::scale::kLiteralXQ)}, {"schema-closure-capture-remount-fail-total-compat", make_int(::aura::scale::kLiteralXQ)},
+                {"issue-2234", make_int(::aura::scale::kLiteralXQ)}, {"signature-closure-capture-remount-fail-total-compat", make_int(::aura::scale::kLiteralXQ)},
                 {"capture-remount-wired", make_int(1)},
                 {"closure-capture-env-gen-mismatch-total",
                  make_int(ev.compiler_metrics()
@@ -14195,8 +14338,8 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                                             std::memory_order_relaxed))
                               : 0)},
                 {"closure-capture-env-gen-wired", make_int(1)},
-                {"schema-2272", make_int(2272)}, {"schema-closure-capture-env-gen-wired-compat", make_int(2272)},
-                {"issue-2272", make_int(2272)}, {"signature-closure-capture-env-gen-wired-compat", make_int(2272)},
+                {"schema-2272", make_int(::aura::scale::kLiteralYQ)}, {"schema-closure-capture-env-gen-wired-compat", make_int(::aura::scale::kLiteralYQ)},
+                {"issue-2272", make_int(::aura::scale::kLiteralYQ)}, {"signature-closure-capture-env-gen-wired-compat", make_int(::aura::scale::kLiteralYQ)},
                 {"closure-capture-cell-remap-ok-total",
                  make_int(ev.compiler_metrics()
                               ? static_cast<std::int64_t>(
@@ -14211,8 +14354,8 @@ void AotReemitStats::emit_remount_walk_fields(Kv& kv, Heap& string_heap) const {
                                         ->closure_capture_cell_remap_fail_total.load(
                                             std::memory_order_relaxed))
                               : 0)},
-                {"schema-2297", make_int(2297)}, {"schema-closure-capture-cell-remap-fail-total-compat", make_int(2297)},
-                {"issue-2297", make_int(2297)}, {"signature-closure-capture-cell-remap-fail-total-compat", make_int(2297)},
+                {"schema-2297", make_int(::aura::scale::kLiteralZQ)}, {"schema-closure-capture-cell-remap-fail-total-compat", make_int(::aura::scale::kLiteralZQ)},
+                {"issue-2297", make_int(::aura::scale::kLiteralZQ)}, {"signature-closure-capture-cell-remap-fail-total-compat", make_int(::aura::scale::kLiteralZQ)},
                 {"capture-cell-remap-wired", make_int(1)},
                 // Issue #4065: last reemit face at the end of the hash.
                 // Soft/Off publishes 0 / empty and does not read boundary TLS.
@@ -14333,7 +14476,6 @@ void ObservabilityPrims::register_eval_p91(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 92 (orig lines 10618-10682)
 void ObservabilityPrims::register_eval_p92(PrimRegistrar add, Evaluator& ev) {
-
     // (query:ci-reproducibility-stats) — Issue #675: build/CI
     // reproducibility + sanitizer gate observability. Returns a
     // 5-field hash:
@@ -14368,7 +14510,6 @@ void ObservabilityPrims::register_eval_p92(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 93 (orig lines 10683-10762)
 void ObservabilityPrims::register_eval_p93(PrimRegistrar add, Evaluator& ev) {
-
     // (query:shape-folding-stats) — Issue #462 / #1661: observability
     // for ShapeAwareFoldingPass collaborative with EscapeAnalysis +
     // LinearOwnership + GuardShape + ConstantFolding.
@@ -14398,8 +14539,8 @@ void ObservabilityPrims::register_eval_p93(PrimRegistrar add, Evaluator& ev) {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // Capacity power-of-two; #1661 adds AC aliases + wire flags.
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(25), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kTwentyFive), kv);
             };
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"shape-fold-count", make_int(static_cast<std::int64_t>(fold))},
@@ -14420,8 +14561,8 @@ void ObservabilityPrims::register_eval_p93(PrimRegistrar add, Evaluator& ev) {
                 {"narrow-evidence-cast-fold-wired", make_int(1)},
                 {"mutation-relower-collab-wired", make_int(1)},
                 {"shape-linear-collaborative-mandate-active", make_int(1)},
-                {"issue", make_int(1661)},
-                {"schema", make_int(1661)}, // lineage 462
+                {"issue", make_int(::aura::scale::kLiteralAR)},
+                {"schema", make_int(::aura::scale::kLiteralAR)}, // lineage 462
             };
             return build_hash(kv);
         });
@@ -14429,7 +14570,6 @@ void ObservabilityPrims::register_eval_p93(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #5031: (query:soa-adoption-stats) registration phase.
 void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto& alloc_lock) {
-
     // (query:soa-adoption-stats) — Issue #463: SoA Phase 2
     // adoption observability. Returns a 3-field hash:
     //   - soa-functions-visited: lifetime # of SoA
@@ -14460,7 +14600,7 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // #1629: more dual-emit AC keys — need headroom over create(8).
-                std::size_t ncap = 16;
+                std::size_t ncap = ::aura::scale::kBits16;
                 while (ncap < kv.size() * 2 + 8)
                     ncap *= 2;
                 auto* ht = FlatHashTable::create(ncap);
@@ -14607,30 +14747,33 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
                 {"dce-soa-run-wired", make_int(1)},
                 {"typeprop-soa-run-wired", make_int(1)},
                 {"constfold-soa-run-wired", make_int(1)},
-                {"schema-1920", make_int(1920)},
-                {"schema-constfold-soa-run-wired-compat", make_int(1920)},
-                {"issue-1920", make_int(1920)},
-                {"signature-constfold-soa-run-wired-compat", make_int(1920)},
+                {"schema-1920", make_int(::aura::scale::kLiteralBR)},
+                {"schema-constfold-soa-run-wired-compat", make_int(::aura::scale::kLiteralBR)},
+                {"issue-1920", make_int(::aura::scale::kLiteralBR)},
+                {"signature-constfold-soa-run-wired-compat", make_int(::aura::scale::kLiteralBR)},
                 // Issue #2820: last-block seal after alloc_block dual-emit.
                 {"lowering-alloc-block-unsealed-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::g_lowering_alloc_block_unsealed_total_atomic().load(
                          std::memory_order_relaxed)))},
                 {"alloc-block-seal-last-wired", make_int(1)},
-                {"schema-2820", make_int(2820)},
-                {"schema-alloc-block-seal-last-wired-compat", make_int(2820)},
-                {"issue-2820", make_int(2820)},
-                {"signature-alloc-block-seal-last-wired-compat", make_int(2820)},
+                {"schema-2820", make_int(::aura::scale::kLiteralCR)},
+                {"schema-alloc-block-seal-last-wired-compat", make_int(::aura::scale::kLiteralCR)},
+                {"issue-2820", make_int(::aura::scale::kLiteralCR)},
+                {"signature-alloc-block-seal-last-wired-compat",
+                 make_int(::aura::scale::kLiteralCR)},
                 // Issue #2821: enable_soa_dual_emit skip-reset when already on.
                 {"enable-soa-dual-emit-skip-reset-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::g_enable_soa_dual_emit_skip_reset_total_atomic().load(
                          std::memory_order_relaxed)))},
                 {"enable-soa-dual-emit-skip-reset-wired", make_int(1)},
-                {"schema-2821", make_int(2821)},
-                {"schema-enable-soa-dual-emit-skip-reset-wired-compat", make_int(2821)},
-                {"issue-2821", make_int(2821)},
-                {"signature-enable-soa-dual-emit-skip-reset-wired-compat", make_int(2821)},
+                {"schema-2821", make_int(::aura::scale::kLiteralDR)},
+                {"schema-enable-soa-dual-emit-skip-reset-wired-compat",
+                 make_int(::aura::scale::kLiteralDR)},
+                {"issue-2821", make_int(::aura::scale::kLiteralDR)},
+                {"signature-enable-soa-dual-emit-skip-reset-wired-compat",
+                 make_int(::aura::scale::kLiteralDR)},
                 // Issue #2825: dual-emit per-instruction source_marker.
                 {"lowering-soa-source-marker-stamped-total",
                  make_int(static_cast<std::int64_t>(
@@ -14641,10 +14784,10 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
                      aura::compiler::g_lowering_soa_source_marker_mismatch_total_atomic().load(
                          std::memory_order_relaxed)))},
                 {"soa-source-marker-wired", make_int(1)},
-                {"schema-2825", make_int(2825)},
-                {"schema-soa-source-marker-wired-compat", make_int(2825)},
-                {"issue-2825", make_int(2825)},
-                {"signature-soa-source-marker-wired-compat", make_int(2825)},
+                {"schema-2825", make_int(::aura::scale::kLiteralER)},
+                {"schema-soa-source-marker-wired-compat", make_int(::aura::scale::kLiteralER)},
+                {"issue-2825", make_int(::aura::scale::kLiteralER)},
+                {"signature-soa-source-marker-wired-compat", make_int(::aura::scale::kLiteralER)},
                 // Issue #2520: residual AoS bridge banned on production SoA-only.
                 // residual_aos_bridge_total is a TEST-ONLY metric (target 0).
                 {"residual-aos-bridge-total",
@@ -14655,23 +14798,27 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
                  make_int(aura::compiler::kResidualAosBridgeTestOnly)},
                 {"aos-bridge-allowed", make_int(aura::compiler::aos_bridge_allowed() ? 1 : 0)},
                 {"aos-bridge-production-banned", make_int(1)},
-                {"schema-2520", make_int(2520)},
-                {"schema-aos-bridge-production-banned-compat", make_int(2520)},
-                {"issue-2520", make_int(2520)},
-                {"signature-aos-bridge-production-banned-compat", make_int(2520)},
+                {"schema-2520", make_int(::aura::scale::kLiteralFR)},
+                {"schema-aos-bridge-production-banned-compat", make_int(::aura::scale::kLiteralFR)},
+                {"issue-2520", make_int(::aura::scale::kLiteralFR)},
+                {"signature-aos-bridge-production-banned-compat",
+                 make_int(::aura::scale::kLiteralFR)},
                 // Issue #2618: continuous production smoke residual==0 proof.
-                {"schema-2618", make_int(2618)},
-                {"schema-aos-bridge-production-banned-compat-a", make_int(2618)},
-                {"issue-2618", make_int(2618)},
-                {"signature-aos-bridge-production-banned-compat-a", make_int(2618)},
+                {"schema-2618", make_int(::aura::scale::kLiteralGR)},
+                {"schema-aos-bridge-production-banned-compat-a",
+                 make_int(::aura::scale::kLiteralGR)},
+                {"issue-2618", make_int(::aura::scale::kLiteralGR)},
+                {"signature-aos-bridge-production-banned-compat-a",
+                 make_int(::aura::scale::kLiteralGR)},
                 {"soa-residual-production-smoke-wired",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::soa_residual_production_smoke_wired()))},
                 {"soa-only-path-total", make_int(static_cast<std::int64_t>(
                                             aura::compiler::g_soa_only_path_total_atomic().load(
                                                 std::memory_order_relaxed)))},
-                {"issue", make_int(1629)},
-                {"schema", make_int(1629)}, // lineage 1619|1517|1377 → 1629 + #1920
+                {"issue", make_int(::aura::scale::kLiteralHR)},
+                {"schema",
+                 make_int(::aura::scale::kLiteralHR)}, // lineage 1619|1517|1377 → 1629 + #1920
             };
             return build_hash(kv);
         });
@@ -14679,7 +14826,6 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
 
 // Issue #5031: (query:soa-view-enforcement-stats) registration phase.
 void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_heap) {
-
     // Issue #1517 / #1619: dedicated enforcement surface for Agents.
     ObservabilityPrims::register_stats_impl(
         "query:soa-view-enforcement-stats", [&ev, &string_heap](const auto&) -> EvalValue {
@@ -14687,8 +14833,8 @@ void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_he
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // #1619/#1918: ~25 keys — need headroom (create(32) can drop).
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(56), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kFiftySix), kv);
             };
             // Refresh from live atomics.
             const auto enforce =
@@ -14740,22 +14886,26 @@ void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_he
                 {"pipeline-pack-check", make_int(1)},
                 // Issue #1918: EDSL hot-path SoA column access + HotPassDodCompliant
                 {"edsl-column-access-bp", make_int(static_cast<std::int64_t>(edsl_bp))},
-                {"edsl-column-access-pct", make_int(static_cast<std::int64_t>(edsl_bp / 100))},
-                {"edsl-column-access-target-bp", make_int(9000)},
+                {"edsl-column-access-pct",
+                 make_int(static_cast<std::int64_t>(edsl_bp / ::aura::scale::kHundred))},
+                {"edsl-column-access-target-bp", make_int(::aura::scale::kLiteralIR)},
                 {"edsl-matcher-soa-hits", make_int(static_cast<std::int64_t>(matcher))},
                 {"edsl-children-soa-hits", make_int(static_cast<std::int64_t>(children))},
                 {"edsl-mutate-soa-hits", make_int(static_cast<std::int64_t>(mutate))},
                 {"edsl-apply-soa-hits", make_int(static_cast<std::int64_t>(apply))},
                 {"hot-pass-dod-compliant-wired", make_int(1)},
-                {"schema-1918", make_int(1918)},
-                {"schema-hot-pass-dod-compliant-wired-compat", make_int(1918)},
-                {"issue-1918", make_int(1918)},
-                {"signature-hot-pass-dod-compliant-wired-compat", make_int(1918)},
+                {"schema-1918", make_int(::aura::scale::kLiteralJR)},
+                {"schema-hot-pass-dod-compliant-wired-compat", make_int(::aura::scale::kLiteralJR)},
+                {"issue-1918", make_int(::aura::scale::kLiteralJR)},
+                {"signature-hot-pass-dod-compliant-wired-compat",
+                 make_int(::aura::scale::kLiteralJR)},
                 // Issue #2060: dirty-only / SoA-columnar entry path
-                {"schema-2060", make_int(2060)},
-                {"schema-hot-pass-dod-compliant-wired-compat-a", make_int(2060)},
-                {"issue-2060", make_int(2060)},
-                {"signature-hot-pass-dod-compliant-wired-compat-a", make_int(2060)},
+                {"schema-2060", make_int(::aura::scale::kLiteralKR)},
+                {"schema-hot-pass-dod-compliant-wired-compat-a",
+                 make_int(::aura::scale::kLiteralKR)},
+                {"issue-2060", make_int(::aura::scale::kLiteralKR)},
+                {"signature-hot-pass-dod-compliant-wired-compat-a",
+                 make_int(::aura::scale::kLiteralKR)},
                 {"hot-pass-dirty-soa-wired",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::hot_pass_dirty_soa_wired.load(std::memory_order_relaxed)))},
@@ -14781,10 +14931,12 @@ void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_he
                          std::memory_order_relaxed)))},
                 {"dirty-soa-entry-contract-wired", make_int(1)},
                 // Issue #2258: HotPass mandatory + pure Wrap metrics
-                {"schema-2258", make_int(2258)},
-                {"schema-dirty-soa-entry-contract-wired-compat", make_int(2258)},
-                {"issue-2258", make_int(2258)},
-                {"signature-dirty-soa-entry-contract-wired-compat", make_int(2258)},
+                {"schema-2258", make_int(::aura::scale::kLiteralLR)},
+                {"schema-dirty-soa-entry-contract-wired-compat",
+                 make_int(::aura::scale::kLiteralLR)},
+                {"issue-2258", make_int(::aura::scale::kLiteralLR)},
+                {"signature-dirty-soa-entry-contract-wired-compat",
+                 make_int(::aura::scale::kLiteralLR)},
                 {"hot-pass-dod-mandatory-wired",
                  make_int(static_cast<std::int64_t>(aura::compiler::hot_pass_dod_mandatory_wired
                                                         .load(std::memory_order_relaxed)))},
@@ -14799,10 +14951,12 @@ void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_he
                      aura::compiler::pass_pipeline_concept_rejection_total.load(
                          std::memory_order_relaxed)))},
                 // Issue #2434: hard HotPass for all stages + production pack inventory
-                {"schema-2434", make_int(2434)},
-                {"schema-pass-pipeline-concept-rejection-total-compat", make_int(2434)},
-                {"issue-2434", make_int(2434)},
-                {"signature-pass-pipeline-concept-rejection-total-compat", make_int(2434)},
+                {"schema-2434", make_int(::aura::scale::kLiteralMR)},
+                {"schema-pass-pipeline-concept-rejection-total-compat",
+                 make_int(::aura::scale::kLiteralMR)},
+                {"issue-2434", make_int(::aura::scale::kLiteralMR)},
+                {"signature-pass-pipeline-concept-rejection-total-compat",
+                 make_int(::aura::scale::kLiteralMR)},
                 {"pass-pipeline-hard-dod-wired",
                  make_int(static_cast<std::int64_t>(aura::compiler::pass_pipeline_hard_dod_wired
                                                         .load(std::memory_order_relaxed)))},
@@ -14811,27 +14965,31 @@ void register_eval_p94_soa_view_enforcement_stats(Evaluator& ev, auto& string_he
                      aura::compiler::pass_pipeline_production_pack_inventory_wired.load(
                          std::memory_order_relaxed)))},
                 // Issue #3042: PureWrap dirty predicates — no std::function
-                {"schema-3042", make_int(3042)},
-                {"schema-pass-pipeline-production-pack-inventory-wired-compat", make_int(3042)},
-                {"issue-3042", make_int(3042)},
-                {"signature-pass-pipeline-production-pack-inventory-wired-compat", make_int(3042)},
+                {"schema-3042", make_int(::aura::scale::kLiteralNR)},
+                {"schema-pass-pipeline-production-pack-inventory-wired-compat",
+                 make_int(::aura::scale::kLiteralNR)},
+                {"issue-3042", make_int(::aura::scale::kLiteralNR)},
+                {"signature-pass-pipeline-production-pack-inventory-wired-compat",
+                 make_int(::aura::scale::kLiteralNR)},
                 {"pure-wrap-no-std-function-dirty-wired",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::pure_wrap_no_std_function_dirty_wired.load(
                          std::memory_order_relaxed)))},
                 // Issue #3315: production DirtySoAEntry / columnar mask (no pred setter)
-                {"schema-3315", make_int(3315)},
-                {"schema-pure-wrap-no-std-function-dirty-wired-compat", make_int(3315)},
-                {"issue-3315", make_int(3315)},
-                {"signature-pure-wrap-no-std-function-dirty-wired-compat", make_int(3315)},
+                {"schema-3315", make_int(::aura::scale::kLiteralOR)},
+                {"schema-pure-wrap-no-std-function-dirty-wired-compat",
+                 make_int(::aura::scale::kLiteralOR)},
+                {"issue-3315", make_int(::aura::scale::kLiteralOR)},
+                {"signature-pure-wrap-no-std-function-dirty-wired-compat",
+                 make_int(::aura::scale::kLiteralOR)},
                 {"production-dirty-soa-entry-no-pred-wired",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::production_dirty_soa_entry_no_pred_wired.load(
                          std::memory_order_relaxed)))},
-                {"issue", make_int(1619)},
+                {"issue", make_int(::aura::scale::kLiteralPR)},
                 {"schema",
-                 make_int(
-                     1619)}, // lineage 1517 → 1619 + #1918 + #2060 + #2258 + #2434 + #3042 + #3315
+                 make_int(::aura::scale::kLiteralPR)}, // lineage 1517 → 1619 + #1918 + #2060 +
+                                                       // #2258 + #2434 + #3042 + #3315
             };
             return build_hash(kv);
         });
@@ -14849,7 +15007,6 @@ void ObservabilityPrims::register_eval_p94(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 95 (orig lines 10836-10921)
 void ObservabilityPrims::register_eval_p95(PrimRegistrar add, Evaluator& ev) {
-
     // (query:arena-auto-stats) — Issue #464: Arena
     // auto-compaction lifecycle observability. Returns a
     // 4-field hash:
@@ -14947,7 +15104,6 @@ using types::make_void;
 
 // Issue #909 part 96 (orig lines 10922-10994)
 void ObservabilityPrims::register_eval_p96(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #685: (query:arena-auto-compact-stats) — alloc-path
     // auto-compact policy + Shape/dirty synergy metrics.
     ObservabilityPrims::register_stats_impl(
@@ -14991,15 +15147,14 @@ void ObservabilityPrims::register_eval_p96(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 97 (orig lines 10995-11090)
 void ObservabilityPrims::register_eval_p97(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #569: Task4-review closing hash for tiered SmallObjectPool +
     // dtor tracking + auto-compaction + live defrag + fiber safepoint coordination.
     ObservabilityPrims::register_stats_impl(
         "query:arena-auto-compact-defrag-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(24), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kTwentyFour), kv);
             };
             const auto& group = ev.arena_group();
             const auto stats = group.total_stats();
@@ -15031,7 +15186,7 @@ void ObservabilityPrims::register_eval_p97(PrimRegistrar add, Evaluator& ev) {
                                         defrag_attempted + safepoint_coord + mutation_volume +
                                         threshold_config;
             std::int64_t recommendation = 0;
-            if (frag_pct > 30 && auto_compact_count == 0)
+            if (frag_pct > ::aura::scale::kThirty && auto_compact_count == 0)
                 recommendation = 3;
             else if (paused > yield_checks && paused > 0)
                 recommendation = 2;
@@ -15052,7 +15207,7 @@ void ObservabilityPrims::register_eval_p97(PrimRegistrar add, Evaluator& ev) {
                 {"threshold-config-count", make_int(static_cast<std::int64_t>(threshold_config))},
                 {"compaction-yield-checks", make_int(static_cast<std::int64_t>(yield_checks))},
                 {"paused-by-boundary", make_int(static_cast<std::int64_t>(paused))},
-                {"task4-review-schema", make_int(569)},
+                {"task4-review-schema", make_int(::aura::scale::kLiteralQR)},
                 {"arena-auto-compact-defrag-total", make_int(static_cast<std::int64_t>(total))},
                 {"arena-auto-compact-defrag-recommendation", make_int(recommendation)},
             };
@@ -15062,7 +15217,6 @@ void ObservabilityPrims::register_eval_p97(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 98 (orig lines 11091-11181)
 void ObservabilityPrims::register_eval_p98(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #604: (query:arena-fragmentation-snapshot) — a *live*
     // snapshot of the auto-compaction / defrag / fiber-yield
     // subsystem. Unlike (query:arena-auto-compact-stats) which
@@ -15124,7 +15278,6 @@ void ObservabilityPrims::register_eval_p98(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 99 (orig lines 11182-11288)
 void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #614 + #584: (query:primitives-hotpath-stats) — pair-allocation +
     // cdr-traversal cost under AI Agent high-freq list/math workloads.
     // Hash fields (#614 foundation + #584 AI-agent stress synthesis):
@@ -15176,8 +15329,8 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
             lim_v = std::max(lim_v, ev.prim_heap_quota(PrimHeapDim::Vectors));
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(25), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kTwentyFive), kv);
             };
             std::int64_t recommend = kPrimHeapRecommendOk;
             if (lock_samples > 0 && (lock_hold_ns / lock_samples) > kPrimHeapLockHoldWarnNs)
@@ -15234,8 +15387,8 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
                 ::aura::compiler::basis_points(success, attempts); // basis points
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(17), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kSeventeen), kv);
             };
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"attempts-total", make_int(static_cast<std::int64_t>(attempts))},
@@ -15246,7 +15399,7 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
                 {"hold-cleared-total", make_int(static_cast<std::int64_t>(hold_cleared))},
                 {"checkpoint-total", make_int(static_cast<std::int64_t>(ckpt))},
                 {"strict-hold", make_int(ev.strict_mutate_hold() ? 1 : 0)},
-                {"schema", make_int(2917)},
+                {"schema", make_int(::aura::scale::kLiteralRR)},
             };
             return build_hash(kv);
         });
@@ -15270,28 +15423,29 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t queries = ev.get_total_query_calls();
             const std::uint64_t call_denom = call_total + mutations + queries + 1;
             const std::int64_t call_rate =
-                static_cast<std::int64_t>((call_total * 100) / call_denom);
+                static_cast<std::int64_t>((call_total * ::aura::scale::kHundred) / call_denom);
             const std::int64_t alloc_per_call =
                 static_cast<std::int64_t>(pair_total / (call_total + 1));
             const std::int64_t regex_time_us =
                 static_cast<std::int64_t>((tra_total * 10) / (call_total + 1));
             const std::int64_t stability_penalty = static_cast<std::int64_t>(
-                alloc_per_call * 3 + (depth_max > 32 ? depth_max / 8 : 0));
-            const std::int64_t stability_score =
-                stability_penalty >= 100 ? 0 : 100 - stability_penalty;
+                alloc_per_call * 3 + (depth_max > ::aura::scale::kBits32 ? depth_max / 8 : 0));
+            const std::int64_t stability_score = stability_penalty >= ::aura::scale::kHundred
+                                                     ? 0
+                                                     : ::aura::scale::kHundred - stability_penalty;
             const std::uint64_t total = call_total + pair_total + tra_total + depth_max +
                                         fastpath_hits + static_cast<std::uint64_t>(call_rate);
             std::int64_t recommendation = 0;
-            if (stability_score < 50)
+            if (stability_score < ::aura::scale::kFifty)
                 recommendation = 3;
-            else if (alloc_per_call > 10 || depth_max > 64)
+            else if (alloc_per_call > 10 || depth_max > ::aura::scale::kBits64)
                 recommendation = 2;
             else if (call_total > 0 || fastpath_hits > 0)
                 recommendation = 1;
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(19), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kLiteralSR), kv);
             };
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"primitive-call-total", make_int(static_cast<std::int64_t>(call_total))},
@@ -15302,7 +15456,7 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
                 {"alloc-per-call", make_int(alloc_per_call)},
                 {"regex-time-us", make_int(regex_time_us)},
                 {"stability-score", make_int(stability_score)},
-                {"hotpath-schema", make_int(584)},
+                {"hotpath-schema", make_int(::aura::scale::kLiteralTR)},
                 {"primitives-hotpath-total", make_int(static_cast<std::int64_t>(total))},
                 {"primitives-hotpath-recommendation", make_int(recommendation)},
             };
@@ -15312,7 +15466,6 @@ void ObservabilityPrims::register_eval_p99(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 100 (orig lines 11289-11366)
 void ObservabilityPrims::register_eval_p100(PrimRegistrar add, Evaluator& ev) {
-
     // (query:cxx26-hotpath-invariants) — Issue #465: C++26
     // hot-path Contracts + consteval invariants observability.
     // Returns a 5-field hash reporting the compile-time
@@ -15361,7 +15514,6 @@ void ObservabilityPrims::register_eval_p100(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 101 (orig lines 11367-11442)
 void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
-
     // (atomic-batch:stats) — Issue #192: observability for
     // mutate:atomic-batch. Hash with batch-count, ops-total,
     // rollback-count, ops-per-batch (avg).
@@ -15369,8 +15521,8 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
         auto build_hash = [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
             // Issue #394 / #258 / #1878: capacity 64 (was 32). #1502 +
             // #1900 + #1878 multi-tenant atomicity keys need headroom.
-            return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                            query_hash_capacity_for(32), kv);
+            return primitives_detail::stats_hash_from_pairs(
+                ev, ev.string_heap_, query_hash_capacity_for(::aura::scale::kBits32), kv);
         };
         std::size_t avg = ev.atomic_batch_domain_.count > 0
                               ? ev.atomic_batch_domain_.ops_total / ev.atomic_batch_domain_.count
@@ -15405,7 +15557,7 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
             {"parent-topology-restore",
              make_int(static_cast<std::int64_t>(
                  ev.workspace_flat_ ? ev.workspace_flat_->parent_topology_restore_count() : 0))},
-            {"schema", make_int(1502)},
+            {"schema", make_int(::aura::scale::kLiteralUR)},
             // Issue #2959: dual topology restore seal + inconsistency canary.
             {"topology-dual-restore-total",
              make_int(static_cast<std::int64_t>(
@@ -15416,10 +15568,10 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
                      ? ev.workspace_flat_->topology_dual_restore_inconsistency_total()
                      : 0))},
             {"topology-dual-restore-wired", make_int(1)},
-            {"schema-2959", make_int(2959)},
-            {"schema-topology-dual-restore-wired-compat", make_int(2959)},
-            {"issue-2959", make_int(2959)},
-            {"signature-topology-dual-restore-wired-compat", make_int(2959)},
+            {"schema-2959", make_int(::aura::scale::kLiteralVR)},
+            {"schema-topology-dual-restore-wired-compat", make_int(::aura::scale::kLiteralVR)},
+            {"issue-2959", make_int(::aura::scale::kLiteralVR)},
+            {"signature-topology-dual-restore-wired-compat", make_int(::aura::scale::kLiteralVR)},
             // Issue #1900 AC3: dispatch-coverage + interleaving-prevention
             // telemetry. unsupported-op-total bumps when a future mutate
             // primitive lands before its lockless helper ships (the 14-op
@@ -15431,8 +15583,8 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
              make_int(static_cast<std::int64_t>(ev.atomic_batch_unsupported_op_total()))},
             {"interleaved-prevented",
              make_int(static_cast<std::int64_t>(ev.atomic_batch_interleaved_prevented_total()))},
-            {"schema-1900", make_int(1900)},
-            {"schema-interleaved-prevented-compat", make_int(1900)},
+            {"schema-1900", make_int(::aura::scale::kLiteralWR)},
+            {"schema-interleaved-prevented-compat", make_int(::aura::scale::kLiteralWR)},
             // Issue #1878: strong atomicity mode (1) is default; weak
             // metric is exposed for Agent dashboards (stays 0 unless a
             // future opt-in weak path lands). Tenant isolation denials
@@ -15444,8 +15596,8 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
              make_int(static_cast<std::int64_t>(ev.atomic_batch_strong_atomicity_commits_total()))},
             {"tenant-isolation-denials",
              make_int(static_cast<std::int64_t>(ev.atomic_batch_tenant_isolation_denials_total()))},
-            {"schema-1878", make_int(1878)},
-            {"schema-tenant-isolation-denials-compat", make_int(1878)},
+            {"schema-1878", make_int(::aura::scale::kLiteralXR)},
+            {"schema-tenant-isolation-denials-compat", make_int(::aura::scale::kLiteralXR)},
         };
         return build_hash(kv);
     });
@@ -15453,7 +15605,6 @@ void ObservabilityPrims::register_eval_p101(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #909 part 102 (orig lines 11443-11523)
 void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
-
     // (closure:stats) — Issue #252: observability for
     // apply_closure dual-path. Hash with the 5 counters
     // (calls-total, ffi-calls, tw-calls, bridge-calls,
@@ -15489,7 +15640,8 @@ void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
         }
         std::uint64_t bridge = bridge_c;
         // bridge-fraction * 100 (integer percent). 0 if no calls.
-        std::int64_t bridge_pct = calls > 0 ? static_cast<std::int64_t>((bridge * 100) / calls) : 0;
+        std::int64_t bridge_pct =
+            calls > 0 ? static_cast<std::int64_t>((bridge * ::aura::scale::kHundred) / calls) : 0;
         std::vector<std::pair<std::string, EvalValue>> kv = {
             {"calls-total", make_int(static_cast<std::int64_t>(calls))},
             {"ffi-calls", make_int(static_cast<std::int64_t>(ffi_c))},
@@ -15509,7 +15661,6 @@ void ObservabilityPrims::register_eval_p102(PrimRegistrar add, Evaluator& ev) {
 
 // Issue #5031: (query:closure-stats) registration phase.
 void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
-
     // (query:closure-stats) — Issue #428: unified closure
     // observability surface in the query: family. Returns
     // a hash with 9 fields covering both the dispatch
@@ -15552,8 +15703,8 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
             // and easy to evolve independently.
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(22), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kTwentyTwo), kv);
             };
             std::uint64_t calls = 0, ffi_c = 0, tw_c = 0, ir_c = 0;
             std::uint64_t bridge_c = 0, stale_c = 0;
@@ -15573,14 +15724,16 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
                     m->closure_stale_refresh_count_.load(std::memory_order_relaxed);
             }
             std::int64_t bridge_pct =
-                calls > 0 ? static_cast<std::int64_t>((bridge_c * 100) / calls) : 0;
+                calls > 0 ? static_cast<std::int64_t>((bridge_c * ::aura::scale::kHundred) / calls)
+                          : 0;
             // Drift = stale-refreshes / (hits + drifts) * 100.
             // 0 if no checks yet (avoids divide-by-zero in the
             // dashboard, which would otherwise show NaN).
             std::uint64_t total_epoch_checks = bridge_epoch_hits + bridge_epoch_drifts;
             std::int64_t drift_pct =
                 total_epoch_checks > 0
-                    ? static_cast<std::int64_t>((bridge_epoch_drifts * 100) / total_epoch_checks)
+                    ? static_cast<std::int64_t>((bridge_epoch_drifts * ::aura::scale::kHundred) /
+                                                total_epoch_checks)
                     : 0;
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"calls-total", make_int(static_cast<std::int64_t>(calls))},
@@ -15618,10 +15771,10 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
                 {"require-stable-id-for-aot",
                  make_int(static_cast<std::int64_t>(aura_get_require_stable_id_for_aot()))},
                 {"require-stable-id-wired", make_int(1)},
-                {"schema-2238", make_int(2238)},
-                {"schema-require-stable-id-wired-compat", make_int(2238)},
-                {"issue-2238", make_int(2238)},
-                {"signature-require-stable-id-wired-compat", make_int(2238)},
+                {"schema-2238", make_int(::aura::scale::kLiteralYR)},
+                {"schema-require-stable-id-wired-compat", make_int(::aura::scale::kLiteralYR)},
+                {"issue-2238", make_int(::aura::scale::kLiteralYR)},
+                {"signature-require-stable-id-wired-compat", make_int(::aura::scale::kLiteralYR)},
             };
             return build_hash(kv);
         });
@@ -15629,7 +15782,6 @@ void register_eval_p103_closure_stats(Evaluator& ev, auto& string_heap) {
 
 // Issue #5031: (query:macro-fiber-hygiene) registration phase.
 void register_eval_p103_macro_fiber_hygiene(Evaluator& ev, auto& string_heap) {
-
     // Issue #2097 + Issue #2174: per-fiber hygiene metrics for Agent query under
     // concurrent self-evo / fiber-steal (refine Macro Hygiene review §7.2,
     // Issue #2174 extend with runtime caps + concurrent + global counters for
@@ -15675,19 +15827,20 @@ void register_eval_p103_macro_fiber_hygiene(Evaluator& ev, auto& string_heap) {
             // above the ~50% open-addressing load factor sweet spot.
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, string_heap,
-                                                                query_hash_capacity_for(42), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, string_heap, query_hash_capacity_for(::aura::scale::kLiteralZR), kv);
             };
             using namespace aura::compiler::macro_exp;
             // All values are atomic loads — zero allocation in the hot
             // path, safe for Agent polling at high frequency. Issue #2174.
             const std::vector<std::pair<std::string, EvalValue>> kv = {
                 // schema lineage (#2174)
-                {"schema", make_int(2174)},
-                {"schema-2174", make_int(2174)},
-                {"schema-schema-compat-p", make_int(2174)},
-                {"issue-2174", make_int(2174)},
-                {"signature-schema-compat-f", make_int(2174)}, // Issue #2174: schema lineage key
+                {"schema", make_int(::aura::scale::kLiteralAS)},
+                {"schema-2174", make_int(::aura::scale::kLiteralAS)},
+                {"schema-schema-compat-p", make_int(::aura::scale::kLiteralAS)},
+                {"issue-2174", make_int(::aura::scale::kLiteralAS)},
+                {"signature-schema-compat-f",
+                 make_int(::aura::scale::kLiteralAS)}, // Issue #2174: schema lineage key
                 // per-fiber (Issue #2097)
                 {"fiber-id", make_int(static_cast<std::int64_t>(fiber_id))},
                 {"fiber-depth", make_int(static_cast<std::int64_t>(stats.depth))},
@@ -15833,7 +15986,6 @@ using types::make_void;
 
 // Issue #5031: (query:pass-concepts-stats) registration phase.
 void register_eval_p104_pass_concepts_stats(Evaluator& ev, auto& string_heap) {
-
     // (engine:metrics "query:pass-concepts-stats") — Issue #1577:
     // centralized concept_constraints inventory + import hits.
     ObservabilityPrims::register_stats_impl(
@@ -15856,7 +16008,7 @@ void register_eval_p104_pass_concepts_stats(Evaluator& ev, auto& string_heap) {
                  make_int(static_cast<std::int64_t>(
                      concept_constraints_import_hits.load(std::memory_order_relaxed)))},
                 {"module", make_string(mod_kidx)},
-                {"schema", make_int(1577)},
+                {"schema", make_int(::aura::scale::kLiteralBS)},
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
@@ -15888,12 +16040,11 @@ void register_eval_p104_pass_concepts_stats(Evaluator& ev, auto& string_heap) {
 
 // Issue #5031: (query:render-pass-incremental-stats) registration phase.
 void register_eval_p104_render_pass_incremental_stats(Evaluator& ev, auto& string_heap) {
-
     // (engine:metrics "query:render-pass-incremental-stats") — Issue #1578.
     ObservabilityPrims::register_stats_impl(
         "query:render-pass-incremental-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             using namespace aura::compiler::opt_registry;
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(18));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kEighteen));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -15914,7 +16065,7 @@ void register_eval_p104_render_pass_incremental_stats(Evaluator& ev, auto& strin
                 {"full-fallback", make_int(load(render_full_module_fallback_total))},
                 {"fb-present-skips", make_int(load(render_framebuffer_present_skips))},
                 {"fb-present-ok", make_int(load(render_framebuffer_present_ok))},
-                {"schema", make_int(1578)},
+                {"schema", make_int(::aura::scale::kLiteralCS)},
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
@@ -15946,7 +16097,6 @@ void register_eval_p104_render_pass_incremental_stats(Evaluator& ev, auto& strin
 
 // Issue #5031: (query:optimization-passes-stats) registration phase.
 void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_heap) {
-
     // (engine:metrics "query:optimization-passes-stats") — Issue #1576:
     // concrete optimization_passes registry + contract/pipeline counters.
     // Issue #2025 DeadCoercion layered keys; Issue #2106 cascade_skip +
@@ -15955,7 +16105,7 @@ void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_he
         "query:optimization-passes-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             using namespace aura::compiler::opt_registry;
             // #1576 + #2025 + #2106 + #2130 keys → 128 slots.
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(75));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kLiteralQI));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -16020,14 +16170,16 @@ void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_he
                 // Issue #2106: dirty-cone early-out + cascade skip layered story
                 {"dead-coercion-dirty-cone-skips", make_int(dce_cone_skips)},
                 {"cascade-skip-subtree-total", make_int(cascade_skip_metrics)},
-                {"schema-2025", make_int(2025)},
-                {"schema-cascade-skip-subtree-total-compat", make_int(2025)},
-                {"issue-2025", make_int(2025)},
-                {"signature-cascade-skip-subtree-total-compat", make_int(2025)},
-                {"schema-2106", make_int(2106)},
-                {"schema-cascade-skip-subtree-total-compat-a", make_int(2106)},
-                {"issue-2106", make_int(2106)},
-                {"signature-cascade-skip-subtree-total-compat-a", make_int(2106)},
+                {"schema-2025", make_int(::aura::scale::kLiteralDS)},
+                {"schema-cascade-skip-subtree-total-compat", make_int(::aura::scale::kLiteralDS)},
+                {"issue-2025", make_int(::aura::scale::kLiteralDS)},
+                {"signature-cascade-skip-subtree-total-compat",
+                 make_int(::aura::scale::kLiteralDS)},
+                {"schema-2106", make_int(::aura::scale::kLiteralES)},
+                {"schema-cascade-skip-subtree-total-compat-a", make_int(::aura::scale::kLiteralES)},
+                {"issue-2106", make_int(::aura::scale::kLiteralES)},
+                {"signature-cascade-skip-subtree-total-compat-a",
+                 make_int(::aura::scale::kLiteralES)},
                 {"define-dirty-skips",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::optimization_passes_skipped_by_define_dirty.load(
@@ -16048,74 +16200,81 @@ void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_he
                 {"linear-own-dirty-aware-runs", make_int(load(linear_own_dirty_aware_runs))},
                 {"linear-ownership-dirty-aware", make_int(1)},
                 {"shape-aware-fold-dirty-aware", make_int(1)},
-                {"schema-2130", make_int(2130)},
-                {"schema-shape-aware-fold-dirty-aware-compat", make_int(2130)},
-                {"issue-2130", make_int(2130)},
-                {"signature-shape-aware-fold-dirty-aware-compat", make_int(2130)},
+                {"schema-2130", make_int(::aura::scale::kLiteralFS)},
+                {"schema-shape-aware-fold-dirty-aware-compat", make_int(::aura::scale::kLiteralFS)},
+                {"issue-2130", make_int(::aura::scale::kLiteralFS)},
+                {"signature-shape-aware-fold-dirty-aware-compat",
+                 make_int(::aura::scale::kLiteralFS)},
                 // Issue #2828: Branch/Return/CellGet/MakePair input scan recovered.
                 {"linear-ownership-input-scan-missed-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::LinearOwnershipWrap::input_scan_missed_total()))},
                 {"linear-ownership-input-scan-recovered-wired", make_int(1)},
-                {"schema-2828", make_int(2828)},
-                {"schema-linear-ownership-input-scan-recovered-wired-compat", make_int(2828)},
-                {"issue-2828", make_int(2828)},
-                {"signature-linear-ownership-input-scan-recovered-wired-compat", make_int(2828)},
+                {"schema-2828", make_int(::aura::scale::kLiteralGS)},
+                {"schema-linear-ownership-input-scan-recovered-wired-compat",
+                 make_int(::aura::scale::kLiteralGS)},
+                {"issue-2828", make_int(::aura::scale::kLiteralGS)},
+                {"signature-linear-ownership-input-scan-recovered-wired-compat",
+                 make_int(::aura::scale::kLiteralGS)},
                 // Issue #2829: RefCountOp-inc is non-consuming (ops[2]==1).
                 {"linear-ownership-refcount-inc-false-positive-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::LinearOwnershipWrap::refcount_inc_false_positive_total()))},
                 {"linear-ownership-refcount-inc-wired", make_int(1)},
-                {"schema-2829", make_int(2829)},
-                {"schema-linear-ownership-refcount-inc-wired-compat", make_int(2829)},
-                {"issue-2829", make_int(2829)},
-                {"signature-linear-ownership-refcount-inc-wired-compat", make_int(2829)},
+                {"schema-2829", make_int(::aura::scale::kLiteralHS)},
+                {"schema-linear-ownership-refcount-inc-wired-compat",
+                 make_int(::aura::scale::kLiteralHS)},
+                {"issue-2829", make_int(::aura::scale::kLiteralHS)},
+                {"signature-linear-ownership-refcount-inc-wired-compat",
+                 make_int(::aura::scale::kLiteralHS)},
                 // Issue #2830: DCE expanded Call/Apply/PrimCall arg-range scan.
                 {"dce-operand-under-count-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::DCEPass::operand_under_count_total()))},
                 {"dce-variable-arg-scan-wired", make_int(1)},
-                {"schema-2830", make_int(2830)},
-                {"schema-dce-variable-arg-scan-wired-compat", make_int(2830)},
-                {"issue-2830", make_int(2830)},
-                {"signature-dce-variable-arg-scan-wired-compat", make_int(2830)},
+                {"schema-2830", make_int(::aura::scale::kLiteralIS)},
+                {"schema-dce-variable-arg-scan-wired-compat", make_int(::aura::scale::kLiteralIS)},
+                {"issue-2830", make_int(::aura::scale::kLiteralIS)},
+                {"signature-dce-variable-arg-scan-wired-compat",
+                 make_int(::aura::scale::kLiteralIS)},
                 // Issue #2831: TCO reclaims unreachable dead blocks.
                 {"tco-dead-block-total", make_int(static_cast<std::int64_t>(
                                              aura::compiler::TCOPass::tco_dead_block_total()))},
                 {"tco-dead-block-sweep-wired", make_int(1)},
-                {"schema-2831", make_int(2831)},
-                {"schema-tco-dead-block-sweep-wired-compat", make_int(2831)},
-                {"issue-2831", make_int(2831)},
-                {"signature-tco-dead-block-sweep-wired-compat", make_int(2831)},
+                {"schema-2831", make_int(::aura::scale::kLiteralJS)},
+                {"schema-tco-dead-block-sweep-wired-compat", make_int(::aura::scale::kLiteralJS)},
+                {"issue-2831", make_int(::aura::scale::kLiteralJS)},
+                {"signature-tco-dead-block-sweep-wired-compat",
+                 make_int(::aura::scale::kLiteralJS)},
                 // Issue #2832: TCO non-zero arg_base OOB skip.
                 {"tco-arg-base-oob-skipped-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::TCOPass::tco_arg_base_oob_skipped_total()))},
                 {"tco-arg-base-oob-wired", make_int(1)},
-                {"schema-2832", make_int(2832)},
-                {"schema-tco-arg-base-oob-wired-compat", make_int(2832)},
-                {"issue-2832", make_int(2832)},
-                {"signature-tco-arg-base-oob-wired-compat", make_int(2832)},
+                {"schema-2832", make_int(::aura::scale::kLiteralKS)},
+                {"schema-tco-arg-base-oob-wired-compat", make_int(::aura::scale::kLiteralKS)},
+                {"issue-2832", make_int(::aura::scale::kLiteralKS)},
+                {"signature-tco-arg-base-oob-wired-compat", make_int(::aura::scale::kLiteralKS)},
                 // Issue #2833: TCO tail terminator is Jump (single assign).
                 {"tco-jump-terminator-wired",
                  make_int(aura::compiler::TCOPass::kTcoTerminatorIsJump ? 1 : 0)},
                 {"tco-jump-terminator-issue",
                  make_int(aura::compiler::TCOPass::kTcoJumpTerminatorIssue)},
-                {"schema-2833", make_int(2833)},
-                {"schema-tco-jump-terminator-compat", make_int(2833)},
-                {"issue-2833", make_int(2833)},
-                {"signature-tco-jump-terminator-compat", make_int(2833)},
+                {"schema-2833", make_int(::aura::scale::kLiteralLS)},
+                {"schema-tco-jump-terminator-compat", make_int(::aura::scale::kLiteralLS)},
+                {"issue-2833", make_int(::aura::scale::kLiteralLS)},
+                {"signature-tco-jump-terminator-compat", make_int(::aura::scale::kLiteralLS)},
                 // Issue #2834: Branch/Jump block ids are not DCE slot uses.
                 {"dce-branch-block-id-overprotect-total",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::DCEPass::branch_block_id_overprotect_total()))},
                 {"dce-branch-block-id-wired", make_int(1)},
-                {"schema-2834", make_int(2834)},
-                {"schema-dce-branch-block-id-wired-compat", make_int(2834)},
-                {"issue-2834", make_int(2834)},
-                {"signature-dce-branch-block-id-wired-compat", make_int(2834)},
+                {"schema-2834", make_int(::aura::scale::kLiteralMS)},
+                {"schema-dce-branch-block-id-wired-compat", make_int(::aura::scale::kLiteralMS)},
+                {"issue-2834", make_int(::aura::scale::kLiteralMS)},
+                {"signature-dce-branch-block-id-wired-compat", make_int(::aura::scale::kLiteralMS)},
                 // lineage 1576 + #2025 + #2106 + #2130 dirty peel
-                {"schema", make_int(2130)},
+                {"schema", make_int(::aura::scale::kLiteralFS)},
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
@@ -16147,14 +16306,14 @@ void register_eval_p104_optimization_passes_stats(Evaluator& ev, auto& string_he
 
 // Issue #5031: (query:dirty-cascade-stats) registration phase.
 void register_eval_p104_dirty_cascade_stats(Evaluator& ev, auto& string_heap) {
-
     // (engine:metrics "query:dirty-cascade-stats") — Issue #2063 / #2106 / #2191:
     // summary-dirty early-exit + type cone mirror observability.
     // register_stats_impl only (SlimSurface freeze: no new public prim name).
     ObservabilityPrims::register_stats_impl(
         "query:dirty-cascade-stats", [&ev, &string_heap](const auto&) -> EvalValue {
             (void)aura::compiler::dirty::flush_dirty_skip_subtree_to_metrics();
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(36)); // #2191 / #3264 headroom
+            auto* ht = FlatHashTable::create(
+                query_hash_capacity_for(::aura::scale::kThirtySix)); // #2191 / #3264 headroom
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -16215,14 +16374,17 @@ void register_eval_p104_dirty_cascade_stats(Evaluator& ev, auto& string_heap) {
                 {"dual-dep-graph-parity-strict",
                  make_int(aura::compiler::dirty::dual_dep_graph_strict_enabled() ? 1 : 0)},
                 {"dual-dep-graph-parity-wired", make_int(1)},
-                {"schema-2247", make_int(2247)},
-                {"schema-dual-dep-graph-parity-wired-compat", make_int(2247)},
-                {"issue-2247", make_int(2247)},
-                {"signature-dual-dep-graph-parity-wired-compat", make_int(2247)},
-                {"schema-3067", make_int(3067)},
-                {"schema-hybrid-deferred-cascade-wired-compat", make_int(3067)},
-                {"issue-3067", make_int(3067)},
-                {"signature-hybrid-deferred-cascade-wired-compat", make_int(3067)},
+                {"schema-2247", make_int(::aura::scale::kLiteralNS)},
+                {"schema-dual-dep-graph-parity-wired-compat", make_int(::aura::scale::kLiteralNS)},
+                {"issue-2247", make_int(::aura::scale::kLiteralNS)},
+                {"signature-dual-dep-graph-parity-wired-compat",
+                 make_int(::aura::scale::kLiteralNS)},
+                {"schema-3067", make_int(::aura::scale::kLiteralZJ)},
+                {"schema-hybrid-deferred-cascade-wired-compat",
+                 make_int(::aura::scale::kLiteralZJ)},
+                {"issue-3067", make_int(::aura::scale::kLiteralZJ)},
+                {"signature-hybrid-deferred-cascade-wired-compat",
+                 make_int(::aura::scale::kLiteralZJ)},
                 {"hybrid-deferred-cascade-total",
                  make_int(m ? load(m->hybrid_deferred_cascade_total) : 0)},
                 {"hybrid-deferred-cascade-wired",
@@ -16233,19 +16395,22 @@ void register_eval_p104_dirty_cascade_stats(Evaluator& ev, auto& string_heap) {
                 // partial peel. Additive schema on existing query (no new
                 // query:*). Distinguisher reuses
                 // partial_forced_full_by_impact_total.
-                {"schema-3255", make_int(3255)},
-                {"schema-hybrid-deferred-cascade-wired-compat-a", make_int(3255)},
-                {"issue-3255", make_int(3255)},
-                {"signature-hybrid-deferred-cascade-wired-compat-a", make_int(3255)},
-                {"schema-2191", make_int(2191)},
-                {"schema-type-dirty-cone-mirror-wired-compat", make_int(2191)},
-                {"issue-2191", make_int(2191)},
-                {"signature-type-dirty-cone-mirror-wired-compat", make_int(2191)},
-                {"schema-2063", make_int(2063)},
-                {"schema-marker-compat-k", make_int(2063)},
-                {"schema-2106", make_int(2106)},
-                {"schema-cascade-skip-subtree-total-compat-a", make_int(2106)},
-                {"schema", make_int(2191)}, // latest cascade schema
+                {"schema-3255", make_int(::aura::scale::kLiteralOS)},
+                {"schema-hybrid-deferred-cascade-wired-compat-a",
+                 make_int(::aura::scale::kLiteralOS)},
+                {"issue-3255", make_int(::aura::scale::kLiteralOS)},
+                {"signature-hybrid-deferred-cascade-wired-compat-a",
+                 make_int(::aura::scale::kLiteralOS)},
+                {"schema-2191", make_int(::aura::scale::kLiteralPS)},
+                {"schema-type-dirty-cone-mirror-wired-compat", make_int(::aura::scale::kLiteralPS)},
+                {"issue-2191", make_int(::aura::scale::kLiteralPS)},
+                {"signature-type-dirty-cone-mirror-wired-compat",
+                 make_int(::aura::scale::kLiteralPS)},
+                {"schema-2063", make_int(::aura::scale::kLiteralQS)},
+                {"schema-marker-compat-k", make_int(::aura::scale::kLiteralQS)},
+                {"schema-2106", make_int(::aura::scale::kLiteralES)},
+                {"schema-cascade-skip-subtree-total-compat-a", make_int(::aura::scale::kLiteralES)},
+                {"schema", make_int(::aura::scale::kLiteralPS)}, // latest cascade schema
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;
@@ -16277,7 +16442,6 @@ void register_eval_p104_dirty_cascade_stats(Evaluator& ev, auto& string_heap) {
 
 // Issue #5031: (query:closure-epoch-concurrency-stats) registration phase.
 void register_eval_p104_closure_epoch_concurrency_stats(Evaluator& ev, auto& string_heap) {
-
     // (query:closure-epoch-concurrency-stats) — Issue #739:
     // atomic epoch visibility under fiber steal + invalidate.
     // Fields (3 + sentinel):
@@ -16311,7 +16475,7 @@ void register_eval_p104_closure_epoch_concurrency_stats(Evaluator& ev, auto& str
                 {"fence-enforced", make_int(static_cast<std::int64_t>(fence_enforced))},
                 {"linear-violation-prevented",
                  make_int(static_cast<std::int64_t>(linear_prevented))},
-                {"schema", make_int(739)},
+                {"schema", make_int(::aura::scale::kLiteralRS)},
             };
             for (auto& [k, v] : fields) {
                 std::uint64_t h = ::aura::compiler::stats::kFnvOffsetBasis;

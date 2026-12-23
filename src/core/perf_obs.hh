@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // perf_obs.hh — Issue #5720: Performance observability (HDR pause histograms,
 // per-type & call-site sampled allocation stats, fiber blocking durations,
 // and Prometheus text exposition).
@@ -107,8 +108,26 @@ struct HdrSnapshot {
 
 // Standard Prometheus cumulative bucket upper bounds in microseconds (1 us .. 10 s).
 inline constexpr std::array<std::uint64_t, 20> kPromBucketBoundsUs = {
-    1,    5,     10,    25,    50,     100,    250,    500,     1000,    2500,
-    5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000, 5000000, 10000000,
+    1,
+    5,
+    10,
+    ::aura::scale::kTwentyFive,
+    ::aura::scale::kFifty,
+    ::aura::scale::kHundred,
+    250,
+    ::aura::scale::kFiveHundred,
+    ::aura::scale::kThousand,
+    2500,
+    ::aura::scale::kFiveThousand,
+    ::aura::scale::kTenThousand,
+    25000,
+    50000,
+    100000,
+    250000,
+    500000,
+    ::aura::scale::kOneMillion,
+    5000000,
+    10000000,
 };
 
 struct HdrHistogram {
@@ -693,7 +712,7 @@ inline void record_fiber_block(std::uint64_t fiber_id, BlockCategory cat, std::s
     if (cache.state != &obs_state || cache.fiber_id != fiber_id || cache.cat != cat ||
         std::string_view(cache.prim) != prim) {
         std::string key;
-        key.reserve(prim.size() + 28);
+        key.reserve(prim.size() + ::aura::scale::kTwentyEight);
         key += std::to_string(fiber_id);
         key.push_back('|');
         key += block_category_name(cat);
@@ -825,7 +844,7 @@ inline std::string prom_escape_label(std::string_view raw) {
 inline std::string to_prometheus() {
     auto& s = state();
     std::string out;
-    out.reserve(4096);
+    out.reserve(::aura::scale::kFourK);
 
     // 1. GC & arena promotion pause HDR histograms (1 us .. 10 s)
     out += "# HELP aura_gc_pause_us GC STW phase and arena promotion pause duration in "
@@ -916,7 +935,8 @@ inline std::string to_prometheus() {
         out +=
             "# HELP aura_alloc_callsite_samples_total Sampled allocations by call site and type.\n";
         out += "# TYPE aura_alloc_callsite_samples_total counter\n";
-        const std::size_t limit = std::min<std::size_t>(alloc.callsites.size(), 64);
+        const std::size_t limit =
+            std::min<std::size_t>(alloc.callsites.size(), ::aura::scale::kBits64);
         for (std::size_t i = 0; i < limit; ++i) {
             const auto& cs = alloc.callsites[i];
             out += "aura_alloc_callsite_samples_total{site=\"" + prom_escape_label(cs.site) +
@@ -957,7 +977,8 @@ inline std::string to_prometheus() {
         out += "# TYPE aura_fiber_block_events_total counter\n";
         out += "# HELP aura_fiber_block_max_us Max single fiber blocking wait in microseconds.\n";
         out += "# TYPE aura_fiber_block_max_us gauge\n";
-        const std::size_t limit = std::min<std::size_t>(fb.entries.size(), 128);
+        const std::size_t limit =
+            std::min<std::size_t>(fb.entries.size(), ::aura::scale::kOneTwentyEight);
         for (std::size_t i = 0; i < limit; ++i) {
             const auto& e = fb.entries[i];
             const std::string labels =

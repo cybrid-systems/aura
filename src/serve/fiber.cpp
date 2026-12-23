@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/fiber.cpp — Stackful fiber implementation
 //
 // Hot-Update MVP scope (Issue #1943): fiber steal + bridge_epoch
@@ -202,7 +203,7 @@ std::atomic<std::uint64_t> Fiber::join_latency_hist_[Fiber::kJoinLatencyHistBuck
 // (mutate :tune-gc-frequency ratio) primitive writes here;
 // the scheduler can opt-in to consult it (follow-up).
 namespace {
-    std::atomic<std::uint32_t> g_gc_frequency_tune_ratio_{50};
+    std::atomic<std::uint32_t> g_gc_frequency_tune_ratio_{::aura::scale::kFifty};
 } // namespace
 std::atomic<std::uint32_t>& gc_frequency_tune_ratio() noexcept {
     return g_gc_frequency_tune_ratio_;
@@ -847,7 +848,7 @@ extern "C" std::uint64_t aura_fiber_current_id() {
 // a plain thread sleeps instead of spinning.
 extern "C" void aura_fiber_yield_explicit_for_wait() noexcept {
     if (g_current_fiber == nullptr) {
-        std::this_thread::sleep_for(std::chrono::microseconds(200));
+        std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwoHundred));
         return;
     }
     auto* f = g_current_fiber;
@@ -1489,7 +1490,7 @@ namespace {
             bool drop = false;
             {
                 std::lock_guard<std::mutex> lk(mu_);
-                if (free_.size() >= 64) {
+                if (free_.size() >= ::aura::scale::kBits64) {
                     drop = true;
                 } else {
                     free_.push_back(PooledStack{base, guard, stack_size, 0, false});
@@ -1568,7 +1569,7 @@ Fiber::Fiber(Func func, size_t stack_size)
     ctx_.uc_stack.ss_sp = stack_;
     ctx_.uc_stack.ss_size = stack_size_;
     ctx_.uc_link = nullptr;
-    uint32_t id_high = static_cast<uint32_t>(id_ >> 32);
+    uint32_t id_high = static_cast<uint32_t>(id_ >> ::aura::scale::kBits32);
     uint32_t id_low = static_cast<uint32_t>(id_ & 0xFFFFFFFF);
     ::makecontext(&ctx_, reinterpret_cast<void (*)()>(&trampoline), 2, id_high, id_low);
 #endif
@@ -3018,11 +3019,11 @@ JoinResult Fiber::join(Fiber* target, std::optional<std::uint64_t> timeout_ms) {
         // Issue #1597: coarse join latency histogram buckets (µs).
         {
             std::size_t b = 4;
-            if (us < 100)
+            if (us < ::aura::scale::kHundred)
                 b = 0;
-            else if (us < 1000)
+            else if (us < ::aura::scale::kThousand)
                 b = 1;
-            else if (us < 10000)
+            else if (us < ::aura::scale::kTenThousand)
                 b = 2;
             else if (us < 100000)
                 b = 3;

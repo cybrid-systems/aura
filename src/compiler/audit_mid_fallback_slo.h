@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // audit_mid_fallback_slo.h — Issue #2594: audit mid-fallback 率 SLO
 // → security-health 降级标志.
 //
@@ -40,12 +41,12 @@ inline constexpr int kAuditMidFallbackSloIssue = 2594;
     static const std::uint64_t cached = []() noexcept -> std::uint64_t {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_MID_FALLBACK_SLO_BP);
         if (e == nullptr || e[0] == '\0')
-            return 500; // default 5%
+            return ::aura::scale::kFiveHundred; // default 5%
         std::uint64_t v = 0;
         for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
             v = v * 10 + static_cast<std::uint64_t>(*p - '0');
-        if (v > 10000)
-            v = 10000;
+        if (v > ::aura::scale::kTenThousand)
+            v = ::aura::scale::kTenThousand;
         return v;
     }();
     return cached;
@@ -72,7 +73,7 @@ struct MidFallbackSloInput {
 
 struct MidFallbackSloDecision {
     std::uint64_t rate_bp = 0;
-    std::uint64_t slo_bp = 500;
+    std::uint64_t slo_bp = ::aura::scale::kFiveHundred;
     bool breached = false;
     bool would_arm_degraded = false;
     std::string_view force_reason = "ok";
@@ -112,7 +113,7 @@ struct AuditMidFallbackSloCounters {
     std::atomic<std::uint64_t> soft_breach_observe_total{0};
     std::atomic<std::uint64_t> arm_degraded_total{0};
     std::atomic<std::uint64_t> last_rate_bp{0};
-    std::atomic<std::uint64_t> last_slo_bp{500};
+    std::atomic<std::uint64_t> last_slo_bp{::aura::scale::kFiveHundred};
     std::atomic<std::uint32_t> last_breached{0};
     std::atomic<std::uint32_t> last_would_arm_degraded{0};
 };

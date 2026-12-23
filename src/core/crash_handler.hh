@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // crash_handler.hh — Issue #4931 / #5155 / #5211: fatal-signal reporting.
 //
 // Extracted from src/main.cpp so tests (and non-main entry points) install
@@ -45,7 +46,7 @@ inline void install_fatal_signal_handlers() {
         ss.ss_size = sizeof(alt_stack);
         ss.ss_flags = 0;
         if (::sigaltstack(&ss, nullptr) != 0) {
-            (void)!::write(2, "aura: sigaltstack failed\n", 24);
+            (void)!::write(2, "aura: sigaltstack failed\n", ::aura::scale::kTwentyFour);
         }
     }
 
@@ -228,7 +229,7 @@ inline void install_fatal_signal_handlers() {
         // used for the abort path.
         if (sig == SIGABRT) {
             void* frames[64];
-            const int count = ::backtrace(frames, 64);
+            const int count = ::backtrace(frames, ::aura::scale::kBits64);
             for (int i = 0; i < count; ++i) {
                 Dl_info info{};
                 char line[512];
@@ -308,7 +309,7 @@ inline void install_fatal_signal_handlers() {
                 (void)!::write(2, line, ln);
         }
         (void)!::write(2, "Resolve with: addr2line -e aura -f -C <ip> <si_addr>\n", 54);
-        (void)!::write(2, "=== END CRASH ===\n", 18);
+        (void)!::write(2, "=== END CRASH ===\n", ::aura::scale::kEighteen);
         // Re-raise with default handler so the shell sees the signal
         // and core-dump machinery (ulimit -c) still kicks in.
         struct sigaction dfl{};

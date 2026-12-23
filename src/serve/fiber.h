@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/fiber.h — Stackful fiber for async serve
 #ifndef AURA_SERVE_FIBER_H
 #define AURA_SERVE_FIBER_H
@@ -368,7 +369,7 @@ struct JoinResult {
 // path saves x19–x30, sp, and the AAPCS callee-saved FP lanes (d8–d15)
 // and does not touch the thread signal mask (it is per-thread, not
 // per-fiber). Layout is the ABI of aura_fiber_switch; do not reorder.
-struct alignas(16) FiberSwitchCtx {
+struct alignas(::aura::scale::kBits16) FiberSwitchCtx {
     std::uint64_t x19 = 0, x20 = 0, x21 = 0, x22 = 0;
     std::uint64_t x23 = 0, x24 = 0, x25 = 0, x26 = 0;
     std::uint64_t x27 = 0, x28 = 0, x29 = 0, x30 = 0;
@@ -386,7 +387,7 @@ class Fiber {
 public:
     using Func = std::function<void()>;
 
-    Fiber(Func func, size_t stack_size = 2uz * 1024 * 1024);
+    Fiber(Func func, size_t stack_size = 2uz * ::aura::scale::kOneK * ::aura::scale::kOneK);
     ~Fiber();
 
     // Non-copyable, movable
@@ -1888,7 +1889,7 @@ private:
     // Off still skips the hook before mismatch work (AC5).
     // Issue #5950: 32 slots cover lock_order::Level::kCount with headroom;
     // save/restore only copy kCount entries.
-    std::array<std::uint32_t, 32> lock_depths_{};
+    std::array<std::uint32_t, ::aura::scale::kBits32> lock_depths_{};
     // Issue #5950: active aura_ext ExtCallRootScope pointer while this fiber
     // is running; saved/cleared across switches like lock_depths_.
     void* ext_call_roots_ = nullptr;

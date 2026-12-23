@@ -2,6 +2,7 @@
 // Issue #2914 peel of query primitives.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include "runtime_shared.h"
@@ -277,7 +278,7 @@ void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, PairHeap& pai
             std::uint64_t flat_delta_hits = 0;
             std::uint64_t threshold_full = 0;
             std::uint64_t incremental_patches = 0;
-            std::int64_t threshold_pct = 25;
+            std::int64_t threshold_pct = ::aura::scale::kTwentyFive;
             if (auto* ws = ev->workspace_flat()) {
                 flat_rebuilds = ws->tag_arity_index_rebuilds();
                 flat_rebuild_time_us = ws->tag_arity_index_rebuild_time_us();
@@ -288,7 +289,8 @@ void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, PairHeap& pai
                     static_cast<std::int64_t>(ws->tag_arity_index_full_rebuild_threshold_pct());
             }
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(27)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentySeven)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("lazy-rebuilds",
@@ -368,25 +370,31 @@ void register_query_obs_mid_pattern_index_parts(PrimRegistrar add, PairHeap& pai
             }
             const std::uint64_t total = hits + misses;
             const std::int64_t arity_accuracy =
-                total == 0 ? 0 : static_cast<std::int64_t>((hits * 100) / total);
+                total == 0 ? 0
+                           : static_cast<std::int64_t>((hits * ::aura::scale::kHundred) / total);
             const std::uint64_t delta_denom = delta_hits + rebuilds;
             const std::int64_t delta_hit_rate =
-                delta_denom == 0 ? 0 : static_cast<std::int64_t>((delta_hits * 100) / delta_denom);
+                delta_denom == 0 ? 0
+                                 : static_cast<std::int64_t>(
+                                       (delta_hits * ::aura::scale::kHundred) / delta_denom);
             std::int64_t recommendation = 0;
-            if (total > 0 && arity_accuracy < 50)
+            if (total > 0 && arity_accuracy < ::aura::scale::kFifty)
                 recommendation = 1;
-            else if (rebuilds > 0 &&
-                     rebuild_time_us > static_cast<std::uint64_t>(delta_hits + 1) * 100)
+            else if (rebuilds > 0 && rebuild_time_us > static_cast<std::uint64_t>(delta_hits + 1) *
+                                                           ::aura::scale::kHundred)
                 recommendation = 2;
             // Issue #2403: composite query path hit rate (miss = unconstrained only).
             const std::uint64_t q_hit = ev->get_query_index_composite_hit_total();
             const std::uint64_t q_miss = ev->get_query_index_composite_miss_total();
             const std::uint64_t q_total = q_hit + q_miss;
             const std::int64_t query_index_hit_rate =
-                q_total == 0 ? 0 : static_cast<std::int64_t>((q_hit * 100) / q_total);
+                q_total == 0
+                    ? 0
+                    : static_cast<std::int64_t>((q_hit * ::aura::scale::kHundred) / q_total);
             // Capacity power-of-two; 64 slots for #2403 additive keys.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(28)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyEight)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("hits", static_cast<std::int64_t>(hits));
@@ -635,7 +643,8 @@ void register_query_obs_mid_pattern_hygiene_parts(PrimRegistrar add, PairHeap& p
                 return make_void();
             auto* m = static_cast<CompilerMetrics*>(ev->compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(16)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16)));
             if (!insert_kv.ok())
                 return make_void();
 
@@ -679,7 +688,8 @@ void register_query_obs_mid_provenance_parts(PrimRegistrar add, PairHeap& pairs,
                 m->provenance_query_total.fetch_add(1, std::memory_order_relaxed);
 
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(18)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kEighteen)));
             if (!insert_kv.ok())
                 return make_void();
 
@@ -715,7 +725,8 @@ void register_query_obs_mid_provenance_parts(PrimRegistrar add, PairHeap& pairs,
             if (!ev)
                 return make_void();
             auto* m = static_cast<CompilerMetrics*>(ev->compiler_metrics());
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(24)); // ~16 keys (snake+kebab)
+            auto* ht = FlatHashTable::create(
+                query_hash_capacity_for(::aura::scale::kTwentyFour)); // ~16 keys (snake+kebab)
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -807,7 +818,8 @@ void register_query_obs_mid_provenance_parts(PrimRegistrar add, PairHeap& pairs,
             }
 
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(31)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kThirtyOne)));
             if (!insert_kv.ok())
                 return make_void();
 
@@ -912,21 +924,21 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
 
             // Health score 0..100 (higher better). Penalties for violations /
             // naked mutate attempts / stale refs / high skip pressure.
-            std::int64_t health = 100;
+            std::int64_t health = ::aura::scale::kHundred;
             auto penalize = [&](std::int64_t pts) {
                 health -= pts;
                 if (health < 0)
                     health = 0;
             };
             if (violations > 0)
-                penalize(std::min<std::int64_t>(40, violations * 5));
+                penalize(std::min<std::int64_t>(::aura::scale::kForty, violations * 5));
             if (naked_attempts > 0)
-                penalize(std::min<std::int64_t>(25, naked_attempts * 3));
+                penalize(std::min<std::int64_t>(::aura::scale::kTwentyFive, naked_attempts * 3));
             if (reflect_rejects > 0)
                 penalize(std::min<std::int64_t>(15, reflect_rejects * 2));
-            if (macro_stale > 20)
+            if (macro_stale > ::aura::scale::kTwenty)
                 penalize(std::min<std::int64_t>(10, macro_stale / 10));
-            if (root_skips + recursive_skips >= 500)
+            if (root_skips + recursive_skips >= ::aura::scale::kFiveHundred)
                 penalize(10);
             if (audit_blocked >= 10)
                 penalize(5);
@@ -938,9 +950,9 @@ void register_query_obs_mid_macro_hygiene_parts(PrimRegistrar add, PairHeap& pai
                 recommendation = 4;
             else if (naked_attempts > 0 || reflect_rejects > 0)
                 recommendation = 3;
-            else if (root_skips + recursive_skips >= 200)
+            else if (root_skips + recursive_skips >= ::aura::scale::kTwoHundred)
                 recommendation = 2;
-            else if (root_skips + recursive_skips >= 50 || macro_stale > 0)
+            else if (root_skips + recursive_skips >= ::aura::scale::kFifty || macro_stale > 0)
                 recommendation = 1;
 
             // #486/#1501/#1609 lineage
@@ -1193,7 +1205,8 @@ void register_query_obs_mid_checkpoint_parts(PrimRegistrar add, PairHeap& pairs,
             // Issue #2966: capacity 36 so schema-2966 + fail-reason + #4598 share/stamp keys fit
             // with existing workspace-snapshot counters (was 16 → silent drop).
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(30)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kThirty)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t workspace_size = ws ? ws->size() : 0;
@@ -1299,7 +1312,8 @@ void register_query_obs_mid_runtime_orchestration_parts(
             if (!ev)
                 return make_void();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(21)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyOne)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t steal_attempts = aura_work_steal_attempts_total();
@@ -1356,7 +1370,8 @@ void register_query_obs_mid_runtime_orchestration_parts(
             if (!ev)
                 return make_void();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(20)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwenty)));
             if (!insert_kv.ok())
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
@@ -1429,7 +1444,8 @@ void register_query_obs_mid_aot_reload_parts(PrimRegistrar add, PairHeap& pairs,
             if (!ev)
                 return make_void();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(23)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyThree)));
             if (!insert_kv.ok())
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
@@ -1454,7 +1470,8 @@ void register_query_obs_mid_aot_reload_parts(PrimRegistrar add, PairHeap& pairs,
             const std::uint64_t module_ver = aura_get_module_version();
             const std::uint64_t region_mask = aura_get_aot_region_mask();
             const std::uint64_t success_rate_pct =
-                attempts > 0 ? (100 * success / attempts) : (success > 0 ? 100 : 0);
+                attempts > 0 ? (::aura::scale::kHundred * success / attempts)
+                             : (success > 0 ? ::aura::scale::kHundred : 0);
             const std::uint64_t total = attempts + success + stale + swaps + region_viol +
                                         deopt_steal + concurrent_safe + drifts;
             std::int64_t recommendation = 0;
@@ -1518,7 +1535,9 @@ void register_query_obs_mid_aot_reload_parts(PrimRegistrar add, PairHeap& pairs,
             const std::uint64_t defuse_ver = ev->current_defuse_version();
             const std::uint64_t dual_checks = dual_sync + desync;
             const std::int64_t sync_rate_pct =
-                dual_checks > 0 ? static_cast<std::int64_t>((dual_sync * 100) / dual_checks) : 100;
+                dual_checks > 0
+                    ? static_cast<std::int64_t>((dual_sync * ::aura::scale::kHundred) / dual_checks)
+                    : ::aura::scale::kHundred;
             const std::uint64_t total = desync + dual_sync + stale_refresh + version_mismatch +
                                         gc_walk_skips + gc_stale + post_rollback;
             std::int64_t recommendation = 0;
@@ -1571,7 +1590,8 @@ void register_query_obs_mid_production_guard_parts(PrimRegistrar add, PairHeap& 
                 return make_void();
             auto* ws = ev->workspace_flat();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(20)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwenty)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t root_skips = ev->get_macro_introduced_skipped_in_query();
@@ -1586,7 +1606,9 @@ void register_query_obs_mid_production_guard_parts(PrimRegistrar add, PairHeap& 
             const std::uint64_t macro_dirty = ws ? ws->macro_expansion_dirty_total() : 0;
             const std::uint64_t filter_checks = root_skips + recursive_skips;
             const std::int64_t filter_rate_pct =
-                markers > 0 ? static_cast<std::int64_t>((filter_checks * 100) / markers) : 0;
+                markers > 0
+                    ? static_cast<std::int64_t>((filter_checks * ::aura::scale::kHundred) / markers)
+                    : 0;
             const std::uint64_t total = root_skips + recursive_skips + violations +
                                         filter_violations + markers + inline_skipped + contract +
                                         macro_dirty;
@@ -1649,14 +1671,16 @@ void register_query_obs_mid_production_guard_parts(PrimRegistrar add, PairHeap& 
             const std::uint64_t commits = ev->get_panic_checkpoint_commit_count();
             const std::uint64_t validations = pass + fail;
             const std::int64_t pass_rate_pct =
-                validations > 0 ? static_cast<std::int64_t>((pass * 100) / validations) : 100;
+                validations > 0
+                    ? static_cast<std::int64_t>((pass * ::aura::scale::kHundred) / validations)
+                    : ::aura::scale::kHundred;
             const std::uint64_t total = snapshots + impacts + entry.epoch_delta +
                                         entry.nodes_changed + dirty + pass + fail + guard_epoch +
                                         dirty_prop + commits;
             std::int64_t recommendation = 0;
             if (fail > 0 || !ev->get_last_schema_validation_ok())
                 recommendation = 3;
-            else if (entry.nodes_changed > 20)
+            else if (entry.nodes_changed > ::aura::scale::kTwenty)
                 recommendation = 2;
             else if (dirty > 0 || snapshots > 0)
                 recommendation = 1;
@@ -1711,7 +1735,8 @@ void register_query_obs_mid_production_index_parts(PrimRegistrar add, PairHeap& 
                 return make_void();
             auto* ws = ev->workspace_flat();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(28)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyEight)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t hits = ws ? ws->tag_arity_index_hits() : 0;
@@ -1732,20 +1757,24 @@ void register_query_obs_mid_production_index_parts(PrimRegistrar add, PairHeap& 
             const std::uint64_t markers = workspace_marker_macro_introduced(ev);
             const std::uint64_t index_total = hits + misses;
             const std::int64_t arity_accuracy_pct =
-                index_total == 0 ? 0 : static_cast<std::int64_t>((hits * 100) / index_total);
+                index_total == 0
+                    ? 0
+                    : static_cast<std::int64_t>((hits * ::aura::scale::kHundred) / index_total);
             const std::uint64_t delta_denom = delta_hits + rebuilds;
             const std::int64_t delta_hit_rate_pct =
-                delta_denom == 0 ? 0 : static_cast<std::int64_t>((delta_hits * 100) / delta_denom);
+                delta_denom == 0 ? 0
+                                 : static_cast<std::int64_t>(
+                                       (delta_hits * ::aura::scale::kHundred) / delta_denom);
             const std::uint64_t total = hits + misses + rebuilds + dirty_marks + rebuild_time_us +
                                         delta_hits + root_skips + recursive_skips + violations +
                                         structural_hits + structural_misses;
             std::int64_t recommendation = 0;
             if (violations > 0)
                 recommendation = 3;
-            else if (index_total > 0 && arity_accuracy_pct < 50)
+            else if (index_total > 0 && arity_accuracy_pct < ::aura::scale::kFifty)
                 recommendation = 2;
-            else if (rebuilds > 0 &&
-                     rebuild_time_us > static_cast<std::uint64_t>(delta_hits + 1) * 100)
+            else if (rebuilds > 0 && rebuild_time_us > static_cast<std::uint64_t>(delta_hits + 1) *
+                                                           ::aura::scale::kHundred)
                 recommendation = 2;
             else if (root_skips + recursive_skips > 0)
                 recommendation = 1;
@@ -1793,7 +1822,8 @@ void register_query_obs_mid_production_index_parts(PrimRegistrar add, PairHeap& 
             if (!ev)
                 return make_void();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(27)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentySeven)));
             if (!insert_kv.ok())
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
@@ -1823,15 +1853,16 @@ void register_query_obs_mid_production_index_parts(PrimRegistrar add, PairHeap& 
                 m ? m->cascade_body_only_count.load(std::memory_order_relaxed) : 0;
             const std::uint64_t relower_work = relower_full + relower_per_fn + 1;
             const std::int64_t min_scope_hit_pct =
-                static_cast<std::int64_t>((blocks_saved * 100) / relower_work);
+                static_cast<std::int64_t>((blocks_saved * ::aura::scale::kHundred) / relower_work);
             const std::uint64_t total = should_relower + partial + impact_calls + affected_blocks +
                                         relower_skip + relower_per_fn + relower_full +
                                         blocks_saved + jit_invalidate + cascade_body +
                                         soa.dirty_blocks;
             std::int64_t recommendation = 0;
-            if (soa.dirty_block_pct > 50 && blocks_saved == 0)
+            if (soa.dirty_block_pct > ::aura::scale::kFifty && blocks_saved == 0)
                 recommendation = 3;
-            else if (relower_full > relower_per_fn && min_scope_hit_pct < 25)
+            else if (relower_full > relower_per_fn &&
+                     min_scope_hit_pct < ::aura::scale::kTwentyFive)
                 recommendation = 2;
             else if (partial > 0 || blocks_saved > 0 || relower_skip > 0)
                 recommendation = 1;
@@ -1901,7 +1932,7 @@ void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, PairHeap& p
             // Issue #1917 critical-path counters (from Metrics::format).
             std::uint64_t critical_lowered = 0;
             std::uint64_t critical_unhandled = 0;
-            std::uint64_t critical_coverage_pct = 100;
+            std::uint64_t critical_coverage_pct = ::aura::scale::kHundred;
             std::uint64_t primcall_fastpath = 0;
             std::uint64_t apply_site_probe = 0;
             if (ev->get_jit_stats_fn_) {
@@ -1924,7 +1955,7 @@ void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, PairHeap& p
                     // When format omits key (older builds), static lower table is complete.
                     if (std::string_view(s).find("critical_opcode_coverage_pct=") ==
                         std::string_view::npos)
-                        critical_coverage_pct = 100;
+                        critical_coverage_pct = ::aura::scale::kHundred;
                     primcall_fastpath = parse_u64("primcall_fastpath_hits=");
                     apply_site_probe = parse_u64("apply_site_epoch_probe=");
                 }
@@ -1946,16 +1977,20 @@ void register_query_obs_mid_jit_consistency_parts(PrimRegistrar add, PairHeap& p
             const std::uint64_t safe_fallbacks =
                 m ? m->compiler_closure_safe_fallbacks.load(std::memory_order_relaxed) : 0;
             const std::int64_t deopt_rate_pct =
-                compiles > 0 ? static_cast<std::int64_t>((deopt * 100) / compiles) : 0;
+                compiles > 0
+                    ? static_cast<std::int64_t>((deopt * ::aura::scale::kHundred) / compiles)
+                    : 0;
             const std::int64_t coverage_pct =
                 unhandled == 0 && fallback == 0
-                    ? 100
+                    ? ::aura::scale::kHundred
                     : std::max<std::int64_t>(
-                          0, 100 - static_cast<std::int64_t>((unhandled + fallback) * 100 /
-                                                             std::max<std::uint64_t>(1, compiles)));
+                          0, ::aura::scale::kHundred -
+                                 static_cast<std::int64_t>((unhandled + fallback) *
+                                                           ::aura::scale::kHundred /
+                                                           std::max<std::uint64_t>(1, compiles)));
             const std::uint64_t hotswap_work = refreshed + forced_deopt + 1;
             const std::int64_t hotswap_success_pct =
-                static_cast<std::int64_t>((refreshed * 100) / hotswap_work);
+                static_cast<std::int64_t>((refreshed * ::aura::scale::kHundred) / hotswap_work);
             const std::uint64_t total = unhandled + fallback + consistency + compiles + deopt +
                                         hotswap_invalidate + refreshed + forced_deopt +
                                         linear_hits + bridge_hits + epoch_mismatch + safe_fallbacks;
@@ -2113,11 +2148,11 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pair
             const std::uint64_t relower_per_fn =
                 m ? m->relower_per_function_called_count.load(std::memory_order_relaxed) : 0;
             const std::uint64_t relower_work = relower_full + relower_per_fn + passes_skip_type + 1;
-            const std::int64_t dirty_skip_rate_pct =
-                static_cast<std::int64_t>((passes_skip_type * 100) / relower_work);
+            const std::int64_t dirty_skip_rate_pct = static_cast<std::int64_t>(
+                (passes_skip_type * ::aura::scale::kHundred) / relower_work);
             const std::uint64_t columnar_denom = children_calls + children_safe + 1;
-            const std::int64_t columnar_locality_pct =
-                static_cast<std::int64_t>((children_safe * 100) / columnar_denom);
+            const std::int64_t columnar_locality_pct = static_cast<std::int64_t>(
+                (children_safe * ::aura::scale::kHundred) / columnar_denom);
             Evaluator::SoaDirtyStats soa;
             if (ev->get_soa_dirty_stats_fn_)
                 soa = ev->get_soa_dirty_stats_fn_();
@@ -2127,7 +2162,7 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pair
                                         passes_skip_type + passes_skip_pipeline + ir_instr_emitted +
                                         ir_func_emitted + soa.dirty_blocks;
             std::int64_t recommendation = 0;
-            if (soa.dirty_block_pct > 50 && blocks_saved == 0)
+            if (soa.dirty_block_pct > ::aura::scale::kFifty && blocks_saved == 0)
                 recommendation = 3;
             else if (passes_skip_type == 0 && relower_full > 0)
                 recommendation = 2;
@@ -2228,8 +2263,8 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pair
             const std::uint64_t children_calls = ws ? ws->children_call_count() : 0;
             const std::uint64_t children_safe = ws ? ws->children_safe_view_count() : 0;
             const std::uint64_t columnar_denom = children_calls + children_safe + 1;
-            const std::int64_t columnar_hit_rate_pct =
-                static_cast<std::int64_t>((children_safe * 100) / columnar_denom);
+            const std::int64_t columnar_hit_rate_pct = static_cast<std::int64_t>(
+                (children_safe * ::aura::scale::kHundred) / columnar_denom);
             const std::uint64_t soa_funcs =
                 m ? m->soa_functions_visited.load(std::memory_order_relaxed) : 0;
             const std::uint64_t soa_instr =
@@ -2260,11 +2295,12 @@ void register_query_obs_mid_soa_columnar_parts(PrimRegistrar add, PairHeap& pair
                                         passes_skipped_due_to_dirty + relower_block_count +
                                         blocks_saved + block_dirty_hits;
             std::int64_t recommendation = 0;
-            if (columnar_hit_rate_pct < 25 && children_calls > 0)
+            if (columnar_hit_rate_pct < ::aura::scale::kTwentyFive && children_calls > 0)
                 recommendation = 3;
             else if (passes_skipped_due_to_dirty == 0 && relower_block_count > 0)
                 recommendation = 2;
-            else if (blocks_saved > 0 || wired > 0 || columnar_hit_rate_pct >= 50)
+            else if (blocks_saved > 0 || wired > 0 ||
+                     columnar_hit_rate_pct >= ::aura::scale::kFifty)
                 recommendation = 1;
             insert_kv("children-call-count", static_cast<std::int64_t>(children_calls));
             insert_kv("children-safe-view-count", static_cast<std::int64_t>(children_safe));
@@ -2594,7 +2630,9 @@ void register_query_obs_mid_edit_scope_parts(PrimRegistrar add, PairHeap& pairs,
             if (!m)
                 return make_void();
             auto* ht = FlatHashTable::create(
-                16); // #2246: 10 keys (indirect/unresolved/schema/wired/blocks/instrs/callsites)
+                ::aura::scale::
+                    kBits16); // #2246: 10 keys
+                              // (indirect/unresolved/schema/wired/blocks/instrs/callsites)
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2671,7 +2709,8 @@ void register_query_obs_mid_children_column_parts(PrimRegistrar add, PairHeap& p
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
                 return make_void();
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(24)); // #1624 more AC keys
+            auto* ht = FlatHashTable::create(
+                query_hash_capacity_for(::aura::scale::kTwentyFour)); // #1624 more AC keys
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -2720,13 +2759,13 @@ void register_query_obs_mid_children_column_parts(PrimRegistrar add, PairHeap& p
                                                     std::memory_order_relaxed);
             }
             const auto denom = col + raw + 1;
-            const auto columnar_pct = (col * 100) / denom;
+            const auto columnar_pct = (col * ::aura::scale::kHundred) / denom;
             // Issue #1624: DOD migration progress + hit rate (basis points).
             const std::int64_t dod_progress =
                 ws ? static_cast<std::int64_t>(ws->soa_dod_migration_progress()) : col;
             const std::int64_t hit_rate_bp =
                 ws ? static_cast<std::int64_t>(ws->pcv_columnar_hit_rate_bp())
-                   : static_cast<std::int64_t>((col * 10000) / denom);
+                   : static_cast<std::int64_t>((col * ::aura::scale::kTenThousand) / denom);
             if (m) {
                 m->soa_dod_migration_progress_total.store(static_cast<std::uint64_t>(dod_progress),
                                                           std::memory_order_relaxed);
@@ -2826,7 +2865,8 @@ void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, PairHeap& p
         [&string_heap, &ev](std::span<const EvalValue> a) -> EvalValue {
             (void)a;
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(27)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentySeven)));
             if (!insert_kv.ok())
                 return make_void();
             const auto& group = ev.arena_group();
@@ -2856,14 +2896,15 @@ void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, PairHeap& p
             // Issue #1080: efficiency is meaningful only when compacts>0;
             // never report saved*100 when compacts==0 (would exceed 100%).
             const std::int64_t efficiency_pct =
-                compacts == 0 ? 0
-                              : static_cast<std::int64_t>(
-                                    std::min<std::uint64_t>(100, (saved * 100) / compacts));
+                compacts == 0
+                    ? 0
+                    : static_cast<std::int64_t>(std::min<std::uint64_t>(
+                          ::aura::scale::kHundred, (saved * ::aura::scale::kHundred) / compacts));
             const std::uint64_t total = triggers + skips + guard_calls + compacts + saved +
                                         defrag_attempted + defrag_saved + safepoint_coord +
                                         mutations + dirty + stats.peak_used;
             std::int64_t recommendation = 0;
-            if (frag_pct > 30 && saved == 0 && compacts == 0)
+            if (frag_pct > ::aura::scale::kThirty && saved == 0 && compacts == 0)
                 recommendation = 3;
             else if (paused > yield_checks && paused > 0)
                 recommendation = 2;
@@ -2913,7 +2954,8 @@ void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, PairHeap& p
             if (!ev)
                 return make_void();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(24)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour)));
             if (!insert_kv.ok())
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
@@ -2939,11 +2981,11 @@ void register_query_obs_mid_arena_contracts_parts(PrimRegistrar add, PairHeap& p
             const std::uint64_t dirty_up = ws ? ws->mark_dirty_upward_call_count() : 0;
             const std::uint64_t dirty_prop = ev->get_dirty_propagation_count();
             const std::uint64_t dispatch_denom = dispatch_hits + dispatch_miss + 1;
-            const std::int64_t coverage_pct =
-                static_cast<std::int64_t>((dispatch_hits * 100) / dispatch_denom);
+            const std::int64_t coverage_pct = static_cast<std::int64_t>(
+                (dispatch_hits * ::aura::scale::kHundred) / dispatch_denom);
             const std::uint64_t zero_denom = zero_wins + dispatch_miss + 1;
             const std::int64_t zerooverhead_pct =
-                static_cast<std::int64_t>((zero_wins * 100) / zero_denom);
+                static_cast<std::int64_t>((zero_wins * ::aura::scale::kHundred) / zero_denom);
             const std::uint64_t total = static_cast<std::uint64_t>(k_contract_sites) +
                                         static_cast<std::uint64_t>(table_size) +
                                         static_cast<std::uint64_t>(consteval_hits) + violations +
@@ -3006,7 +3048,8 @@ void register_query_obs_mid_sv_verification_parts(PrimRegistrar add, PairHeap& p
             auto* ws = ev->workspace_flat();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(24)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t feedback_mapped =
@@ -3030,8 +3073,8 @@ void register_query_obs_mid_sv_verification_parts(PrimRegistrar add, PairHeap& p
             const std::uint64_t rollback =
                 m ? m->sv_emit_parse_fail_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t feedback_denom = feedback_mapped + sv_attempts + 1;
-            const std::int64_t feedback_success_pct =
-                static_cast<std::int64_t>((feedback_success * 100) / feedback_denom);
+            const std::int64_t feedback_success_pct = static_cast<std::int64_t>(
+                (feedback_success * ::aura::scale::kHundred) / feedback_denom);
             const std::uint64_t total = feedback_mapped + feedback_success + structured_hits +
                                         sv_attempts + sv_success + stable_ref + dirty_props +
                                         coverage + assert_fail + reverify + hw_hooks + reemits +
@@ -3086,7 +3129,8 @@ void register_query_obs_mid_sv_verification_parts(PrimRegistrar add, PairHeap& p
             auto* ws = ev->workspace_flat();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(21)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyOne)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t cross_cow = ev->get_cross_cow_invalidations();
@@ -3203,7 +3247,9 @@ void register_query_obs_mid_pattern_sv_parts(PrimRegistrar add, PairHeap& pairs,
             }
             const std::uint64_t delta_denom = delta_hits + rebuilds;
             const std::int64_t incremental_hit_rate_pct =
-                delta_denom == 0 ? 0 : static_cast<std::int64_t>((delta_hits * 100) / delta_denom);
+                delta_denom == 0 ? 0
+                                 : static_cast<std::int64_t>(
+                                       (delta_hits * ::aura::scale::kHundred) / delta_denom);
             const std::uint64_t total =
                 defuse_used + defuse_visited + defuse_fallback + delta_hits + dirty_marks +
                 rebuild_time_us + structural_hits + structural_misses + hygiene_skips +
@@ -3211,8 +3257,8 @@ void register_query_obs_mid_pattern_sv_parts(PrimRegistrar add, PairHeap& pairs,
             std::int64_t recommendation = 0;
             if (violations > 0)
                 recommendation = 3;
-            else if (rebuilds > 0 &&
-                     rebuild_time_us > static_cast<std::uint64_t>(delta_hits + 1) * 100)
+            else if (rebuilds > 0 && rebuild_time_us > static_cast<std::uint64_t>(delta_hits + 1) *
+                                                           ::aura::scale::kHundred)
                 recommendation = 2;
             else if (hygiene_skips + recursive_skips > 0 || delta_hits > 0)
                 recommendation = 1;
@@ -3269,7 +3315,8 @@ void register_query_obs_mid_commercial_coverage_parts(
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(30)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kThirty)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t stale_refresh =
@@ -3290,7 +3337,7 @@ void register_query_obs_mid_commercial_coverage_parts(
                 m ? m->relower_per_function_called_count.load(std::memory_order_relaxed) : 0;
             const std::uint64_t relower_work = relower_full + relower_per_fn + 1;
             const std::int64_t min_scope_hit_pct =
-                static_cast<std::int64_t>((blocks_saved * 100) / relower_work);
+                static_cast<std::int64_t>((blocks_saved * ::aura::scale::kHundred) / relower_work);
             std::uint64_t unhandled = 0;
             std::uint64_t compiles = 0;
             std::uint64_t fallback = aura_jit_fallback_count_v_read();
@@ -3314,10 +3361,12 @@ void register_query_obs_mid_commercial_coverage_parts(
                 m ? m->jit_hotswap_invalidate_total.load(std::memory_order_relaxed) : 0;
             const std::int64_t opcode_coverage_pct =
                 unhandled == 0 && fallback == 0
-                    ? 100
+                    ? ::aura::scale::kHundred
                     : std::max<std::int64_t>(
-                          0, 100 - static_cast<std::int64_t>((unhandled + fallback) * 100 /
-                                                             std::max<std::uint64_t>(1, compiles)));
+                          0, ::aura::scale::kHundred -
+                                 static_cast<std::int64_t>((unhandled + fallback) *
+                                                           ::aura::scale::kHundred /
+                                                           std::max<std::uint64_t>(1, compiles)));
             const std::uint64_t steals = ev->get_mutation_steal_attempts();
             const std::uint64_t violations = ev->get_boundary_violation_count();
             const std::uint64_t unsafe_attempts = ev->get_unsafe_boundary_attempts();
@@ -3383,7 +3432,8 @@ void register_query_obs_mid_commercial_coverage_parts(
             auto* ws = ev->workspace_flat();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(24)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyFour)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t checkpoint_save = ev->get_panic_checkpoint_save_count();

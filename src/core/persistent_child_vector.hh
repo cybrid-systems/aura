@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  persistent_child_vector.hh — immutable (copy-on-write) vector
 //  for per-node AST children.
@@ -148,7 +149,8 @@ struct PcvHotpathMetrics {
 // any field inserted before the final metric fails the build (compile-time
 // only, zero runtime cost). When a NEW metric is legitimately appended,
 // update the expected values here deliberately (#2906 lineage).
-static_assert(offsetof(PcvHotpathMetrics, stale_span_force_exclusive_total) == 128,
+static_assert(offsetof(PcvHotpathMetrics, stale_span_force_exclusive_total) ==
+                  ::aura::scale::kOneTwentyEight,
               "Issue #3292: PcvHotpathMetrics last metric must stay at offset 128 "
               "(append-only at struct END, #2906)");
 static_assert(offsetof(PcvHotpathMetrics, pcv_span_stale_across_guard_total) == 112,

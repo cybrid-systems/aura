@@ -3,6 +3,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "messaging_bridge.h"
@@ -97,7 +98,7 @@ void RegSplitParts::register_mutation_counter_primitives(PrimRegistrar add, Eval
     // Issue #1364: (query:safepoint-mutation-stats) — mutation × GC safepoint telemetry
     ObservabilityPrims::register_stats_impl(
         "query:safepoint-mutation-stats", [&ev](const auto&) -> EvalValue {
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto put = [&](const char* k, std::int64_t v) {
@@ -169,7 +170,7 @@ void RegSplitParts::register_mutation_log_compact_primitive(PrimRegistrar add, E
             return make_int(-1); // denied
         if (!ev.workspace_flat_)
             return make_int(0);
-        std::size_t keep_recent = 1000;
+        std::size_t keep_recent = ::aura::scale::kThousand;
         bool keep_rolledback = true;
         if (!a.empty() && is_int(a[0])) {
             auto k = as_int(a[0]);
@@ -542,7 +543,7 @@ void RegSplitParts::register_mutation_log_summary_primitive(PrimRegistrar add, E
         // Build the inner by-operator hash first.
         // Issue #258: 16-slot capacity (we typically have <10 operator
         // names in a single workspace; reserve some slack).
-        auto* op_ht = FlatHashTable::create(16);
+        auto* op_ht = FlatHashTable::create(::aura::scale::kBits16);
         if (!op_ht)
             return make_void();
         {
@@ -860,7 +861,7 @@ void RegSplitParts::register_atomic_batch_stats_primitive(PrimRegistrar add, Eva
             }
             // Issue #1878 / #1893 / #1899 / #1913: capacity 64 for atomicity +
             // metadata + dispatch + index-sync inventory fields.
-            auto* ht = FlatHashTable::create(64);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits64);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1147,7 +1148,7 @@ void RegSplitParts::register_atomic_batch_snapshot_stats_primitive(PrimRegistrar
     //   - schema == 737
     ObservabilityPrims::register_stats_impl(
         "query:atomic-batch-snapshot-stats-hash", [&ev](const auto&) -> EvalValue {
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();

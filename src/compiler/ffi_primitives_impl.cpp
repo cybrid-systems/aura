@@ -8,6 +8,7 @@
 // multiple evaluators with independent FFI state.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/ext_host_frame.hh"     // Issue #6164: fiber-local ext host frame
 #include "compiler/ffi_addr.hh"           // #4936 named FFI address conversions
 #include "compiler/locked_string_heap.hh" // Issue #4543
@@ -129,10 +130,10 @@ struct FfiRenderHotpathGuard {
     return true;
 }
 
-void FFIRuntime::register_primitives(RegisterFn add,
-                                     ::aura::compiler::LockedStringHeap* string_heap,
-                                     std::vector<void*>* opaque_heap,
-                                     std::array<std::uint64_t, 16>* coverage_counters) {
+void FFIRuntime::register_primitives(
+    RegisterFn add, ::aura::compiler::LockedStringHeap* string_heap,
+    std::vector<void*>* opaque_heap,
+    std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters) {
     // Issue #3176: Evaluator ctor wraps `add` so c-* names go to
     // defer_std_host_prim (installed on require std/ffi + kEffectFfi).
     // Issue #5033: registration order is the original single-function order.
@@ -383,7 +384,7 @@ namespace {
     constexpr long long kExtPendingLow8 = AURA_IMM_LOW8(AURA_EXT_PENDING_KIND);
 
     ExtPending* ext_pending_at(aura_v value) {
-        if (g_ext_call == nullptr || (value & 0xFF) != kExtPendingLow8)
+        if (g_ext_call == nullptr || (value & ::aura::scale::kMaskFF) != kExtPendingLow8)
             return nullptr;
         const auto index = static_cast<std::size_t>(AURA_IMM_PAYLOAD(value));
         if (index >= g_ext_call->pending.size())
@@ -1553,7 +1554,7 @@ namespace {
         ExtOffloadCall call;
         std::int64_t raw = 0;
         int rc = 0;
-        std::array<char, 256> err{};
+        std::array<char, ::aura::scale::kTwoHundredFiftySix> err{};
         std::atomic<int> phase{0};
     };
 
@@ -1602,7 +1603,7 @@ namespace {
 
     // Calling thread, after the call: mint the real value of a pending word.
     std::int64_t ext_resolve(ExtOffloadCall& call, std::int64_t word) {
-        if ((word & 0xFF) != kExtPendingLow8)
+        if ((word & ::aura::scale::kMaskFF) != kExtPendingLow8)
             return word;
         const auto index = static_cast<std::size_t>(AURA_IMM_PAYLOAD(word));
         if (index >= call.pending.size())
@@ -1718,9 +1719,9 @@ extern "C" int aura_ext_invoke_blocking(void* fn, const std::int64_t* args, std:
 }
 
 // Issue #5033: c-load / c-func — library and symbol resolution.
-void FFIRuntime::register_library_primitives(RegisterFn add, ::aura::compiler::LockedStringHeap* sh,
-                                             std::vector<void*>* oh,
-                                             std::array<std::uint64_t, 16>* coverage_counters) {
+void FFIRuntime::register_library_primitives(
+    RegisterFn add, ::aura::compiler::LockedStringHeap* sh, std::vector<void*>* oh,
+    std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters) {
     install_ext_host(this, sh, oh);
     add("c-load", [this, sh, coverage_counters](std::span<const EvalValue> a) -> EvalValue {
         FfiRenderHotpathGuard hp;
@@ -1992,9 +1993,9 @@ std::uint64_t FFIRuntime::push_recorded_func(FFIFunc rec,
 }
 
 // Issue #5033: c-opaque* / c-alloc / c-free plus the opaque-stats probe.
-void FFIRuntime::register_opaque_primitives(RegisterFn add, ::aura::compiler::LockedStringHeap* sh,
-                                            std::vector<void*>* oh,
-                                            std::array<std::uint64_t, 16>* coverage_counters) {
+void FFIRuntime::register_opaque_primitives(
+    RegisterFn add, ::aura::compiler::LockedStringHeap* sh, std::vector<void*>* oh,
+    std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters) {
     add("c-opaque", [this, oh, coverage_counters](std::span<const EvalValue> a) -> EvalValue {
         FfiRenderHotpathGuard hp;
         if (coverage_counters)
@@ -2145,9 +2146,9 @@ void FFIRuntime::register_opaque_primitives(RegisterFn add, ::aura::compiler::Lo
 }
 
 // Issue #5033: c-struct-size / c-struct-set! / c-struct-ref field access.
-void FFIRuntime::register_struct_primitives(RegisterFn add, ::aura::compiler::LockedStringHeap* sh,
-                                            std::vector<void*>* oh,
-                                            std::array<std::uint64_t, 16>* coverage_counters) {
+void FFIRuntime::register_struct_primitives(
+    RegisterFn add, ::aura::compiler::LockedStringHeap* sh, std::vector<void*>* oh,
+    std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters) {
     add("c-struct-size", [this](std::span<const EvalValue> a) -> EvalValue {
         FfiRenderHotpathGuard hp;
         std::size_t total = 0;

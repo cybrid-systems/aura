@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // type_system_health.hh — Issue #2350: single Agent type-system health score.
 //                       Issue #2462: next-action + repair_nodes closed-loop.
 //
@@ -44,10 +45,10 @@ namespace aura::compiler {
 // this header only documents the pure scoring pure function taking snapshots.
 
 struct TypeSystemHealthSnapshot {
-    std::uint64_t provenance_completeness_bp = 10000;
+    std::uint64_t provenance_completeness_bp = ::aura::scale::kTenThousand;
     std::uint64_t timeout_reject_rate_bp = 0;
     std::uint64_t linear_pin_miss_rate_bp = 0;
-    std::uint64_t layered_dce_efficiency_bp = 10000;
+    std::uint64_t layered_dce_efficiency_bp = ::aura::scale::kTenThousand;
     std::uint64_t castop_density_bp = 0;
     std::uint64_t castop_density_budget_bp = 1500;
     std::uint64_t castop_over_budget_total = 0;
@@ -61,7 +62,7 @@ struct TypeSystemHealthSnapshot {
 };
 
 struct TypeSystemHealthResult {
-    std::uint64_t health_bp = 10000;
+    std::uint64_t health_bp = ::aura::scale::kTenThousand;
     std::uint64_t health_budget_bp = 8000;
     std::string_view force_reason = "ok";
     TypeSystemHealthSnapshot components{};
@@ -188,8 +189,8 @@ decide_type_system_next_action(const TypeSystemNextActionInput& in) noexcept {
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');
-    if (v > 10000)
-        v = 10000;
+    if (v > ::aura::scale::kTenThousand)
+        v = ::aura::scale::kTenThousand;
     return v;
 }
 
@@ -200,10 +201,16 @@ compute_type_system_health(const TypeSystemHealthSnapshot& s) noexcept {
     r.components = s;
     r.health_budget_bp = type_system_health_budget_bp();
 
-    const auto prov = std::min<std::uint64_t>(s.provenance_completeness_bp, 10000);
-    const auto to_good = 10000 - std::min<std::uint64_t>(s.timeout_reject_rate_bp, 10000);
-    const auto pin_good = 10000 - std::min<std::uint64_t>(s.linear_pin_miss_rate_bp, 10000);
-    const auto dce = std::min<std::uint64_t>(s.layered_dce_efficiency_bp, 10000);
+    const auto prov =
+        std::min<std::uint64_t>(s.provenance_completeness_bp, ::aura::scale::kTenThousand);
+    const auto to_good =
+        ::aura::scale::kTenThousand -
+        std::min<std::uint64_t>(s.timeout_reject_rate_bp, ::aura::scale::kTenThousand);
+    const auto pin_good =
+        ::aura::scale::kTenThousand -
+        std::min<std::uint64_t>(s.linear_pin_miss_rate_bp, ::aura::scale::kTenThousand);
+    const auto dce =
+        std::min<std::uint64_t>(s.layered_dce_efficiency_bp, ::aura::scale::kTenThousand);
 
     // Equal 25% weights via integer quarter sum (no float).
     r.health_bp = (prov + to_good + pin_good + dce) / 4;
@@ -217,7 +224,7 @@ compute_type_system_health(const TypeSystemHealthSnapshot& s) noexcept {
         r.force_reason = "timeout-reject";
     else if (s.linear_pin_miss_rate_bp > 0)
         r.force_reason = "pin-miss";
-    else if (s.provenance_completeness_bp < 10000)
+    else if (s.provenance_completeness_bp < ::aura::scale::kTenThousand)
         r.force_reason = "provenance-miss";
     else if (s.castop_density_bp > s.castop_density_budget_bp || s.castop_over_budget_total > 0)
         r.force_reason = "castop-density";
@@ -237,13 +244,14 @@ compute_type_system_health(const TypeSystemHealthSnapshot& s) noexcept {
 [[nodiscard]] inline std::uint64_t layered_dce_efficiency_bp(std::uint64_t elided,
                                                              std::uint64_t runs) noexcept {
     if (runs == 0 && elided == 0)
-        return 10000;
+        return ::aura::scale::kTenThousand;
     if (runs == 0)
-        return 10000; // elisions without runs counter still count healthy
+        return ::aura::scale::kTenThousand; // elisions without runs counter still
+                                            // count healthy
     if (elided == 0)
         return 0;
     const auto v = (elided * 10000u) / runs;
-    return v > 10000 ? 10000 : v;
+    return v > ::aura::scale::kTenThousand ? ::aura::scale::kTenThousand : v;
 }
 
 } // namespace aura::compiler

@@ -2,6 +2,7 @@
 // interface (#5242). Move-only: the body is unchanged.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "aura_jit.h"                      // aura::jit
 #include "aura_jit_bridge.h"               // deopt-pending / AOT table epoch
@@ -1356,7 +1357,7 @@ namespace {
     JitProd prod = JitProd::Word;
     if (ret_slot != std::numeric_limits<std::uint32_t>::max()) {
         std::uint32_t search_slot = ret_slot;
-        for (int hop = 0; hop < 16; ++hop) {
+        for (int hop = 0; hop < ::aura::scale::kBits16; ++hop) {
             const aura::ir::IRInstruction* writer = last_writer(search_slot);
             if (!writer)
                 break;
@@ -1424,7 +1425,7 @@ namespace {
             std::unordered_map<std::uint64_t, std::uint64_t>& memo) -> types::EvalValue {
         if (is_str_val(word))
             return types::EvalValue(convert_str_for_eval(word, &evaluator_.primitives()));
-        if (depth > 64 || !types::is_pair(types::EvalValue(word)))
+        if (depth > ::aura::scale::kBits64 || !types::is_pair(types::EvalValue(word)))
             return types::EvalValue(word);
         const auto id = types::as_pair_idx(types::EvalValue(word));
         if (auto it = memo.find(id); it != memo.end())

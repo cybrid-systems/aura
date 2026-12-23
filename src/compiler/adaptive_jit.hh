@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // adaptive_jit.hh - Issue #6027 (adaptive compilation P3): compiled units and
 // reverse dependency graph. Also hosts the shared adaptive runtime state used
 // by later epic phases (P4 queue, P5 policy, P9 storm policy, P10 budget,
@@ -203,7 +204,8 @@ public:
 
     [[nodiscard]] UnitSnapshot snapshot(UnitId unit_id) const;
     [[nodiscard]] std::vector<UnitSnapshot> snapshot_all(std::size_t max_units) const;
-    [[nodiscard]] std::string render_units(std::size_t max_units = 256) const;
+    [[nodiscard]] std::string
+    render_units(std::size_t max_units = ::aura::scale::kTwoHundredFiftySix) const;
     [[nodiscard]] UnitStats stats() const;
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] bool code_budget_exceeded() const noexcept;

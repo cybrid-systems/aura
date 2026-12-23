@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // hot_update_registry.cpp — Issue #1956 / #2014 / #2114
 // Process-wide HotUpdateRegistry singleton.
 
@@ -1451,7 +1452,7 @@ void HotUpdateRegistry::consume_exhausted_min_dirty_retry_attempt() noexcept {
 void HotUpdateRegistry::reset_exhausted_min_dirty_retry_for_test() noexcept {
     exhausted_min_dirty_retry_attempts_left_.store(0, std::memory_order_relaxed);
     exhausted_min_dirty_retry_attempts_cap_.store(3, std::memory_order_relaxed);
-    exhausted_min_dirty_retry_backoff_ms_.store(100, std::memory_order_relaxed);
+    exhausted_min_dirty_retry_backoff_ms_.store(::aura::scale::kHundred, std::memory_order_relaxed);
     exhausted_min_dirty_retry_last_at_ms_.store(0, std::memory_order_relaxed);
     exhausted_min_dirty_retry_last_reason_.store(0, std::memory_order_relaxed);
     aot_exhausted_min_dirty_retry_total_.store(0, std::memory_order_relaxed);
@@ -1759,7 +1760,7 @@ bool HotUpdateRegistry::should_throttle_reemit(std::uint64_t region_or_priority)
     std::uint64_t key = region_or_priority;
     if (mode == StormIsolation::PerEval) {
         const auto eval_key = reinterpret_cast<std::uintptr_t>(aura_get_storm_eval_context());
-        key = (eval_key << 16) ^ region_or_priority;
+        key = (eval_key << ::aura::scale::kBits16) ^ region_or_priority;
         if (key == 0)
             key = 1;
     }
@@ -1834,7 +1835,7 @@ void HotUpdateRegistry::note_force_bits_armed(const std::uint64_t old_mask,
     if (armed == 0)
         return;
     const auto now = steady_ms_now();
-    for (std::uint64_t bit = 0; bit < 64; ++bit) {
+    for (std::uint64_t bit = 0; bit < ::aura::scale::kBits64; ++bit) {
         if (((armed >> bit) & 1ULL) == 0)
             continue;
         region_force_first_armed_ms_[bit].store(now, std::memory_order_relaxed);
@@ -1843,7 +1844,7 @@ void HotUpdateRegistry::note_force_bits_armed(const std::uint64_t old_mask,
 
 std::uint64_t
 HotUpdateRegistry::region_force_first_armed_ms(const std::uint64_t bit_index) const noexcept {
-    if (bit_index >= 64)
+    if (bit_index >= ::aura::scale::kBits64)
         return 0;
     return region_force_first_armed_ms_[bit_index].load(std::memory_order_relaxed);
 }
@@ -1855,7 +1856,7 @@ std::uint64_t HotUpdateRegistry::max_region_force_age_ms() const noexcept {
         return 0;
     const auto now = steady_ms_now();
     std::uint64_t max_age = 0;
-    for (std::uint64_t bit = 0; bit < 64; ++bit) {
+    for (std::uint64_t bit = 0; bit < ::aura::scale::kBits64; ++bit) {
         if (((mask >> bit) & 1ULL) == 0)
             continue;
         const auto armed = region_force_first_armed_ms_[bit].load(std::memory_order_relaxed);
@@ -2008,7 +2009,7 @@ void HotUpdateRegistry::on_stale_deopt(std::uint64_t region) noexcept {
     if (mode == StormIsolation::PerEval) {
         const auto eval_key = reinterpret_cast<std::uintptr_t>(aura_get_storm_eval_context());
         // Mix eval identity into the high bits; keep region in low bits.
-        region = (eval_key << 16) ^ region;
+        region = (eval_key << ::aura::scale::kBits16) ^ region;
         if (region == 0)
             region = 1; // avoid Global fallback for empty TLS
     }
@@ -2283,8 +2284,9 @@ extern "C" void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recover
     // Issue #2927: reason→bit map keys (additive; preserve schema-2367).
     {
         const auto mapped = reg.last_force_jit_mapped_bit();
-        out->last_force_jit_mapped_bit =
-            mapped == 0xFF ? static_cast<std::int64_t>(-1) : static_cast<std::int64_t>(mapped);
+        out->last_force_jit_mapped_bit = mapped == ::aura::scale::kMaskFF
+                                             ? static_cast<std::int64_t>(-1)
+                                             : static_cast<std::int64_t>(mapped);
         out->force_jit_reason_bit_map_wired = 1;
         out->schema_o = 2927;
         out->case_k = 2927;

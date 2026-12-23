@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #6058: compiled regular-expression cache.
 //
 // std::regex / std::wregex construction is expensive and the same pattern
@@ -20,7 +21,7 @@ template <typename Regex> class RegexCache {
 public:
     using Ptr = std::shared_ptr<const Regex>;
 
-    explicit RegexCache(std::size_t capacity = 128)
+    explicit RegexCache(std::size_t capacity = ::aura::scale::kOneTwentyEight)
         : capacity_(capacity) {}
 
     template <typename Compile>
@@ -65,12 +66,12 @@ private:
 };
 
 inline RegexCache<std::regex>& regex_ascii_cache() {
-    static RegexCache<std::regex> cache(128);
+    static RegexCache<std::regex> cache(::aura::scale::kOneTwentyEight);
     return cache;
 }
 
 inline RegexCache<std::wregex>& regex_wide_cache() {
-    static RegexCache<std::wregex> cache(128);
+    static RegexCache<std::wregex> cache(::aura::scale::kOneTwentyEight);
     return cache;
 }
 

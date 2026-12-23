@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_commands.cpp — aura add / remove / update / fetch / verify (#5703).
 // tree, why, and outdated read the lock (#5813). They do not resolve or write.
 #include "cli/package_commands.hh"
@@ -68,7 +69,7 @@ namespace {
                     out += "\\t";
                     break;
                 default:
-                    if (static_cast<unsigned char>(c) < 0x20)
+                    if (static_cast<unsigned char>(c) < ::aura::scale::kMask20)
                         out += std::format("\\u{:04x}", static_cast<unsigned>(c));
                     else
                         out.push_back(c);
@@ -1503,7 +1504,7 @@ bool ProjectEditLock::acquire(const std::filesystem::path& project, std::string&
             fd_ = -1;
             return false;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(::aura::scale::kTwenty));
     }
 }
 

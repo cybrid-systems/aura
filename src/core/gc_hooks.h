@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // core/gc_hooks.h — Cross-module function pointers for the GC subsystem.
 //
 // Why this exists: the GC coordinator (aura::serve) needs to be
@@ -256,22 +257,22 @@ enum class GcDeferOverflowPolicy : std::uint8_t {
     if (override > 0) {
         if (override < 8)
             return 8;
-        if (override > 512)
-            return 512;
+        if (override > ::aura::scale::kFiveTwelve)
+            return ::aura::scale::kFiveTwelve;
         return override;
     }
     static const std::size_t cached = []() noexcept -> std::size_t {
         const char* env = ::aura::config::raw(::aura::config::Key::AURA_GC_DEFER_MAX_ARMED);
         if (!env || !*env)
-            return std::size_t{64};
+            return std::size_t{::aura::scale::kBits64};
         char* end = nullptr;
         const long v = std::strtol(env, &end, 10);
         if (end == env)
-            return std::size_t{64};
+            return std::size_t{::aura::scale::kBits64};
         if (v < 8)
             return std::size_t{8};
-        if (v > 512)
-            return std::size_t{512};
+        if (v > ::aura::scale::kFiveTwelve)
+            return std::size_t{::aura::scale::kFiveTwelve};
         return static_cast<std::size_t>(v);
     }();
     return cached;

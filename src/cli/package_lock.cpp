@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_lock.cpp — minimal version selection and aura.lock (#5695).
 //
 // Constraints accumulate the way Go's build list does: every version that
@@ -595,7 +596,7 @@ namespace {
                     return false;
                 }
                 lower_ascii(value);
-                if (!hex_digits(value, 40)) {
+                if (!hex_digits(value, ::aura::scale::kForty)) {
                     error = locate(key_line, "commit must be 40 hex digits");
                     return false;
                 }
@@ -607,7 +608,7 @@ namespace {
                     return false;
                 lower_ascii(value);
                 if (!value.starts_with("sha256:") ||
-                    !hex_digits(std::string_view(value).substr(7), 64)) {
+                    !hex_digits(std::string_view(value).substr(7), ::aura::scale::kBits64)) {
                     error = locate(key_line, "tree-hash must be sha256:<64 hex>");
                     return false;
                 }
@@ -652,7 +653,7 @@ namespace {
                 lower_ascii(value);
                 if (value.starts_with("sha256:"))
                     value.erase(0, 7);
-                if (!hex_digits(value, 64)) {
+                if (!hex_digits(value, ::aura::scale::kBits64)) {
                     error = locate(key_line, "sha256 must be 64 hex digits");
                     return false;
                 }
@@ -665,7 +666,8 @@ namespace {
                     return false;
                 lower_ascii(value);
                 constexpr std::string_view kPrefix = "ed25519:";
-                const std::size_t digits = signature ? 128 : 64;
+                const std::size_t digits =
+                    signature ? ::aura::scale::kOneTwentyEight : ::aura::scale::kBits64;
                 if (!value.starts_with(kPrefix) ||
                     !hex_digits(std::string_view(value).substr(kPrefix.size()), digits)) {
                     error = locate(key_line, signature ? "sig must be ed25519 and 128 hex digits"
@@ -775,7 +777,7 @@ namespace {
         lower_ascii(text);
         if (text.starts_with("sha256:"))
             text.erase(0, 7);
-        if (!hex_digits(text, 64)) {
+        if (!hex_digits(text, ::aura::scale::kBits64)) {
             error = std::format("error: {} must be 64 hex digits", path.string());
             return false;
         }
@@ -861,14 +863,16 @@ namespace {
                 lower_ascii(key);
                 constexpr std::string_view kPrefix = "ed25519:";
                 if (!sig.starts_with(kPrefix) ||
-                    !hex_digits(std::string_view(sig).substr(kPrefix.size()), 128)) {
+                    !hex_digits(std::string_view(sig).substr(kPrefix.size()),
+                                ::aura::scale::kOneTwentyEight)) {
                     error = std::format(
                         "error: native target \"{}\" sig must be ed25519 and 128 hex digits",
                         native.target);
                     return false;
                 }
                 if (!key.starts_with(kPrefix) ||
-                    !hex_digits(std::string_view(key).substr(kPrefix.size()), 64)) {
+                    !hex_digits(std::string_view(key).substr(kPrefix.size()),
+                                ::aura::scale::kBits64)) {
                     error = std::format(
                         "error: native target \"{}\" key must be ed25519 and 64 hex digits",
                         native.target);
@@ -1008,7 +1012,7 @@ namespace {
                     return false;
                 }
                 lower_ascii(release.commit);
-                if (!hex_digits(release.commit, 40)) {
+                if (!hex_digits(release.commit, ::aura::scale::kForty)) {
                     error = std::format("error: {} commit must be 40 hex digits", label);
                     return false;
                 }
@@ -1215,7 +1219,7 @@ namespace {
         std::map<std::string, Release> selected;
         std::map<std::string, Release> path_cache;
         std::set<std::string> expanded;
-        for (int pass = 0; pass < 10000; ++pass) {
+        for (int pass = 0; pass < ::aura::scale::kTenThousand; ++pass) {
             std::map<std::string, Release> next;
             if (!select_all(reqs, catalog, project, path_cache, next, error, allow_yanked))
                 return false;
@@ -1663,7 +1667,7 @@ namespace {
     bool cache_manifest(const Release& package, fs::path& out) {
         constexpr std::string_view kPrefix = "sha256:";
         if (!package.tree_hash.starts_with(kPrefix) ||
-            package.tree_hash.size() != kPrefix.size() + 64)
+            package.tree_hash.size() != kPrefix.size() + ::aura::scale::kBits64)
             return false;
         const char* home = std::getenv("HOME");
         if (home == nullptr || home[0] == '\0')

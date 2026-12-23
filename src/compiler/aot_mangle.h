@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aot_mangle.h — AOT symbol name mangler (Issue #136, #243, #1369, #1640, #2015)
 //
 // Pure helper function used by the AOT bridge to generate valid
@@ -176,7 +177,7 @@ inline std::string mangle_aot_name(std::string_view original, std::uint32_t disa
                                    std::uint8_t linear_state = 0) {
     // Step 1: replace any non-alphanumeric with `_`
     std::string out;
-    out.reserve(original.size() + 16);
+    out.reserve(original.size() + ::aura::scale::kBits16);
     for (char c : original) {
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
             c == '_') {

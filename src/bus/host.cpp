@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #5128: host the workspace bus in the owning Aura process.
 //
 // The builder lays out the delivered schema (image_format.hh /
@@ -58,7 +59,8 @@ namespace {
         // channels' instead of running out a thousand rounds in.
         constexpr std::uint64_t kStringSlots = 1024;
         const std::uint64_t kStringBytes = std::max<std::uint64_t>(
-            ((kStringSlots * sizeof(StringTableEntry) + 7) & ~7ull) + (64u << 10), img.size() / 32);
+            ((kStringSlots * sizeof(StringTableEntry) + 7) & ~7ull) + (64u << 10),
+            img.size() / ::aura::scale::kBits32);
         const std::uint64_t dir = kImageHeaderSize;
         const std::uint64_t elems[6] = {sizeof(MetricRecord), sizeof(CctRecord),
                                         sizeof(PatchRecord),  sizeof(WorldlineRecord),
@@ -73,8 +75,8 @@ namespace {
             per[i] = kMinPerChannel;
             floor_bytes += kMinPerChannel * elems[i];
         }
-        const std::uint64_t fixed =
-            dir + kSections * sizeof(SectionEntry) + kConstraintBytes + kStringBytes + 64;
+        const std::uint64_t fixed = dir + kSections * sizeof(SectionEntry) + kConstraintBytes +
+                                    kStringBytes + ::aura::scale::kBits64;
         if (img.size() > fixed + floor_bytes) {
             const std::uint64_t extra = (img.size() - fixed - floor_bytes) / 6;
             for (int i = 0; i < 6; ++i) {
@@ -225,7 +227,7 @@ bool host_start(const HostOptions& opts, std::string* path_out, std::string* why
     // the grant.
     for (const std::uint32_t role : {kRoleGeneric, kRolePerf, kRoleHarness, kRoleMaintainer,
                                      kRolePlanner, kRoleWorker, kRoleSupervisor})
-        policy.allow(role, Capability{kCapAll, 0xFF, opts.workspace, 0, 0, 0});
+        policy.allow(role, Capability{kCapAll, ::aura::scale::kMaskFF, opts.workspace, 0, 0, 0});
     host->server.set_policy(policy, opts.preset);
     // Built-in rule names peers may install under constraint-write
     // (#5126): the delivered #5127 test contract and the image's
@@ -233,7 +235,7 @@ bool host_start(const HostOptions& opts, std::string* path_out, std::string* why
     // are expert-installed, never baked in.
     host->server.register_constraint_predicate("allow-small",
                                                [](const ConstraintContext& ctx, std::string* w) {
-                                                   if (ctx.new_value > 100) {
+                                                   if (ctx.new_value > ::aura::scale::kHundred) {
                                                        if (w)
                                                            *w = "new value exceeds 100";
                                                        return false;
@@ -242,7 +244,7 @@ bool host_start(const HostOptions& opts, std::string* path_out, std::string* why
                                                });
     host->server.register_constraint_predicate(
         "value-fits-immediate", [](const ConstraintContext& ctx, std::string* w) {
-            if ((ctx.new_value >> 63) != 0) {
+            if ((ctx.new_value >> ::aura::scale::kSixtyThree) != 0) {
                 if (w)
                     *w = "new value is not a legal immediate (bit 63 set)";
                 return false;

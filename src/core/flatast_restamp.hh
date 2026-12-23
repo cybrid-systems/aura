@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // flatast_restamp.hh — FlatAST generation-wrap restamp policy (extracted from
 // ast.ixx). SSOT for RestampPolicy + env resolvers used by FlatAST wrap
 // recovery and Agent observability.
@@ -57,7 +58,7 @@ inline constexpr int kRestampIncrementalDefaultIssue = 2402;
 // helper rather than the member directly so the env override applies
 // without per-call env reads.
 [[nodiscard]] inline std::uint32_t resolve_restamp_slo_us() noexcept {
-    static std::atomic<std::uint32_t> cached{500};
+    static std::atomic<std::uint32_t> cached{::aura::scale::kFiveHundred};
     static std::atomic<bool> initialized{false};
     if (!initialized.load(std::memory_order_acquire)) {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_REStamp_SLO_US);

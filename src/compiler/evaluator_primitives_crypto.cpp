@@ -6,6 +6,7 @@
 // crypto:random-bytes, which reads getrandom(2) and needs none either.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "primitives_detail.h"
 #include "core/crypto.hh"
@@ -183,7 +184,8 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
                 return err("crypto:pbkdf2-sha256: expected (password salt iterations length)");
             const auto it = as_int(a[2]);
             const auto len = as_int(a[3]);
-            if (it < 1 || it > 100'000'000 || len < 1 || len > (1 << 20))
+            if (it < 1 || it > ::aura::scale::kOneHundredMillion || len < 1 ||
+                len > (1 << ::aura::scale::kTwenty))
                 return err("crypto:pbkdf2-sha256: iterations in [1, 1e8], length in [1, 2^20]");
             return to_bytes(crypto::pbkdf2_sha256(octets(p), octets(s),
                                                   static_cast<std::uint32_t>(it),
@@ -198,7 +200,7 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
                 !data_of(a[2], info) || !is_int(a[3]))
                 return err("crypto:hkdf-sha256: expected (ikm salt info length)");
             const auto len = as_int(a[3]);
-            if (len < 1 || len > 255 * 32)
+            if (len < 1 || len > ::aura::scale::kMaskFF * ::aura::scale::kBits32)
                 return err("crypto:hkdf-sha256: length must be in [1, 8160]");
             return to_bytes(crypto::hkdf_sha256(octets(ikm), octets(salt), octets(info),
                                                 static_cast<std::size_t>(len)));
@@ -214,7 +216,8 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
 
     // (crypto:random-bytes n) → n CSPRNG bytes (getrandom(2))
     ev.defer_std_host_prim("crypto:random-bytes", [err, to_bytes](const auto& a) -> EvalValue {
-        if (a.empty() || !is_int(a[0]) || as_int(a[0]) < 0 || as_int(a[0]) > (1 << 20))
+        if (a.empty() || !is_int(a[0]) || as_int(a[0]) < 0 ||
+            as_int(a[0]) > (1 << ::aura::scale::kTwenty))
             return err("crypto:random-bytes: n must be in [0, 2^20]");
         std::vector<std::uint8_t> buf(static_cast<std::size_t>(as_int(a[0])));
         if (!crypto::random_bytes(buf))
@@ -264,7 +267,7 @@ void RegSplitParts::register_crypto_primitives(Evaluator& ev) {
             const int hi = nib(s[2 * i]), lo = nib(s[2 * i + 1]);
             if (hi < 0 || lo < 0)
                 return err(std::format("crypto:hex->bytes: bad hex digit at {}", 2 * i));
-            out[i] = static_cast<std::uint8_t>(hi * 16 + lo);
+            out[i] = static_cast<std::uint8_t>(hi * ::aura::scale::kBits16 + lo);
         }
         return to_bytes(out);
     });

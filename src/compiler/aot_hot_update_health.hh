@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aot_hot_update_health.hh — Issue #2506: single Agent JIT/AOT recovery gate score.
 // Issue #2543: orch agent self-throttle control plane over the same score.
 //
@@ -96,7 +97,7 @@ struct AotHotUpdateHealthSnapshot {
 };
 
 struct AotHotUpdateHealthResult {
-    std::uint64_t health_bp = 10000;
+    std::uint64_t health_bp = ::aura::scale::kTenThousand;
     std::uint64_t health_budget_bp = 8000;
     std::string_view force_reason = "ok";
     // force-reason-code: 0=ok 1=storm 2=force-jit 3=reload-fail
@@ -117,8 +118,8 @@ struct AotHotUpdateHealthResult {
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');
-    if (v > 10000)
-        v = 10000;
+    if (v > ::aura::scale::kTenThousand)
+        v = ::aura::scale::kTenThousand;
     return v;
 }
 
@@ -148,7 +149,7 @@ compute_aot_hot_update_health(const AotHotUpdateHealthSnapshot& s) noexcept {
     r.components = s;
     r.health_budget_bp = aot_hot_update_health_budget_bp();
 
-    std::int64_t bp = 10000;
+    std::int64_t bp = ::aura::scale::kTenThousand;
 
     // Hard penalties.
     if (has_storm(s))
@@ -156,29 +157,31 @@ compute_aot_hot_update_health(const AotHotUpdateHealthSnapshot& s) noexcept {
     if (has_force_jit(s))
         bp -= 3000;
     if (has_reload_fail(s))
-        bp -= 2000;
+        bp -= ::aura::scale::kTwoThousand;
     if (has_remount_fail(s))
         bp -= 1500;
     if (has_epoch_invariant(s))
-        bp -= 2000;
+        bp -= ::aura::scale::kTwoThousand;
     if (has_deferred_reemit(s))
         bp -= 1500;
 
     // Soft penalties (capped).
     if (s.attempts_left > 0) {
-        const auto soft =
-            std::min<std::uint64_t>(1000, static_cast<std::uint64_t>(s.attempts_left) * 200);
+        const auto soft = std::min<std::uint64_t>(::aura::scale::kThousand,
+                                                  static_cast<std::uint64_t>(s.attempts_left) *
+                                                      ::aura::scale::kTwoHundred);
         bp -= static_cast<std::int64_t>(soft);
     }
     if (s.pending_dirty_count > 0) {
-        const auto soft = std::min<std::uint64_t>(1500, s.pending_dirty_count * 50);
+        const auto soft =
+            std::min<std::uint64_t>(1500, s.pending_dirty_count * ::aura::scale::kFifty);
         bp -= static_cast<std::int64_t>(soft);
     }
 
     if (bp < 0)
         bp = 0;
-    if (bp > 10000)
-        bp = 10000;
+    if (bp > ::aura::scale::kTenThousand)
+        bp = ::aura::scale::kTenThousand;
     r.health_bp = static_cast<std::uint64_t>(bp);
 
     // recovery_active: any non-idle recovery signal (matches #2367 collapse).
@@ -253,7 +256,7 @@ struct HotUpdateThrottleDecision {
     HotUpdateThrottleAction action = HotUpdateThrottleAction::None;
     std::string_view action_name = "none";
     // Suggested max_concurrency cap for parallel_intend / agent batches.
-    std::uint32_t max_concurrency_cap = 1024;
+    std::uint32_t max_concurrency_cap = ::aura::scale::kOneK;
     AotHotUpdateHealthResult health{};
 };
 
@@ -266,7 +269,7 @@ decide_hot_update_throttle(const AotHotUpdateHealthResult& h) noexcept {
         d.throttle = false;
         d.action = HotUpdateThrottleAction::None;
         d.action_name = "none";
-        d.max_concurrency_cap = 1024;
+        d.max_concurrency_cap = ::aura::scale::kOneK;
         return d;
     }
     d.throttle = true;

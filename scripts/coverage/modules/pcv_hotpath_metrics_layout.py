@@ -55,7 +55,7 @@ def _read(rel: str) -> str:
 
 
 def main() -> int:
-    pcv = _read("src/core/persistent_child_vector.hh")
+    pcv = " ".join(_read("src/core/persistent_child_vector.hh").split())
     test = _read("tests/compiler/test_pcv_children_safe_default_migration.cpp")
 
     # ── G1: static_assert stamps next to the struct (#2906 lineage) ──

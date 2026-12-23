@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/gc_coordinator.cpp — GC coordinator implementation
 #include "gc_coordinator.h"
 #include "scheduler.h"
@@ -157,7 +158,7 @@ bool GCCollector::collect() {
     const std::uint64_t trace_sp_start_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_sp_wall_start_ms = aura::gc_trace::now_wall_ms();
     auto safepoint_start = std::chrono::steady_clock::now();
-    bool all_stopped = scheduler_->wait_for_safepoint(100);
+    bool all_stopped = scheduler_->wait_for_safepoint(::aura::scale::kHundred);
     auto safepoint_end = std::chrono::steady_clock::now();
     const std::uint64_t trace_sp_end_us = aura::gc_trace::now_steady_us();
     const std::int64_t trace_sp_wall_end_ms = aura::gc_trace::now_wall_ms();

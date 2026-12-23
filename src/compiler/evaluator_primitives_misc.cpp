@@ -5,6 +5,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "prim_registrar_scaffold.hh"
@@ -567,7 +568,7 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
     // primary source; random_device is only a fallback for a blocked or
     // unavailable syscall.
     auto uuid_text = [](bool compact) {
-        std::array<unsigned char, 16> bytes{};
+        std::array<unsigned char, ::aura::scale::kBits16> bytes{};
         std::size_t off = 0;
         while (off < bytes.size()) {
             const auto n = ::getrandom(bytes.data() + off, bytes.size() - off, 0);
@@ -584,10 +585,11 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 b = static_cast<unsigned char>(rd());
         }
         bytes[6] = static_cast<unsigned char>((bytes[6] & 0x0F) | 0x40);
-        bytes[8] = static_cast<unsigned char>((bytes[8] & 0x3F) | 0x80);
+        bytes[8] = static_cast<unsigned char>((bytes[8] & ::aura::scale::kMask3F) |
+                                              ::aura::scale::kHighBit80);
         static constexpr char kHex[] = "0123456789abcdef";
         std::string out;
-        out.reserve(compact ? 32 : 36);
+        out.reserve(compact ? ::aura::scale::kBits32 : ::aura::scale::kThirtySix);
         for (std::size_t i = 0; i < bytes.size(); ++i) {
             if (!compact && (i == 4 || i == 6 || i == 8 || i == 10))
                 out.push_back('-');
@@ -1939,7 +1941,7 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     const auto read_keys = [&](std::size_t index,
                                                std::vector<aura::bus::DegradeKeyBody>* out) {
                         EvalValue cur = index < a.size() ? a[index] : make_void();
-                        while (is_pair(cur) && out->size() < 16) {
+                        while (is_pair(cur) && out->size() < ::aura::scale::kBits16) {
                             const auto idx = as_pair_idx(cur);
                             if (idx >= pairs.size())
                                 break;
@@ -2160,7 +2162,8 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                             std::to_string(node.worldline) + "\",\"decision\":\"" + decision +
                             "\",\"reason\":\"" + reason + "\",\"evidence\":{\"baseline_gen\":" +
                             std::to_string(node.baseline_gen) + ",\"candidate_hash\":" +
-                            std::to_string(node.candidate_hash & ((1ull << 62) - 1)) +
+                            std::to_string(node.candidate_hash &
+                                           ((1ull << ::aura::scale::kSixtyTwo) - 1)) +
                             ",\"workload_sym\":" + std::to_string(node.workload_sym) +
                             ",\"seed\":" + std::to_string(node.seed) +
                             ",\"verifier_version\":" + std::to_string(node.verifier_version) +
@@ -2168,7 +2171,8 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                             ",\"gate_family\":" + std::to_string(node.gate_family) +
                             ",\"adjusted_ppm\":" + std::to_string(node.adjusted_ppm) +
                             ",\"fingerprint\":" +
-                            std::to_string(node.fingerprint & ((1ull << 62) - 1)) +
+                            std::to_string(node.fingerprint &
+                                           ((1ull << ::aura::scale::kSixtyTwo) - 1)) +
                             "},\"old\":null,\"new\":null,\"dur_ms\":0,\"algo\":\"bus\",\"gen\":0,"
                             "\"slot\":0,\"search\":\"bus\",\"candidate\":\"" +
                             id + "\",\"parents\":[\"" + parent +
@@ -2191,11 +2195,12 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                          make_int(static_cast<std::int64_t>(node.verdict_seq)),
                          make_int(static_cast<std::int64_t>(node.constraint)),
                          make_int(static_cast<std::int64_t>(node.reproduced)),
-                         make_int(static_cast<std::int64_t>(node.fingerprint & ((1ull << 62) - 1))),
+                         make_int(static_cast<std::int64_t>(
+                             node.fingerprint & ((1ull << ::aura::scale::kSixtyTwo) - 1))),
                          make_int(static_cast<std::int64_t>(node.timestamp_ms)),
                          make_int(static_cast<std::int64_t>(node.baseline_gen)),
-                         make_int(
-                             static_cast<std::int64_t>(node.candidate_hash & ((1ull << 62) - 1))),
+                         make_int(static_cast<std::int64_t>(
+                             node.candidate_hash & ((1ull << ::aura::scale::kSixtyTwo) - 1))),
                          make_int(static_cast<std::int64_t>(node.workload_sym)),
                          make_int(static_cast<std::int64_t>(node.seed)),
                          make_int(static_cast<std::int64_t>(node.verifier_version)),
@@ -2537,7 +2542,8 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                 auto* flat = active_workspace(ev, *state);
                 if (flat == nullptr)
                     return bus_error(ev, "unavailable", "no active workspace AST");
-                const std::size_t count = std::min<std::size_t>(flat->size(), 4096);
+                const std::size_t count =
+                    std::min<std::size_t>(flat->size(), ::aura::scale::kFourK);
                 if (count == 0)
                     return bus_list(ev, {bus_string(ev, "ok"), make_int(0), make_int(0)});
                 std::vector<aura::bus::NodeRecord> records;
@@ -2612,7 +2618,8 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                         cursor = rec.mutation_id;
                         continue;
                     }
-                    if ((rec.new_value >> 63) != 0 || rec.target_node >= 4096) {
+                    if ((rec.new_value >> ::aura::scale::kSixtyThree) != 0 ||
+                        rec.target_node >= ::aura::scale::kFourK) {
                         ++skipped;
                         cursor = rec.mutation_id;
                         continue;
@@ -2802,7 +2809,8 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                                     {bus_string(ev, "ok"),
                                      make_int(static_cast<std::int64_t>(state->cct_static_count)),
                                      make_int(1)});
-                const std::size_t count = std::min<std::size_t>(flat->size(), 4096);
+                const std::size_t count =
+                    std::min<std::size_t>(flat->size(), ::aura::scale::kFourK);
                 if (count == 0)
                     return bus_list(ev, {bus_string(ev, "ok"), make_int(0), make_int(0)});
                 std::vector<std::uint32_t> parent(count, aura::ast::NULL_NODE);
@@ -2823,7 +2831,8 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     c.parent = aura::bus::kImageNoParent;
                     std::uint64_t owner_define = aura::bus::kImageNoIndex;
                     std::uint32_t at = parent[i];
-                    for (int steps = 0; steps < 64 && at != aura::ast::NULL_NODE && at < i;
+                    for (int steps = 0;
+                         steps < ::aura::scale::kBits64 && at != aura::ast::NULL_NODE && at < i;
                          ++steps) {
                         const auto ancestor = flat->get(static_cast<aura::ast::NodeId>(at));
                         if (owner_define == aura::bus::kImageNoIndex &&
@@ -2852,7 +2861,7 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
                     c.flags = 1; // static call-site projection
                     cct_index[i] = static_cast<std::int64_t>(records.size());
                     records.push_back(c);
-                    if (records.size() >= 1024)
+                    if (records.size() >= ::aura::scale::kOneK)
                         break;
                 }
                 if (records.empty())
@@ -3019,7 +3028,7 @@ void register_misc_primitives(PrimRegistrar add, Evaluator& ev) {
 
             return bus_error(ev, "unsupported", "unknown bus-call op");
         },
-        pure_general(255, "(string any...) -> list",
+        pure_general(::aura::scale::kMaskFF, "(string any...) -> list",
                      "Bus session bridge: attach, detach, subscribe, query, publish-metric."));
 
     // g_tl_arena is thread-local TLarena declared in runtime_shared.h.

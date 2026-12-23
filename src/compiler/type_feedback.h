@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // type_feedback.h — Issue #4568 per-site type feedback.
 //
 // Side table, not a field on IRFunction (that struct is copied, and
@@ -268,7 +269,7 @@ namespace detail {
             return fallback;
         char* end = nullptr;
         const long parsed = std::strtol(raw, &end, 10);
-        if (end == raw || *end != '\0' || parsed <= 0 || parsed > 1000000)
+        if (end == raw || *end != '\0' || parsed <= 0 || parsed > ::aura::scale::kOneMillion)
             return fallback;
         return static_cast<std::uint32_t>(parsed);
     }
@@ -429,7 +430,7 @@ namespace detail {
 
     inline void bump_sat(std::atomic<std::uint8_t>& cell) noexcept {
         std::uint8_t current = cell.load(std::memory_order_relaxed);
-        while (current < 255 &&
+        while (current < ::aura::scale::kMaskFF &&
                !cell.compare_exchange_weak(current, static_cast<std::uint8_t>(current + 1),
                                            std::memory_order_relaxed, std::memory_order_relaxed)) {
         }
@@ -468,7 +469,7 @@ namespace detail {
     }
 
     inline void drop_anonymous_over_cap(Table& table) {
-        if (table.rows.size() <= 256)
+        if (table.rows.size() <= ::aura::scale::kTwoHundredFiftySix)
             return;
         for (auto iterator = table.rows.begin(); iterator != table.rows.end();) {
             if (iterator->first.starts_with('#'))
@@ -1158,7 +1159,7 @@ inline std::string render(std::string_view name) {
         }
     }
     std::string out;
-    out.reserve(256);
+    out.reserve(::aura::scale::kTwoHundredFiftySix);
     const auto back_budget = detail::back_edge_budget();
     const auto entry_budget_value = detail::entry_budget();
     if (hits.empty()) {

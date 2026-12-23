@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  supervisor.hh — the bus supervisor's scaling decision (#5400)
 //
@@ -25,10 +26,10 @@ struct SupervisorCapacity {
 
 struct SupervisorPolicy {
     // Memory the host keeps for itself before any worker is admitted.
-    std::uint64_t reserve_mb = 256;
+    std::uint64_t reserve_mb = ::aura::scale::kTwoHundredFiftySix;
     // A worker's working set and CPU share, in MB and percent of one CPU.
-    std::uint64_t per_worker_mb = 128;
-    std::uint64_t per_worker_cpu_pct = 25;
+    std::uint64_t per_worker_mb = ::aura::scale::kOneTwentyEight;
+    std::uint64_t per_worker_cpu_pct = ::aura::scale::kTwentyFive;
 };
 
 struct SupervisorPlan {

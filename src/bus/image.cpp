@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  image.cpp — bus image validation (#5122)
 //
@@ -130,7 +131,7 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
     if (h.image_size != image.size())
         return {ImageStatus::BadSize, "sealed image size does not match the mapping"};
     const SchemaId expected_header = header_schema_id();
-    std::array<std::uint8_t, 16> expected_bytes{};
+    std::array<std::uint8_t, ::aura::scale::kBits16> expected_bytes{};
     std::memcpy(expected_bytes.data(), &expected_header.a, 8);
     std::memcpy(expected_bytes.data() + 8, &expected_header.b, 8);
     if (std::memcmp(h.schema_id, expected_bytes.data(), expected_bytes.size()) != 0)
@@ -140,7 +141,7 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
     if (h.committed_bytes < kImageHeaderSize || h.committed_bytes > image.size() ||
         h.committed_bytes % 8 != 0)
         return {ImageStatus::BadGeneration, "committed bytes outside the sealed image"};
-    if (h.section_count > 64)
+    if (h.section_count > ::aura::scale::kBits64)
         return {ImageStatus::BadDirectory, "too many section entries"};
     if (h.section_dir_off < kImageHeaderSize || h.section_dir_off % 8 != 0 ||
         !in_bounds(h.section_dir_off,
@@ -277,7 +278,7 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
         for (std::uint64_t i = cached_count(patches.entry); i < patches.count; ++i) {
             const PatchRecord p =
                 load_at<PatchRecord>(image, patches.entry.offset + i * patches.entry.element_size);
-            if ((p.new_value >> 63) != 0)
+            if ((p.new_value >> ::aura::scale::kSixtyThree) != 0)
                 return {ImageStatus::BadImmediate, "patch value carries bit 63"};
             if (p.node != kImageNoIndex && (!nodes.present || p.node >= nodes.count))
                 return {ImageStatus::BadIndex, "patch node outside the node section"};
@@ -297,12 +298,12 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
         for (std::uint64_t i = cached_count(metrics.entry); i < metrics.count; ++i) {
             const MetricRecord m =
                 load_at<MetricRecord>(image, metrics.entry.offset + i * metrics.entry.element_size);
-            if ((m.value >> 63) != 0)
+            if ((m.value >> ::aura::scale::kSixtyThree) != 0)
                 return {ImageStatus::BadImmediate, "metric value carries bit 63"};
             // key_sym carries the publisher's integer key (the std/bus
             // contract: keys are immediates, not symbol-table indexes);
             // kImageNoIndex means "no key".
-            if (m.key_sym != kImageNoIndex && (m.key_sym >> 63) != 0)
+            if (m.key_sym != kImageNoIndex && (m.key_sym >> ::aura::scale::kSixtyThree) != 0)
                 return {ImageStatus::BadImmediate, "metric key carries bit 63"};
         }
     }
@@ -312,7 +313,7 @@ ImageCheck validate_image(std::span<const std::byte> image, ImageDigestCache* ca
         for (std::uint64_t i = cached_count(cct.entry); i < cct.count; ++i) {
             const CctRecord c =
                 load_at<CctRecord>(image, cct.entry.offset + i * cct.entry.element_size);
-            if ((c.mid_lo >> 62) != 0)
+            if ((c.mid_lo >> ::aura::scale::kSixtyTwo) != 0)
                 return {ImageStatus::BadImmediate, "CCT mid carries bits above the low 62"};
             if (c.node != kImageNoIndex && (!nodes.present || c.node >= nodes.count))
                 return {ImageStatus::BadIndex, "CCT node outside the node section"};

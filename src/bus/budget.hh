@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  budget.hh — task/global token, wall-clock and failure quotas (#5403)
 //
@@ -22,7 +23,7 @@ struct BudgetLimits {
 
 struct BudgetPolicy {
     BudgetLimits task{};
-    BudgetLimits global{20000000, 86400000, 20};
+    BudgetLimits global{20000000, 86400000, ::aura::scale::kTwenty};
 };
 
 struct BudgetUsage {

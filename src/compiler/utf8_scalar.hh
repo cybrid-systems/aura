@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #4472: code-point index over UTF-8 bytes.
 // A well-formed Unicode scalar is one unit. An ill-formed byte is one
 // unit, so a later well-formed sequence is never split and every byte
@@ -32,12 +33,12 @@ struct Utf8Unit {
     int need = 0;
     std::uint32_t cp = 0;
     std::uint32_t minc = 0;
-    if (c0 < 0x80)
+    if (c0 < ::aura::scale::kHighBit80)
         return true;
     if (c0 >= 0xC2 && c0 <= 0xDF) {
         need = 2;
         cp = c0 & 0x1Fu;
-        minc = 0x80;
+        minc = ::aura::scale::kHighBit80;
     } else if (c0 >= 0xE0 && c0 <= 0xEF) {
         need = 3;
         cp = c0 & 0x0Fu;
@@ -134,7 +135,7 @@ inline void utf8_append(std::string& out, std::int64_t cp) {
         out.push_back(static_cast<char>(0x80u | ((u >> 6) & 0x3Fu)));
         out.push_back(static_cast<char>(0x80u | (u & 0x3Fu)));
     } else {
-        out.push_back(static_cast<char>(0xF0u | (u >> 18)));
+        out.push_back(static_cast<char>(0xF0u | (u >> ::aura::scale::kEighteen)));
         out.push_back(static_cast<char>(0x80u | ((u >> 12) & 0x3Fu)));
         out.push_back(static_cast<char>(0x80u | ((u >> 6) & 0x3Fu)));
         out.push_back(static_cast<char>(0x80u | (u & 0x3Fu)));

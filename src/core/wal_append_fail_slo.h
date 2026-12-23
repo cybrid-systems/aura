@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // wal_append_fail_slo.h — Issues #3056/#3302/#3639/#4005/#4646: the
 // WAL append-fail decision table is fail-closed on the force_wal face.
 // Contract: default WAL = observe-only posture
@@ -65,12 +66,12 @@ inline constexpr int kWalAppendFailSloIssue = 3056;
     static const std::uint64_t cached = []() noexcept -> std::uint64_t {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_WAL_APPEND_FAIL_SLO_BP);
         if (e == nullptr || e[0] == '\0')
-            return 500;
+            return ::aura::scale::kFiveHundred;
         std::uint64_t v = 0;
         for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
             v = v * 10 + static_cast<std::uint64_t>(*p - '0');
-        if (v > 10000)
-            v = 10000;
+        if (v > ::aura::scale::kTenThousand)
+            v = ::aura::scale::kTenThousand;
         return v;
     }();
     return cached;
@@ -100,7 +101,7 @@ struct WalAppendFailSloInput {
 
 struct WalAppendFailSloDecision {
     std::uint64_t rate_bp = 0;
-    std::uint64_t slo_bp = 500;
+    std::uint64_t slo_bp = ::aura::scale::kFiveHundred;
     std::uint64_t slo_consecutive = 3;
     bool breached = false;
     bool would_arm_degraded = false;

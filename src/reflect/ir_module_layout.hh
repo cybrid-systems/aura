@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ir_module_layout.hh — pinned wire layout of the IR module mirror (#5159).
 //
 // src/compiler/ir_reflect_serialize.cpp cannot import aura.compiler.ir
@@ -149,7 +150,7 @@ static_assert(__builtin_offsetof(aura::ir::ClosureBridgeData, pool) ==
               aura::ir_layout::kBridgePool);
 static_assert(__builtin_offsetof(aura::ir::ClosureBridgeData, pool) -
                   __builtin_offsetof(aura::ir::ClosureBridgeData, flat) ==
-              16);
+              ::aura::scale::kBits16);
 static_assert(__builtin_offsetof(aura::ir::ClosureBridgeData, body_id) ==
               aura::ir_layout::kBridgeBodyId);
 static_assert(__builtin_offsetof(aura::ir::ClosureBridgeData, body_source) ==

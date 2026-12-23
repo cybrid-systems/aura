@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/worker.h — Worker thread with work-stealing queue
 #ifndef AURA_SERVE_WORKER_H
 #define AURA_SERVE_WORKER_H
@@ -107,7 +108,7 @@ struct StealBudget {
         if (!adaptive_enabled || deferred_total == 0)
             return;
         const int before = max_before_sleep;
-        if (deferred_total > 50) {
+        if (deferred_total > ::aura::scale::kFifty) {
             max_before_sleep = std::max(max_before_sleep, 7);
         } else if (deferred_total > 10) {
             max_before_sleep = std::max(max_before_sleep, 5);

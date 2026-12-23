@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // type_linear_commit_health.hh — Issue #2613
 // Unified Agent surface: commit_readiness × coercion SLO × linear force ×
 // occurrence/memo stale. Pure aggregation of existing atomics / helpers —
@@ -42,7 +43,7 @@ struct TypeLinearCommitHealthSnapshot {
     // #2553 commit_readiness inputs (caller fills; live path uses live_policy + face).
     typed_audit::CommitReadinessInput readiness_in{};
     // #2558 coercion
-    std::uint64_t coercion_completeness_bp = 10000;
+    std::uint64_t coercion_completeness_bp = ::aura::scale::kTenThousand;
     bool coercion_slo_force_pending = false;
     // #2648 Soft evidence-loss bp (skip / skip+good); pressure is advisory only.
     std::uint64_t coercion_evidence_loss_bp = 0;
@@ -58,7 +59,7 @@ struct TypeLinearCommitHealthSnapshot {
 };
 
 struct TypeLinearCommitHealthResult {
-    std::uint32_t readiness_bp = 10000;
+    std::uint32_t readiness_bp = ::aura::scale::kTenThousand;
     bool would_allow_commit = true;
     std::string_view force_reason = "ok";
     std::int64_t force_reason_code = 0;
@@ -67,7 +68,7 @@ struct TypeLinearCommitHealthResult {
     // authority. Hard deny paths leave this false.
     bool advisory_overlay = false;
     // Folded flags (mirrors snapshot components for query)
-    std::uint64_t coercion_completeness_bp = 10000;
+    std::uint64_t coercion_completeness_bp = ::aura::scale::kTenThousand;
     bool coercion_slo_force_pending = false;
     std::uint64_t coercion_evidence_loss_bp = 0;
     bool coercion_evidence_loss_pressure = false;
@@ -194,7 +195,7 @@ compute_type_linear_commit_health(const TypeLinearCommitHealthSnapshot& s) noexc
 inline constexpr int kTypeLinearEvolutionSnapshotIssue = 2897;
 
 struct TypeLinearEvolutionSnapshot {
-    std::int64_t readiness_bp = 10000;
+    std::int64_t readiness_bp = ::aura::scale::kTenThousand;
     std::int64_t force_reason_code = 0;
     std::int64_t would_allow_commit = 1;
     // #2854 last proof outcome: 0=Quiet 1=Stamped 2=Reject

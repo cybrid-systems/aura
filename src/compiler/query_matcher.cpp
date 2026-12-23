@@ -7,6 +7,7 @@
 // ──────────────────────────────────────────────────────────────────
 
 module;
+#include "core/scale_constants.hh"
 
 module aura.compiler.matcher;
 import std;
@@ -72,7 +73,7 @@ bool QueryMatcher::is_capture(NodeId pid) const {
 }
 
 bool QueryMatcher::match_subtree(NodeId ws_id, NodeId pat_id) {
-    if (++state.depth > 64)
+    if (++state.depth > ::aura::scale::kBits64)
         return false;
     if (pat_id >= pat_flat_->size())
         return ws_id >= ws_flat_->size();
@@ -228,7 +229,7 @@ bool QueryMatcher::match_subtree(NodeId ws_id, NodeId pat_id) {
 }
 
 bool QueryMatcher::match_list(std::span<const NodeId> ws_ch, std::span<const NodeId> pat_ch) {
-    if (++state.depth > 64)
+    if (++state.depth > ::aura::scale::kBits64)
         return false;
     if (pat_ch.empty() && ws_ch.empty())
         return true;

@@ -2,6 +2,7 @@
 // interface (#5242). Move-only: the body is unchanged.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "compiler/ir_cache_boundary_restamp.hh"      // push_ir_cache_boundary_restamp
 #include "compiler/messaging_bridge.h"                // g_messaging_bridge / g_mailbox_*
@@ -466,7 +467,9 @@ CompilerService::CompilerService()
         }
         constexpr std::uint64_t kLane = 0xFFFFu;
         const std::uint64_t epoch_lane = epoch > kLane ? kLane : epoch;
-        return (cache_size << 48) | (dirty_count << 32) | (epoch_lane << 16) | (edges & kLane);
+        return (cache_size << ::aura::scale::kFortyEight) |
+               (dirty_count << ::aura::scale::kBits32) | (epoch_lane << ::aura::scale::kBits16) |
+               (edges & kLane);
     });
     // Issue #196: per-block dirty hooks. Mirror the
     // get_incremental_stats hook pattern: stateless
@@ -608,7 +611,7 @@ CompilerService::CompilerService()
             static_cast<std::uint32_t>(aura::compiler::InlinePass::total_inlined() & 0xFFFFFFFFu);
         const std::uint32_t branch_aware_u32 = static_cast<std::uint32_t>(
             aura::compiler::InlinePass::total_inlined_branch_aware() & 0xFFFFFFFFu);
-        return (static_cast<std::uint64_t>(branch_aware_u32) << 32) |
+        return (static_cast<std::uint64_t>(branch_aware_u32) << ::aura::scale::kBits32) |
                static_cast<std::uint64_t>(inlined_u32);
     });
     // Issue #388: macro-hygiene skipped total (separate
@@ -643,8 +646,9 @@ CompilerService::CompilerService()
             m.compile_bidirectional_annotation_fail_total.load(std::memory_order_relaxed);
         std::uint64_t coercion =
             m.compile_bidirectional_coercion_deferred_total.load(std::memory_order_relaxed);
-        return ((coercion & 0xFF) << 56) | ((fail & 0xFFFF) << 40) | ((pass & 0xFFFF) << 24) |
-               (check_call & 0xFFFFFF);
+        return ((coercion & ::aura::scale::kMaskFF) << ::aura::scale::kFiftySix) |
+               ((fail & 0xFFFF) << ::aura::scale::kForty) |
+               ((pass & 0xFFFF) << ::aura::scale::kTwentyFour) | (check_call & 0xFFFFFF);
     });
     prev_compiler_service_ = aura::messaging::g_current_compiler_service;
     aura::messaging::g_current_compiler_service = this;

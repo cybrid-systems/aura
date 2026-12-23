@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_trial.cpp — aura evo pkg-trial / pkg-rollback (#5704).
 #include "cli/package_trial.hh"
 
@@ -138,7 +139,7 @@ namespace {
             // The replay must not append to the worldline it is judged on.
             ::setenv("AURA_EVO_LOG", "", 1);
             ::execv("/proc/self/exe", argv.data());
-            ::_exit(127);
+            ::_exit(::aura::scale::kOneTwentySeven);
         }
         ::close(log_fd);
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_sec);
@@ -154,7 +155,7 @@ namespace {
                 (void)::waitpid(pid, &status, 0);
                 return -1;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            std::this_thread::sleep_for(std::chrono::milliseconds(::aura::scale::kTwenty));
         }
         return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     }
@@ -280,7 +281,8 @@ namespace {
                 return usage(kTrialUsage);
             }
         }
-        if (flags.lock.empty() || flags.runs < 1 || flags.runs > 100 || flags.timeout_sec < 1)
+        if (flags.lock.empty() || flags.runs < 1 || flags.runs > ::aura::scale::kHundred ||
+            flags.timeout_sec < 1)
             return usage(kTrialUsage);
         std::error_code ec;
         const fs::path lock_path = project / "aura.lock";
@@ -431,7 +433,7 @@ namespace {
             }
             want = aura::pkg::trim_copy(previous);
         }
-        if (!aura::pkg::hex_digits(want, 64)) {
+        if (!aura::pkg::hex_digits(want, ::aura::scale::kBits64)) {
             std::println(std::cerr, "error: expected a 64-digit sha256, got '{}'", want);
             return 1;
         }

@@ -3,6 +3,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include "runtime_shared.h"
@@ -140,7 +141,7 @@ namespace {
         auto new_keys = new_ht->keys();
         auto new_vals = new_ht->values();
         for (std::uint64_t i = 0; i < old_cap; ++i) {
-            if (old_meta[i] == 0xFF)
+            if (old_meta[i] == ::aura::scale::kMaskFF)
                 continue;
             // Issue #4612: a deleted slot (tombstone) must NOT be
             // resurrected by the rehash -- the key is gone.
@@ -152,7 +153,7 @@ namespace {
             bool placed = false;
             for (std::uint64_t at = 0; at < new_cap; ++at) {
                 auto idx = ((kh >> 1) + at) & (new_cap - 1);
-                if (new_meta[idx] == 0xFF) {
+                if (new_meta[idx] == ::aura::scale::kMaskFF) {
                     new_meta[idx] = fp;
                     new_keys[idx] = old_keys[i];
                     new_vals[idx] = old_vals[i];
@@ -271,7 +272,7 @@ namespace {
         if (is_float(a) && is_float(b))
             return std::bit_cast<std::uint64_t>(as_float(a)) ==
                    std::bit_cast<std::uint64_t>(as_float(b));
-        if (depth > 64)
+        if (depth > ::aura::scale::kBits64)
             return false;
         if (pairs && is_pair(a) && is_pair(b)) {
             // Issue #4780: walk the cdr spine iteratively at a constant
@@ -473,7 +474,7 @@ namespace {
         const auto ia = static_cast<unsigned>((ha >> shift) & kImmMask);
         const auto ib = static_cast<unsigned>((hb >> shift) & kImmMask);
         if (ia == ib) {
-            if (shift + kImmBits >= 64)
+            if (shift + kImmBits >= ::aura::scale::kBits64)
                 return ar.collision(ha, {a, b}, 2);
             const auto child = imm_merge(ar, ha, a, hb, b, shift + kImmBits);
             return ar.branch(static_cast<std::uint32_t>(1u << ia), {child}, 2);
@@ -726,9 +727,9 @@ namespace {
 
     // Elements a full node at this level can hold (32^(level+1)).
     [[nodiscard]] inline std::uint64_t imm_vec_capacity(int level) noexcept {
-        std::uint64_t c = 32;
+        std::uint64_t c = ::aura::scale::kBits32;
         for (int i = 0; i < level; ++i)
-            c *= 32;
+            c *= ::aura::scale::kBits32;
         return c;
     }
 
@@ -750,7 +751,7 @@ namespace {
         }
         const ImmVecNode n = ar.nodes[node]; // by value: the arena may reallocate
         if (n.kind == ImmVecNode::Leaf) {
-            if (n.items.size() < 32) {
+            if (n.items.size() < ::aura::scale::kBits32) {
                 std::vector<EvalValue> items = n.items;
                 items.push_back(v);
                 out = ar.leaf_of(std::move(items));
@@ -765,7 +766,7 @@ namespace {
             out = ar.branch(n.level, std::move(kids), n.count + 1);
             return true;
         }
-        if (n.kids.size() < 32) {
+        if (n.kids.size() < ::aura::scale::kBits32) {
             // The new child must sit at the same level as its siblings:
             // a level-L branch takes a level-(L-1) spine down to the leaf.
             std::vector<std::uint32_t> kids = n.kids;
@@ -944,7 +945,8 @@ void RegSplitParts::register_vector_core_primitives(
             }
             return make_vector(idx);
         },
-        pure_general(255, "(...vals) -> vector", "Construct a vector from arguments."));
+        pure_general(::aura::scale::kMaskFF, "(...vals) -> vector",
+                     "Construct a vector from arguments."));
     register_prim(
         add, ev, "vector-ref",
         [&ev, &vector_heap, &string_heap, &error_values,
@@ -1343,7 +1345,7 @@ void RegSplitParts::register_vector_seq_primitives(
             }
             return make_vector(out);
         },
-        pure_general(255, "(vector [int] [int]) -> vector",
+        pure_general(::aura::scale::kMaskFF, "(vector [int] [int]) -> vector",
                      "Copy a vector (optionally the start..end slice) into a new vector."));
     // Issue #4614: native vector-fill!. Same contract as the stdlib loop it
     // replaces: every slot takes the value and the vector itself is returned.
@@ -1451,7 +1453,7 @@ void RegSplitParts::register_vector_mutate_primitives(
             const std::size_t npairs = a.size() / 2;
             // Min capacity 32 so sequential hash-set! of 16 keys (AC2 / denseness
             // stats) never needs an immediate grow under multi-fiber pressure.
-            std::uint64_t init_cap = 32;
+            std::uint64_t init_cap = ::aura::scale::kBits32;
             while (npairs * 10 > init_cap * 7)
                 init_cap *= 2;
             auto* ht = FlatHashTable::create(init_cap);
@@ -1491,7 +1493,8 @@ void RegSplitParts::register_vector_mutate_primitives(
             const auto hidx = ev.mint_hash_table(ht);
             return make_hash(hidx);
         },
-        pure_general(255, "(...kvs) -> hash", "Construct a hash from key/value pairs."));
+        pure_general(::aura::scale::kMaskFF, "(...kvs) -> hash",
+                     "Construct a hash from key/value pairs."));
     // Issue #4614: native hash-copy — the copy-on-write primitive behind the
     // stdlib hash-set / hash-remove wrappers, which now return a FRESH
     // table instead of mutating the argument in place (the aliasing trap

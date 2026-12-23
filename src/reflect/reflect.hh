@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  reflect.hh — C++26 P2996 Reflection + auto_to_json<T>()
 //
@@ -295,7 +296,7 @@ template <typename T> consteval std::array<MemberInfo, member_count<T>()> reflec
 //   - AI Agent: discover a module's surface area
 //   - IDE: autocomplete candidate generation
 //   - EDSL: validate `require` references statically
-template <typename T, std::size_t MaxExports = 64> struct ModuleExports {
+template <typename T, std::size_t MaxExports = ::aura::scale::kBits64> struct ModuleExports {
     std::array<std::string_view, MaxExports> data{};
     std::size_t size = 0;
     constexpr std::string_view operator[](std::size_t i) const { return data[i]; }
@@ -303,7 +304,7 @@ template <typename T, std::size_t MaxExports = 64> struct ModuleExports {
     constexpr auto end() const { return data.begin() + size; }
 };
 
-template <typename T, std::size_t MaxExports = 64>
+template <typename T, std::size_t MaxExports = ::aura::scale::kBits64>
 consteval ModuleExports<T, MaxExports> module_exports() {
     auto members = std::meta::members_of(^^T, std::meta::access_context::unchecked());
     ModuleExports<T, MaxExports> me{};
@@ -933,7 +934,7 @@ template <typename T> void auto_serialize(std::vector<char>& buf, const T& obj) 
 
 template <typename T> std::vector<char> auto_serialize(const T& obj) {
     std::vector<char> buf;
-    buf.reserve(1024);
+    buf.reserve(::aura::scale::kOneK);
     auto_serialize(buf, obj);
     return buf;
 }
@@ -1208,7 +1209,7 @@ template <typename T> T auto_deserialize_struct(const std::vector<char>& buf, st
                     pos += 4;
                     auto& vec = serialize_detail::member_at<std::vector<std::string>>(field);
                     vec.clear();
-                    if (count > 50'000'000u)
+                    if (count > ::aura::scale::kFiftyMillion)
                         break;
                     vec.reserve(count);
                     for (uint32_t i = 0; i < count; ++i) {

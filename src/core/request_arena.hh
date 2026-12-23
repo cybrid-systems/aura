@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // request_arena.hh — Issue #5714: Request-level bump arena with escape
 // promotion metrics, bulk release without global STW mark, fiber-safe stack
 // migration, and debug-mode memory poisoning.
@@ -137,7 +138,8 @@ inline std::uint64_t fiber_private_window() noexcept {
     const unsigned long long v = std::strtoull(raw, &end, 10);
     if (end == raw || v == 0)
         return kFiberPrivateGraduateObjs;
-    return v < 256 ? 256 : static_cast<std::uint64_t>(v);
+    return v < ::aura::scale::kTwoHundredFiftySix ? ::aura::scale::kTwoHundredFiftySix
+                                                  : static_cast<std::uint64_t>(v);
 }
 
 inline bool poison_enabled() noexcept {
@@ -160,7 +162,7 @@ struct BumpChunk {
     aura::region_heap::RegionDesc* l1_region = nullptr;
     std::size_t cap = 0;
     std::size_t used = 0;
-    alignas(16) std::uint8_t data[1];
+    alignas(::aura::scale::kBits16) std::uint8_t data[1];
 
     static BumpChunk* create(std::size_t cap_bytes, BumpChunk* prev_chunk) noexcept {
         // Issue #5738: back request-level L1 private chunks with whole L1
@@ -289,7 +291,8 @@ struct RequestArenaFrame {
             aura::asan::unpoison(ptr, bytes);
             return ptr;
         }
-        const std::size_t next_cap = bytes > kDefaultChunkBytes ? bytes + 4096 : kDefaultChunkBytes;
+        const std::size_t next_cap =
+            bytes > kDefaultChunkBytes ? bytes + ::aura::scale::kFourK : kDefaultChunkBytes;
         BumpChunk* nc = BumpChunk::create(next_cap, extra_chunks);
         if (nc == nullptr)
             return nullptr;
@@ -601,9 +604,9 @@ inline void finish_and_pop_frame(RequestArenaFrame* f, std::uint64_t reclaimed_o
 
     // High-promotion diagnostic: if >= 50% of >= 64 arena objects escaped,
     // record a diagnostic pointing to the dominant escape site.
-    if (f->alloc_objs >= 64 && f->promoted_objs * 2 >= f->alloc_objs) {
+    if (f->alloc_objs >= ::aura::scale::kBits64 && f->promoted_objs * 2 >= f->alloc_objs) {
         g.high_promotion_warnings.fetch_add(1, std::memory_order_relaxed);
-        const std::uint64_t pct = (f->promoted_objs * 100) / f->alloc_objs;
+        const std::uint64_t pct = (f->promoted_objs * ::aura::scale::kHundred) / f->alloc_objs;
         const char* site = escape_site_name(f->dominant_site);
         std::string msg = "request-arena: high promotion rate (" +
                           std::to_string(f->promoted_objs) + "/" + std::to_string(f->alloc_objs) +

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // offload/offload_pool.h — ownership-safe offload pool (issues #4881/#4882)
 //
 // A job sees only an immutable SnapshotInput and returns a plain Result. It
@@ -87,7 +88,16 @@ using Job = std::move_only_function<Result(const SnapshotInput&, std::stop_token
 // samples <= kLatencyBucketBoundsUs[i]; the final bucket is +Inf.
 inline constexpr std::size_t kLatencyBucketCount = 11;
 inline constexpr std::array<std::uint64_t, kLatencyBucketCount - 1> kLatencyBucketBoundsUs{
-    50, 100, 250, 500, 1000, 2500, 5000, 10000, 50000, 250000};
+    ::aura::scale::kFifty,
+    ::aura::scale::kHundred,
+    250,
+    ::aura::scale::kFiveHundred,
+    ::aura::scale::kThousand,
+    2500,
+    ::aura::scale::kFiveThousand,
+    ::aura::scale::kTenThousand,
+    50000,
+    250000};
 
 struct LatencyHistogram {
     std::array<std::uint64_t, kLatencyBucketCount> buckets{};
@@ -170,12 +180,12 @@ public:
         std::size_t threads = 0;
         // Bounded total queue; try_submit never blocks. Overridden by
         // AURA_OFFLOAD_QUEUE_CAP.
-        std::size_t queue_cap = 256;
+        std::size_t queue_cap = ::aura::scale::kTwoHundredFiftySix;
         // Per-class subqueue bound. 0 => queue_cap.
         std::size_t class_queue_cap = 0;
         // Issue #4885: optional per-tenant ResourceQuota. nullptr => no quota.
         core::resource_quota::ResourceQuota* quota = nullptr;
-        std::chrono::milliseconds shutdown_grace{2000};
+        std::chrono::milliseconds shutdown_grace{::aura::scale::kTwoThousand};
         // Issue #5702: start no thread up front; try_submit adds one (up to
         // `threads`) when every started worker is busy. For hosts such as
         // --serve-async-bench that rarely offload.

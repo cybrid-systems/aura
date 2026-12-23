@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aura_jit_runtime.cpp — JIT runtime functions for closure/cell/pair/prim ops
 // These are compiled as regular C++ and registered in the ORC JIT as symbols.
 
@@ -601,7 +602,7 @@ static size_t tl_arena_resolve_capacity(size_t capacity) { // NOLINT(misc-use-an
     if (const char* env = ::aura::config::raw(::aura::config::Key::AURA_TL_ARENA_INITIAL_MB)) {
         char* end = nullptr;
         const long mb = std::strtol(env, &end, 10);
-        if (end != env && mb > 0 && mb <= 1024)
+        if (end != env && mb > 0 && mb <= ::aura::scale::kOneK)
             return static_cast<size_t>(mb) * 1024u * 1024u;
     }
     return TLarena::kDefaultCapacity;
@@ -1365,11 +1366,11 @@ static constexpr uint8_t HASH_TOMBSTONE = aura::compiler::hash::kTombstoneSlot;
 // stable across compile/runtime boundaries.
 static inline uint64_t splitmix64_hash(int64_t key) {
     uint64_t x = static_cast<uint64_t>(key);
-    x ^= x >> 33;
+    x ^= x >> ::aura::scale::kThirtyThree;
     x *= 0xff51afd7ed558ccdULL;
-    x ^= x >> 33;
+    x ^= x >> ::aura::scale::kThirtyThree;
     x *= 0xc4ceb9fe1a85ec53ULL;
-    x ^= x >> 33;
+    x ^= x >> ::aura::scale::kThirtyThree;
     return x;
 }
 
@@ -2052,7 +2053,7 @@ static std::uint64_t cross_cow_soft_migrate_max_drift_() noexcept {
         if (end != e)
             return static_cast<std::uint64_t>(v);
     }
-    return 4096;
+    return ::aura::scale::kFourK;
 }
 
 extern "C" int aura_cross_cow_soft_migrate_enabled(void) noexcept {
@@ -3153,7 +3154,8 @@ extern "C" std::uint64_t aura_residual_sid0_cap_default() {
     static const std::uint64_t cached = []() -> std::uint64_t {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_RESIDUAL_SID0_CAP);
         if (!e || *e == '\0')
-            return 256; // production-safe default per AC1
+            return ::aura::scale::kTwoHundredFiftySix; // production-safe default per
+                                                       // AC1
         const std::string s(e);
         if (s == "0" || s == "off" || s == "unlimited")
             return 0; // unlimited (Soft / sandbox=off / tests)
@@ -3162,12 +3164,12 @@ extern "C" std::uint64_t aura_residual_sid0_cap_default() {
         } catch (const std::invalid_argument&) {
             // std::stoull throws invalid_argument when no conversion could be
             // performed (non-numeric env value). Return production default.
-            return 256;
+            return ::aura::scale::kTwoHundredFiftySix;
         } catch (const std::out_of_range&) {
             // std::stoull throws out_of_range when the converted value would
             // fall out of the range of the result type. Return production
             // default.
-            return 256;
+            return ::aura::scale::kTwoHundredFiftySix;
         }
     }();
     return cached;
@@ -3393,7 +3395,7 @@ extern "C" void aura_pure_anon_note_walk_outcome(std::uint64_t ok, std::uint64_t
     const std::uint64_t cur = g_pure_anon_pressure_bp.load(std::memory_order_relaxed);
     if (skip > 0) {
         // Each skipped slot adds pressure; cap at 10000.
-        const std::uint64_t inc = skip > 100 ? 10000u : skip * 100u;
+        const std::uint64_t inc = skip > ::aura::scale::kHundred ? 10000u : skip * 100u;
         const std::uint64_t next = cur > 10000u - inc ? 10000u : cur + inc;
         g_pure_anon_pressure_bp.store(next, std::memory_order_relaxed);
     } else if (ok > 0) {
@@ -3411,7 +3413,8 @@ extern "C" void aura_pure_anon_observe_deopt_window(std::uint64_t deopt_window_c
         return;
     const std::uint64_t cur = g_pure_anon_pressure_bp.load(std::memory_order_relaxed);
     // Saturating add: each deopt in the window adds ~100 bp up to 10000.
-    const std::uint64_t inc = deopt_window_count > 100 ? 10000u : deopt_window_count * 100u;
+    const std::uint64_t inc =
+        deopt_window_count > ::aura::scale::kHundred ? 10000u : deopt_window_count * 100u;
     const std::uint64_t next = cur > 10000u - inc ? 10000u : cur + inc;
     g_pure_anon_pressure_bp.store(next, std::memory_order_relaxed);
 }
@@ -3504,7 +3507,7 @@ extern "C" void aura_sync_remount_pure_anon_live_closures(std::uint64_t budget,
             if (used >= budget) {
                 ++skip;
                 // Issue #2950: enqueue for background remount (cap 256).
-                if (pending_n < 256)
+                if (pending_n < ::aura::scale::kTwoHundredFiftySix)
                     pending_bg[pending_n++] = static_cast<std::int64_t>(cid);
                 // Issue #3478 / #3851: budget skip is not overflow (do not
                 // call overflow helper / bump overflow counters — #3024).
@@ -6389,7 +6392,7 @@ extern "C" int64_t aura_jit_exchange_native_self_id(int64_t id) noexcept {
 // word is unchanged. A stale cache therefore falls back to aura_cell_get
 // (lock + bounds + tenant gate) instead of observing an old slot.
 extern "C" {
-alignas(64) std::uint64_t aura_cell_heap_epoch = 1;
+alignas(::aura::scale::kBits64) std::uint64_t aura_cell_heap_epoch = 1;
 }
 static inline void note_cell_heap_write_() noexcept {
     __atomic_add_fetch(&aura_cell_heap_epoch, 1, __ATOMIC_RELEASE);
@@ -6900,7 +6903,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
         if ((g1 & 1ull) == 0 && ce.closure_id == closure_id && ce.fn) {
             // Snapshot payload before second generation load.
             auto* fn = ce.fn;
-            int32_t nlocals = ce.local_count > 0 ? ce.local_count : 16;
+            int32_t nlocals = ce.local_count > 0 ? ce.local_count : ::aura::scale::kBits16;
             int32_t arg_count = ce.arg_count;
             int32_t env_count = ce.env_count;
             const auto g2 = ce.generation.load(std::memory_order_acquire);
@@ -6938,7 +6941,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
                 if (nargs < 0)
                     nargs = 0;
 
-                std::array<int64_t, 64> stack_buf;
+                std::array<int64_t, ::aura::scale::kBits64> stack_buf;
                 std::vector<int64_t> heap_buf;
                 int64_t* locals = stack_buf.data();
                 if (static_cast<size_t>(nlocals) > stack_buf.size()) {
@@ -7068,8 +7071,8 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     }
 
     // Stack buffer for small locals, fallback to heap for large
-    int32_t nlocals = entry.local_count > 0 ? entry.local_count : 16;
-    std::array<int64_t, 64> stack_buf;
+    int32_t nlocals = entry.local_count > 0 ? entry.local_count : ::aura::scale::kBits16;
+    std::array<int64_t, ::aura::scale::kBits64> stack_buf;
     std::vector<int64_t> heap_buf;
     int64_t* locals = stack_buf.data();
     if (static_cast<size_t>(nlocals) > stack_buf.size()) {
@@ -7763,7 +7766,7 @@ extern "C" void aura_pair_slot_pool_scavenge() {
     const std::size_t kept =
         aura_pair_slab_scavenge_slots(g_pair_slot_pool.data(), g_pair_slot_pool.size());
     g_pair_slot_pool.resize(kept);
-    if (g_pair_slot_pool.capacity() > std::max<std::size_t>(65536, kept * 2))
+    if (g_pair_slot_pool.capacity() > std::max<std::size_t>(::aura::scale::kSixtyFourK, kept * 2))
         g_pair_slot_pool.shrink_to_fit();
     g_pair_slot_pool_avail.store(g_pair_slot_pool.size(), std::memory_order_release);
 }
@@ -8631,7 +8634,7 @@ int64_t aura_hash_remove(int64_t hash_val, int64_t key_val) {
 // hash_val (hidx << 6 — the same >>6 index space the JIT C ABI decodes; the
 // C ABI consumers do not read the low tag bits the `hash` prim sets).
 extern "C" int64_t aura_hash_alloc_tenant(int64_t owner_tenant) {
-    auto* ht = FlatHashTable::create(32);
+    auto* ht = FlatHashTable::create(::aura::scale::kBits32);
     if (!ht)
         return -1;
     aura_lock_workspace_write();
@@ -8931,7 +8934,7 @@ static void fputs_scheme_write_string(const char* s, FILE* out) {
                 fputs("\\t", out);
                 break;
             default:
-                if (*p < 0x20 || *p == 0x7f)
+                if (*p < ::aura::scale::kMask20 || *p == 0x7f)
                     fprintf(out, "\\x%02X;", static_cast<unsigned>(*p));
                 else
                     fputc(static_cast<int>(*p), out);
@@ -8993,7 +8996,7 @@ void aura_display_value(int64_t val, int64_t write_mode) {
     // Nesting depth for pair cars. The cdr walk below stays in this frame,
     // so a long list does not count as nested.
     static thread_local int display_depth = 0;
-    if (display_depth >= 64) {
+    if (display_depth >= ::aura::scale::kBits64) {
         fputs("...", stdout);
         fflush(stdout);
         return;
@@ -9103,7 +9106,8 @@ void aura_display_value(int64_t val, int64_t write_mode) {
         fputc('(', stdout);
         bool first = true;
         int n = 0;
-        while (is_ref(val) && ref_type(val) == static_cast<std::uint64_t>(RefPair) && n < 256) {
+        while (is_ref(val) && ref_type(val) == static_cast<std::uint64_t>(RefPair) &&
+               n < ::aura::scale::kTwoHundredFiftySix) {
             const auto id = ref_index(val);
             if (id >= g_pair_slots.size() || g_pair_slots[id] == nullptr) {
                 val = kSpecialVoid;
@@ -9516,7 +9520,7 @@ aura_float_pool_release_unmarked_range(const aura::compiler::GcMarkArray& seen,
 namespace {
     constexpr std::size_t kStrInternShards = 64;
     constexpr std::size_t kStrInternMaxBytes = 128;
-    struct alignas(64) StringInternShard {
+    struct alignas(::aura::scale::kBits64) StringInternShard {
         std::mutex mtx;
         std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
                            std::equal_to<>>

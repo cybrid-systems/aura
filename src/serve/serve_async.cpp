@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/serve_async.cpp — Async serve mode implementation
 #include "core/runtime_config.hh"
 #include "core/startup_arena.hh" // Issue #6107: explicit startup phase
@@ -1370,7 +1371,8 @@ namespace {
                     std::string body;
                     {
                         std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
-                        body.reserve(64 + sessions.size() * 16);
+                        body.reserve(::aura::scale::kBits64 +
+                                     sessions.size() * ::aura::scale::kBits16);
                         body += "{\"session\":\"";
                         body += json_escape(sid);
                         body += "\",\"status\":\"ok\",\"sessions\":[";

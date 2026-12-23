@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include <bit>
 #include <algorithm>
 #include <cstddef>
@@ -42,7 +43,6 @@ module;
 #include "compiler/hotness.hh"         // Issue #6025: unified hotness counters
 #include "compiler/jit_assumptions.hh" // Issue #6026: call-target DefineVersion
 #include "core/ownership.hh"           // #4936 c_alloc / c_free
-
 #include "core/runtime_config.hh"
 module aura.compiler.ir_executor;
 import std;
@@ -50,11 +50,11 @@ import aura.compiler.value;
 import aura.compiler.evaluator;
 import aura.compiler.evaluator_pure;
 import aura.core.ast;
+using namespace ::aura::scale;
 // Issue #146 Phase 3: bring the pure is_truthy into the
 // global namespace so existing call sites that use
 // `is_truthy(x)` (unqualified) keep working.
 using aura::compiler::pure::is_truthy;
-
 // Shared runtime pair allocation (defined in aura_jit_runtime.cpp)
 extern "C" std::int64_t aura_alloc_pair_arena(std::int64_t car, std::int64_t cdr);
 extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr);
@@ -92,9 +92,7 @@ extern "C" void aura_ir_drain_end() noexcept;
 extern "C" void aura_gc_note_pending_reclaim() noexcept;
 extern "C" bool aura_gc_pending_reclaim() noexcept;
 extern "C" void aura_gc_clear_pending_reclaim() noexcept;
-
 namespace aura::compiler {
-
 // Issue #6025: unified hotness helpers for IR execution. The per-binding
 // tier still decides eligibility elsewhere; this only records every executed
 // unit's call / back-edge counts.
@@ -102,28 +100,23 @@ inline hotness::UnitKey ir_hot_key(const aura::ir::IRFunction& func) noexcept {
     return hotness::UnitKey{func.hot_source_id, func.hot_define_sym, func.hot_source_node,
                             func.hot_body_id};
 }
-
 inline bool ir_hot_valid(const aura::ir::IRFunction& func) noexcept {
     return func.hot_source_id != 0 && !func.name.empty() && func.name != "__top__";
 }
-
 inline void ir_hot_record_call(const aura::ir::IRFunction& func) noexcept {
     if (ir_hot_valid(func))
         (void)hotness::record_call(ir_hot_key(func));
 }
-
 inline void ir_hot_record_backedge(const aura::ir::IRFunction& func) noexcept {
     if (ir_hot_valid(func))
         (void)hotness::record_backedge(ir_hot_key(func));
 }
-
 // Issue #5662 CI residual: the empty-env closure memo is shared by every
 // fiber that runs the same IRDefineEnvBinding. MakeClosure find/insert and
 // the reclaim walk must not race a rehash (SIGSEGV in unordered_map::find).
 namespace {
     std::mutex g_empty_env_closure_mu;
 }
-
 using namespace aura::ir;
 using namespace aura::diag;
 // Issue #918 Phase 1
@@ -161,7 +154,6 @@ using types::make_pair;
 using types::make_primitive;
 using types::make_string;
 using types::make_void;
-
 // Issue #4620: the IR call stack is a heap deque, so an unbounded
 // non-tail recursion never trips the tree-walker's C-stack guard
 // (Evaluator::eval_flat's MAX_C_STACK_DEPTH = 512, which returns
@@ -182,7 +174,6 @@ using types::make_void;
 // slots (~0.32 KB) the worst case is ~340 MB of IR frames, an order of
 // magnitude under the container limit the issue hit.
 inline constexpr std::size_t kIrDefaultMaxCallDepth = 1048576;
-
 static std::size_t ir_max_call_depth() {
     static const std::size_t limit = [] {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_IR_MAX_CALL_DEPTH);
@@ -196,7 +187,6 @@ static std::size_t ir_max_call_depth() {
     }();
     return limit;
 }
-
 // Issue #4620: the operand index that carries an opcode's result
 // slot. Most opcodes write their result to operands[0]; Call and
 // PrimCall write it to operands[3] and Apply to operands[2]. The
@@ -213,7 +203,6 @@ static std::uint32_t ir_result_slot_operand(IROpcode op) {
         return 2;
     return 0;
 }
-
 // Issue #638: bump linear ownership + GuardShape runtime safety
 // counters when an instruction carries linear_ownership_state.
 static void record_linear_runtime_safety(CompilerMetrics* metrics, bool mismatch) {
@@ -230,7 +219,6 @@ static void record_linear_runtime_safety(CompilerMetrics* metrics, bool mismatch
         metrics->linear_check_pass_count_.fetch_add(1, std::memory_order_relaxed);
     }
 }
-
 // Issue #2067: capture_linear_runtime_violation — first-class, always-on runtime
 // check helper for MoveOp / MutBorrowOp / DropOp / BorrowOp violations. Bumps
 // linear_runtime_violation_total + linear_post_mutate_force_rollback_total under
@@ -256,14 +244,11 @@ static void capture_linear_runtime_violation(CompilerMetrics* metrics, std::uint
         static_cast<int>(expected));
     (void)mutation_id; // captured in side log for post-mutate correlation
 }
-
-
 // Issue #1515: linear_ownership_state state machine
 // (0=untracked, 1=Owned, 2=Borrowed, 3=MutBorrowed, 4=Moved).
 // Returns true when the instruction's stamped state is compatible
 // with the op about to run (runtime heap check still applies).
 enum class LinearOpKind : std::uint8_t { Move, Borrow, MutBorrow, Drop, Wrap };
-
 static bool linear_state_allows_op(std::uint8_t state, LinearOpKind op) noexcept {
     if (state == 0)
         return true; // untracked — runtime heap gate only
@@ -285,7 +270,6 @@ static bool linear_state_allows_op(std::uint8_t state, LinearOpKind op) noexcept
     }
     return true;
 }
-
 // Issue #4667: per-op readiness re-sample for the linear ops the
 // Move/Drop face does not cover.
 //
@@ -304,7 +288,6 @@ static bool linear_state_allows_op(std::uint8_t state, LinearOpKind op) noexcept
 static bool ir_per_op_typed_entry_readiness_ok() noexcept {
     return aura::compiler::typed_audit::linear_per_op_typed_entry_readiness_ok();
 }
-
 // Issue #1515 / #2026 / Issue #2103: pure state-machine gate + provenance
 // consistency.
 // Caller records metrics once per op path (either state reject, or heap
@@ -412,14 +395,12 @@ static bool enforce_linear_ownership_state(std::uint8_t state, LinearOpKind op,
     }
     return r.ok;
 }
-
 static void record_epoch_stale_steal_caught(CompilerMetrics* metrics) {
     if (!metrics)
         return;
     metrics->epoch_stale_steal_caught.fetch_add(1, std::memory_order_relaxed);
     metrics->linear_violation_prevented_epoch_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #740: linear JIT L2 safety counters on interpreter hot path.
 static void record_linear_jit_safety(CompilerMetrics* metrics, IROpcode opcode) {
     if (!metrics)
@@ -449,7 +430,6 @@ static void record_linear_jit_safety(CompilerMetrics* metrics, IROpcode opcode) 
             break;
     }
 }
-
 // Issue #61 Iter 4: deopt tracing switch. Off by default
 // (perf: avoid a printf on every guard). Enable by setting
 // AURA_DEOPT_TRACE=1 in the env before launching the process.
@@ -457,7 +437,6 @@ static const bool kDeoptTrace = []() noexcept {
     const char* e = ::aura::config::raw(::aura::config::Key::AURA_DEOPT_TRACE);
     return e && (e[0] == '1' || e[0] == 't' || e[0] == 'T');
 }();
-
 // Issue #61 Iter 3: runtime shape of a value. Mirrors the
 // encoding in aura_jit.h (SHAPE_INT=1, SHAPE_PAIR=10) and the
 // service's set_shape_map encoder. Returns 0 for unknown/Dynamic.
@@ -481,7 +460,6 @@ static std::uint32_t runtime_shape_of(const EvalValue& v) {
         return 13; // SHAPE_CLOSURE
     return 0;      // SHAPE_DYNAMIC (default)
 }
-
 // Content-aware equality helper for strings (used by Eq instruction)
 // Issue #4608: the evaluator's string heap is the only string store — the
 // IR keeps no index-parallel mirror, so a reclaimed (and re-used) slot can
@@ -498,7 +476,6 @@ static bool eq_str_content(const EvalValue& a, const EvalValue& b,
     }
     return false;
 }
-
 // Issue #3224: production IR entry under active mutation + !would_allow
 // refuses before typed linear / provenance ops. Soft / depth==0: helper
 // short-circuits. Reuses linear_post_mutate_force_rollback_total.
@@ -518,7 +495,6 @@ static std::optional<EvalResult> ir_typed_entry_blocked_result(CompilerMetrics* 
         metrics->linear_post_mutate_force_rollback_total.fetch_add(1, std::memory_order_relaxed);
     return std::unexpected(Diagnostic{ErrorKind::TypeError, "commit-readiness-refused"});
 }
-
 // Issue #4459: true when every instruction after this call only copies
 // `result_slot` and returns it. Parent frames otherwise keep the
 // per-iteration closure alive until the recursion unwinds, so a safepoint
@@ -537,7 +513,7 @@ static bool ir_call_is_tail(const IRFunction& func, std::uint32_t block_idx, std
     std::vector<std::uint8_t> seen(func.blocks.size(), 0);
     work.push_back({block_idx, instr_idx + 1, result_slot});
     int steps = 0;
-    while (!work.empty() && steps < 16) {
+    while (!work.empty() && steps < kBits16) {
         const Step s = work.back();
         work.pop_back();
         if (s.block >= func.blocks.size() || seen[s.block])
@@ -546,7 +522,7 @@ static bool ir_call_is_tail(const IRFunction& func, std::uint32_t block_idx, std
         const auto& ins = func.blocks[s.block].instructions;
         std::uint32_t slot = s.slot;
         for (std::size_t i = s.index; i < ins.size(); ++i) {
-            if (++steps > 16)
+            if (++steps > kBits16)
                 return false;
             const auto& in = ins[i];
             if (in.opcode == IROpcode::Return)
@@ -564,7 +540,6 @@ static bool ir_call_is_tail(const IRFunction& func, std::uint32_t block_idx, std
     }
     return false;
 }
-
 // Issue #4716: the active interpreter is execution context, not a
 // per-thread cache: a fiber that yields inside IR execution (deopt guard
 // exit, tree-walker callee, channel wait) and resumes on another worker must
@@ -573,7 +548,6 @@ static bool ir_call_is_tail(const IRFunction& func, std::uint32_t block_idx, std
 IRInterpreter*& IRInterpreter::t_active() noexcept {
     return reinterpret_cast<IRInterpreter*&>(aura::core::fiber_ctx::active().ir_active);
 }
-
 EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
     // Issue #4747: count THIS interpreter's drain process-wide for its duration,
     // so a file-heap sweep started from a sibling fiber's interpreter stands down
@@ -662,7 +636,6 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
             }
         }
     };
-
     std::uint64_t osr_tail_self = 0;
     bool osr_declined = false;
     while (call_stack_.size() > base) {
@@ -672,7 +645,6 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
         const std::uint32_t result_slot = call_stack_.back().result_slot;
         auto result = run_function(*call_stack_.back().func, call_stack_.back().locals,
                                    call_stack_.back().args);
-
         if (std::holds_alternative<PendingCall>(result)) {
             // Issue #252: PendingCall is the actual closure call. Bump
             // here as well as on IROpcode::Call (some Calls never pend).
@@ -728,8 +700,8 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                     ++osr_tail_self;
                     static const std::uint64_t osr_threshold = [] {
                         const char* e = ::aura::config::raw(::aura::config::Key::AURA_JIT_OSR_N);
-                        const long v = e && *e ? std::strtol(e, nullptr, 10) : 64;
-                        return v > 0 ? static_cast<std::uint64_t>(v) : std::uint64_t{64};
+                        const long v = e && *e ? std::strtol(e, nullptr, 10) : kBits64;
+                        return v > 0 ? static_cast<std::uint64_t>(v) : std::uint64_t{kBits64};
                     }();
                     // Issue #4600 §3: the hand-off targets a DEFINE's
                     // registered body. A letrec/lambda body is lowered as
@@ -821,14 +793,12 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
                                    .auto_arena_frame = auto_af});
             continue;
         }
-
         auto& eval_res = std::get<EvalResult>(result);
         if (!eval_res) {
             unwind_auto_arenas(base);
             call_stack_.resize(base);
             return eval_res;
         }
-
         if (is_top) {
             if (auto* af = call_stack_.back().auto_arena_frame) {
                 call_stack_.back().auto_arena_frame = nullptr;
@@ -838,7 +808,6 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
             call_stack_.pop_back();
             return eval_res;
         }
-
         auto retval = *eval_res;
         if (auto* af = call_stack_.back().auto_arena_frame) {
             call_stack_.back().auto_arena_frame = nullptr;
@@ -849,16 +818,13 @@ EvalResult IRInterpreter::drain_call_stack(std::size_t base) {
         if (call_stack_.size() > base && result_slot < call_stack_.back().locals.size())
             call_stack_.back().locals[result_slot] = retval;
     }
-
     return std::unexpected(Diagnostic{ErrorKind::IRCorruption, "stack underflow"});
 }
-
 EvalResult IRInterpreter::execute() {
     if (module_.functions.empty())
         return std::unexpected(Diagnostic{ErrorKind::IRNoReturn, "empty module"});
     if (auto blocked = ir_typed_entry_blocked_result(context_.metrics))
         return *blocked;
-
     const auto& entry = module_.entry();
     // Issue #4620: the entry frame holds the function's own slots
     // (the same contract as every other frame - see drain_call_stack).
@@ -876,7 +842,6 @@ EvalResult IRInterpreter::execute() {
                            .ex_depth_at_entry = ex_stack_.size()});
     return drain_call_stack(base);
 }
-
 // Issue #4896: a statement-position EffectDenied used to die in a local
 // and the force-soa file exited 0. Issue #4899 now returns that value
 // from the entry (emit_error_escape) and file mode turns it into a
@@ -886,7 +851,6 @@ EvalResult IRInterpreter::execute() {
 std::optional<Diagnostic> IRInterpreter::effect_deny_diagnostic(const EvalValue&) const {
     return std::nullopt;
 }
-
 // Issue #1513 / #1616: dual-check IRClosure (bridge_epoch + EnvFrame version_/id
 // + MacroIntroduced hygiene marker). Returns true when the closure must take
 // safe fallback (no dangling flat*/pool* or EnvFrame walk after mutate/invalidate).
@@ -987,7 +951,6 @@ static bool ir_closure_needs_safe_fallback(const IRClosure& cl, Evaluator* ev,
     }
     return stale;
 }
-
 // Issue #4349: ast:snapshot bumps defuse without rewriting the body.
 // A workspace caller owns the callee closure in this interpreter, so
 // apply_closure cannot see it. Restamp and keep the direct call when
@@ -1006,14 +969,12 @@ static void restamp_ir_call_closure(IRClosure& closure, Evaluator* ev, CompilerM
     if (metrics)
         metrics->live_closure_epoch_restamp_total.fetch_add(1, std::memory_order_relaxed);
 }
-
 // Issue #4467: user arity is IRFunction::arg_count (parameters only).
 // Captures are a prefix of the runtime args vector, not part of arg_count.
 // A variadic procedure accepts any count at or above its named parameters.
 static bool ir_user_arity_bad(const aura::ir::IRFunction& func, std::size_t got) noexcept {
     return user_arity_mismatch(static_cast<std::size_t>(func.arg_count), func.variadic, got);
 }
-
 // Issue #5421: dotted-rest packing for the interpreter. The JIT packs in
 // OpArg (#5222); the interpreter hands the callee a user-args vector in
 // the same shape: named parameters followed by one pair-list rest slot.
@@ -1042,7 +1003,6 @@ static std::span<const EvalValue> ir_pack_rest_args(const aura::ir::IRFunction& 
     }
     return *packed;
 }
-
 static SourceLocation ir_call_arity_loc(const IRInstruction* instr, Evaluator* ev) {
     std::uint32_t line = 1;
     std::uint32_t col = 1;
@@ -1061,7 +1021,6 @@ static SourceLocation ir_call_arity_loc(const IRInstruction* instr, Evaluator* e
     }
     return SourceLocation{line, col, fid};
 }
-
 // Issue #4909: remember where an IR instruction produced an error value — the
 // same first-producer-wins table the tree-walker fills at primitive calls
 // (#4855) — so an error that display consumes or that escapes a function body
@@ -1111,7 +1070,6 @@ static void ir_note_producer(const IRInstruction* instr, Evaluator* ev,
     ev->note_error_location(v, SourceLocation{nv.line, nv.col == 0 ? 1u : nv.col,
                                               aura::diag::source_file_for_flat(flat)});
 }
-
 static std::string ir_arity_proc_name(const aura::ir::IRFunction& func, const IRInstruction* instr,
                                       Evaluator* ev) {
     if (ev && instr && instr->source_ast_node_id != 0) {
@@ -1138,7 +1096,6 @@ static std::string ir_arity_proc_name(const aura::ir::IRFunction& func, const IR
         return n.substr(0, hash);
     return n;
 }
-
 // Issue #4478: a non-procedure in an IR Call's callee slot must raise at the
 // call site. The top-level apply path used to return the callee as the call
 // result (silent apply: (5 5) ⇒ 5, (z 5) with z=0 ⇒ 0, exit 0). c-func/c-load
@@ -1186,7 +1143,6 @@ static Diagnostic ir_cannot_call_diag(const IRInstruction* instr, const EvalValu
                           "memq/memv are not provided)");
     return d;
 }
-
 static std::optional<Diagnostic> ir_user_arity_diag(const IRInstruction* instr,
                                                     const aura::ir::IRFunction& func,
                                                     std::size_t got, Evaluator* ev) {
@@ -1199,7 +1155,6 @@ static std::optional<Diagnostic> ir_user_arity_diag(const IRInstruction* instr,
     set_pending_user_arity(message);
     return Diagnostic{ErrorKind::ArityMismatch, std::move(message), ir_call_arity_loc(instr, ev)};
 }
-
 static std::optional<Diagnostic> take_ir_apply_arity(const IRInstruction* instr, Evaluator* ev) {
     auto msg = take_pending_user_arity();
     if (!msg)
@@ -1211,7 +1166,6 @@ static std::optional<Diagnostic> take_ir_apply_arity(const IRInstruction* instr,
                                                                    : ErrorKind::ArityMismatch;
     return Diagnostic{kind, std::move(*msg), ir_call_arity_loc(instr, ev)};
 }
-
 EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const EvalValue> args) {
     // Issue #4450: mints made while executing a CALL are runtime escapes
     // (register in runtime_minted_ids_); mints made during define-binding
@@ -1314,17 +1268,14 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
         all_args.push_back(ev);
     for (auto& a : user_args)
         all_args.push_back(a);
-
     if (context_.metrics) {
         context_.metrics->closure_calls_total.fetch_add(1, std::memory_order_relaxed);
         context_.metrics->closure_ir_calls.fetch_add(1, std::memory_order_relaxed);
     }
-
     ir_hot_record_call(callee_func);
     // Issue #5122: record the IR call context for the live CCT. No-op
     // unless AURA_BUS_CCT=1; the callee identity is its IR function name.
     aura::cct::Scope cct_scope(aura::cct::mix_name(callee_func.name), callee_func.id);
-
     // Reentrant: orch:parallel applies a lambda this same interpreter
     // minted while run_function still holds the outer frame. clear()
     // freed that frame; the outer pop_back then aborted.
@@ -1391,7 +1342,6 @@ EvalResult IRInterpreter::call_closure(std::uint64_t closure_id, std::span<const
     }
     return result;
 }
-
 EvalResult IRInterpreter::call_closure_via_dispatch(std::uint64_t closure_id,
                                                     std::span<const EvalValue> args) {
     // Issue #4715: a JIT bridge call can name a closure this interpreter does
@@ -1406,7 +1356,6 @@ EvalResult IRInterpreter::call_closure_via_dispatch(std::uint64_t closure_id,
     }
     return call_closure(closure_id, args);
 }
-
 EvalResult IRInterpreter::execute_function(const IRFunction& func,
                                            std::span<const EvalValue> args) {
     if (auto blocked = ir_typed_entry_blocked_result(context_.metrics))
@@ -1422,7 +1371,6 @@ EvalResult IRInterpreter::execute_function(const IRFunction& func,
         return std::get<EvalResult>(std::move(result));
     return std::unexpected(Diagnostic{ErrorKind::IRCorruption, "unexpected pending call"});
 }
-
 // Issue #4600 §2 (phase 2): see ir_executor.ixx header comment. Same
 // frame/pop discipline as execute(): keep any frames a reentrant caller
 // still owns (base = current depth), push the deopt frame, drain to base.
@@ -1441,7 +1389,7 @@ EvalResult IRInterpreter::resume_deopt_frame(const IRFunction& func, std::uint32
             Diagnostic{ErrorKind::IRCorruption, "deopt resume instr out of range"});
     // Pad with void (interpreter convention) beyond the spilled slots so
     // reads of not-yet-written slots match a fresh interpreter frame.
-    const std::size_t want = static_cast<std::size_t>(func.local_count) + 64;
+    const std::size_t want = static_cast<std::size_t>(func.local_count) + kBits64;
     if (locals.size() < want)
         locals.resize(want, make_void());
     const auto base = call_stack_.size();
@@ -1455,10 +1403,7 @@ EvalResult IRInterpreter::resume_deopt_frame(const IRFunction& func, std::uint32
                            .ex_depth_at_entry = ex_stack_.size()});
     return drain_call_stack(base);
 }
-
-
 namespace {
-
     struct IrFlow {
         enum class Kind { Fall, Cont, Next, Ret };
         Kind kind = Kind::Fall;
@@ -1487,7 +1432,6 @@ namespace {
             return f;
         }
     };
-
     const char* ir_num_op_name(IROpcode op) {
         switch (op) {
             case IROpcode::Add:
@@ -1512,15 +1456,12 @@ namespace {
                 return "number";
         }
     }
-
     bool operand_is_number(const types::EvalValue& v) {
         return is_int(v) || is_float(v);
     }
-
     std::size_t ir_bad_operand_index(const types::EvalValue& a, const types::EvalValue& b) {
         return operand_is_number(a) ? std::size_t{2} : std::size_t{1};
     }
-
     std::uint8_t fb_lat(const EvalValue& v) {
         if (is_int(v))
             return feedback::kFixnum;
@@ -1528,7 +1469,6 @@ namespace {
             return feedback::kFloat;
         return feedback::kOther;
     }
-
     feedback::ValueSample fb_value_sample(const EvalValue& v,
                                           const aura::compiler::Evaluator* ev) noexcept {
         feedback::ValueSample sample;
@@ -1562,7 +1502,6 @@ namespace {
         }
         return sample;
     }
-
     feedback::CallTarget ir_feedback_call_target(std::uint32_t target_id,
                                                  const aura::ir::IRFunction& callee) noexcept {
         feedback::CallTarget target;
@@ -1580,7 +1519,6 @@ namespace {
         }
         return target;
     }
-
     // Issue #5933: name the runtime shape a typed boundary saw. The
     // CastOp blame path used to print a generic "unknown" and then
     // replace the value with 0; the message must name both sides.
@@ -1609,17 +1547,15 @@ namespace {
             return "Error";
         return "Value";
     }
-
     // Issue #5933: format the blame location carried by CastOp ops[3]
     // (line << 16 | col). 0 means the lowering had no source span.
     std::string ir_cast_blame_suffix(std::uint32_t blame_loc) {
         if (blame_loc == 0)
             return {};
-        auto line = (blame_loc >> 16) & 0xFFFFu;
+        auto line = (blame_loc >> kBits16) & 0xFFFFu;
         auto col = blame_loc & 0xFFFFu;
         return std::format(" at {}:{}", line, col);
     }
-
     // Issue #5933: a full numeric string, not a prefix. `std::stoll`
     // accepted "12abc" and the old conversion silently produced 12 (or 0
     // on failure); the checked boundary only accepts what `string->number`
@@ -1632,7 +1568,6 @@ namespace {
         auto res = std::from_chars(first, last, out);
         return res.ec == std::errc{} && res.ptr == last;
     }
-
     bool ir_parse_float_text(std::string_view text, double& out) {
         if (text.empty())
             return false;
@@ -1641,7 +1576,6 @@ namespace {
         auto res = std::from_chars(first, last, out);
         return res.ec == std::errc{} && res.ptr == last;
     }
-
     // References to the interpreter state run_function is stepping. The
     // references are the private members; the pointer-to-member for the
     // effect-deny diagnostic is formed inside the member function.
@@ -1669,7 +1603,6 @@ namespace {
         std::uint32_t& allocs_since_reclaim;
         const IRFunction* func = nullptr;
         std::vector<EvalValue>* locals = nullptr;
-
         std::int64_t coerce_i(const types::EvalValue& v) const {
             if (is_int(v))
                 return as_int(v);
@@ -1711,7 +1644,6 @@ namespace {
             return true;
         }
     };
-
     // Issue #5935: ownership violations are error VALUES (catchable by
     // try/catch), never a stderr line plus 0. The message names the op and
     // the violation family; callers still bump the existing counters.
@@ -1720,8 +1652,6 @@ namespace {
             return st.context.evaluator->make_typed_error(msg, aura::diag::ErrorKind::TypeError);
         return types::make_error(0);
     }
-
-
     static IrFlow ir_exec_arith(IrFnState& st, const IRFunction& func,
                                 std::vector<EvalValue>& locals, const IRInstruction& instr,
                                 std::uint32_t& current, std::size_t ii, feedback::Recorder& fb) {
@@ -1858,7 +1788,6 @@ namespace {
         }
         return IrFlow::cont(); // next instruction
     }
-
     static IrFlow ir_exec_const(IrFnState& st, const IRFunction& func,
                                 std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                 const IRInstruction& instr, std::uint32_t& current, std::size_t ii,
@@ -1866,14 +1795,14 @@ namespace {
         auto& ops = instr.operands;
         switch (instr.opcode) {
             case IROpcode::ConstI64: {
-                std::int64_t val = (static_cast<std::int64_t>(ops[2]) << 32) | ops[1];
+                std::int64_t val = (static_cast<std::int64_t>(ops[2]) << kBits32) | ops[1];
                 // Issue #4462: a literal outside the fixnum domain is a float.
                 locals[ops[0]] = make_int_or_promote(val);
                 break;
             }
             case IROpcode::ConstF64: {
-                std::uint64_t bits =
-                    static_cast<std::uint64_t>(ops[1]) | (static_cast<std::uint64_t>(ops[2]) << 32);
+                std::uint64_t bits = static_cast<std::uint64_t>(ops[1]) |
+                                     (static_cast<std::uint64_t>(ops[2]) << kBits32);
                 double val = std::bit_cast<double>(bits);
                 locals[ops[0]] = make_float(val);
                 break;
@@ -1975,7 +1904,6 @@ namespace {
                 locals[ops[0]] = val;
                 break;
             }
-
             case IROpcode::Local:
                 // Issue #4588: operands[2]==1 unwraps an Error to the
                 // cause the tree walker binds in catch. The flag is
@@ -1986,7 +1914,6 @@ namespace {
                 else
                     locals[ops[0]] = locals[ops[1]];
                 break;
-
             case IROpcode::Arg: {
                 // Issue #4568/#6026: user-arg lattice + value profile.
                 const EvalValue& av = ops[1] < args.size() ? args[ops[1]] : make_void();
@@ -2015,7 +1942,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_compare(IrFnState& st, const IRFunction& func,
                                   std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                   const IRInstruction& instr, std::uint32_t& current,
@@ -2115,7 +2041,6 @@ namespace {
                 locals[ops[0]] = make_bool(cmp);
                 break;
             }
-
             case IROpcode::And:
                 // Issue #4491: Scheme and/or return an operand.
                 locals[ops[0]] = is_truthy(locals[ops[1]]) ? locals[ops[2]] : locals[ops[1]];
@@ -2131,7 +2056,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_cast(IrFnState& st, const IRFunction& func,
                                std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                const IRInstruction& instr, std::uint32_t& current, std::size_t ii,
@@ -2207,7 +2131,6 @@ namespace {
                     locals[ops[0]] = err;
                     return IrFlow::ret_eval(std::move(err));
                 };
-
                 switch (type_tag) {
                     case 0: { // Int
                         if (is_int(val)) {
@@ -2302,7 +2225,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_control(IrFnState& st, const IRFunction& func,
                                   std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                   const IRInstruction& instr, std::uint32_t& current,
@@ -2331,7 +2253,6 @@ namespace {
                     current = dest;
                 }
                 return IrFlow::next();
-
             // Issue #61 Iter 3: lazy-deopt guard. Compares the
             // runtime shape of ops[1] against the expected
             // shape (ops[2]). Writes 1 to ops[0] on match, 0 on
@@ -2424,7 +2345,6 @@ namespace {
                     (actual == expected) ? types::make_bool(true) : types::make_bool(false);
                 break;
             }
-
             case IROpcode::Jump:
                 if (ops[0] <= current)
                     ir_hot_record_backedge(func); // Issue #6025
@@ -2437,7 +2357,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_data(IrFnState& st, const IRFunction& func,
                                std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                const IRInstruction& instr, std::uint32_t& current, std::size_t ii,
@@ -2477,7 +2396,8 @@ namespace {
                     } else {
                         aura::escape::ScopedAllocSite site_guard(pair_site_key, func.name.c_str());
                         aura::escape::global_state().record_site_alloc_sampled(
-                            pair_site_key, func.name, pair_tier, 16, /*bypassed_arena=*/false);
+                            pair_site_key, func.name, pair_tier, kBits16,
+                            /*bypassed_arena=*/false);
                         locals[ops[0]] = (*pfn)({locals[ops[1]], locals[ops[2]]});
                     }
                     // Also push to shared g_pair_slots so JIT runtime + car/cdr
@@ -2486,7 +2406,7 @@ namespace {
                     const bool use_arena =
                         !bypass_arena && (pair_tier != aura::escape::EscapeTier::Escape);
                     if (pair_tier == aura::escape::EscapeTier::NoEscape && !bypass_arena) {
-                        aura::escape::global_state().note_stack_replaced_alloc(1, 16);
+                        aura::escape::global_state().note_stack_replaced_alloc(1, kBits16);
                     }
                     // Only push to g_pair_slots if this is a new pair ID
                     // (cons already created it in pairs_). Ensure g_pair_slots
@@ -2582,7 +2502,6 @@ namespace {
                     locals[ops[0]] = make_void();
                 break;
             }
-
             case IROpcode::Raise: {
                 // Issue #124: unwinds to the nearest TryBegin. If
                 // none is active, propagates the error up to
@@ -2610,7 +2529,6 @@ namespace {
                 current = top.handler_block;
                 return IrFlow::cont(); // restart the dispatch loop in the new block
             }
-
             case IROpcode::TryBegin: {
                 // ops[0] = handler_block
                 // ops[1] = result_slot (where to store caught value)
@@ -2626,7 +2544,6 @@ namespace {
                 st.ex_stack.push_back(h);
                 break;
             }
-
             case IROpcode::TryEnd: {
                 // Pop the matching TryBegin (if any). The TryEnd
                 // marks the end of the try body; control flow after
@@ -2722,7 +2639,6 @@ namespace {
                 }
                 break;
             }
-
             case IROpcode::IsError: {
                 // IsError: result_slot=ops[0], value_slot=ops[1]
                 // Issue #1516: interpreter EH coverage (parity with JIT).
@@ -2737,7 +2653,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_call(IrFnState& st, const IRFunction& func,
                                std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                const IRInstruction& instr, std::uint32_t& current, std::size_t ii,
@@ -2763,7 +2678,7 @@ namespace {
                 EvalValue stack_args[16];
                 std::vector<EvalValue> heap_args;
                 std::span<const EvalValue> pargs;
-                if (arg_count <= 16) {
+                if (arg_count <= kBits16) {
                     for (std::uint32_t pi = 0; pi < arg_count; ++pi)
                         stack_args[pi] = locals[arg_base + pi];
                     pargs = std::span<const EvalValue>(stack_args, arg_count);
@@ -2826,7 +2741,7 @@ namespace {
                                                             static_cast<std::uint32_t>(ii)),
                                 func.name,
                                 aura::escape::tier_from_byte(st.escape_maps[func.id][result_slot]),
-                                24, prim_bypass_arena);
+                                kTwentyFour, prim_bypass_arena);
                         }
                     }
                 }
@@ -2845,7 +2760,6 @@ namespace {
                 }
                 break;
             }
-
             case IROpcode::Call: {
                 // Issue #252: IR path closure dispatch counter.
                 // The IR has its own st.runtime_closures map
@@ -2860,11 +2774,9 @@ namespace {
                 auto& callee_val = locals[ops[0]];
                 auto arg_base = ops[1];
                 auto arg_count = ops[2];
-
                 std::vector<EvalValue> call_args;
                 for (std::uint32_t i = 0; i < arg_count; ++i)
                     call_args.push_back(locals[arg_base + i]);
-
                 if (is_closure(callee_val)) {
                     auto closure_id = as_closure_id(callee_val);
                     auto it = st.runtime_closures.find(closure_id);
@@ -2904,7 +2816,6 @@ namespace {
                             Diagnostic{ErrorKind::InvalidClosure, "invalid closure reference"}
                                 .with_suggestion("the function was redefined (--hot-swap)")));
                     }
-
                     auto& closure = it->second;
                     // Issue #681 / #1513: dual-check bridge_epoch + EnvFrame.
                     if (st.context.evaluator &&
@@ -2936,14 +2847,12 @@ namespace {
                         return IrFlow::ret_eval(std::unexpected(
                             Diagnostic{ErrorKind::IRCorruption, "invalid closure function id"}
                                 .with_suggestion("internal error: IR module corrupted")));
-
                     auto& callee_func = st.module.functions[closure.func_id];
                     // Issue #4467: compare the call's user arguments to
                     // arg_count. Do not subtract the capture prefix.
                     if (auto arity = ir_user_arity_diag(&instr, callee_func, call_args.size(),
                                                         st.context.evaluator))
                         return IrFlow::ret_eval(std::unexpected(std::move(*arity)));
-
                     // Issue #5491: a hot body compiled by the service runs
                     // native here. The hook re-checks every argument and the
                     // self word; nullopt means interpret exactly as before.
@@ -2957,7 +2866,6 @@ namespace {
                             break;
                         }
                     }
-
                     // Issue #5421: direct IR calls need the same dotted-rest
                     // packing as call_closure / the JIT.
                     std::vector<EvalValue> packed_args;
@@ -2968,7 +2876,6 @@ namespace {
                         all_args.push_back(ev);
                     for (auto& a : user_args)
                         all_args.push_back(a);
-
                     // Issue #2292: stamp call-site block + next instr so
                     // run_function resumes after the Call (not at entry).
                     // Issue #4459: a tail call replaces the frame in drain
@@ -3041,7 +2948,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_closure(IrFnState& st, const IRFunction& func,
                                   std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                   const IRInstruction& instr, std::uint32_t& current,
@@ -3077,7 +2983,6 @@ namespace {
                 }
                 return IrFlow::ret_eval(ret_val);
             }
-
             case IROpcode::MakeClosure: {
                 // Issue #4357: reuse an empty-env closure of this function.
                 // Capturing MakeClosure (ops[2] > 0) still allocates.
@@ -3161,7 +3066,6 @@ namespace {
                 locals[ops[0]] = make_closure(id);
                 break;
             }
-
             case IROpcode::Capture: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::Capture);
@@ -3181,7 +3085,6 @@ namespace {
                 }
                 break;
             }
-
             case IROpcode::CaptureRef: {
                 if (instr.linear_ownership_state != 0)
                     record_linear_jit_safety(st.metrics, IROpcode::CaptureRef);
@@ -3200,7 +3103,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     static IrFlow ir_exec_apply(IrFnState& st, const IRFunction& func,
                                 std::vector<EvalValue>& locals, std::span<const EvalValue> args,
                                 const IRInstruction& instr, std::uint32_t& current, std::size_t ii,
@@ -3235,7 +3137,6 @@ namespace {
                 std::vector<EvalValue> apply_args;
                 for (std::uint32_t i = 0; i < arg_count; ++i)
                     apply_args.push_back(locals[ops[0] + i + 1]);
-
                 if (is_closure(closure_val)) {
                     auto closure_id = as_closure_id(closure_val);
                     auto it = st.runtime_closures.find(closure_id);
@@ -3264,13 +3165,11 @@ namespace {
                             Diagnostic{ErrorKind::InvalidClosure, "invalid closure in apply"}
                                 .with_suggestion("the function was redefined (--hot-swap)")));
                     }
-
                     auto& closure = it->second;
                     if (closure.func_id >= st.module.functions.size())
                         return IrFlow::ret_eval(std::unexpected(
                             Diagnostic{ErrorKind::IRCorruption, "invalid function id in apply"}
                                 .with_suggestion("internal error: IR module corrupted")));
-
                     auto& callee_func = st.module.functions[closure.func_id];
                     // Issue #4467: same user-arity gate as IROpcode::Call.
                     if (auto arity = ir_user_arity_diag(&instr, callee_func, apply_args.size(),
@@ -3284,7 +3183,6 @@ namespace {
                         all_args.push_back(ev);
                     for (auto& a : user_args)
                         all_args.push_back(a);
-
                     // Issue #2292: stamp call-site block + next instr (Apply).
                     // Issue #4459: same tail-frame reuse as Call.
                     bool tail = false;
@@ -3317,7 +3215,6 @@ namespace {
         }
         return IrFlow::fall();
     }
-
     template <class LinearHeap, class BorrowMap, class FrameBorrowMap>
     static IrFlow
     ir_exec_linear(IrFnState& st, const IRFunction& func, std::vector<EvalValue>& locals,
@@ -3731,7 +3628,6 @@ namespace {
                 locals[ops[0]] = val;
                 break;
             }
-
             case IROpcode::ArenaPush: {
                 // ArenaPush(result_slot, size, request_flag) — push frame
                 if (ops[2] == 1 && st.context.evaluator) {
@@ -3778,15 +3674,12 @@ namespace {
         }
         return IrFlow::fall();
     }
-
 } // namespace
-
 struct IrResume {
     std::uint32_t current = 0;
     std::size_t resume_once = 0;
     bool have_resume = false;
 };
-
 static IrResume ir_take_resume(std::deque<ExecFrame>& call_stack, const IRFunction& func) {
     // Issue #2292: resume at the call site's block + instruction, then clear
     // the frame offset so a later re-entry does not re-apply it. If the
@@ -3803,7 +3696,6 @@ static IrResume ir_take_resume(std::deque<ExecFrame>& call_stack, const IRFuncti
     }
     return r;
 }
-
 static feedback::Recorder ir_enter_feedback(const IRFunction& func) {
     // Issue #4568: one lookup per call. After the back-edge or entry
     // budget the row is cooled and `fb.on` stays false, so the timed
@@ -3853,7 +3745,6 @@ static feedback::Recorder ir_enter_feedback(const IRFunction& func) {
     }
     return fb;
 }
-
 static std::optional<Diagnostic> ir_result_slot_oob(const IRFunction& func,
                                                     const IRInstruction& instr,
                                                     const std::vector<EvalValue>& locals) {
@@ -3876,7 +3767,6 @@ static std::optional<Diagnostic> ir_result_slot_oob(const IRFunction& func,
     }
     return std::nullopt;
 }
-
 IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                                                      std::vector<EvalValue>& locals,
                                                      std::span<const EvalValue> args) {
@@ -3885,7 +3775,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
     if (func.blocks.empty())
         return std::unexpected(Diagnostic{ErrorKind::IRNoReturn, "empty function"}.with_suggestion(
             "the function body is empty"));
-
     // Issue #2292: after a nested PendingCall returns, resume at the
     // call site's block + instruction — not always entry_block with a
     // sticky resume_instr applied to every subsequent block (that leaked
@@ -3917,15 +3806,12 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
     std::uint32_t current = resume.current;
     std::size_t resume_once = resume.resume_once;
     bool have_resume = resume.have_resume;
-
     feedback::Recorder fb = ir_enter_feedback(func);
     std::unordered_set<std::uint32_t> frame_moved_locals;
     std::unordered_map<std::uint32_t, LinearBorrowCount> frame_borrowed_locals;
-
     std::uint32_t opcode_poll_n = 0;
     while (current < func.blocks.size()) {
         auto& block = func.blocks[current];
-
         std::size_t start_idx = 0;
         if (have_resume) {
             start_idx = resume_once;
@@ -3964,7 +3850,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                  (context_.evaluator->file_heap_allocs_since_reclaim() >= reclaim_trigger ||
                   aura_gc_pending_reclaim())))
                 maybe_reclaim_unreachable();
-
             // Issue #259: track type propagation coverage.
             // Bump total for every instruction; bump with_type
             // only when type_id was populated by lowering.
@@ -3976,10 +3861,8 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                         1, std::memory_order_relaxed);
                 }
             }
-
             if (auto oob = ir_result_slot_oob(func, instr, locals))
                 return std::unexpected(*oob);
-
             const auto oclass = opcode_class(instr.opcode);
             if (oclass == IROpcodeClass::Arith) {
                 auto flow = ir_exec_arith(st, func, locals, instr, current, ii, fb);
@@ -4000,7 +3883,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 case IROpcode::Mul:
                 case IROpcode::Div:
                     break;
-
                 case IROpcode::Local:
                     if (!frame_moved_locals.empty() && frame_moved_locals.contains(ops[1])) {
                         locals[ops[0]] = linear_violation_error(
@@ -4009,16 +3891,13 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                     }
                     flow = ir_exec_const(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::ConstI64:
                 case IROpcode::ConstF64:
                 case IROpcode::ConstString:
                 case IROpcode::Arg:
                     flow = ir_exec_const(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                     // Add/Sub/Mul/Div: handled by IROpcodeClass::Arith table path (#910).
-
                 case IROpcode::Eq:
                 case IROpcode::Lt:
                 case IROpcode::Gt:
@@ -4029,17 +3908,14 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 case IROpcode::Not:
                     flow = ir_exec_compare(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::CastOp:
                     flow = ir_exec_cast(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::Branch:
                 case IROpcode::GuardShape:
                 case IROpcode::Jump:
                     flow = ir_exec_control(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::MakePair:
                 case IROpcode::Car:
                 case IROpcode::Cdr:
@@ -4052,30 +3928,25 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                 case IROpcode::IsError:
                     flow = ir_exec_data(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::PrimCall:
                 case IROpcode::Call:
                     flow = ir_exec_call(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::Return:
                 case IROpcode::MakeClosure:
                 case IROpcode::Capture:
                 case IROpcode::CaptureRef:
                     flow = ir_exec_closure(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::Apply:
                     flow = ir_exec_apply(st, func, locals, args, instr, current, ii, fb);
                     break;
-
                 case IROpcode::NewCell: {
                     const auto cell_id = alloc_cell();
                     note_reclaim_alloc(); // #4459
                     locals[ops[0]] = make_cell(cell_id);
                     break;
                 }
-
                 case IROpcode::CellSet: {
                     auto& cell_id_val = locals[ops[0]];
                     if (is_cell(cell_id_val)) {
@@ -4104,7 +3975,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                     }
                     break;
                 }
-
                 case IROpcode::CellGet: {
                     auto& cell_id_val = locals[ops[1]];
                     if (is_cell(cell_id_val)) {
@@ -4133,7 +4003,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                     }
                     break;
                 }
-
                 case IROpcode::TopCellLoad: {
                     if (context_.evaluator && ops[1] < context_.evaluator->cells().size())
                         locals[ops[0]] = context_.evaluator->cells()[ops[1]];
@@ -4141,7 +4010,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                         locals[ops[0]] = make_void();
                     break;
                 }
-
                 case IROpcode::TopCellStore: {
                     // Issue #4865: write a top-level value cell. ops[0] is
                     // the evaluator cell index (not a local slot), ops[1]
@@ -4159,18 +4027,15 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                     }
                     break;
                 }
-
                 case IROpcode::ConstBool: {
                     locals[ops[0]] = make_bool(ops[1] != 0);
                     break;
                 }
-
                 case IROpcode::ConstVoid: {
                     // #4502 step 4: ops[1] == 1 is the unspecified value.
                     locals[ops[0]] = ops[1] == 1 ? types::make_unspecified() : make_void();
                     break;
                 }
-
                 case IROpcode::Primitive: {
                     // Load a primitive value by slot index (#891: O(1) slot check, no name string)
                     auto prim_slot = ops[1];
@@ -4181,7 +4046,6 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                     }
                     break;
                 }
-
                 // ── M4 Linear ownership opcodes ────────────────────────
                 // Issue #1515: when linear_ownership_state is stamped
                 // (Owned/Borrowed/MutBorrowed/Moved), enforce the state
@@ -4199,11 +4063,9 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                                           linear_borrowed_cells_, frame_moved_locals,
                                           frame_borrowed_locals, instr, current, ii, fb);
                     break;
-
                 default:
                     break;
             }
-
             if (flow.kind == IrFlow::Kind::Cont)
                 continue;
             if (flow.kind == IrFlow::Kind::Next)
@@ -4228,13 +4090,10 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
         ++current;
     next_block:;
     }
-
     return std::unexpected(Diagnostic{ErrorKind::IRNoReturn, "no return"}.with_suggestion(
         "all code paths must reach a return"));
 }
-
 // ── Runtime type checking implementation ─────────────────────
-
 std::optional<aura::core::TypeTag> IRInterpreter::value_type_tag(const EvalValue& val) {
     using namespace aura::core;
     if (types::is_int(val))
@@ -4257,48 +4116,38 @@ std::optional<aura::core::TypeTag> IRInterpreter::value_type_tag(const EvalValue
         return TypeTag::HASH;
     return std::nullopt;
 }
-
 std::optional<aura::diag::Diagnostic> IRInterpreter::check_runtime_type(std::uint32_t type_id,
                                                                         const EvalValue& val,
                                                                         std::string_view context) {
     if (!strict_mode_ || !context_.type_registry || type_id == 0)
         return std::nullopt;
-
     auto runtime_tag = value_type_tag(val);
     if (!runtime_tag)
         return std::nullopt; // unknown runtime type, skip
-
     auto expected_tid = aura::core::TypeId{type_id, 1};
     if (!expected_tid.valid())
         return std::nullopt;
     auto expected_tag = context_.type_registry->tag_of(expected_tid);
-
     if (*runtime_tag == expected_tag)
         return std::nullopt; // match
-
     return aura::diag::Diagnostic{
         aura::diag::ErrorKind::TypeError,
         std::format("runtime type mismatch in {}: expected {} got value of different type", context,
                     context_.type_registry->name_of(expected_tid))};
 }
-
 // ── Runtime reflection implementation ─────────────────────────
-
 std::optional<ClosureSnapshot> IRInterpreter::inspect_closure(std::uint64_t closure_id) const {
     auto it = runtime_closures_.find(closure_id);
     if (it == runtime_closures_.end())
         return std::nullopt;
-
     auto& closure = it->second;
     std::string fname;
     if (closure.func_id < module_.functions.size())
         fname = module_.functions[closure.func_id].name;
     else
         fname = "<unknown>";
-
     return make_snapshot(closure_id, closure);
 }
-
 std::vector<ClosureSnapshot> IRInterpreter::list_closures() const {
     std::vector<ClosureSnapshot> result;
     result.reserve(runtime_closures_.size());
@@ -4307,7 +4156,6 @@ std::vector<ClosureSnapshot> IRInterpreter::list_closures() const {
     }
     return result;
 }
-
 // Helper: build ClosureSnapshot from runtime closure data
 ClosureSnapshot IRInterpreter::make_snapshot(std::uint64_t id, const IRClosure& closure) const {
     std::string fname;
@@ -4347,12 +4195,10 @@ ClosureSnapshot IRInterpreter::make_snapshot(std::uint64_t id, const IRClosure& 
                            .func_free_vars = std::move(free_vars),
                            .env = closure.env};
 }
-
 std::string IRInterpreter::type_of_closure(std::uint64_t closure_id) const {
     auto snap = inspect_closure(closure_id);
     if (!snap)
         return "<unknown>";
-
     std::string result = "(";
     for (std::size_t i = 0; i < snap->func_param_types.size(); i++) {
         if (i > 0)
@@ -4364,7 +4210,6 @@ std::string IRInterpreter::type_of_closure(std::uint64_t closure_id) const {
     result += ")";
     return result;
 }
-
 std::vector<CellSnapshot> IRInterpreter::list_cells() const {
     std::vector<CellSnapshot> result;
     result.reserve(cell_heap_.size());
@@ -4373,7 +4218,6 @@ std::vector<CellSnapshot> IRInterpreter::list_cells() const {
     }
     return result;
 }
-
 void IRInterpreter::collect_active_gc_roots(std::vector<std::int64_t>& closure_roots_out,
                                             std::uint64_t current_bridge_epoch) const {
     for (const auto& [id, ircl] : runtime_closures_) {
@@ -4387,18 +4231,15 @@ void IRInterpreter::collect_active_gc_roots(std::vector<std::int64_t>& closure_r
         closure_roots_out.push_back(static_cast<std::int64_t>(id));
     }
 }
-
 const std::vector<EvalValue>* IRInterpreter::ir_env_thunk(void* ctx, std::uint64_t id) {
     return static_cast<const IRInterpreter*>(ctx)->ir_closure_env_for_reclaim(id);
 }
-
 const std::vector<EvalValue>* IRInterpreter::ir_closure_env_for_reclaim(std::uint64_t id) const {
     const auto it = runtime_closures_.find(id);
     if (it == runtime_closures_.end())
         return nullptr;
     return &it->second.env;
 }
-
 std::uint64_t IRInterpreter::alloc_cell() {
     if (!cell_reuse_.empty()) {
         const auto id = cell_reuse_.back();
@@ -4420,7 +4261,6 @@ std::uint64_t IRInterpreter::alloc_cell() {
         cell_on_freelist_.resize(static_cast<std::size_t>(id) + 1, 0);
     return id;
 }
-
 void IRInterpreter::maybe_reclaim_unreachable() {
     if (reclaiming_ || !context_.evaluator)
         return;
@@ -4452,7 +4292,6 @@ void IRInterpreter::maybe_reclaim_unreachable() {
         return;
     (void)reclaim_unreachable_now();
 }
-
 // Issue #4816: the sweep body without the allocation trigger. Called by the
 // trigger above and by an explicit (gc-heap) through the ir_inflight
 // reclaimer. Returns true when the mark/sweep ran, false when it stood down.
@@ -4550,7 +4389,6 @@ bool IRInterpreter::reclaim_unreachable_now() {
         Guard& operator=(Guard&&) = delete;
         ~Guard() { flag = false; }
     } guard(reclaiming_);
-
     std::vector<EvalValue> roots;
     std::size_t nroots = 0;
     {
@@ -4615,7 +4453,6 @@ bool IRInterpreter::reclaim_unreachable_now() {
         for (const auto raw : outer_ir_roots)
             roots.push_back(types::EvalValue(raw));
     }
-
     std::vector<std::uint64_t> live_ir;
     std::vector<std::uint8_t> live_cells;
     Evaluator::FileModeReclaimView view;
@@ -4667,9 +4504,7 @@ bool IRInterpreter::reclaim_unreachable_now() {
     allocs_since_reclaim_ = 0;
     return true;
 }
-
 } // namespace aura::compiler
-
 // Issue #5640: OSR handoff bridge. service_exec_jit re-bases the
 // interpreter's cell refs into the kClosureIdHighBit namespace and the JIT
 // runtime routes those values (and IR closure ids) here. Everything runs on
@@ -4687,14 +4522,12 @@ extern "C" int aura_ir_bridge_cell_get(std::uint64_t idx, std::int64_t* out) noe
     }
     return 0;
 }
-
 extern "C" int aura_ir_bridge_cell_set(std::uint64_t idx, std::int64_t val) noexcept {
     auto* ip = aura::compiler::IRInterpreter::active_instance();
     if (!ip)
         return 0;
     return ip->store_cell(idx, aura::compiler::types::EvalValue(val)) ? 1 : 0;
 }
-
 extern "C" int aura_ir_bridge_call_closure(std::uint64_t id, const std::int64_t* args,
                                            std::uint32_t argc, std::int64_t* out) noexcept {
     if (!out || (argc != 0 && !args))

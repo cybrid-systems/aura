@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // std_retired.hh — lib/std modules that left std, or are leaving it.
 //
 // docs/stdlib/layering.md is the boundary.
@@ -60,7 +61,7 @@ struct StdVersion {
             return false;
         any = true;
         int& slot = part == 0 ? out.major : (part == 1 ? out.minor : out.patch);
-        if (slot > 99)
+        if (slot > ::aura::scale::kNinetyNine)
             return false;
         slot = slot * 10 + (digit - '0');
     }

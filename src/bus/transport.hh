@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  transport.hh — local bus control plane (#5123)
 //
@@ -62,42 +63,42 @@ enum class FrameType : std::uint16_t {
     Keep = 13,
     Rollback = 14,
     Query = 15,
-    AuditQuery = 16,
-    Error = 17,
-    Disconnect = 18,
+    AuditQuery = ::aura::scale::kBits16,
+    Error = ::aura::scale::kSeventeen,
+    Disconnect = ::aura::scale::kEighteen,
     ConstraintRollback = 19,
-    ConstraintInstall = 20,
+    ConstraintInstall = ::aura::scale::kTwenty,
     // #5379: bind the five-tuple evidence to a trial before KEEP.
-    EvidenceBind = 21,
+    EvidenceBind = ::aura::scale::kTwentyOne,
     // #5381: seal an active Canary worldline after its window.
-    CanaryConfirm = 22,
+    CanaryConfirm = ::aura::scale::kTwentyTwo,
     // #5378: append a candidate define source to the string table.
-    SourcePublish = 23,
+    SourcePublish = ::aura::scale::kTwentyThree,
     // #5379: query the coordinator's digest of a trial's patch bytes.
-    CandidateDigest = 24,
+    CandidateDigest = ::aura::scale::kTwentyFour,
     // #5377: a session presents a granted token to narrow its own caps
     // to the token's effective (scoped) capability — the judge activates
     // the host's delegated keep+rollback on a single worldline.
-    GrantActivate = 25,
+    GrantActivate = ::aura::scale::kTwentyFive,
     // #5391: bind the judge's held-out evidence to a trial; the
     // coordinator recomputes the admission verdict from it.
     GateBind = 26,
     // #5392: replay the audit log — reconstruct the worldline
     // lineage, check its integrity and reproduce the verdicts.
-    AuditReplay = 27,
+    AuditReplay = ::aura::scale::kTwentySeven,
     // #5393: ask the coordinator to open an admission round, and
     // query the round state and its budget.
-    RoundOpen = 28,
+    RoundOpen = ::aura::scale::kTwentyEight,
     RoundQuery = 29,
     // #5394: the degradation detector — read its state, install a new
     // configuration or roll the previous one back.
-    DegradeQuery = 30,
-    DegradeConfig = 31,
+    DegradeQuery = ::aura::scale::kThirty,
+    DegradeConfig = ::aura::scale::kThirtyOne,
     // #5395: the bus's own performance counters and capacity plan.
-    SloQuery = 32,
+    SloQuery = ::aura::scale::kBits32,
     // #5397: the host's live define names, so a peer can address a
     // function by name (the node ids are host-local).
-    DefineQuery = 33,
+    DefineQuery = ::aura::scale::kThirtyThree,
     // #5397: the reproduction package of one worldline — the evidence
     // five-tuple, the held-out windows, the policy snapshot and the
     // verdict. A KEEP re-run from the package must reach the same verdict.
@@ -109,13 +110,13 @@ enum class FrameType : std::uint16_t {
     // #5399: one task-board verb (post/claim/heartbeat/complete/fail/
     // status). The op travels in the body so the frame namespace grows
     // by one, not by six.
-    TaskAction = 36,
+    TaskAction = ::aura::scale::kThirtySix,
     TaskReply = 37,
     // #5404: request/approve/deny an object (a task/contract id).
     ApprovalAction = 38,
     ApprovalReply = 39,
     // #5402: create/query a contract and record its terminal evidence.
-    ContractAction = 40,
+    ContractAction = ::aura::scale::kForty,
     ContractReply = 41,
     // #5403: task/global budget charge and report.
     BudgetAction = 42,
@@ -550,37 +551,37 @@ struct ConstraintWire {
     std::uint32_t source_len = 0;
 };
 
-static_assert(sizeof(FrameHeader) == 16);
-static_assert(sizeof(HelloBody) == 80);
-static_assert(sizeof(HelloOkBody) == 64);
-static_assert(sizeof(ErrorBody) == 64);
-static_assert(sizeof(HelloRejectBody) == 64);
-static_assert(sizeof(AuditQueryBody) == 32);
+static_assert(sizeof(FrameHeader) == ::aura::scale::kBits16);
+static_assert(sizeof(HelloBody) == ::aura::scale::kEighty);
+static_assert(sizeof(HelloOkBody) == ::aura::scale::kBits64);
+static_assert(sizeof(ErrorBody) == ::aura::scale::kBits64);
+static_assert(sizeof(HelloRejectBody) == ::aura::scale::kBits64);
+static_assert(sizeof(AuditQueryBody) == ::aura::scale::kBits32);
 static_assert(sizeof(AuditWire) == 120);
-static_assert(sizeof(AuditReply) == 16);
-static_assert(sizeof(AuditReplayBody) == 24);
+static_assert(sizeof(AuditReply) == ::aura::scale::kBits16);
+static_assert(sizeof(AuditReplayBody) == ::aura::scale::kTwentyFour);
 static_assert(sizeof(AuditReplayReply) == 112);
 static_assert(sizeof(AuditReplayNode) == 192);
-static_assert(sizeof(ChannelBody) == 56);
-static_assert(sizeof(CatchUpBody) == 32);
-static_assert(sizeof(GrantBody) == 64);
+static_assert(sizeof(ChannelBody) == ::aura::scale::kFiftySix);
+static_assert(sizeof(CatchUpBody) == ::aura::scale::kBits32);
+static_assert(sizeof(GrantBody) == ::aura::scale::kBits64);
 static_assert(sizeof(GrantReply) == 8);
-static_assert(sizeof(RoundRequestBody) == 24);
+static_assert(sizeof(RoundRequestBody) == ::aura::scale::kTwentyFour);
 static_assert(sizeof(RoundReplyBody) == 120);
-static_assert(sizeof(DegradeQueryBody) == 24);
-static_assert(sizeof(DegradeConfigBody) == 56);
-static_assert(sizeof(DegradeKeyBody) == 16);
+static_assert(sizeof(DegradeQueryBody) == ::aura::scale::kTwentyFour);
+static_assert(sizeof(DegradeConfigBody) == ::aura::scale::kFiftySix);
+static_assert(sizeof(DegradeKeyBody) == ::aura::scale::kBits16);
 static_assert(sizeof(DegradeReplyBody) == 112);
-static_assert(sizeof(DegradeKeyStateBody) == 48);
-static_assert(sizeof(LoanBody) == 40);
-static_assert(sizeof(EvidenceBody) == 48);
-static_assert(sizeof(TaskRequestBody) == 56);
+static_assert(sizeof(DegradeKeyStateBody) == ::aura::scale::kFortyEight);
+static_assert(sizeof(LoanBody) == ::aura::scale::kForty);
+static_assert(sizeof(EvidenceBody) == ::aura::scale::kFortyEight);
+static_assert(sizeof(TaskRequestBody) == ::aura::scale::kFiftySix);
 static_assert(sizeof(TaskReplyBody) == 96);
-static_assert(sizeof(ApprovalRequestBody) == 32);
-static_assert(sizeof(ApprovalReplyBody) == 64);
-static_assert(sizeof(ContractRequestBody) == 56);
+static_assert(sizeof(ApprovalRequestBody) == ::aura::scale::kBits32);
+static_assert(sizeof(ApprovalReplyBody) == ::aura::scale::kBits64);
+static_assert(sizeof(ContractRequestBody) == ::aura::scale::kFiftySix);
 static_assert(sizeof(ContractReplyBody) == 96);
-static_assert(sizeof(BudgetRequestBody) == 48);
+static_assert(sizeof(BudgetRequestBody) == ::aura::scale::kFortyEight);
 static_assert(sizeof(BudgetReplyBody) == 112);
 
 struct TransportError {
@@ -698,7 +699,7 @@ struct PeerQuota {
     // bucket below lets a legitimate bulk publish through; a peer that
     // wants more than the sustained rate drains the bucket and is cut
     // off.
-    std::uint64_t frame_rate = 1000;
+    std::uint64_t frame_rate = ::aura::scale::kThousand;
     // The bucket depth: the frames a session may send back to back.
     // When `frame_burst_explicit` is false the server derives the depth
     // from the delivered image (at least 20000, #5426); when true the
@@ -706,10 +707,10 @@ struct PeerQuota {
     std::uint64_t frame_burst = 20000;
     bool frame_burst_explicit = false;
     // The handshake deadline.
-    std::uint64_t hello_timeout_ms = 10000;
+    std::uint64_t hello_timeout_ms = ::aura::scale::kTenThousand;
     // The constraint changes a session may make per window.
-    std::uint64_t constraint_changes_per_window = 16;
-    std::uint64_t constraint_window_ms = 1000;
+    std::uint64_t constraint_changes_per_window = ::aura::scale::kBits16;
+    std::uint64_t constraint_window_ms = ::aura::scale::kThousand;
 };
 
 class Server {

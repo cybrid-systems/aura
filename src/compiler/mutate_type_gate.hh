@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // mutate_type_gate.hh — Issue #2219: post-mutate soft TypeError filter policy.
 //                       Issue #2279: production lock contract.
 //
@@ -371,7 +372,7 @@ namespace contract_digest_detail {
     }
 
     [[nodiscard]] inline bool parse_u64(std::string_view text, std::uint64_t& out) {
-        if (text.empty() || text.size() > 20)
+        if (text.empty() || text.size() > ::aura::scale::kTwenty)
             return false;
         std::uint64_t value = 0;
         for (const char c : text) {

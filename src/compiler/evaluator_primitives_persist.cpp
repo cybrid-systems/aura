@@ -3,6 +3,7 @@
 // Binary format: AURASOUL\x01 magic + format version + CRC32 trailer.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "aura_jit_bridge.h"
 #include "write_scope.hh" // #4912
@@ -120,7 +121,7 @@ struct PersistBlob {
 };
 
 static bool finish_load_blob(PersistBlob& blob, std::string* err) {
-    if (blob.raw.size() < 20) {
+    if (blob.raw.size() < ::aura::scale::kTwenty) {
         if (err)
             *err = "file too small";
         return false;
@@ -376,7 +377,7 @@ void RegSplitParts::register_persist_serialize(PrimRegistrar add, Evaluator& ev)
         ev.unlock_workspace_shared();
 
         std::vector<char> out;
-        out.reserve(256 + source.size() + mut_blob.size());
+        out.reserve(::aura::scale::kTwoHundredFiftySix + source.size() + mut_blob.size());
         append_bytes(out, kMagic, 8);
         out.push_back(static_cast<char>(kMagicMark));
         append_u32(out, kFormatVersion);
@@ -639,7 +640,7 @@ void RegSplitParts::register_persist_info(PrimRegistrar add, Evaluator& ev) {
             return make_bool(false);
         }
 
-        auto* ht = FlatHashTable::create(16);
+        auto* ht = FlatHashTable::create(::aura::scale::kBits16);
         if (!ht)
             return make_bool(false);
         auto put = [&](const char* k, std::int64_t v) {

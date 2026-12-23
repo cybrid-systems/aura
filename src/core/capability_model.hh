@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // capability_model.hh — Issues #1180/#1187/#1192/#1565: Capability Effects SSOT.
 // Module consumers: `import aura.core.capability_model;` re-exports this
 // header. Non-module TUs: #include. Do not reintroduce a stub Effect enum
@@ -181,8 +182,9 @@ inline void disarm_rebind_grant() noexcept {
 // these bounds are the supervisor-tunable policy. Zero max_depth or
 // max_expansion_passes means "deny" when the capability check is active.
 struct MacroSelfEvoPolicy {
-    std::uint32_t max_expansion_passes = 32;
-    std::uint32_t max_depth = 256; // tighter than internal hard limit 1024
+    std::uint32_t max_expansion_passes = ::aura::scale::kBits32;
+    std::uint32_t max_depth =
+        ::aura::scale::kTwoHundredFiftySix; // tighter than internal hard limit 1024
     bool allow_rest_hygiene = true;
     bool allow_concurrent_fiber = true;
     // Issue #2243: enforce strict-mode hygiene defaults under multi-tenant.
@@ -731,7 +733,7 @@ struct CapabilityRegistry {
     // yield a torn mix (e.g. new min_valid with old hard_fiber flag).
     [[nodiscard]] RegistryStateSnapshot snapshot_registry_state() const noexcept {
         RegistryStateSnapshot s;
-        for (int attempt = 0; attempt < 16; ++attempt) {
+        for (int attempt = 0; attempt < ::aura::scale::kBits16; ++attempt) {
             s.sandbox_mode = sandbox_mode.load(std::memory_order_acquire);
             s.default_tenant = default_tenant.load(std::memory_order_acquire);
             s.grant_min_valid_epoch = grant_min_valid_epoch_.load(std::memory_order_acquire);
@@ -2996,7 +2998,7 @@ struct CapabilityEffectStatsSnapshot {
     CapabilityEffectStatsSnapshot s;
     s.phase = kCapabilityModelPhase;
     s.issue = kCapabilityModelIssue;
-    for (int attempt = 0; attempt < 16; ++attempt) {
+    for (int attempt = 0; attempt < ::aura::scale::kBits16; ++attempt) {
         s.enforced = m.capability_effect_enforced_total.load(std::memory_order_acquire);
         s.denied = m.capability_effect_denied_total.load(std::memory_order_acquire);
         s.provenance_mismatch =

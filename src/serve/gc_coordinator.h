@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/gc_coordinator.h — GC coordinator (P2)
 // Runs on the IO thread. Coordinates safepoint, mark, and sweep
 // across all worker threads.
@@ -168,7 +169,7 @@ public:
 
     void resize(size_t n) {
         bit_count_ = n;
-        word_count_ = (n + 63) / 64;
+        word_count_ = (n + ::aura::scale::kSixtyThree) / ::aura::scale::kBits64;
         if (word_count_ == 0) {
             words_.reset();
             return;
@@ -207,7 +208,7 @@ public:
         if (idx >= bit_count_) [[unlikely]]
             return;
         const size_t w = idx >> 6;
-        const std::uint64_t mask = 1ull << (idx & 63);
+        const std::uint64_t mask = 1ull << (idx & ::aura::scale::kSixtyThree);
         words_[w].fetch_or(mask, std::memory_order_relaxed);
     }
 
@@ -219,7 +220,7 @@ public:
         if (!words_ || idx >= bit_count_) [[unlikely]]
             return false;
         const size_t w = idx >> 6;
-        const std::uint64_t mask = 1ull << (idx & 63);
+        const std::uint64_t mask = 1ull << (idx & ::aura::scale::kSixtyThree);
         return (words_[w].fetch_or(mask, std::memory_order_relaxed) & mask) == 0;
     }
 
@@ -231,7 +232,7 @@ public:
             return false;
         const size_t w = idx >> 6;
         const auto word = words_[w].load(std::memory_order_relaxed);
-        return ((word >> (idx & 63)) & 1ull) != 0;
+        return ((word >> (idx & ::aura::scale::kSixtyThree)) & 1ull) != 0;
     }
 
     [[nodiscard]] bool is_marked(size_t idx) const { return test(idx); }

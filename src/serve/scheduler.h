@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/scheduler.h — Multi-threaded fiber scheduler
 #ifndef AURA_SERVE_SCHEDULER_H
 #define AURA_SERVE_SCHEDULER_H
@@ -62,7 +63,9 @@ public:
     // start-order queue instead of the LIFO deque, so a batch of scope
     // bodies begins in spawn order (the first-spawned failing body runs
     // before its siblings and :on-join-fail "cancel" can fire early).
-    Fiber* spawn(Fiber::Func func, size_t stack_size = 2uz * 1024 * 1024, bool fifo_start = false);
+    Fiber* spawn(Fiber::Func func,
+                 size_t stack_size = 2uz * ::aura::scale::kOneK * ::aura::scale::kOneK,
+                 bool fifo_start = false);
 
     // Issue #4851: the worker that owns the FIFO start lane. Scope bodies
     // that share the per-Evaluator apply gate are serialized, so they must
@@ -77,7 +80,8 @@ public:
     // worker_id: 0..num_workers-1. The fiber will always run on
     // that worker, even after yield/wakeup (cache-aware scheduling).
     Fiber* spawn_with_affinity(Fiber::Func func, int worker_id,
-                               size_t stack_size = 2uz * 1024 * 1024);
+                               size_t stack_size = 2uz * ::aura::scale::kOneK *
+                                                   ::aura::scale::kOneK);
 
     // Run the event loop until all fibers are done.
     // This is called on the main thread (IO thread).
@@ -373,7 +377,7 @@ public:
 
     // Wait for all workers to reach safepoint.
     // Returns true if all workers arrived within timeout_ms.
-    bool wait_for_safepoint(int timeout_ms = 100);
+    bool wait_for_safepoint(int timeout_ms = ::aura::scale::kHundred);
 
     // Resume all workers after GC completes.
     void resume_from_gc();
@@ -695,8 +699,9 @@ void record_safepoint_blocked_by_long_mutation_us(std::int64_t us) noexcept;
 // (nullptr disables the pin). body: the fiber body. worker_id: the
 // worker affinity. Returns the new fiber id, or 0 when the fiber was not
 // created.
-std::int64_t spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body,
-                                    int worker_id, size_t stack_size = 2uz * 1024 * 1024);
+std::int64_t
+spawn_with_pinned_body(Scheduler& sched, void* evaluator, Fiber::Func body, int worker_id,
+                       size_t stack_size = 2uz * ::aura::scale::kOneK * ::aura::scale::kOneK);
 
 } // namespace aura::serve
 

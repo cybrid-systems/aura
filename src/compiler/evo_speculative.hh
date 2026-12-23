@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // evo_speculative.hh - Issue #6108 (I10): Agent/EDSL evolution canonical AST
 // diff fingerprinting, content-addressed semantic memoization (#5621),
 // speculative parallel precompilation via offload:* (#6028 cancellation),
@@ -135,7 +136,7 @@ inline constexpr std::size_t kBuiltinPresetCount = 29;
 
 class SemanticMemoCache {
 public:
-    explicit SemanticMemoCache(std::size_t max_entries = 4096);
+    explicit SemanticMemoCache(std::size_t max_entries = ::aura::scale::kFourK);
 
     [[nodiscard]] std::optional<MemoValue> lookup(const MemoKey& key) noexcept;
     void store(const MemoKey& key, const MemoValue& value);
@@ -148,7 +149,7 @@ public:
 
 private:
     mutable std::mutex mu_;
-    std::size_t max_entries_ = 4096;
+    std::size_t max_entries_ = ::aura::scale::kFourK;
     std::unordered_map<MemoKey, MemoValue, MemoKeyHash> entries_;
     std::atomic<std::uint64_t> hits_{0};
     std::atomic<std::uint64_t> misses_{0};
@@ -215,8 +216,8 @@ struct SpeculativeStats {
 
 struct EngineConfig {
     std::size_t worker_threads = 0; // 0 => OffloadPool default
-    std::size_t queue_cap = 256;
-    std::size_t memo_capacity = 4096;
+    std::size_t queue_cap = ::aura::scale::kTwoHundredFiftySix;
+    std::size_t memo_capacity = ::aura::scale::kFourK;
 };
 
 class SpeculativeEngine {
@@ -237,7 +238,8 @@ public:
                                                                     CandidateSpec spec);
 
     bool wait_candidate(const std::shared_ptr<CandidateHandle>& handle,
-                        std::chrono::milliseconds timeout = std::chrono::milliseconds{5000});
+                        std::chrono::milliseconds timeout = std::chrono::milliseconds{
+                            ::aura::scale::kFiveThousand});
 
     void cancel_candidate(const std::shared_ptr<CandidateHandle>& handle);
 

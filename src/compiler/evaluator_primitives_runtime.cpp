@@ -3,6 +3,7 @@
 // evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "compiler/locked_string_heap.hh" // Issue #4717: StringPoolView
 #include "primitives_detail.h"
@@ -91,7 +92,7 @@ namespace {
     std::atomic<std::uint64_t> g_displayed_errors{0};
     // Issue #5241: kind of the last displayed error (255 = none), so the
     // run's exit code uses the structured kind instead of a fixed 1.
-    std::atomic<std::uint8_t> g_displayed_error_kind{255};
+    std::atomic<std::uint8_t> g_displayed_error_kind{::aura::scale::kMaskFF};
 
     // Returns false when the cause string is another principal's slot.
     // IsolationDeny is already recorded; the caller must not print the
@@ -213,7 +214,7 @@ namespace {
                                    const PairHeap& pairs,
                                    std::span<const ::aura::compiler::EvalVector> vectors,
                                    const EvalValue& v, int depth) {
-        if (depth > 64)
+        if (depth > ::aura::scale::kBits64)
             return false;
         if (is_string(v)) {
             auto idx = as_string_idx(v);
@@ -259,7 +260,7 @@ namespace {
                                          std::span<const std::string> keywords = {}) {
         std::string out;
         auto app = [&](const auto&... args) { (out += ... += args); };
-        if (depth > 64)
+        if (depth > ::aura::scale::kBits64)
             return "...";
         if (is_void(v))
             return "()";
@@ -362,7 +363,7 @@ namespace {
                              std::span<const std::string> keywords,
                              std::span<const ::aura::compiler::EvalVector> vectors,
                              std::span<const std::string> symbols) {
-        if (depth > 64) {
+        if (depth > ::aura::scale::kBits64) {
             std::print(stdout, "...");
             return;
         }
@@ -411,7 +412,7 @@ namespace {
                                 std::fputs("\\t", stdout);
                                 break;
                             default:
-                                if (c < 0x20 || c == 0x7f)
+                                if (c < ::aura::scale::kMask20 || c == 0x7f)
                                     std::print(stdout, "\\x{:02X};", static_cast<unsigned>(c));
                                 else
                                     std::fputc(static_cast<int>(c), stdout);
@@ -572,7 +573,7 @@ namespace {
                                       ::aura::compiler::StringPoolView heap, const PairHeap& pairs,
                                       std::span<const ::aura::compiler::EvalVector> vectors,
                                       std::string_view op, int depth) {
-        if (depth > 64)
+        if (depth > ::aura::scale::kBits64)
             return true; // nested truncation: printer emits "..." and reads no byte
         if (is_string(v)) {
             auto idx = as_string_idx(v);
@@ -1118,7 +1119,7 @@ void RegSplitParts::register_print_primitives(PrimRegistrar add, Evaluator& ev) 
                         std::fputs("\\t", stdout);
                         break;
                     default:
-                        if (c < 0x20 || c == 0x7f)
+                        if (c < ::aura::scale::kMask20 || c == 0x7f)
                             std::print(stdout, "\\x{:02X};", static_cast<unsigned>(c));
                         else
                             std::fputc(static_cast<int>(c), stdout);
@@ -1506,7 +1507,7 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
         [](void* user) -> std::int64_t {
             auto* evp = static_cast<Evaluator*>(user);
             if (!evp)
-                return 33; // RefError 0
+                return ::aura::scale::kThirtyThree; // RefError 0
             return evp->make_fixnum_overflow_error().val;
         },
         static_cast<void*>(&ev));
@@ -1518,7 +1519,7 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
         [](void* user, std::int64_t tag, std::int64_t blame, std::int64_t value) -> std::int64_t {
             auto* evp = static_cast<Evaluator*>(user);
             if (!evp)
-                return 33; // RefError 0
+                return ::aura::scale::kThirtyThree; // RefError 0
             const char* expected = tag == 0   ? "Int"
                                    : tag == 1 ? "String"
                                    : tag == 2 ? "Bool"
@@ -1530,7 +1531,8 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
                               ", got " + got + " — blame: caller";
             if (blame != 0) {
                 const auto blame_bits = static_cast<std::uint64_t>(blame);
-                msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);
+                msg += std::format(" at {}:{}", (blame_bits >> ::aura::scale::kBits16) & 0xFFFFu,
+                                   blame_bits & 0xFFFFu);
             }
             return evp->make_typed_error(msg, aura::diag::ErrorKind::TypeError).val;
         },
@@ -1544,7 +1546,7 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
            std::int64_t blame) -> std::int64_t {
             auto* evp = static_cast<Evaluator*>(user);
             if (!evp)
-                return 33; // RefError 0
+                return ::aura::scale::kThirtyThree; // RefError 0
             auto is_num = [](EvalValue v) { return types::is_int(v) || types::is_float(v); };
             const EvalValue av{a};
             const EvalValue bv{b};
@@ -1564,7 +1566,8 @@ void RegSplitParts::install_jit_error_hooks(Evaluator& ev) {
                 " — blame: caller";
             if (blame != 0) {
                 const auto blame_bits = static_cast<std::uint64_t>(blame);
-                msg += std::format(" at {}:{}", (blame_bits >> 16) & 0xFFFFu, blame_bits & 0xFFFFu);
+                msg += std::format(" at {}:{}", (blame_bits >> ::aura::scale::kBits16) & 0xFFFFu,
+                                   blame_bits & 0xFFFFu);
             }
             return evp->make_typed_error(msg, aura::diag::ErrorKind::TypeError).val;
         },

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // supervisor.cpp — Issue #5400: worker capacity from real slack.
 #include "bus/supervisor.hh"
 
@@ -67,7 +68,7 @@ namespace {
             std::uint64_t kb = 0;
             if (!(fields >> kb))
                 return false;
-            *out = kb / 1024;
+            *out = kb / ::aura::scale::kOneK;
             return true;
         }
         return false;
@@ -82,7 +83,7 @@ namespace {
     struct CpuSample {
         std::uint64_t idle = 0;
         std::uint64_t total = 0;
-        std::uint64_t free_pct = 100;
+        std::uint64_t free_pct = ::aura::scale::kHundred;
         std::uint64_t cpus = 1;
         bool have = false;
         std::chrono::steady_clock::time_point at{};
@@ -94,7 +95,8 @@ namespace {
     bool measure_cpu(std::uint64_t* free_pct, std::uint64_t* cpus) {
         std::scoped_lock lock(g_cpu_sample_mutex);
         const auto now = std::chrono::steady_clock::now();
-        if (g_cpu_sample.have && now - g_cpu_sample.at < std::chrono::milliseconds(100)) {
+        if (g_cpu_sample.have &&
+            now - g_cpu_sample.at < std::chrono::milliseconds(::aura::scale::kHundred)) {
             *free_pct = g_cpu_sample.free_pct;
             *cpus = g_cpu_sample.cpus;
             return true;
@@ -108,23 +110,28 @@ namespace {
             return true;
         }
         const long n = ::sysconf(_SC_NPROCESSORS_ONLN);
-        std::uint64_t pct = 100;
+        std::uint64_t pct = ::aura::scale::kHundred;
         if (g_cpu_sample.have && total > g_cpu_sample.total && idle >= g_cpu_sample.idle) {
             const std::uint64_t dtotal = total - g_cpu_sample.total;
             const std::uint64_t didle = idle - g_cpu_sample.idle;
-            pct = std::min<std::uint64_t>(100, (didle * 100) / dtotal);
+            pct = std::min<std::uint64_t>(::aura::scale::kHundred,
+                                          (didle * ::aura::scale::kHundred) / dtotal);
         } else if (n > 0) {
             // First sample: the 1-minute load average is current enough and
             // costs no sleep; the next sample after 100 ms uses the delta.
             double load[1] = {0.0};
             if (::getloadavg(load, 1) == 1) {
                 const double busy_pct = load[0] * 100.0 / static_cast<double>(n);
-                pct = busy_pct >= 100.0 ? 0 : 100 - static_cast<std::uint64_t>(busy_pct);
+                pct = busy_pct >= 100.0
+                          ? 0
+                          : ::aura::scale::kHundred - static_cast<std::uint64_t>(busy_pct);
             } else if (total > 0) {
-                pct = std::min<std::uint64_t>(100, (idle * 100) / total);
+                pct = std::min<std::uint64_t>(::aura::scale::kHundred,
+                                              (idle * ::aura::scale::kHundred) / total);
             }
         } else if (total > 0) {
-            pct = std::min<std::uint64_t>(100, (idle * 100) / total);
+            pct = std::min<std::uint64_t>(::aura::scale::kHundred,
+                                          (idle * ::aura::scale::kHundred) / total);
         }
         g_cpu_sample.idle = idle;
         g_cpu_sample.total = total;

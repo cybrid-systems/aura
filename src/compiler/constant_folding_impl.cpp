@@ -20,6 +20,7 @@
 // as the legacy Wrap, same final IR after fold).
 
 module;
+#include "core/scale_constants.hh"
 #include <bit>
 #include <limits>
 #include "value_tags.h"
@@ -83,7 +84,7 @@ static void replace(aura::ir::IRInstruction& instr, std::uint32_t slot, std::int
                     ConstantKnownMap& known) {
     instr.opcode = aura::ir::IROpcode::ConstI64;
     instr.operands = {slot, static_cast<std::uint32_t>(val & 0xFFFFFFFF),
-                      static_cast<std::uint32_t>((val >> 32) & 0xFFFFFFFF), 0};
+                      static_cast<std::uint32_t>((val >> ::aura::scale::kBits32) & 0xFFFFFFFF), 0};
     known[slot] = val;
 }
 
@@ -105,7 +106,7 @@ static void replace_f64(aura::ir::IRInstruction& instr, std::uint32_t slot, doub
     const auto bits = std::bit_cast<std::uint64_t>(val);
     instr.opcode = aura::ir::IROpcode::ConstF64;
     instr.operands = {slot, static_cast<std::uint32_t>(bits & 0xFFFFFFFFu),
-                      static_cast<std::uint32_t>(bits >> 32), 0};
+                      static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32), 0};
     known.erase(slot);
 }
 
@@ -140,7 +141,8 @@ std::size_t constant_fold_block(aura::ir::BasicBlock& block, ConstantKnownMap& k
         auto& ops = instr.operands;
         switch (instr.opcode) {
             case aura::ir::IROpcode::ConstI64: {
-                const auto val = (static_cast<std::int64_t>(ops[2]) << 32) | ops[1];
+                const auto val =
+                    (static_cast<std::int64_t>(ops[2]) << ::aura::scale::kBits32) | ops[1];
                 // Issue #4462: do not record an integer the executor cannot box.
                 if (!aura::compiler::types::fits_fixnum(val)) {
                     replace_f64(instr, ops[0], static_cast<double>(val), known);

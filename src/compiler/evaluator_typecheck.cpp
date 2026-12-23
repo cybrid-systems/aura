@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <optional>
 #include <cstdlib>
@@ -1236,7 +1237,7 @@ static std::size_t partial_cone_soft_cap_for_linear() noexcept {
         if (end != e && n > 0 && n <= 1'000'000ull)
             return static_cast<std::size_t>(n);
     }
-    return 256;
+    return ::aura::scale::kTwoHundredFiftySix;
 }
 
 // Issue #2108: hard-block composite commit when linear escapes across
@@ -1748,7 +1749,7 @@ bool Evaluator::composite_commit_full_recover(
                             (void)build_type_linear_commit_proof_from_live_with_outcome(
                                 after_epoch, /*would_allow_commit=*/false,
                                 /*linear_ok=*/false, kProofLiveGoalCountHintAuto, 0, false,
-                                /*force_reason=*/16);
+                                /*force_reason=*/::aura::scale::kBits16);
                             publish_type_linear_proof_outcome(kTypeLinearProofOutcomeReject);
                         }
                     }
@@ -1926,7 +1927,7 @@ void Evaluator::composite_commit_solve_delta(
                         (void)build_type_linear_commit_proof_from_live_with_outcome(
                             after_epoch, /*would_allow_commit=*/false, /*linear_ok=*/false,
                             kProofLiveGoalCountHintAuto, 0, false,
-                            /*force_reason=*/16);
+                            /*force_reason=*/::aura::scale::kBits16);
                         publish_type_linear_proof_outcome(kTypeLinearProofOutcomeReject);
                     }
                 }
@@ -1977,8 +1978,9 @@ void Evaluator::composite_commit_solve_delta(
                                                              std::memory_order_relaxed);
                     m->type_repair_last_unresolved_count.store(sdo.unresolved.size(),
                                                                std::memory_order_relaxed);
-                    const std::size_t cap = std::min(sdo.unresolved_affected_nodes.size(),
-                                                     static_cast<std::size_t>(16));
+                    const std::size_t cap =
+                        std::min(sdo.unresolved_affected_nodes.size(),
+                                 static_cast<std::size_t>(::aura::scale::kBits16));
                     m->type_repair_last_unresolved_aff_nodes_count.store(cap,
                                                                          std::memory_order_relaxed);
                     for (std::size_t i = 0; i < cap; ++i) {
@@ -3890,7 +3892,7 @@ void Evaluator::inject_commit_cs_truncated_reverify_for_test() noexcept {
         g_commit_cs_truncated_inject_pending = true;
         auto shared = cs.fresh_var();
         cs.mark_touched_on_delta(shared, /*occurrence_narrow=*/false);
-        for (int i = 0; i < 40; ++i) {
+        for (int i = 0; i < ::aura::scale::kForty; ++i) {
             auto o = cs.fresh_var();
             Constraint c;
             c.kind = Constraint::EQUAL;
@@ -4047,7 +4049,7 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
             std::vector<std::uint8_t> visited(flat.size(), 0);
             visited[static_cast<std::size_t>(root)] = 1;
             int hops = 0;
-            while (!stack.empty() && hops < 256) {
+            while (!stack.empty() && hops < ::aura::scale::kTwoHundredFiftySix) {
                 ++hops;
                 const auto id = stack.back();
                 stack.pop_back();
@@ -4079,7 +4081,7 @@ void Evaluator::refresh_occurrence_on_guard_exit(std::size_t mutation_log_begin,
         // Also scan any already-stale Ifs workspace-wide (bounded sample).
         auto collect_existing_stale = [&]() {
             const std::size_t n = flat.size();
-            const std::size_t cap = n < 4096 ? n : 4096;
+            const std::size_t cap = n < ::aura::scale::kFourK ? n : ::aura::scale::kFourK;
             for (aura::ast::NodeId id = 0; id < cap; ++id) {
                 if (flat.get(id).tag != aura::ast::NodeTag::IfExpr)
                     continue;

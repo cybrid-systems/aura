@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // jit_disk_cache.cpp - Issue #6036: persistent JIT cache format/key/locking.
 // Issue #6158: in-memory byte ledger, off-lock LRU eviction, hot-seed dedup,
 // and dedicated asynchronous .seed writer thread.
@@ -448,9 +449,9 @@ bool DiskCache::read_record(std::string& payload, std::uint64_t key, const char*
             reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size());
         const std::uint32_t version = get32(data, 8);
         flags = get32(data, 12);
-        file_key = get64(data, 16);
-        payload_len = get32(data, 24);
-        checksum = get64(data, 28);
+        file_key = get64(data, ::aura::scale::kBits16);
+        payload_len = get32(data, ::aura::scale::kTwentyFour);
+        checksum = get64(data, ::aura::scale::kTwentyEight);
         if (version != kFormatVersion || file_key != key ||
             payload_len != bytes.size() - kHeaderSize) {
             corrupt = true;
@@ -458,7 +459,7 @@ bool DiskCache::read_record(std::string& payload, std::uint64_t key, const char*
             body = view.substr(kHeaderSize, payload_len);
             std::uint64_t calc = ::aura::compiler::hash::kFnvOffsetBasis;
             mix_bytes(calc, view.substr(0, 8));
-            mix_bytes(calc, view.substr(8, 20));
+            mix_bytes(calc, view.substr(8, ::aura::scale::kTwenty));
             mix_bytes(calc, body);
             if (calc != checksum)
                 corrupt = true;
@@ -715,7 +716,7 @@ DiskCache& global_disk_cache() {
             dir = std::filesystem::path(home) / ".cache" / "aura" / "jit";
         else
             dir = std::filesystem::temp_directory_path() / "aura-jit";
-        const auto megabytes = env_size_mb("AURA_JIT_CACHE_MB", 64);
+        const auto megabytes = env_size_mb("AURA_JIT_CACHE_MB", ::aura::scale::kBits64);
         return DiskCache(std::move(dir), megabytes * 1024ull * 1024ull);
     }();
     return cache;

@@ -6,6 +6,7 @@
 // internals — mirrors ffi_primitives_impl.cpp / adt_runtime_impl.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <bit>
 #include <cmath>
@@ -150,7 +151,7 @@ void register_type_and_char_primitives(PrimRegistrar add, Evaluator& ev) {
                 r &= types::as_int(v);
             return types::make_int_or_promote(r);
         },
-        pure_general(255, "(int ...) -> int",
+        pure_general(::aura::scale::kMaskFF, "(int ...) -> int",
                      "SRFI-151 bitwise-and: fold a variadic and; no args is -1."));
 
     register_prim(
@@ -163,7 +164,7 @@ void register_type_and_char_primitives(PrimRegistrar add, Evaluator& ev) {
                 r |= types::as_int(v);
             return types::make_int_or_promote(r);
         },
-        pure_general(255, "(int ...) -> int",
+        pure_general(::aura::scale::kMaskFF, "(int ...) -> int",
                      "SRFI-151 bitwise-ior: fold a variadic inclusive or; no args is 0."));
 
     register_prim(
@@ -176,7 +177,7 @@ void register_type_and_char_primitives(PrimRegistrar add, Evaluator& ev) {
                 r ^= types::as_int(v);
             return types::make_int_or_promote(r);
         },
-        pure_general(255, "(int ...) -> int",
+        pure_general(::aura::scale::kMaskFF, "(int ...) -> int",
                      "SRFI-151 bitwise-xor: fold a variadic exclusive or; no args is 0."));
 
     register_prim(
@@ -186,12 +187,14 @@ void register_type_and_char_primitives(PrimRegistrar add, Evaluator& ev) {
                 return types::make_void();
             const std::int64_t n = types::as_int(a[0]);
             const std::int64_t k = types::as_int(a[1]);
-            if (k >= 63)
-                return types::make_int_or_promote(n == 0 ? 0
-                                                         : (n > 0 ? (1LL << 62) : -(1LL << 62)));
+            if (k >= ::aura::scale::kSixtyThree)
+                return types::make_int_or_promote(
+                    n == 0 ? 0
+                           : (n > 0 ? (1LL << ::aura::scale::kSixtyTwo)
+                                    : -(1LL << ::aura::scale::kSixtyTwo)));
             if (k > 0)
                 return types::make_int_or_promote(n << k);
-            if (k <= -63)
+            if (k <= -::aura::scale::kSixtyThree)
                 return types::make_int(n < 0 ? -1 : 0);
             // Arithmetic right shift on a negative value keeps the sign.
             const std::int64_t s = -k;
@@ -225,8 +228,10 @@ void register_type_and_char_primitives(PrimRegistrar add, Evaluator& ev) {
             const std::int64_t n = types::as_int(a[0]);
             const auto u = static_cast<std::uint64_t>(n);
             if (n >= 0)
-                return types::make_int(static_cast<std::int64_t>(64 - std::countl_zero(u)));
-            return types::make_int(static_cast<std::int64_t>(64 - std::countl_zero(~u)));
+                return types::make_int(
+                    static_cast<std::int64_t>(::aura::scale::kBits64 - std::countl_zero(u)));
+            return types::make_int(
+                static_cast<std::int64_t>(::aura::scale::kBits64 - std::countl_zero(~u)));
         },
         pure_general(1, "(int) -> int",
                      "SRFI-151 integer-length: bits needed for the magnitude (0 for 0)."));

@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cerrno>
 #include <chrono>
@@ -297,11 +298,11 @@ types::EvalValue Evaluator::ensure_std_host_prims(std::string_view module_path) 
 // "aether-propose", "foo/bar.aura" — never spaces, never pure digits,
 // never multi-line LLM system prompts.
 [[nodiscard]] static bool is_plausible_module_path(std::string_view path) noexcept {
-    if (path.empty() || path.size() > 1024)
+    if (path.empty() || path.size() > ::aura::scale::kOneK)
         return false;
     bool has_alnum = false;
     for (unsigned char c : path) {
-        if (c == 0 || c < 0x20 || c == 0x7f)
+        if (c == 0 || c < ::aura::scale::kMask20 || c == 0x7f)
             return false; // NUL / control / DEL (multi-line pads)
         // Issue #2653: module paths never contain whitespace. Refusing any
         // space/tab catches short LLM fragments ("ion; reply w") and full
@@ -430,7 +431,7 @@ std::uint64_t Evaluator::require_owner() const noexcept {
     if (fid != 0)
         return fid;
     return static_cast<std::uint64_t>(std::hash<std::thread::id>{}(std::this_thread::get_id())) |
-           (1ull << 63);
+           (1ull << ::aura::scale::kSixtyThree);
 }
 
 void Evaluator::enter_require_gate() {
@@ -459,7 +460,7 @@ void Evaluator::wait_for_require_gate() {
         aura_fiber_yield_explicit_for_wait();
         return;
     }
-    std::this_thread::sleep_for(std::chrono::microseconds(200));
+    std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwoHundred));
 }
 
 types::EvalValue Evaluator::fail_unresolved_module(const std::string& path, bool host_policy,
@@ -661,7 +662,9 @@ void Evaluator::ingest_loaded_module_type_sigs(const std::string& resolved, Env*
                     continue;
                 if (line.starts_with(";;")) {
                     if (first_line && line.starts_with(";; aura-type-format ")) {
-                        const auto ver = line.size() > 20 ? line.substr(20) : std::string();
+                        const auto ver = line.size() > ::aura::scale::kTwenty
+                                             ? line.substr(::aura::scale::kTwenty)
+                                             : std::string();
                         if (ver != "2") {
                             std::println(std::cerr,
                                          "aura: unsupported .aura-type format '{}' in '{}' "

@@ -57,7 +57,7 @@ INFRA_REQUIRED: tuple[tuple[str, str, str], ...] = (
     # requires the inline gate + fnv1a_64-based bit.
     (
         "src/compiler/service.ixx",
-        r"note_relower_success_coverage\(1ULL << \(fnv1a_64\(name\) & 63\)\)",
+        r"note_relower_success_coverage\s*\(\s*1ULL\s*<<\s*\(fnv1a_64\(name\)\s*&\s*63\)\s*\)",
         "service.ixx fnv1a_64 call sites",
     ),
     ("src/compiler/service.ixx", r"aura_production_defaults_active_probe\(\)\s*!=\s*0", "service.ixx inline gate"),

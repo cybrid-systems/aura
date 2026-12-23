@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // agent_scope.h — Issue #2083 / #2161: scoped multi-agent coordination.
 // Issue #2226: promoted from opt-in feature flag to default multi-agent
 // supervision root. AgentScope is now always available under aura::orch
@@ -884,7 +885,7 @@ public:
                 // recoverable — re-join while a restart replaced a handle
                 // (counters accumulate across rounds).
                 const auto loop_t0 = std::chrono::steady_clock::now();
-                for (std::uint32_t round = 0; round < 64; ++round) {
+                for (std::uint32_t round = 0; round < ::aura::scale::kBits64; ++round) {
                     if (policy.total_budget_ms &&
                         std::chrono::steady_clock::now() - loop_t0 >=
                             std::chrono::milliseconds(*policy.total_budget_ms))
@@ -1238,7 +1239,9 @@ public:
                         if (h.fiber && !h.fiber->is_done()) {
                             h.fiber->request_cancel();
                             if (auto* sched = h.fiber->owner_sched()) {
-                                sched->note_orphan_fiber(h.fiber, /*hard_deadline_ms=*/50);
+                                sched->note_orphan_fiber(
+                                    h.fiber,
+                                    /*hard_deadline_ms=*/::aura::scale::kFifty);
                             }
                         }
                         g_orch_module_stats.agent_bp_cancel_total.fetch_add(
@@ -2028,7 +2031,7 @@ private:
             } else {
                 h.fiber->request_cancel();
                 if (auto* sched = h.fiber->owner_sched())
-                    sched->note_orphan_fiber(h.fiber, /*hard_deadline_ms=*/50);
+                    sched->note_orphan_fiber(h.fiber, /*hard_deadline_ms=*/::aura::scale::kFifty);
             }
         }
         if (prod && h.fiber && !h.fiber->is_done()) {

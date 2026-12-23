@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "primitives_detail.h"
 #include "runtime_shared.h"
@@ -544,7 +545,7 @@ void RegSplitParts::register_char_encoding_primitives(PrimRegistrar add, Evaluat
             out.push_back(kAlphabet[b0 >> 2]);
             out.push_back(kAlphabet[((b0 & 0x3) << 4) | (b1 >> 4)]);
             out.push_back(kAlphabet[((b1 & 0xF) << 2) | (b2 >> 6)]);
-            out.push_back(kAlphabet[b2 & 0x3F]);
+            out.push_back(kAlphabet[b2 & ::aura::scale::kMask3F]);
             i += 3;
         }
         const std::size_t rem = data.size() - i;
@@ -587,9 +588,9 @@ void RegSplitParts::register_char_encoding_primitives(PrimRegistrar add, Evaluat
             if (c >= '0' && c <= '9')
                 return c - '0' + 52;
             if (c == '+')
-                return 62;
+                return ::aura::scale::kSixtyTwo;
             if (c == '/')
-                return 63;
+                return ::aura::scale::kSixtyThree;
             return -1;
         };
         std::string out;
@@ -606,7 +607,7 @@ void RegSplitParts::register_char_encoding_primitives(PrimRegistrar add, Evaluat
             bits += 6;
             if (bits >= 8) {
                 bits -= 8;
-                out.push_back(static_cast<char>((acc >> bits) & 0xFF));
+                out.push_back(static_cast<char>((acc >> bits) & ::aura::scale::kMaskFF));
             }
         }
         auto sid = ev.string_heap_.mint(std::move(out));
@@ -876,7 +877,8 @@ void RegSplitParts::register_f64vector_core_primitives(PrimRegistrar add, Evalua
     };
 
     add("make-f64vector", [f64err, as_real, new_f64](std::span<const EvalValue> a) -> EvalValue {
-        if (a.empty() || !is_int(a[0]) || as_int(a[0]) < 0 || as_int(a[0]) > (1LL << 31))
+        if (a.empty() || !is_int(a[0]) || as_int(a[0]) < 0 ||
+            as_int(a[0]) > (1LL << ::aura::scale::kThirtyOne))
             return f64err("make-f64vector: expected a length in [0, 2^31]");
         double fill = 0.0;
         if (a.size() > 1 && !as_real(a[1], fill))
@@ -1294,7 +1296,7 @@ void RegSplitParts::register_native_view_primitives(PrimRegistrar add, Evaluator
             return f64err("c-view: kind must be one of f64 i64 u64 i32 u32 u8");
         const auto off = as_int(a[1]);
         const auto cnt = as_int(a[2]);
-        if (off < 0 || cnt < 0 || cnt > (1LL << 40))
+        if (off < 0 || cnt < 0 || cnt > (1LL << ::aura::scale::kForty))
             return f64err("c-view: byte-offset and count must be non-negative");
         const auto width = FFIRuntime::view_width(kind);
         std::scoped_lock lock(ev.alloc_storage_lock_);
@@ -1765,7 +1767,7 @@ void RegSplitParts::register_view_consistent_primitive(PrimRegistrar add, Evalua
                 return f64err(
                     "c-view-read-consistent!: expected (view f64vector seq-view [seq-index "
                     "max-tries])");
-            std::int64_t seq_i = 0, max_tries = 1000000;
+            std::int64_t seq_i = 0, max_tries = ::aura::scale::kOneMillion;
             if (a.size() >= 4) {
                 if (!is_int(a[3]) || as_int(a[3]) < 0)
                     return f64err("c-view-read-consistent!: seq-index must be >= 0");

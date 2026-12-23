@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // gc_watchdog.hh - Issue #6139: bounded progress watchdog for safepoint and
 // incremental GC stalls (#6097 class). Tracking is a few relaxed atomics on
 // cold/wait paths; poll() only formats/prints once per stall episode and can
@@ -55,8 +56,9 @@ inline std::atomic<bool>& dump_emitted() noexcept {
 
 [[nodiscard]] inline std::uint64_t threshold_us() noexcept {
     const auto configured = ::aura::config::size(::aura::config::Key::AURA_GC_WATCHDOG_MS);
-    const std::uint64_t threshold_millis = configured != 0 ? configured : 2000;
-    return threshold_millis * 1000;
+    const std::uint64_t threshold_millis =
+        configured != 0 ? configured : ::aura::scale::kTwoThousand;
+    return threshold_millis * ::aura::scale::kThousand;
 }
 
 [[nodiscard]] inline bool fail_on_stall() noexcept {

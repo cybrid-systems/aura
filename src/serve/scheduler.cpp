@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/scheduler.cpp — Multi-threaded fiber scheduler
 #include "core/runtime_config.hh"
 #include "scheduler.h"
@@ -115,8 +116,8 @@ Scheduler::Scheduler(int num_workers) {
         num_workers = static_cast<int>(std::thread::hardware_concurrency());
         if (num_workers < 2)
             num_workers = 2;
-        if (num_workers > 16)
-            num_workers = 16;
+        if (num_workers > ::aura::scale::kBits16)
+            num_workers = ::aura::scale::kBits16;
     }
     num_workers_ = num_workers;
 
@@ -1349,14 +1350,14 @@ std::uint64_t Scheduler::tick_orphan_mutex_acquired_total() const noexcept {
 std::uint64_t Scheduler::orphan_reap_interval_ms() noexcept {
     const char* e = ::aura::config::raw(::aura::config::Key::AURA_ORPHAN_REAP_INTERVAL_MS);
     if (e == nullptr || e[0] == '\0')
-        return 50;
+        return ::aura::scale::kFifty;
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');
     if (v == 0)
-        return 50;
-    if (v > 5000)
-        return 5000;
+        return ::aura::scale::kFifty;
+    if (v > ::aura::scale::kFiveThousand)
+        return ::aura::scale::kFiveThousand;
     return v;
 }
 
@@ -1634,10 +1635,10 @@ void Scheduler::run() {
         // Issue #2396: when orphans are pending, shrink timeout to the
         // orphan reap interval so residual hard-reclaim is not delayed by
         // a full 1s idle wait (cancel-storm convergence).
-        int wait_ms = 1000;
+        int wait_ms = ::aura::scale::kThousand;
         if (orphan_count_cached_.load(std::memory_order_relaxed) > 0) {
             const auto iv = static_cast<int>(orphan_reap_interval_ms());
-            wait_ms = iv > 0 ? iv : 50;
+            wait_ms = iv > 0 ? iv : ::aura::scale::kFifty;
         }
         // Issue #3071: when hold-budget cancel is armed, shrink the
         // idle wait so the in-body window watchdog polls well inside
@@ -1677,7 +1678,7 @@ void Scheduler::run() {
                     wait_ms = park_ms;
             }
         }
-        int n = ::epoll_wait(epoll_fd_, events, 256, wait_ms);
+        int n = ::epoll_wait(epoll_fd_, events, ::aura::scale::kTwoHundredFiftySix, wait_ms);
 
         if (!running_.load(std::memory_order_acquire))
             break;
@@ -1697,8 +1698,8 @@ void Scheduler::run() {
             }
             if ((events[i].data.u64 & kEpollFdTagBit) != 0) {
                 const int wfd = static_cast<int>(events[i].data.u64 & 0xFFFFFFFFULL);
-                const auto wgen =
-                    static_cast<std::uint32_t>((events[i].data.u64 >> 32) & 0x7FFFFFFFULL);
+                const auto wgen = static_cast<std::uint32_t>(
+                    (events[i].data.u64 >> ::aura::scale::kBits32) & 0x7FFFFFFFULL);
                 handle_fd_epoll_event(wfd, wgen, events[i].events);
                 continue;
             }
@@ -2165,7 +2166,8 @@ void Scheduler::recover_stale_parks(std::uint64_t now_ns) noexcept {
                     ee.events |= EPOLLIN;
                 if (slot.writer)
                     ee.events |= EPOLLOUT;
-                ee.data.u64 = kEpollFdTagBit | (static_cast<std::uint64_t>(next_gen) << 32) |
+                ee.data.u64 = kEpollFdTagBit |
+                              (static_cast<std::uint64_t>(next_gen) << ::aura::scale::kBits32) |
                               static_cast<std::uint32_t>(fd);
                 if (epoll_fd_ >= 0)
                     (void)::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, fd, &ee);

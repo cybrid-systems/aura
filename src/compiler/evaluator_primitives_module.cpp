@@ -3,6 +3,7 @@
 // evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "core/boot_timing.hh"    // Issue #6099: exclusive module/boot timing
@@ -334,7 +335,7 @@ void register_module_primitives(PrimRegistrar add, Evaluator& ev) {
                 };
                 std::string prefixed_buf;
                 if (!prefix.empty()) {
-                    prefixed_buf.reserve(prefix.size() + 64);
+                    prefixed_buf.reserve(prefix.size() + ::aura::scale::kBits64);
                     prefixed_buf.assign(prefix);
                 }
                 for (const auto& entry : export_tbl->entries) {

@@ -20,6 +20,7 @@
 // from the Aura runtime (#5581).
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstddef>
 #include <cstdint>
@@ -624,7 +625,7 @@ namespace detail {
                     out += "\\t";
                     break;
                 default:
-                    if (static_cast<unsigned char>(c) < 0x20)
+                    if (static_cast<unsigned char>(c) < ::aura::scale::kMask20)
                         out += std::format("\\u{:04x}", static_cast<unsigned>(c));
                     else
                         out.push_back(c);
@@ -837,9 +838,10 @@ namespace detail {
             if (n.text == "Bool")
                 return Ty::of(TK::Bool);
             for (const auto& [nm, w, sg] :
-                 {std::tuple{"U8", 8, false}, std::tuple{"U16", 16, false},
-                  std::tuple{"U32", 32, false}, std::tuple{"I8", 8, true},
-                  std::tuple{"I16", 16, true}, std::tuple{"I32", 32, true}}) {
+                 {std::tuple{"U8", 8, false}, std::tuple{"U16", ::aura::scale::kBits16, false},
+                  std::tuple{"U32", ::aura::scale::kBits32, false}, std::tuple{"I8", 8, true},
+                  std::tuple{"I16", ::aura::scale::kBits16, true},
+                  std::tuple{"I32", ::aura::scale::kBits32, true}}) {
                 if (n.text != nm)
                     continue;
                 if (!narrow_ok_) {

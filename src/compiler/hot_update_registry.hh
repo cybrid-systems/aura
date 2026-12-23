@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // hot_update_registry.hh — Issue #1956 / #2014 / #2035 / #2046 / #2114 / #2132
 // Issue #2692 / #2853 / #2854 / #2855: hot-update registry also owns the
 // cross-eval sid ↔ AOT slot owner mismatch counter (#2692), the production
@@ -137,7 +138,7 @@ inline constexpr std::size_t kEvalForceSlotCap = 8;
         h ^= static_cast<std::uint8_t>(c);
         h *= kFnv1aPrime;
     }
-    return 1ULL << (h & 63);
+    return 1ULL << (h & ::aura::scale::kSixtyThree);
 }
 
 class HotUpdateRegistry {
@@ -760,8 +761,8 @@ public:
         std::int64_t deopt_storm_detected_total = 0;
         std::int64_t deopt_observed_total = 0;
         std::int64_t deopt_window_count = 0;
-        std::int64_t deopt_storm_threshold = 1000;
-        std::int64_t deopt_storm_window_ms = 100;
+        std::int64_t deopt_storm_threshold = ::aura::scale::kThousand;
+        std::int64_t deopt_storm_window_ms = ::aura::scale::kHundred;
         std::int64_t reemit_throttle_active = 0;
         std::int64_t reemit_throttle_skips_total = 0;
         // Issue #2132: throttle reason breakdown + critical bypass.
@@ -827,7 +828,7 @@ public:
         std::int64_t aot_exhausted_min_dirty_retry_cap_hit_total = 0;
         std::int64_t exhausted_min_dirty_retry_attempts_left = 0;
         std::int64_t exhausted_min_dirty_retry_attempts_cap = 3;
-        std::int64_t exhausted_min_dirty_retry_backoff_ms = 100;
+        std::int64_t exhausted_min_dirty_retry_backoff_ms = ::aura::scale::kHundred;
         std::int64_t exhausted_min_dirty_retry_last_at_ms = 0;
         std::int64_t exhausted_min_dirty_retry_last_reason = 0;
         std::int64_t force_jit_repromote_allow_pending_idle_when_force_jit_covered = 0;
@@ -954,7 +955,7 @@ private:
     std::atomic<std::uint8_t> last_force_jit_reason_{0};
     // Issue #2927: last mapped force_jit_regions_mask bit index from
     // aot_reload_fail_to_force_jit_bit_index (0xFF = none / Ok).
-    std::atomic<std::uint8_t> last_force_jit_mapped_bit_{0xFF};
+    std::atomic<std::uint8_t> last_force_jit_mapped_bit_{::aura::scale::kMaskFF};
     // Issue #2367: epoch_notify_ counter snapshot at last force-JIT
     // (agents correlate recovery reason with epoch fan-out progress).
     std::atomic<std::uint64_t> last_force_jit_at_epoch_notify_{0};
@@ -1102,7 +1103,7 @@ private:
     //     reemit pipeline call while force_jit_regions_mask_ != 0.
     std::atomic<std::uint32_t> exhausted_min_dirty_retry_attempts_left_{0};
     std::atomic<std::uint32_t> exhausted_min_dirty_retry_attempts_cap_{3};
-    std::atomic<std::uint64_t> exhausted_min_dirty_retry_backoff_ms_{100};
+    std::atomic<std::uint64_t> exhausted_min_dirty_retry_backoff_ms_{::aura::scale::kHundred};
     std::atomic<std::uint64_t> exhausted_min_dirty_retry_last_at_ms_{0};
     std::atomic<std::uint8_t> exhausted_min_dirty_retry_last_reason_{0};
     std::atomic<std::uint64_t> aot_exhausted_min_dirty_retry_total_{0};
@@ -1150,8 +1151,8 @@ private:
     std::atomic<std::uint64_t> deopt_window_count_{0};
     std::atomic<std::uint64_t> deopt_observed_total_{0};
     std::atomic<std::uint64_t> deopt_storm_detected_{0};
-    std::atomic<std::uint64_t> deopt_storm_threshold_{1000};
-    std::atomic<std::uint64_t> deopt_storm_window_ms_{100};
+    std::atomic<std::uint64_t> deopt_storm_threshold_{::aura::scale::kThousand};
+    std::atomic<std::uint64_t> deopt_storm_window_ms_{::aura::scale::kHundred};
     std::atomic<bool> reemit_throttled_{false};
     std::atomic<std::uint64_t> reemit_throttle_skips_{0};
     // Issue #2132: region/priority-aware throttle + hard ceiling.

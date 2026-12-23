@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition. #1566: tenant isolation gates.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "hash_meta.h" // FNV constants (#901)
@@ -119,7 +120,7 @@ EvalValue Evaluator::build_policy_hash(const MemoryPolicy& p) {
 
 EvalValue
 Evaluator::build_ast_lifecycle_hash(std::span<const std::pair<std::string, EvalValue>> kv) {
-    auto* ht = FlatHashTable::create(16);
+    auto* ht = FlatHashTable::create(::aura::scale::kBits16);
     if (!ht)
         return make_void();
     auto meta = ht->metadata();

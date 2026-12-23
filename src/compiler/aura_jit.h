@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aura_jit.h — LLVM ORC JIT backend for Aura IR
 #ifndef AURA_JIT_H
 #define AURA_JIT_H
@@ -394,12 +395,14 @@ public:
     // Call=20 MakeClosure=21 Capture=22 CaptureRef=23 Apply=24
     // PrimCall=30 LinearWrap=44..RefCountOp=49 GuardShape=52
     static constexpr std::uint64_t kCriticalOpcodeMask =
-        (1ull << 20) | (1ull << 21) | (1ull << 22) | (1ull << 23) | (1ull << 24) | (1ull << 30) |
-        (1ull << 44) | (1ull << 45) | (1ull << 46) | (1ull << 47) | (1ull << 48) | (1ull << 49) |
-        (1ull << 52);
+        (1ull << ::aura::scale::kTwenty) | (1ull << ::aura::scale::kTwentyOne) |
+        (1ull << ::aura::scale::kTwentyTwo) | (1ull << ::aura::scale::kTwentyThree) |
+        (1ull << ::aura::scale::kTwentyFour) | (1ull << ::aura::scale::kThirty) | (1ull << 44) |
+        (1ull << 45) | (1ull << 46) | (1ull << 47) | (1ull << ::aura::scale::kFortyEight) |
+        (1ull << 49) | (1ull << 52);
     static constexpr std::uint32_t kCriticalOpcodeCount = 13;
     [[nodiscard]] static bool is_critical_opcode(std::uint32_t op) noexcept {
-        return op < 64 && (kCriticalOpcodeMask & (1ull << op)) != 0;
+        return op < ::aura::scale::kBits64 && (kCriticalOpcodeMask & (1ull << op)) != 0;
     }
     // Critical-set coverage among opcodes actually seen at compile time
     // (or full critical mask if none seen): 0..100.

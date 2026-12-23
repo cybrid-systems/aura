@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // super_bundle.cpp - Issue #6104 (I6): Co-Load Super-Bundle (.abfb single-file
 // contiguous mmap) + offload:* wave-parallel pre-decoding & read-only deploy.
 // Issue #6118: fast 4-lane checksums, zero-copy slice reuse, and O(changed)
@@ -64,20 +65,20 @@ namespace {
 
         std::size_t off = 0;
         const std::size_t len = bytes.size();
-        while (off + 32 <= len) {
+        while (off + ::aura::scale::kBits32 <= len) {
             std::uint64_t word0 = 0;
             std::uint64_t word1 = 0;
             std::uint64_t word2 = 0;
             std::uint64_t word3 = 0;
             std::memcpy(&word0, bytes.subspan(off, 8).data(), 8);
             std::memcpy(&word1, bytes.subspan(off + 8, 8).data(), 8);
-            std::memcpy(&word2, bytes.subspan(off + 16, 8).data(), 8);
-            std::memcpy(&word3, bytes.subspan(off + 24, 8).data(), 8);
+            std::memcpy(&word2, bytes.subspan(off + ::aura::scale::kBits16, 8).data(), 8);
+            std::memcpy(&word3, bytes.subspan(off + ::aura::scale::kTwentyFour, 8).data(), 8);
             lane0 = (lane0 ^ word0) * kHashPrime1;
             lane1 = (lane1 ^ word1) * kHashPrime2;
             lane2 = (lane2 ^ word2) * kHashPrime3;
             lane3 = (lane3 ^ word3) * kHashPrime4;
-            off += 32;
+            off += ::aura::scale::kBits32;
         }
         while (off + 8 <= len) {
             std::uint64_t word = 0;
@@ -130,7 +131,7 @@ namespace {
     }
 
     void put_u64_le(std::vector<std::uint8_t>& out, std::uint64_t val) {
-        for (unsigned shift = 0; shift < 64; shift += 8)
+        for (unsigned shift = 0; shift < ::aura::scale::kBits64; shift += 8)
             out.push_back(static_cast<std::uint8_t>((val >> shift) & 0xFFu));
     }
 
@@ -438,7 +439,8 @@ namespace {
         std::size_t index_bytes = 0;
         for (const auto& slice : slices) {
             const std::size_t path_padded = (slice.rec.module_path.size() + 7u) & ~std::size_t{7u};
-            index_bytes += 56 + path_padded; // 4*4 + 5*8 = 56 bytes fixed per entry + padded path
+            index_bytes += ::aura::scale::kFiftySix +
+                           path_padded; // 4*4 + 5*8 = 56 bytes fixed per entry + padded path
         }
         const std::uint64_t payload_offset = (index_offset + index_bytes + 7u) & ~std::uint64_t{7u};
 
@@ -747,16 +749,16 @@ namespace {
         const std::uint32_t version = get_u32_le(bytes, 4);
         const std::uint32_t flags = get_u32_le(bytes, 8);
         const std::uint32_t config_bits = get_u32_le(bytes, 12);
-        const std::uint32_t entry_count = get_u32_le(bytes, 16);
-        const std::uint32_t wave_count = get_u32_le(bytes, 20);
-        const std::uint64_t index_offset = get_u64_le(bytes, 24);
-        const std::uint64_t index_size = get_u64_le(bytes, 32);
-        const std::uint64_t payload_offset = get_u64_le(bytes, 40);
-        const std::uint64_t payload_size = get_u64_le(bytes, 48);
-        const std::uint64_t total_size = get_u64_le(bytes, 56);
-        const std::uint64_t overall_checksum = get_u64_le(bytes, 64);
+        const std::uint32_t entry_count = get_u32_le(bytes, ::aura::scale::kBits16);
+        const std::uint32_t wave_count = get_u32_le(bytes, ::aura::scale::kTwenty);
+        const std::uint64_t index_offset = get_u64_le(bytes, ::aura::scale::kTwentyFour);
+        const std::uint64_t index_size = get_u64_le(bytes, ::aura::scale::kBits32);
+        const std::uint64_t payload_offset = get_u64_le(bytes, ::aura::scale::kForty);
+        const std::uint64_t payload_size = get_u64_le(bytes, ::aura::scale::kFortyEight);
+        const std::uint64_t total_size = get_u64_le(bytes, ::aura::scale::kFiftySix);
+        const std::uint64_t overall_checksum = get_u64_le(bytes, ::aura::scale::kBits64);
         const std::uint32_t build_sha_len = get_u32_le(bytes, 72);
-        const std::uint64_t base_checksum = get_u64_le(bytes, 80);
+        const std::uint64_t base_checksum = get_u64_le(bytes, ::aura::scale::kEighty);
 
         const bool is_delta = (flags & kFlagDeltaOverlay) != 0;
         if (magic != kSuperBundleMagic || version != kSuperBundleVersion ||
@@ -794,17 +796,18 @@ namespace {
         auto pos = static_cast<std::size_t>(index_offset);
         const auto index_end = static_cast<std::size_t>(index_offset + index_size);
         for (std::uint32_t idx = 0; idx < entry_count; ++idx) {
-            if (pos + 56 > index_end)
+            if (pos + ::aura::scale::kFiftySix > index_end)
                 return false;
             const std::uint32_t path_len = get_u32_le(bytes, pos);
             const std::uint32_t wave = get_u32_le(bytes, pos + 4);
             const std::uint32_t eflags = get_u32_le(bytes, pos + 8);
-            const std::uint64_t body_hash = get_u64_le(bytes, pos + 16);
-            const std::uint64_t interface_hash = get_u64_le(bytes, pos + 24);
-            const std::uint64_t blob_offset = get_u64_le(bytes, pos + 32);
-            const std::uint64_t blob_size = get_u64_le(bytes, pos + 40);
-            const std::uint64_t blob_checksum = get_u64_le(bytes, pos + 48);
-            pos += 56;
+            const std::uint64_t body_hash = get_u64_le(bytes, pos + ::aura::scale::kBits16);
+            const std::uint64_t interface_hash =
+                get_u64_le(bytes, pos + ::aura::scale::kTwentyFour);
+            const std::uint64_t blob_offset = get_u64_le(bytes, pos + ::aura::scale::kBits32);
+            const std::uint64_t blob_size = get_u64_le(bytes, pos + ::aura::scale::kForty);
+            const std::uint64_t blob_checksum = get_u64_le(bytes, pos + ::aura::scale::kFortyEight);
+            pos += ::aura::scale::kFiftySix;
 
             if (path_len == 0 || path_len > kMaxPathLen)
                 return false;
@@ -1051,7 +1054,8 @@ void SuperBundleReader::start_wave_predecode(DecodeFn decoder, std::size_t max_t
         const auto hw_threads = static_cast<std::size_t>(std::thread::hardware_concurrency());
         cfg.threads = std::clamp<std::size_t>(hw_threads, 2, 8);
     }
-    cfg.queue_cap = std::max<std::size_t>(256, entries_.size() + 16);
+    cfg.queue_cap = std::max<std::size_t>(::aura::scale::kTwoHundredFiftySix,
+                                          entries_.size() + ::aura::scale::kBits16);
     cfg.class_queue_cap = cfg.queue_cap;
 
     predecode_sink_ = std::make_unique<PredecodeSink>(pending_jobs_);

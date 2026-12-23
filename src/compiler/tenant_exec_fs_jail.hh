@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // tenant_exec_fs_jail.hh — Issue #4413: filesystem jail for the exec child.
 //
 // chdir under the tenant root is not a jail. A scanner-clean command
@@ -75,7 +76,7 @@ namespace tenant_exec_detail {
     [[nodiscard]] inline int landlock_abi() noexcept {
         const long v = ::syscall(SYS_landlock_create_ruleset, nullptr, static_cast<std::size_t>(0),
                                  LANDLOCK_CREATE_RULESET_VERSION);
-        if (v < 1 || v > 64)
+        if (v < 1 || v > ::aura::scale::kBits64)
             return 0;
         return static_cast<int>(v);
     }
@@ -182,7 +183,7 @@ namespace tenant_exec_detail {
     }
 
     [[nodiscard]] inline std::string readlink_fd(int fd) {
-        std::array<char, 4096> buf{};
+        std::array<char, ::aura::scale::kFourK> buf{};
         const std::string link = "/proc/self/fd/" + std::to_string(fd);
         const ssize_t n = ::readlink(link.c_str(), buf.data(), buf.size() - 1);
         if (n < 0 || n >= static_cast<ssize_t>(buf.size() - 1))
@@ -211,8 +212,8 @@ namespace tenant_exec_detail {
         out.clear();
         if (addr == 0)
             return false;
-        std::array<char, 256> buf{};
-        for (int off = 0; off < 4096; off += static_cast<int>(buf.size())) {
+        std::array<char, ::aura::scale::kTwoHundredFiftySix> buf{};
+        for (int off = 0; off < ::aura::scale::kFourK; off += static_cast<int>(buf.size())) {
             iovec local{};
             local.iov_base = buf.data();
             local.iov_len = buf.size();
@@ -386,7 +387,7 @@ namespace tenant_exec_detail {
         if (::syscall(SYS_close_range, 3u, ~0u, 0u) == 0)
             return;
 #endif
-        for (int fd = 3; fd < 1024; ++fd)
+        for (int fd = 3; fd < ::aura::scale::kOneK; ++fd)
             ::close(fd);
     }
 
@@ -799,7 +800,7 @@ inline int tenant_exec_jail_reap(pid_t pid, int sock, int stdout_fd, std::string
             pf[np].events = POLLIN;
             ++np;
         }
-        const int pr = ::poll(pf, np, pidfd >= 0 ? -1 : 200);
+        const int pr = ::poll(pf, np, pidfd >= 0 ? -1 : ::aura::scale::kTwoHundred);
         if (pr < 0 && errno == EINTR)
             continue;
         if (not_i >= 0 && (pf[not_i].revents & POLLIN) != 0) {
@@ -808,7 +809,7 @@ inline int tenant_exec_jail_reap(pid_t pid, int sock, int stdout_fd, std::string
                 handle_stat(notify, req, jail_a, jail_b);
         }
         if (out_i >= 0 && (pf[out_i].revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
-            std::array<char, 4096> buf{};
+            std::array<char, ::aura::scale::kFourK> buf{};
             const ssize_t n = ::read(stdout_fd, buf.data(), buf.size());
             if (n > 0) {
                 if (out != nullptr)
@@ -833,7 +834,7 @@ inline int tenant_exec_jail_reap(pid_t pid, int sock, int stdout_fd, std::string
             break;
     }
     if (stdout_fd >= 0) {
-        std::array<char, 4096> buf{};
+        std::array<char, ::aura::scale::kFourK> buf{};
         ssize_t n = 0;
         while (stdout_open && (n = ::read(stdout_fd, buf.data(), buf.size())) > 0) {
             if (out != nullptr)

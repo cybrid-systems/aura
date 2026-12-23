@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // pure_init_snapshot.cpp - Issue #6102 (I4): Pure-Init relocatable value
 // snapshot codec and #5213-hardened content-addressed disk cache.
 #include "compiler/pure_init_snapshot.hh"
@@ -122,7 +123,7 @@ namespace {
             std::size_t depth = 0;
         };
         std::vector<EncodeTask> stack;
-        stack.reserve(32);
+        stack.reserve(::aura::scale::kBits32);
         stack.push_back(EncodeTask{&root, 0});
 
         while (!stack.empty()) {
@@ -224,7 +225,7 @@ namespace {
             std::size_t depth = 0;
         };
         std::vector<DecodeTask> stack;
-        stack.reserve(32);
+        stack.reserve(::aura::scale::kBits32);
         stack.push_back(DecodeTask{&root_out, 0});
 
         while (!stack.empty()) {
@@ -403,7 +404,7 @@ bool encode_snapshot(const KeyInputs& key_inputs, const std::vector<SnapshotEntr
     std::string table;
     table.reserve(entries.size() * kEntryDescSize);
     std::string pool;
-    pool.reserve(entries.size() * 32);
+    pool.reserve(entries.size() * ::aura::scale::kBits32);
 
     for (const auto& entry : entries) {
         if (entry.name.empty() || entry.name.size() > 65535)
@@ -459,12 +460,12 @@ bool decode_snapshot(std::string_view bytes, const KeyInputs& expected_key,
     const auto version = get32(raw, 4);
     const auto config_bits = get32(raw, 8);
     const auto entry_count = get32(raw, 12);
-    const auto build_hash = get64(raw, 16);
-    const auto source_hash = get64(raw, 24);
-    const auto deps_hash = get64(raw, 32);
-    const auto payload_size = get32(raw, 40);
+    const auto build_hash = get64(raw, ::aura::scale::kBits16);
+    const auto source_hash = get64(raw, ::aura::scale::kTwentyFour);
+    const auto deps_hash = get64(raw, ::aura::scale::kBits32);
+    const auto payload_size = get32(raw, ::aura::scale::kForty);
     const auto pool_size = get32(raw, 44);
-    const auto stored_checksum = get64(raw, 48);
+    const auto stored_checksum = get64(raw, ::aura::scale::kFortyEight);
 
     if (version != kFormatVersion || config_bits != expected_key.config_bits ||
         build_hash != build_fingerprint() || source_hash != expected_key.source_hash ||
@@ -690,7 +691,7 @@ SnapshotDiskCache& global_snapshot_cache() {
             dir = std::filesystem::path(home) / ".cache" / "aura" / "pure-init";
         else
             dir = std::filesystem::temp_directory_path() / "aura-pure-init";
-        const auto megabytes = env_size_mb("AURA_PURE_INIT_MB", 64);
+        const auto megabytes = env_size_mb("AURA_PURE_INIT_MB", ::aura::scale::kBits64);
         return SnapshotDiskCache(std::move(dir), megabytes * 1024ull * 1024ull);
     }();
     return cache;

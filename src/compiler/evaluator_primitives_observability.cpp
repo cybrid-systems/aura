@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "compiler/aura_jit_bridge.h"
@@ -1373,8 +1374,8 @@ namespace {
             return;
         // Slack so register_catalog_query does not reallocate while
         // engine:metrics :all / stats:list hold a reference (#3531).
-        c.names.reserve(kObservabilityStatsPrimitives.size() + 4096);
-        c.seen.reserve((kObservabilityStatsPrimitives.size() + 4096) * 2);
+        c.names.reserve(kObservabilityStatsPrimitives.size() + ::aura::scale::kFourK);
+        c.seen.reserve((kObservabilityStatsPrimitives.size() + ::aura::scale::kFourK) * 2);
         for (const auto& n : kObservabilityStatsPrimitives) {
             if (c.seen.emplace(n, 1).second)
                 c.names.emplace_back(n);
@@ -1402,7 +1403,7 @@ void ObservabilityPrims::register_catalog_query(std::string_view key) {
     if (c.seen.find(key) != c.seen.end())
         return;
     if (c.names.size() == c.names.capacity())
-        c.names.reserve(c.names.capacity() + 1024);
+        c.names.reserve(c.names.capacity() + ::aura::scale::kOneK);
     c.seen.emplace(std::string(key), 1);
     c.names.emplace_back(key);
     g_metrics_catalog_runtime_register_total.fetch_add(1, std::memory_order_relaxed);
@@ -1630,7 +1631,7 @@ EvalValue ObservabilityPrims::stats_drift_check(Evaluator& ev) {
     };
 
     std::vector<std::pair<std::string, EvalValue>> kv;
-    kv.reserve(16);
+    kv.reserve(::aura::scale::kBits16);
     kv.push_back({"schema", make_int(1672)});
     kv.push_back({"catalog-size", make_int(static_cast<std::int64_t>(catalog.size()))});
     // Issue #3531: additive runtime-catalog sentinels on the existing
@@ -1654,7 +1655,7 @@ EvalValue ObservabilityPrims::stats_drift_check(Evaluator& ev) {
 
     // Build open-addressed hash (same shape as engine:metrics builders).
     std::uint64_t need = static_cast<std::uint64_t>(kv.size()) * 2 + 2;
-    std::uint64_t cap = 16;
+    std::uint64_t cap = ::aura::scale::kBits16;
     while (cap < need)
         cap <<= 1;
     auto* ht = FlatHashTable::create(cap);
@@ -1786,7 +1787,7 @@ void ObservabilityPrims::mark_residual_public_stats_deprecated(Evaluator& ev) {
         "compile:bidirectional-stats", "gc-arena-stats",         "gc-stats",
         "type-registry-stats",
     };
-    static_assert(sizeof(kResidual) / sizeof(kResidual[0]) < 50,
+    static_assert(sizeof(kResidual) / sizeof(kResidual[0]) < ::aura::scale::kFifty,
                   "AC2: residual public stats aliases must stay <50");
     for (const char* name : kResidual) {
         const auto slot = ev.primitives_.slot_for_name(name);

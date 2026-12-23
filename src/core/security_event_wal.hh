@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // security_event_wal.hh — Issue #2225: durable side-car WAL for the
 // unified SecurityEvent surface (Option 2 — non-breaking on-disk
 // format, independent rotation; Option 1 (extend mutation_audit_wal
@@ -367,7 +368,7 @@ struct SecurityEventWal : ::aura::core::NoCopy {
         }
         if (!fp)
             return false;
-        static char sbuf[64 * 1024];
+        static char sbuf[::aura::scale::kBits64 * ::aura::scale::kOneK];
         std::setvbuf(fp.get(), sbuf, _IOFBF, sizeof(sbuf));
         if (std::fseek(fp.get(), 0, SEEK_END) != 0) {
             close_unlocked();
@@ -464,7 +465,7 @@ struct SecurityEventWal : ::aura::core::NoCopy {
     // Returns true if enabled.
     bool enable(std::string_view persist_dir,
                 std::vector<SecurityEventWalRecord>* out_replay = nullptr,
-                std::size_t max_replay = 1024, int anchor_fd = -1) noexcept {
+                std::size_t max_replay = ::aura::scale::kOneK, int anchor_fd = -1) noexcept {
         std::scoped_lock<std::mutex> lock(mtx);
         const int prev_anchor = anchor_fd_;
         close_unlocked();

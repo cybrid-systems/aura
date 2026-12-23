@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // region_heap.hh — Issue #5738 / #6110: Regionized heap with 2 MiB THP-aligned
 // superblocks, embedded SuperblockHeader metadata, per-worker lock-free TCache,
 // sharded size-class L2 pools, atomic MPSC remote free stacks, L1
@@ -50,10 +51,19 @@ inline constexpr std::size_t kSuperblockMask = kSuperblockBytes - 1;
 // removes the global base->Superblock hash lookup from the free path.
 inline constexpr std::size_t kMetadataBytes = 64uz * 1024;
 inline constexpr std::size_t kMaxRegionsPerSuperblock =
-    (kSuperblockBytes - kMetadataBytes) / (64uz * 1024);
+    (kSuperblockBytes - kMetadataBytes) / (64uz * ::aura::scale::kOneK);
 inline constexpr std::size_t kNumSizeClasses = 10;
 inline constexpr std::array<std::size_t, kNumSizeClasses> kSizeClasses = {
-    32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384};
+    ::aura::scale::kBits32,
+    ::aura::scale::kBits64,
+    ::aura::scale::kOneTwentyEight,
+    ::aura::scale::kTwoHundredFiftySix,
+    ::aura::scale::kFiveTwelve,
+    ::aura::scale::kOneK,
+    2048,
+    ::aura::scale::kFourK,
+    8192,
+    16384};
 inline constexpr std::size_t kMaxSizeClassBytes = kSizeClasses[kNumSizeClasses - 1];
 inline constexpr std::size_t kMaxSuperblocks = 8192; // 16 GiB virtual ceiling
 inline constexpr std::uint64_t kSuperblockMagic = 0xA0A0'6110'5738ULL;
@@ -98,7 +108,7 @@ namespace platform {
 
     inline std::size_t configured_region_bytes() noexcept {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_REGION_KB);
-        std::size_t kb = 256;
+        std::size_t kb = ::aura::scale::kTwoHundredFiftySix;
         if (raw && raw[0] != '\0') {
             std::size_t parsed = 0;
             bool any = false;
@@ -107,10 +117,11 @@ namespace platform {
                 any = true;
             }
             if (any)
-                kb = std::clamp<std::size_t>(parsed, 64, 1024);
+                kb = std::clamp<std::size_t>(parsed, ::aura::scale::kBits64, ::aura::scale::kOneK);
         }
         const std::size_t pow2_kb = std::bit_floor(kb);
-        return std::clamp<std::size_t>(pow2_kb * 1024uz, 64uz * 1024, 1024uz * 1024);
+        return std::clamp<std::size_t>(pow2_kb * 1024uz, 64uz * ::aura::scale::kOneK,
+                                       1024uz * ::aura::scale::kOneK);
     }
 
     inline std::size_t configured_reserve_bytes() noexcept {
@@ -124,9 +135,9 @@ namespace platform {
                 any = true;
             }
             if (any)
-                mb = std::min<std::size_t>(parsed, 512);
+                mb = std::min<std::size_t>(parsed, ::aura::scale::kFiveTwelve);
         }
-        return mb * 1024uz * 1024;
+        return mb * 1024uz * ::aura::scale::kOneK;
     }
 
     inline void* map_anonymous(std::size_t bytes) noexcept {
@@ -259,7 +270,7 @@ struct RegionDesc {
     RegionDesc* next = nullptr;
 };
 
-struct alignas(64) SuperblockHeader {
+struct alignas(::aura::scale::kBits64) SuperblockHeader {
     std::uint64_t magic = kSuperblockMagic;
     std::uint32_t id = 0;
     std::uint32_t num_regions = 0;
@@ -456,10 +467,11 @@ public:
     // the L2 region fragmentation profile untouched.
     void* alloc_large_direct(std::size_t bytes) noexcept { return alloc_large(bytes); }
     bool free_large_direct(void* ptr) noexcept { return free_large(ptr); }
-    void* alloc_direct(std::size_t bytes, std::size_t align = 16) noexcept {
+    void* alloc_direct(std::size_t bytes, std::size_t align = ::aura::scale::kBits16) noexcept {
         if (is_destroyed())
-            return std::malloc(bytes > 0 ? bytes : 16);
-        const std::size_t eff_bytes = std::max<std::size_t>(bytes, align > 16 ? align : 16);
+            return std::malloc(bytes > 0 ? bytes : ::aura::scale::kBits16);
+        const std::size_t eff_bytes = std::max<std::size_t>(
+            bytes, align > ::aura::scale::kBits16 ? align : ::aura::scale::kBits16);
         if (eff_bytes > kMaxSizeClassBytes || align > kOsPageBytes)
             return alloc_large(bytes);
         const std::size_t sc = size_class_index(eff_bytes);
@@ -481,7 +493,7 @@ public:
         return node;
     }
 
-    void* alloc(std::size_t bytes, std::size_t align = 16) noexcept {
+    void* alloc(std::size_t bytes, std::size_t align = ::aura::scale::kBits16) noexcept {
         return alloc_direct(bytes, align);
     }
 
@@ -490,7 +502,7 @@ public:
     void* alloc_prefer_dense(std::size_t bytes, const RegionDesc* exclude_region) noexcept {
         if (is_destroyed())
             return nullptr;
-        const std::size_t eff_bytes = std::max<std::size_t>(bytes, 16);
+        const std::size_t eff_bytes = std::max<std::size_t>(bytes, ::aura::scale::kBits16);
         if (eff_bytes > kMaxSizeClassBytes)
             return alloc_large(bytes);
         const std::size_t sc = size_class_index(eff_bytes);
@@ -500,8 +512,8 @@ public:
         std::scoped_lock lock(shard_mu_[sc]);
         RegionDesc* best = nullptr;
         int scanned = 0;
-        for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr && scanned < 64;
-             cur = cur->next, ++scanned) {
+        for (RegionDesc* cur = partial_lists_[sc].head;
+             cur != nullptr && scanned < ::aura::scale::kBits64; cur = cur->next, ++scanned) {
             if (cur == exclude_region)
                 continue;
             if (!best || cur->live_slots.load(std::memory_order_relaxed) >
@@ -745,10 +757,12 @@ public:
                     l2_committed += reg_committed;
                     l2_live += static_cast<std::uint64_t>(live) * slot;
                     const std::uint64_t pct =
-                        bump > 0 ? (static_cast<std::uint64_t>(live) * 100) / bump : 0;
-                    if (pct < 25)
+                        bump > 0
+                            ? (static_cast<std::uint64_t>(live) * ::aura::scale::kHundred) / bump
+                            : 0;
+                    if (pct < ::aura::scale::kTwentyFive)
                         ++out.occ_hist[0];
-                    else if (pct < 50)
+                    else if (pct < ::aura::scale::kFifty)
                         ++out.occ_hist[1];
                     else if (pct < 75)
                         ++out.occ_hist[2];
@@ -770,7 +784,7 @@ public:
             (out.committed_bytes > out.live_bytes) ? (out.committed_bytes - out.live_bytes) : 0;
         if (l2_committed > 0) {
             const std::uint64_t l2_free = (l2_committed > l2_live) ? (l2_committed - l2_live) : 0;
-            out.fragmentation_pct = (l2_free * 100) / l2_committed;
+            out.fragmentation_pct = (l2_free * ::aura::scale::kHundred) / l2_committed;
         }
         return out;
     }
@@ -1025,7 +1039,8 @@ private:
         // Drain remote frees sitting on our own full regions first so stolen
         // frees recycle into this worker's TCache immediately.
         int drained_scan = 0;
-        for (RegionDesc* cur = full_lists_[sc].head; cur != nullptr && drained_scan < 32;) {
+        for (RegionDesc* cur = full_lists_[sc].head;
+             cur != nullptr && drained_scan < ::aura::scale::kBits32;) {
             RegionDesc* next = cur->next;
             if (cur->owner_tid.load(std::memory_order_relaxed) == tc.worker_id) {
                 const std::uint32_t moved = drain_remote_region_locked(cur);
@@ -1043,8 +1058,8 @@ private:
 
         RegionDesc* best = nullptr;
         int scanned = 0;
-        for (RegionDesc* cur = partial_lists_[sc].head; cur != nullptr && scanned < 16;
-             cur = cur->next, ++scanned) {
+        for (RegionDesc* cur = partial_lists_[sc].head;
+             cur != nullptr && scanned < ::aura::scale::kBits16; cur = cur->next, ++scanned) {
             const auto owner = cur->owner_tid.load(std::memory_order_relaxed);
             if (owner != 0 && owner != tc.worker_id)
                 continue;

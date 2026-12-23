@@ -2,6 +2,7 @@
 // Issue #2914 peel of query primitives.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include "runtime_shared.h"
@@ -179,10 +180,10 @@ void register_query_tail_feedback_parts(PrimRegistrar add, PairHeap& pairs,
     // the same textual view as `(stats:get "jit:units")`.
     ev.primitives().add_hidden(
         "jit:units", [&string_heap](std::span<const EvalValue> a) -> EvalValue {
-            std::size_t max_units = 256;
+            std::size_t max_units = ::aura::scale::kTwoHundredFiftySix;
             if (!a.empty() && is_int(a[0])) {
                 const auto n = as_int(a[0]);
-                if (n > 0 && n < 4096)
+                if (n > 0 && n < ::aura::scale::kFourK)
                     max_units = static_cast<std::size_t>(n);
             }
             const auto sidx =
@@ -497,7 +498,7 @@ void register_query_tail_typed_budget_parts(PrimRegistrar add, PairHeap& pairs,
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
                 return make_void();
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -536,12 +537,13 @@ void register_query_tail_typed_budget_parts(PrimRegistrar add, PairHeap& pairs,
                 stale_refresh + bridge_hit + linear_pass + gc_skipped + env_refresh;
             const std::uint64_t epoch_checks = stale_refresh + bridge_hit;
             const std::int64_t refresh_pct =
-                epoch_checks > 0 ? static_cast<std::int64_t>((stale_refresh * 100) / epoch_checks)
+                epoch_checks > 0 ? static_cast<std::int64_t>(
+                                       (stale_refresh * ::aura::scale::kHundred) / epoch_checks)
                                  : 0;
             std::int64_t recommendation = 0;
             if (gc_skipped > 0)
                 recommendation = 2;
-            else if (refresh_pct > 25)
+            else if (refresh_pct > ::aura::scale::kTwentyFive)
                 recommendation = 1;
             insert_kv("stale-refresh", static_cast<std::int64_t>(stale_refresh));
             insert_kv("bridge-hit", static_cast<std::int64_t>(bridge_hit));
@@ -651,7 +653,7 @@ void register_query_tail_propagation_parts(PrimRegistrar add, PairHeap& pairs,
                 return make_void();
             auto* ws = ev->workspace_flat();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -691,13 +693,14 @@ void register_query_tail_propagation_parts(PrimRegistrar add, PairHeap& pairs,
             const std::uint64_t sv_attempts = 0; // Issue #3239: retired
             const std::uint64_t sv_success = 0;
             const std::uint64_t success_rate_pct =
-                sv_attempts > 0 ? (100 * sv_success / sv_attempts) : (sv_success > 0 ? 100 : 0);
+                sv_attempts > 0 ? (::aura::scale::kHundred * sv_success / sv_attempts)
+                                : (sv_success > 0 ? ::aura::scale::kHundred : 0);
             const std::uint64_t total =
                 coverage + assert_fail + auto_mutate + reemits + sim_runs + loop_success;
             std::int64_t recommendation = 0;
             if (assert_fail > coverage && auto_mutate == 0)
                 recommendation = 1;
-            else if (sv_attempts > 0 && success_rate_pct < 50)
+            else if (sv_attempts > 0 && success_rate_pct < ::aura::scale::kFifty)
                 recommendation = 2;
             insert_kv("coverage-delta", static_cast<std::int64_t>(coverage));
             insert_kv("assert-fail-count", static_cast<std::int64_t>(assert_fail));
@@ -894,15 +897,17 @@ void register_query_tail_propagation_parts(PrimRegistrar add, PairHeap& pairs,
             (void)a;
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
-                return make_int(10000);
+                return make_int(::aura::scale::kTenThousand);
             const std::uint64_t wrapped = ev->get_mutation_boundary_primitives_wrapped();
             const std::uint64_t legacy = ev->get_mutation_legacy_manual_lock_total();
             const std::uint64_t total = wrapped + legacy;
             if (total == 0)
-                return make_int(10000); // no activity yet - vacuously covered
+                return make_int(::aura::scale::kTenThousand); // no activity yet -
+                                                              // vacuously covered
             if (legacy > 0)
                 return make_int(-1); // regression sentinel
-            return make_int(static_cast<std::int64_t>((wrapped * 10000) / total));
+            return make_int(
+                static_cast<std::int64_t>((wrapped * ::aura::scale::kTenThousand) / total));
         });
 }
 
@@ -977,7 +982,7 @@ void register_query_tail_hot_update_parts(PrimRegistrar add, PairHeap& pairs,
                 cw_last_reason_symbol ? std::string(cw_last_reason_symbol) : std::string("unknown");
             const auto reason_kidx = string_heap.mint(reason_str);
 
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1555,7 +1560,7 @@ void register_query_tail_pass_pipeline_parts(PrimRegistrar add, PairHeap& pairs,
                 types::value_dispatch_miss_count.load(std::memory_order_relaxed);
             const std::uint64_t contracts_denom = zero_wins + dispatch_miss + 1;
             const std::int64_t contracts_checked =
-                static_cast<std::int64_t>((zero_wins * 100) / contracts_denom);
+                static_cast<std::int64_t>((zero_wins * ::aura::scale::kHundred) / contracts_denom);
             const std::uint64_t pure_delegation =
                 aura::compiler::ShapeWrap::pure_delegation_hits() +
                 aura::compiler::LinearOwnershipWrap::pure_delegation_hits();

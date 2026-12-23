@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // security_health.hh — Issue #2389: single Agent security-health score.
 //
 // Pure, read-only aggregation of capability effect stats, tenant isolation
@@ -72,14 +73,14 @@ struct SecurityHealthSnapshot {
 };
 
 struct SecurityHealthResult {
-    std::uint64_t health_bp = 10000;
+    std::uint64_t health_bp = ::aura::scale::kTenThousand;
     std::uint64_t health_budget_bp = 8000;
     std::string_view force_reason = "ok";
     // Component mirrors (for query surface).
     std::uint64_t effect_deny_rate_bp = 0;
     std::uint64_t isolation_deny_rate_bp = 0;
-    std::uint64_t fence_health_bp = 10000;
-    std::uint64_t wal_posture_bp = 10000;
+    std::uint64_t fence_health_bp = ::aura::scale::kTenThousand;
+    std::uint64_t wal_posture_bp = ::aura::scale::kTenThousand;
     std::uint64_t wrap_pressure_bp = 0;
     int elevated_posture = 0; // 1 when Restricted/Strict/multi-tenant
     SecurityHealthSnapshot components{};
@@ -93,8 +94,8 @@ struct SecurityHealthResult {
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');
-    if (v > 10000)
-        v = 10000;
+    if (v > ::aura::scale::kTenThousand)
+        v = ::aura::scale::kTenThousand;
     return v;
 }
 
@@ -113,23 +114,23 @@ struct SecurityHealthResult {
 [[nodiscard]] inline std::uint64_t
 compute_fence_health_bp(const SecurityHealthSnapshot& s) noexcept {
     if (s.epoch_fence_hits == 0)
-        return 10000;
+        return ::aura::scale::kTenThousand;
     // Unexplained fences (no checks yet) hurt fully.
     if (s.effect_checks == 0)
         return 0;
     const auto rate = security_rate_bp(s.epoch_fence_hits, s.effect_checks);
-    return 10000 - std::min<std::uint64_t>(rate, 10000);
+    return ::aura::scale::kTenThousand - std::min<std::uint64_t>(rate, ::aura::scale::kTenThousand);
 }
 
 [[nodiscard]] inline std::uint64_t
 compute_wal_posture_bp(const SecurityHealthSnapshot& s) noexcept {
     if (!security_elevated_posture(s))
-        return 10000; // Soft/Off: WAL optional
+        return ::aura::scale::kTenThousand; // Soft/Off: WAL optional
     if (s.security_event_wal_enabled == 0)
         return 0; // elevated + SE WAL off
     // SE WAL on: full if mutation WAL paired; partial otherwise (#2150 ideal).
     if (s.mutation_wal_enabled != 0)
-        return 10000;
+        return ::aura::scale::kTenThousand;
     return 7000;
 }
 
@@ -137,7 +138,8 @@ compute_wal_posture_bp(const SecurityHealthSnapshot& s) noexcept {
 compute_wrap_pressure_bp(const SecurityHealthSnapshot& s) noexcept {
     if (s.ring_total == 0)
         return 0;
-    return std::min<std::uint64_t>(10000, security_rate_bp(s.ring_wrap_total, s.ring_total));
+    return std::min<std::uint64_t>(::aura::scale::kTenThousand,
+                                   security_rate_bp(s.ring_wrap_total, s.ring_total));
 }
 
 // Pure score from a snapshot (no atomics — AC3 read-only).
@@ -154,17 +156,22 @@ compute_security_health(const SecurityHealthSnapshot& s) noexcept {
     r.wal_posture_bp = compute_wal_posture_bp(s);
     r.wrap_pressure_bp = compute_wrap_pressure_bp(s);
 
-    const auto effect_good = 10000 - std::min<std::uint64_t>(r.effect_deny_rate_bp, 10000);
-    const auto iso_good = 10000 - std::min<std::uint64_t>(r.isolation_deny_rate_bp, 10000);
-    const auto wrap_good = 10000 - std::min<std::uint64_t>(r.wrap_pressure_bp, 10000);
-    const auto fence = std::min<std::uint64_t>(r.fence_health_bp, 10000);
-    const auto wal = std::min<std::uint64_t>(r.wal_posture_bp, 10000);
+    const auto effect_good =
+        ::aura::scale::kTenThousand -
+        std::min<std::uint64_t>(r.effect_deny_rate_bp, ::aura::scale::kTenThousand);
+    const auto iso_good =
+        ::aura::scale::kTenThousand -
+        std::min<std::uint64_t>(r.isolation_deny_rate_bp, ::aura::scale::kTenThousand);
+    const auto wrap_good = ::aura::scale::kTenThousand -
+                           std::min<std::uint64_t>(r.wrap_pressure_bp, ::aura::scale::kTenThousand);
+    const auto fence = std::min<std::uint64_t>(r.fence_health_bp, ::aura::scale::kTenThousand);
+    const auto wal = std::min<std::uint64_t>(r.wal_posture_bp, ::aura::scale::kTenThousand);
 
     // Weighted sum in basis points (weights sum to 100).
     r.health_bp =
         (30u * effect_good + 25u * iso_good + 20u * fence + 15u * wal + 10u * wrap_good) / 100u;
-    if (r.health_bp > 10000)
-        r.health_bp = 10000;
+    if (r.health_bp > ::aura::scale::kTenThousand)
+        r.health_bp = ::aura::scale::kTenThousand;
 
     if (r.health_bp >= r.health_budget_bp) {
         r.force_reason = "ok";
@@ -177,7 +184,7 @@ compute_security_health(const SecurityHealthSnapshot& s) noexcept {
         r.force_reason = "isolation-deny";
     else if (s.epoch_fence_hits > 0)
         r.force_reason = "epoch-fence";
-    else if (r.elevated_posture != 0 && r.wal_posture_bp < 10000)
+    else if (r.elevated_posture != 0 && r.wal_posture_bp < ::aura::scale::kTenThousand)
         r.force_reason = "wal-off";
     else if (r.wrap_pressure_bp > 0)
         r.force_reason = "ring-wrap";

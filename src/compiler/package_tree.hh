@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_tree.hh — canonical source-tree hash shared by aura.lock and the
 // package cache. POSIX ustar: regular files, paths sorted by raw bytes, mode
 // 0755 when any execute bit is set and 0644 otherwise, mtime uid and gid
@@ -85,7 +86,7 @@ struct Sha256 {
     std::array<std::uint32_t, 8> state{0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
                                        0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U};
     std::uint64_t bits = 0;
-    std::array<std::uint8_t, 64> block{};
+    std::array<std::uint8_t, ::aura::scale::kBits64> block{};
     std::size_t used = 0;
     bool overflow = false;
 };
@@ -103,19 +104,19 @@ inline void sha256_block(Sha256& hasher, const std::uint8_t block[64]) {
         0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U, 0x90befffaU, 0xa4506cebU, 0xbef9a3f7U,
         0xc67178f2U};
     std::uint32_t word[64];
-    for (int index = 0; index < 16; ++index) {
+    for (int index = 0; index < ::aura::scale::kBits16; ++index) {
         const std::size_t offset = static_cast<std::size_t>(index) * 4U;
         word[index] = (static_cast<std::uint32_t>(block[offset]) << 24U) |
                       (static_cast<std::uint32_t>(block[offset + 1]) << 16U) |
                       (static_cast<std::uint32_t>(block[offset + 2]) << 8U) |
                       static_cast<std::uint32_t>(block[offset + 3]);
     }
-    for (int index = 16; index < 64; ++index) {
+    for (int index = ::aura::scale::kBits16; index < ::aura::scale::kBits64; ++index) {
         const std::uint32_t small =
             rotr(word[index - 15], 7U) ^ rotr(word[index - 15], 18U) ^ (word[index - 15] >> 3U);
         const std::uint32_t big =
             rotr(word[index - 2], 17U) ^ rotr(word[index - 2], 19U) ^ (word[index - 2] >> 10U);
-        word[index] = word[index - 16] + small + word[index - 7] + big;
+        word[index] = word[index - ::aura::scale::kBits16] + small + word[index - 7] + big;
     }
     std::uint32_t a = hasher.state[0];
     std::uint32_t b = hasher.state[1];
@@ -125,7 +126,7 @@ inline void sha256_block(Sha256& hasher, const std::uint8_t block[64]) {
     std::uint32_t f = hasher.state[5];
     std::uint32_t g = hasher.state[6];
     std::uint32_t h = hasher.state[7];
-    for (int index = 0; index < 64; ++index) {
+    for (int index = 0; index < ::aura::scale::kBits64; ++index) {
         const std::uint32_t s1 = rotr(e, 6U) ^ rotr(e, 11U) ^ rotr(e, 25U);
         const std::uint32_t ch = (e & f) ^ ((~e) & g);
         const std::uint32_t t1 = h + s1 + ch + k[index] + word[index];
@@ -211,7 +212,7 @@ inline void sha256_finish(Sha256& hasher, std::uint8_t out[32]) {
 
 inline bool sha256_string(const std::string& bytes, std::string& hex, std::string& error) {
     Sha256 hasher;
-    std::array<std::uint8_t, 64> chunk{};
+    std::array<std::uint8_t, ::aura::scale::kBits64> chunk{};
     std::size_t filled = 0;
     for (const unsigned char c : bytes) {
         chunk[filled] = static_cast<std::uint8_t>(c);
@@ -236,8 +237,8 @@ inline bool sha256_string(const std::string& bytes, std::string& hex, std::strin
     }
     static constexpr char kDigits[] = "0123456789abcdef";
     hex.clear();
-    hex.resize(64);
-    for (int index = 0; index < 32; ++index) {
+    hex.resize(::aura::scale::kBits64);
+    for (int index = 0; index < ::aura::scale::kBits32; ++index) {
         hex[static_cast<std::size_t>(index) * 2U] = kDigits[digest[index] >> 4U];
         hex[static_cast<std::size_t>(index) * 2U + 1U] = kDigits[digest[index] & 0x0fU];
     }
@@ -300,7 +301,7 @@ inline bool append_header(std::string& tar, const HashedFile& file, std::string&
     std::string prefix;
     if (!split_ustar(file.rel, name, prefix, error))
         return false;
-    std::array<char, 512> header{};
+    std::array<char, ::aura::scale::kFiveTwelve> header{};
     for (int index = 148; index < 156; ++index)
         header[static_cast<std::size_t>(index)] = ' ';
     for (std::size_t index = 0; index < name.size(); ++index)
@@ -308,8 +309,8 @@ inline bool append_header(std::string& tar, const HashedFile& file, std::string&
     for (std::size_t index = 0; index < prefix.size(); ++index)
         header[345U + index] = prefix[index];
     const unsigned mode = file.exec ? 0755U : 0644U;
-    if (!write_octal(header.data() + 100, 8, mode) || !write_octal(header.data() + 108, 8, 0) ||
-        !write_octal(header.data() + 116, 8, 0) ||
+    if (!write_octal(header.data() + ::aura::scale::kHundred, 8, mode) ||
+        !write_octal(header.data() + 108, 8, 0) || !write_octal(header.data() + 116, 8, 0) ||
         !write_octal(header.data() + 124, 12, static_cast<std::uint64_t>(file.bytes.size())) ||
         !write_octal(header.data() + 136, 12, 0)) {
         error = std::format("error: cannot encode tar header for \"{}\"", file.rel);
@@ -422,7 +423,7 @@ inline bool hash_hashed_files(std::vector<HashedFile>& files, std::string& hash,
         if (!append_header(tar, file, error))
             return false;
     }
-    tar.append(1024, '\0');
+    tar.append(::aura::scale::kOneK, '\0');
     std::string hex;
     if (!sha256_string(tar, hex, error))
         return false;

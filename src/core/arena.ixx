@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -612,7 +613,7 @@ private:
             return 0;
         long page_size = ::sysconf(_SC_PAGESIZE);
         if (page_size <= 0)
-            page_size = 4096;
+            page_size = ::aura::scale::kFourK;
         const auto page = static_cast<std::uintptr_t>(page_size);
         const auto base_addr = reinterpret_cast<std::uintptr_t>(slab_.data());
         const std::uintptr_t start_addr = base_addr + extent.offset;
@@ -668,7 +669,7 @@ private:
         }
         write_free_header_(extent);
         push_free_block_(extent);
-        if (static_cast<std::size_t>(extent.units) * kGranule >= 64uz * 1024)
+        if (static_cast<std::size_t>(extent.units) * kGranule >= 64uz * ::aura::scale::kOneK)
             (void)advise_free_extent_(extent);
     }
 
@@ -797,7 +798,7 @@ public:
     // Issue #742: consteval tier layout invariants (zero runtime cost).
     static_assert(kTierSizes[0] < kTierSizes[1] && kTierSizes[1] < kTierSizes[2],
                   "SmallObjectPool tier sizes must be strictly ascending");
-    static_assert(kTierSizes[0] >= 16 && kTierSizes[2] <= kMaxSmallSize,
+    static_assert(kTierSizes[0] >= ::aura::scale::kBits16 && kTierSizes[2] <= kMaxSmallSize,
                   "SmallObjectPool tier range must be [16, kMaxSmallSize]");
 
     SmallObjectPool()
@@ -2243,7 +2244,7 @@ public:
     // Default upstream is the system allocator. Tests can pass a
     // counting memory_resource to verify that destructors run
     // before resource_.release() (see Issue #1382 contract test).
-    explicit ASTArena(std::size_t initial_size = 8uz * 1024 * 1024,
+    explicit ASTArena(std::size_t initial_size = 8uz * ::aura::scale::kOneK * ::aura::scale::kOneK,
                       std::pmr::memory_resource* upstream = std::pmr::new_delete_resource())
         : initial_size_(initial_size)
         , buffer_(initial_size)
@@ -3065,7 +3066,7 @@ public:
                 return 0;
             long psz = ::sysconf(_SC_PAGESIZE);
             if (psz <= 0)
-                psz = 4096;
+                psz = ::aura::scale::kFourK;
             const auto page = static_cast<std::size_t>(psz);
             const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
             const auto base = addr & ~(static_cast<std::uintptr_t>(page) - 1);
@@ -3178,7 +3179,7 @@ public:
         if (u == 0) {
             // Empty arena: shrink to 1KB (preserve some headroom for
             // future small allocations).
-            buffer_.resize(1024);
+            buffer_.resize(::aura::scale::kOneK);
             rebuild_resource_();
         } else if (u < before) {
             // Issue #2059: adaptive headroom (default 25%) instead of fixed
@@ -3187,7 +3188,7 @@ public:
             const double hr = aura::core::arena_policy::current_adaptive_headroom();
             const std::size_t headroom_bytes =
                 static_cast<std::size_t>(static_cast<double>(u) * hr);
-            std::size_t target = 1024;
+            std::size_t target = ::aura::scale::kOneK;
             while (target < u + headroom_bytes)
                 target *= 2;
             if (target < before) {
@@ -3278,14 +3279,14 @@ public:
         std::size_t before = buffer_.size();
         std::size_t u = used_bytes_.load(std::memory_order_relaxed);
         if (u == 0) {
-            buffer_.resize(1024);
+            buffer_.resize(::aura::scale::kOneK);
             rebuild_resource_();
         } else if (u < before) {
             // Issue #2059: same adaptive headroom as compact() (shared policy).
             const double hr = aura::core::arena_policy::current_adaptive_headroom();
             const std::size_t headroom_bytes =
                 static_cast<std::size_t>(static_cast<double>(u) * hr);
-            std::size_t target = 1024;
+            std::size_t target = ::aura::scale::kOneK;
             while (target < u + headroom_bytes)
                 target *= 2;
             if (target < before) {
@@ -5180,13 +5181,13 @@ public:
         const std::size_t before = buffer_.size();
         const std::size_t used_now = used_bytes_.load(std::memory_order_relaxed);
         if (used_now == 0)
-            return before > 1024;
+            return before > ::aura::scale::kOneK;
         if (used_now >= before)
             return false;
         const double headroom_ratio = aura::core::arena_policy::current_adaptive_headroom();
         const std::size_t headroom_bytes =
             static_cast<std::size_t>(static_cast<double>(used_now) * headroom_ratio);
-        std::size_t target = 1024;
+        std::size_t target = ::aura::scale::kOneK;
         while (target < used_now + headroom_bytes)
             target *= 2;
         return target < before;
@@ -5201,7 +5202,7 @@ public:
         if (main_buffer_can_shrink())
             return true;
         const std::size_t used = small_pool_.allocated();
-        if (used * 100 >= SmallObjectPool::kSmallPoolSize * 85)
+        if (used * ::aura::scale::kHundred >= SmallObjectPool::kSmallPoolSize * 85)
             return true;
         if (defrag_requested())
             return true;
@@ -6114,8 +6115,10 @@ public:
     }
 
     // Get or create an arena for a module
-    ASTArena& module_arena(std::string_view name, std::size_t initial_size = 8uz * 1024 * 1024)
-        pre(!name.empty()) pre(initial_size >= 1024) {
+    ASTArena& module_arena(std::string_view name, std::size_t initial_size = 8uz *
+                                                                             ::aura::scale::kOneK *
+                                                                             ::aura::scale::kOneK)
+        pre(!name.empty()) pre(initial_size >= ::aura::scale::kOneK) {
         std::unique_lock<std::shared_mutex> lock(arenas_mtx_);
         auto it = arenas_.find(name);
         if (it != arenas_.end())

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // mutation_concurrency_health.hh — Issue #2379: single Agent mutation-concurrency
 // health score (hold + steal + residual + mailbox + densify).
 //
@@ -79,7 +80,7 @@ struct MutationConcurrencyHealthSnapshot {
 };
 
 struct MutationConcurrencyHealthResult {
-    std::uint64_t health_bp = 10000;
+    std::uint64_t health_bp = ::aura::scale::kTenThousand;
     std::uint64_t health_budget_bp = 8000;
     std::string_view force_reason = "none";
     // force-reason-code: 0=none 1=steal-mismatch 2=residual-defer
@@ -97,8 +98,8 @@ struct MutationConcurrencyHealthResult {
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');
-    if (v > 10000)
-        v = 10000;
+    if (v > ::aura::scale::kTenThousand)
+        v = ::aura::scale::kTenThousand;
     return v;
 }
 
@@ -124,7 +125,7 @@ struct MutationConcurrencyHealthResult {
     const char* e =
         ::aura::config::raw(::aura::config::Key::AURA_MAILBOX_UNDER_BOUNDARY_WAIT_SLO_US);
     if (e == nullptr || e[0] == '\0')
-        return 100'000; // 100 ms default — long-hold starvation visible
+        return ::aura::scale::kOneHundredThousand; // 100 ms default
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');

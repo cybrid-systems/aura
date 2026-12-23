@@ -3,6 +3,7 @@
 // Move-only: the bodies are unchanged.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "compiler/jit_disk_cache.hh"
 #include "compiler/pure_init_snapshot.hh"
@@ -26,7 +27,7 @@ namespace {
     std::uint64_t current_macro_expand_fingerprint() noexcept {
         std::uint64_t fp = 0x6100u;
         if (aura::core::sandbox::is_sandbox_active())
-            fp |= (1ull << 32);
+            fp |= (1ull << ::aura::scale::kBits32);
         if (const char* cap = std::getenv("AURA_HYGIENE_PASS_CAP"); cap && cap[0] != '\0') {
             fp ^= std::hash<std::string_view>{}(cap) << 1;
         }
@@ -39,8 +40,8 @@ namespace {
                           const aura::ast::StringPool& pool, aura::ast::NodeId node_id,
                           int depth = 0) {
         using namespace aura::compiler::fingerprint;
-        if (depth > 64 || node_id == aura::ast::NULL_NODE || node_id >= flat.size() ||
-            flat.is_free_slot(node_id)) {
+        if (depth > ::aura::scale::kBits64 || node_id == aura::ast::NULL_NODE ||
+            node_id >= flat.size() || flat.is_free_slot(node_id)) {
             mix_u64(hash, 0xdeadbeef00000000ull);
             return;
         }
@@ -78,8 +79,8 @@ namespace {
 
     void collect_top_level_nodes(const aura::ast::FlatAST& flat, aura::ast::NodeId node_id,
                                  std::vector<aura::ast::NodeId>& out, int depth = 0) {
-        if (depth > 32 || node_id == aura::ast::NULL_NODE || node_id >= flat.size() ||
-            flat.is_free_slot(node_id)) {
+        if (depth > ::aura::scale::kBits32 || node_id == aura::ast::NULL_NODE ||
+            node_id >= flat.size() || flat.is_free_slot(node_id)) {
             return;
         }
         const auto view = flat.get(node_id);

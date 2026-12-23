@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // hotness.cpp — Issue #6025: unified hotness counter table implementation.
 //
 // The table is process-wide (one per process) and bounded. Hot calls hit a
@@ -70,7 +71,7 @@ namespace {
 
     void shift_cell(std::atomic<std::uint32_t>& cell, std::uint32_t shift) noexcept {
         const std::uint32_t cur = cell.load(std::memory_order_relaxed);
-        const std::uint32_t shifted = shift >= 32 ? 0u : (cur >> shift);
+        const std::uint32_t shifted = shift >= ::aura::scale::kBits32 ? 0u : (cur >> shift);
         if (shifted == cur)
             return;
         // fetch_sub preserves concurrent increments: they land on top of the
@@ -84,7 +85,7 @@ HotnessTable::HotnessTable() {
     enabled_.store(read_enabled_config(), std::memory_order_relaxed);
     const std::uint64_t cap =
         read_size_config(::aura::config::Key::AURA_HOTNESS_CAP, kDefaultCap, false);
-    cap_.store(static_cast<std::size_t>(std::max<std::uint64_t>(16, cap)),
+    cap_.store(static_cast<std::size_t>(std::max<std::uint64_t>(::aura::scale::kBits16, cap)),
                std::memory_order_relaxed);
     gc_per_tick_.store(
         read_size_config(::aura::config::Key::AURA_HOTNESS_GC_TICKS, kDefaultGcPerTick, true),
@@ -156,7 +157,8 @@ void HotnessTable::decay_(HotnessCounter& counter, std::uint64_t target_tick) no
             return;
     }
     const std::uint64_t delta = target_tick - epoch;
-    const std::uint32_t shift = delta >= 32 ? 32u : static_cast<std::uint32_t>(delta);
+    const std::uint32_t shift =
+        delta >= ::aura::scale::kBits32 ? 32u : static_cast<std::uint32_t>(delta);
     shift_cell(counter.calls, shift);
     shift_cell(counter.backedges, shift);
     decays_.fetch_add(1, std::memory_order_relaxed);

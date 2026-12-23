@@ -3,6 +3,7 @@
 // evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cerrno>
 #include <cstdio>
@@ -735,11 +736,11 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
             // Issue #4233: jail cwd before exec — surviving relative-only
             // commands resolve inside the tenant root.
             if (!jail_root.empty() && ::chdir(jail_root.c_str()) != 0)
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             // Issue #4413: Landlock + stat emulation after cwd, before exec.
             if (!jail_root.empty() && !::aura::compiler::security::apply_tenant_exec_fs_jail(
                                           jail_root.c_str(), jail_sv[1]))
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             // Issue #4643: the jail does not revoke an fd the child already
             // holds, so the exec child kept the caller's stdin/stdout/
             // stderr — the shared host stdio of every other tenant. A
@@ -748,9 +749,9 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
             // must not read the host stdin nor write the host terminal: point
             // all three at /dev/null after the jail, before exec.
             if (!jail_root.empty() && !::aura::compiler::security::null_child_stdio_all())
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             ::execl("/bin/sh", "sh", "-c", ev.string_at(idx).c_str(), static_cast<char*>(nullptr));
-            ::_exit(127);
+            ::_exit(::aura::scale::kOneTwentySeven);
         }
         if (jail_sv[1] >= 0)
             ::close(jail_sv[1]);
@@ -828,23 +829,23 @@ void RegSplitParts::register_exec_primitives(PrimRegistrar add, Evaluator& ev) {
             // Issue #4233: jail cwd before exec — surviving relative-only
             // commands resolve inside the tenant root.
             if (!jail_root.empty() && ::chdir(jail_root.c_str()) != 0)
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             ::close(pfd[0]);
             ::dup2(pfd[1], STDOUT_FILENO);
             ::close(pfd[1]);
             // Issue #4413: Landlock + stat emulation after the stdout pipe.
             if (!jail_root.empty() && !::aura::compiler::security::apply_tenant_exec_fs_jail(
                                           jail_root.c_str(), jail_sv[1]))
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             // Issue #4643: the capture pipe stays on stdout; stdin and
             // stderr go to /dev/null. The jail does not revoke an fd the
             // child already holds, so a scanner-clean `cat` read the
             // host stdin and the child wrote the host stderr — the
             // shared host stdio of every other tenant.
             if (!jail_root.empty() && !::aura::compiler::security::null_child_stdio_keep_stdout())
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             ::execl("/bin/sh", "sh", "-c", cmd.c_str(), static_cast<char*>(nullptr));
-            ::_exit(127);
+            ::_exit(::aura::scale::kOneTwentySeven);
         }
         ::close(pfd[1]);
         if (jail_sv[1] >= 0)

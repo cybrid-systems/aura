@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // worker_tlab_context.hh — Issue #6112: unified per-worker TLAB context.
 //
 // One cache-line-isolated context per worker thread/evaluator carries the
@@ -35,7 +36,7 @@ struct StringBatchReturn {
 };
 
 // Per-worker string TLAB node: an MPSC LIFO of closed batches plus counters.
-struct alignas(64) StringTlabNode {
+struct alignas(::aura::scale::kBits64) StringTlabNode {
     static constexpr std::size_t kBatchSlots = 256;
     static constexpr std::size_t kPoolSlots = 2048;
 
@@ -43,7 +44,7 @@ struct alignas(64) StringTlabNode {
     std::atomic<std::uint64_t> remote_pushed{0};
     std::atomic<std::uint64_t> remote_absorbed{0};
     std::atomic<bool> detached{false};
-    alignas(64) std::atomic<std::uint64_t> slab_mints{0};
+    alignas(::aura::scale::kBits64) std::atomic<std::uint64_t> slab_mints{0};
     // Issue #6112: worker-owned claimed pool. pool_mu protects the vector
     // across an owner's lock-free slice borrow and a GC/query drain; refill
     // still takes the shared heap lock only once per kPoolSlots.
@@ -71,7 +72,7 @@ struct alignas(64) StringTlabNode {
 // cached ids when the evaluator or GC cycle changes; string_node is the
 // worker's StringTlabNode (owned by LockedStringHeap) and pair_tlab_node is
 // the worker's PairTlabNode (owned by PairTlabRegistry).
-struct alignas(64) WorkerTlabContext {
+struct alignas(::aura::scale::kBits64) WorkerTlabContext {
     static constexpr std::size_t kCellTlabBatch = 64;
 
     const void* owner = nullptr;

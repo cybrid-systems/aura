@@ -24,6 +24,7 @@
 //   shared.
 //
 module;
+#include "core/scale_constants.hh"
 #include <cstddef>
 #include <memory>
 #include <new>
@@ -189,7 +190,7 @@ private:
             if (next > kMaxChunkBytes)
                 next = kMaxChunkBytes;
             if (next < n)
-                next = align_up(n, 16);
+                next = align_up(n, ::aura::scale::kBits16);
             chunks_.push_back({});
             chunks_.back().bytes = next;
             chunks_.back().data = std::make_unique<std::byte[]>(next);

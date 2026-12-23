@@ -3,6 +3,7 @@
 // (facade re-exports this module). Hot TUs that only need pipeline folds can
 // import aura.compiler.pass_pipeline_core instead.
 module;
+#include "core/scale_constants.hh"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -4282,7 +4283,7 @@ private:
         std::size_t total_instrs = 0;
         for (const auto& b : func.blocks) {
             total_instrs += b.instructions.size();
-            if (total_instrs > 32)
+            if (total_instrs > ::aura::scale::kBits32)
                 return false;
         }
         // Entry block must exist (block 0).

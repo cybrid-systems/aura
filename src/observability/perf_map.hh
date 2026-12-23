@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // perf_map.hh — external /tmp/perf-<pid>.map support (Issue #5409).
 //
 // The JIT owns executable pages that are invisible to the ELF symbol table.
@@ -64,14 +65,14 @@ namespace detail {
         if (name_view.empty())
             return "anonymous";
         std::string cleaned;
-        cleaned.reserve(64);
+        cleaned.reserve(::aura::scale::kBits64);
         for (const unsigned char character : name_view) {
             if (cleaned.size() >= 180)
                 break;
             // The perf map is whitespace-delimited: a space or newline in a
             // Lisp symbol would break every following field. Keep printable
             // non-space bytes (including the :, / and - Lisp names commonly use).
-            if (character <= 0x20 || character == 0x7f)
+            if (character <= ::aura::scale::kMask20 || character == 0x7f)
                 cleaned.push_back('_');
             else
                 cleaned.push_back(static_cast<char>(character));
@@ -94,7 +95,7 @@ inline void perf_map_note_jit(const void* address, std::size_t size, const char*
     const auto address_value = reinterpret_cast<std::uintptr_t>(address);
     if (state.seen.insert(address_value).second == false)
         return;
-    const std::size_t map_size = size != 0 ? size : 4096;
+    const std::size_t map_size = size != 0 ? size : ::aura::scale::kFourK;
     const std::string symbol = "Lisp:" + detail::clean_name(name);
     state.stream << std::hex << address_value << ' ' << map_size << ' ' << symbol << '\n';
     state.stream.flush();

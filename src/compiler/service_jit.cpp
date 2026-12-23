@@ -2,6 +2,7 @@
 // module interface (#5242). Move-only: the body is unchanged.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "aura_jit.h"                        // aura::jit
 #include "aura_jit_bridge.h"                 // deopt-pending / AOT table epoch
@@ -50,7 +51,7 @@ void CompilerService::note_adaptive_jit_unit_(
     spec.code_ptr = reinterpret_cast<std::uint64_t>(fn_ptr);
     spec.deps = std::move(specs);
     spec.ast_hash = fingerprint;
-    spec.code_bytes = 256;
+    spec.code_bytes = ::aura::scale::kTwoHundredFiftySix;
     const bool published = units().publish(spec);
     units().note_compile_attempt(published);
     if (!published)

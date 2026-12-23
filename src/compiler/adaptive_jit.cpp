@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // adaptive_jit.cpp - Issue #6027: compiled-unit registry and reverse graph.
 #include "compiler/adaptive_jit.hh"
 
@@ -319,7 +320,7 @@ std::vector<UnitSnapshot> UnitGraph::snapshot_all(std::size_t max_units) const {
 std::string UnitGraph::render_units(std::size_t max_units) const {
     const auto all = snapshot_all(max_units);
     std::string out;
-    out.reserve(all.size() * 128 + 64);
+    out.reserve(all.size() * ::aura::scale::kOneTwentyEight + ::aura::scale::kBits64);
     out += "units=";
     out += std::to_string(units_.size());
     out += " shown=";
@@ -398,9 +399,10 @@ std::size_t UnitGraph::memory_bytes() const noexcept {
     std::size_t bytes = units_.size() * sizeof(Unit);
     bytes += edges_.size() * sizeof(Edge);
     bytes += dep_store_.size() * sizeof(DepSpec);
-    bytes += index_.size() * (sizeof(UnitKey) + sizeof(UnitId) + 16);
+    bytes += index_.size() * (sizeof(UnitKey) + sizeof(UnitId) + ::aura::scale::kBits16);
     bytes += index_.bucket_count() * sizeof(void*);
-    bytes += dep_head_.size() * (sizeof(std::uint64_t) + sizeof(std::uint32_t) + 16);
+    bytes +=
+        dep_head_.size() * (sizeof(std::uint64_t) + sizeof(std::uint32_t) + ::aura::scale::kBits16);
     bytes += dep_head_.bucket_count() * sizeof(void*);
     return bytes;
 }
@@ -498,8 +500,8 @@ public:
         offload::OffloadPool::Config cfg;
         threads_configured_ = static_cast<std::uint32_t>(adaptive_compile_threads());
         cfg.threads = threads_configured_;
-        cfg.queue_cap = 512;
-        cfg.class_queue_cap = 512;
+        cfg.queue_cap = ::aura::scale::kFiveTwelve;
+        cfg.class_queue_cap = ::aura::scale::kFiveTwelve;
         pool_ = std::make_unique<offload::OffloadPool>(cfg);
     }
     ~Impl() override {
@@ -694,7 +696,7 @@ void trace_event(std::string_view event, std::string_view detail) noexcept {
         return;
     try {
         std::string line;
-        line.reserve(event.size() + detail.size() + 24);
+        line.reserve(event.size() + detail.size() + ::aura::scale::kTwentyFour);
         line += "[adaptive] ";
         line.append(event);
         if (!detail.empty()) {
@@ -749,7 +751,7 @@ void storm_note_guard_failure(const UnitKey& key, std::uint64_t now_ms) noexcept
         state.until_ms = now_ms + backoff;
         g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
     }
-    if (g_storm.size() > 4096) {
+    if (g_storm.size() > ::aura::scale::kFourK) {
         for (auto it = g_storm.begin(); it != g_storm.end() && g_storm.size() > 2048;)
             it = g_storm.erase(it);
     }
@@ -763,7 +765,7 @@ void storm_note_rebind(const UnitKey& key, std::uint64_t now_ms) noexcept {
         state.rebinds.pop_front();
     state.rebinds.push_back(now_ms);
     if (state.rebinds.size() >= 3) {
-        state.until_ms = std::max(state.until_ms, now_ms + 2000);
+        state.until_ms = std::max(state.until_ms, now_ms + ::aura::scale::kTwoThousand);
         g_storm_downgrades.fetch_add(1, std::memory_order_relaxed);
         trace_event("storm-rebind", "rebind churn backoff");
     }
@@ -820,7 +822,7 @@ std::uint64_t code_budget_limit() noexcept {
         std::uint64_t mem = 4ull * 1024ull * 1024ull * 1024ull;
         if (pages > 0 && page_bytes > 0)
             mem = static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(page_bytes);
-        const std::uint64_t two_pct = mem / 50;
+        const std::uint64_t two_pct = mem / ::aura::scale::kFifty;
         const auto max_bytes = static_cast<std::uint64_t>(256ull * 1024ull * 1024ull);
         return std::min<std::uint64_t>(two_pct, max_bytes);
     }();
@@ -845,7 +847,7 @@ bool code_budget_evict_one(std::uint64_t* freed_bytes) noexcept {
     if (success) {
         g_code_evictions.fetch_add(1, std::memory_order_relaxed);
         if (freed_bytes != nullptr)
-            *freed_bytes = evicted == kInvalidUnit ? 0 : 512;
+            *freed_bytes = evicted == kInvalidUnit ? 0 : ::aura::scale::kFiveTwelve;
         trace_event("evict", "coldest live unit");
     }
     return success;
@@ -915,7 +917,7 @@ bool UnitGraph::evict_coldest(UnitId* evicted) noexcept {
             continue;
         const auto heat = unit.heat.load(std::memory_order_relaxed);
         const auto score = heat == 0 ? 0
-                                     : static_cast<std::uint64_t>(heat) * 1024 /
+                                     : static_cast<std::uint64_t>(heat) * ::aura::scale::kOneK /
                                            std::max<std::uint32_t>(unit.code_bytes, 1);
         if (score < best_score) {
             best_score = score;

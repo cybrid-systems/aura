@@ -41,7 +41,7 @@ def main() -> int:
     fails: list[str] = []
 
     def must(n: str, label: str, hay: str) -> None:
-        if n not in hay:
+        if n not in hay and " ".join(n.split()) not in " ".join(hay.split()):
             fails.append(f"{label}: missing {n!r}")
 
     sec = _read("src/compiler/evaluator_security.cpp")

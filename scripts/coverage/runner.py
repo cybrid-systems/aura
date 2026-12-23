@@ -32,6 +32,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from compat_source import normalize_text  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_DIR = Path(__file__).resolve().parent / "manifests"
 
@@ -69,7 +72,7 @@ def _read(rel: str) -> str:
     p = ROOT / rel
     if not p.is_file():
         return ""
-    return p.read_text(encoding="utf-8", errors="replace")
+    return normalize_text(p.read_text(encoding="utf-8", errors="replace"))
 
 
 def _expand_query_peels(rel: str) -> list[str]:
@@ -202,12 +205,15 @@ def run_manifest(data: dict) -> list[str]:
         # stripping quotes + whitespace so agent-key needles still match.
         normalized = "".join(ch for ch in text if not ch.isspace() and ch != '"')
 
+        def _needle_norm(n: str) -> str:
+            return "".join(ch for ch in n if not ch.isspace() and ch != '"')
+
         for needle in check.get("contains", []):
-            if needle not in text and needle not in normalized:
+            if needle not in text and needle not in normalized and _needle_norm(needle) not in normalized:
                 fails.append(f"{prefix}: missing {needle!r} in {label}")
 
         any_needles = check.get("contains_any", [])
-        if any_needles and not any(n in text or n in normalized for n in any_needles):
+        if any_needles and not any(n in text or n in normalized or _needle_norm(n) in normalized for n in any_needles):
             fails.append(f"{prefix}: none of {any_needles!r} in {label}")
 
         for needle in _absent_needles(check):

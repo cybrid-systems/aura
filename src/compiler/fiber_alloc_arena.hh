@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #4714: per-fiber allocation arena for strings, with promotion
 // on publish (BEAM-style copy-on-send).
 //
@@ -180,7 +181,7 @@ public:
     // Fast path: no lock, fiber-local growth. Returns the local slot.
     std::uint64_t mint(std::string s) {
         aura::core::alloc_account::fiber_bytes().fetch_add(static_cast<std::uint64_t>(s.size()) +
-                                                           32);
+                                                           ::aura::scale::kBits32);
         const auto idx = heap_.mint(std::move(s));
         fiber_arena_stats::fast_path_mints().fetch_add(1, std::memory_order_relaxed);
         return idx;
@@ -377,7 +378,7 @@ public:
             return std::nullopt;
         const auto idx = slots_[next_];
         // write_claimed_slot swaps s away, so the size is captured first.
-        const auto nbytes = static_cast<std::uint64_t>(s.size()) + 32;
+        const auto nbytes = static_cast<std::uint64_t>(s.size()) + ::aura::scale::kBits32;
         if (!heap_->write_claimed_slot(idx, s)) [[unlikely]]
             return std::nullopt;
         ++next_;

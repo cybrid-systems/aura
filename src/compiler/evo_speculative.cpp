@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // evo_speculative.cpp - Issue #6108 (I10): Agent/EDSL evolution canonical AST
 // diff fingerprinting, content-addressed semantic memoization (#5621),
 // speculative parallel precompilation via offload:* (#6028 cancellation),
@@ -817,7 +818,7 @@ CompiledDefArtifact lower_definition_unit(const DefinitionUnit& unit, const Lowe
 }
 
 SemanticMemoCache::SemanticMemoCache(std::size_t max_entries)
-    : max_entries_(std::max<std::size_t>(max_entries, 64)) {}
+    : max_entries_(std::max<std::size_t>(max_entries, ::aura::scale::kBits64)) {}
 
 std::optional<MemoValue> SemanticMemoCache::lookup(const MemoKey& key) noexcept {
     std::scoped_lock const lock(mu_);
@@ -894,10 +895,10 @@ SpeculativeEngine::SpeculativeEngine(EngineConfig cfg)
     : sink_(this)
     , pool_(aura::offload::OffloadPool::Config{
           .threads = cfg.worker_threads,
-          .queue_cap = std::max<std::size_t>(cfg.queue_cap, 64),
+          .queue_cap = std::max<std::size_t>(cfg.queue_cap, ::aura::scale::kBits64),
           .class_queue_cap = 0,
           .quota = nullptr,
-          .shutdown_grace = std::chrono::milliseconds{2000},
+          .shutdown_grace = std::chrono::milliseconds{::aura::scale::kTwoThousand},
           .lazy_workers = false,
       })
     , memo_(cfg.memo_capacity) {}

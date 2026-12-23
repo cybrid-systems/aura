@@ -11,6 +11,7 @@
 // and the names stay out of the core public budget like std/ffi's c-*.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "primitives_detail.h"
 #include "compiler/value_tags.h"
@@ -288,10 +289,11 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                                        std::size_t& len) -> bool {
         if (!is_opaque(v))
             return false;
-        static thread_local std::array<BytesFastResolveEntry, 32> fast_cache{};
+        static thread_local std::array<BytesFastResolveEntry, ::aura::scale::kBits32> fast_cache{};
         const std::uint64_t instance = ev.ffi_runtime_.opaque_instance_id();
         const std::uint64_t raw = static_cast<std::uint64_t>(v.val);
-        const std::size_t slot = static_cast<std::size_t>((raw ^ (raw >> 17)) & 31u);
+        const std::size_t slot =
+            static_cast<std::size_t>((raw ^ (raw >> ::aura::scale::kSeventeen)) & 31u);
         {
             const auto& e = fast_cache[slot];
             const auto epoch = ev.ffi_runtime_.opaque_meta_epoch();
@@ -320,7 +322,7 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         if (!is_int(v))
             return false;
         const auto x = as_int(v);
-        if (x < 0 || x > 255)
+        if (x < 0 || x > ::aura::scale::kMaskFF)
             return false;
         out = static_cast<unsigned char>(x);
         return true;
@@ -508,7 +510,7 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                                  k.s == Scalar::I64;
                 const auto bits = static_cast<int>(w * 8);
                 bool ok = true;
-                if (bits < 64) {
+                if (bits < ::aura::scale::kBits64) {
                     const std::int64_t lo = sgn ? -(std::int64_t{1} << (bits - 1)) : 0;
                     const std::int64_t hi =
                         sgn ? (std::int64_t{1} << (bits - 1)) - 1 : (std::int64_t{1} << bits) - 1;
@@ -628,7 +630,7 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
                                      k.s == Scalar::I32 || k.s == Scalar::I64;
                     const auto bits = static_cast<int>(w * 8);
                     bool ok = true;
-                    if (bits < 64) {
+                    if (bits < ::aura::scale::kBits64) {
                         const std::int64_t lo = sgn ? -(std::int64_t{1} << (bits - 1)) : 0;
                         const std::int64_t hi = sgn ? (std::int64_t{1} << (bits - 1)) - 1
                                                     : (std::int64_t{1} << bits) - 1;
@@ -987,8 +989,8 @@ void RegSplitParts::register_bytes_primitives(Evaluator& ev) {
         while (i < n) {
             const unsigned c = p[i];
             std::size_t len = 0;
-            unsigned lo = 0x80, hi = 0xBF;
-            if (c < 0x80) {
+            unsigned lo = ::aura::scale::kHighBit80, hi = 0xBF;
+            if (c < ::aura::scale::kHighBit80) {
                 ++i;
                 continue;
             } else if (c >= 0xC2 && c <= 0xDF) {

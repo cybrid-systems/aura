@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include "core/ownership.hh" // Issue #4936: NoCopy
 
 module aura.parser.parser;
@@ -1386,7 +1387,7 @@ NodeId parse_define_module(ParserState& s) {
         // (lexer Error / depth cap). Break instead of retrying forever.
         if (body_expr == NULL_NODE)
             break;
-        s.flat.insert_child(id, 1000000, body_expr);
+        s.flat.insert_child(id, ::aura::scale::kOneMillion, body_expr);
     }
     s.lex.consume(); // ')' after body
     s.flat.set_loc(id, tok.line, tok.column);

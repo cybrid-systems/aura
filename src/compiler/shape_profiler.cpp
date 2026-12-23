@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // shape_profiler.cpp — Shape profiling implementation
 //
 // Phase 1: Shape infrastructure (#53 Shape-based Speculative JIT)
@@ -350,11 +351,11 @@ namespace {
 std::size_t ShapeProfiler::shard_index(FnKey fn) noexcept {
     // SplitMix64-style mix so sequential FnKeys spread across shards.
     std::uint64_t x = static_cast<std::uint64_t>(fn);
-    x ^= x >> 30;
+    x ^= x >> ::aura::scale::kThirty;
     x *= 0xbf58476d1ce4e5b9ULL;
-    x ^= x >> 27;
+    x ^= x >> ::aura::scale::kTwentySeven;
     x *= 0x94d049bb133111ebULL;
-    x ^= x >> 31;
+    x ^= x >> ::aura::scale::kThirtyOne;
     return static_cast<std::size_t>(x % kShapeProfilerShardCount);
 }
 
@@ -1042,7 +1043,7 @@ std::uint32_t ShapeProfiler::on_arena_compact(std::span<const FnKey> dirty_or_re
         // single-acquisition order — no nested multi-shard hold), inner
         // span filter unchanged (#3455). Shards absent from the cone are
         // never locked, so disjoint record_shape proceeds during compact.
-        static_assert(kShapeProfilerShardCount <= 64,
+        static_assert(kShapeProfilerShardCount <= ::aura::scale::kBits64,
                       "#3628 shard-cone bitmask dedupe assumes <= 64 shards");
         std::uint64_t seen_shards = 0;
         for (FnKey fn : dirty_or_relocated) {
@@ -1354,7 +1355,7 @@ ShapeFnMetrics ShapeProfiler::metrics(FnKey fn) const {
     }
 
     if (p.total_calls > 0 && p.deopt_count > 0) {
-        m.shape_change_frequency = (p.deopt_count * 1000) / p.total_calls;
+        m.shape_change_frequency = (p.deopt_count * ::aura::scale::kThousand) / p.total_calls;
     }
     m.is_good_deopt_candidate = (m.shape_change_frequency < 10);
 

@@ -14,6 +14,7 @@
 // docs/tcp.md.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <unistd.h>
 #include <sys/socket.h>
@@ -158,14 +159,14 @@ extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms
         for (;;) {
             if (aura_fiber_cancel_peek_current() != 0)
                 return Status::Cancelled;
-            int slice_ms = 20;
+            int slice_ms = ::aura::scale::kTwenty;
             if (has_deadline) {
                 const auto now = std::chrono::steady_clock::now();
                 if (now >= deadline)
                     return Status::Timeout;
                 const auto left =
                     std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
-                slice_ms = static_cast<int>(std::min<long long>(left, 20));
+                slice_ms = static_cast<int>(std::min<long long>(left, ::aura::scale::kTwenty));
             }
             struct pollfd pfd = {fd, pevents, 0};
             int pr = 0;
@@ -395,7 +396,7 @@ namespace {
 
     bool http_header_value_ok(std::string_view value) {
         for (unsigned char c : value) {
-            if (c == '\t' || (c >= 32 && c != 127))
+            if (c == '\t' || (c >= ::aura::scale::kBits32 && c != ::aura::scale::kOneTwentySeven))
                 continue;
             return false;
         }
@@ -607,7 +608,7 @@ namespace {
     // Same open-addressed publish as the stats hashes. Void means the
     // table could not be built; a successful empty table is still a hash.
     EvalValue http_kv_hash(Evaluator& ev, std::span<const std::pair<std::string, EvalValue>> kv) {
-        std::size_t ncap = 16;
+        std::size_t ncap = ::aura::scale::kBits16;
         while (ncap < kv.size() * 2 + 8)
             ncap *= 2;
         auto* ht = FlatHashTable::create(ncap);
@@ -725,7 +726,7 @@ namespace {
             if (jail_sv[0] >= 0)
                 ::close(jail_sv[0]);
             if (!jail_root.empty() && ::chdir(jail_root.c_str()) != 0)
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             if (capture) {
                 ::close(pfd[0]);
                 ::dup2(pfd[1], STDOUT_FILENO);
@@ -739,7 +740,7 @@ namespace {
             // Issue #4413: Landlock after /dev/null is wired, before exec.
             if (!jail_root.empty() && !::aura::compiler::security::apply_tenant_exec_fs_jail(
                                           jail_root.c_str(), jail_sv[1]))
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             std::vector<char*> argv;
             argv.reserve(buf.size() + 2);
             argv.push_back(const_cast<char*>("git"));
@@ -747,7 +748,7 @@ namespace {
                 argv.push_back(s.data());
             argv.push_back(nullptr);
             ::execvp("git", argv.data());
-            ::_exit(127);
+            ::_exit(::aura::scale::kOneTwentySeven);
         }
         if (jail_sv[1] >= 0)
             ::close(jail_sv[1]);
@@ -780,7 +781,7 @@ namespace {
     // the path of the running executable is used, never an environment
     // variable, because git-native loads it without the std/ffi fence.
     std::string bundled_git_ext_path() {
-        std::array<char, 4096> buf{};
+        std::array<char, ::aura::scale::kFourK> buf{};
         const ssize_t length = ::readlink("/proc/self/exe", buf.data(), buf.size() - 1);
         if (length <= 0)
             return {};
@@ -855,7 +856,8 @@ void RegSplitParts::register_git_policy_primitive(Evaluator& ev) {
         if (op == "log") {
             int n = 10;
             if (!args.empty() && is_int(args[0]))
-                n = static_cast<int>(std::clamp<std::int64_t>(as_int(args[0]), 1, 1000));
+                n = static_cast<int>(
+                    std::clamp<std::int64_t>(as_int(args[0]), 1, ::aura::scale::kThousand));
             return text_face("log --oneline", "git-log",
                              {"log", "--oneline", "-n", std::to_string(n)}, true);
         }
@@ -1469,7 +1471,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             // dup2 in the child clears CLOEXEC on this kept fd so curl can
             // read the header after exec. The number is chosen here, before
             // fork, and is not one of the pipe ends.
-            int hdr_keep = 100;
+            int hdr_keep = ::aura::scale::kHundred;
             const auto pipe_taken = [&](int fd) {
                 return fd == in_pipe[0] || fd == in_pipe[1] || fd == out_pipe[0] ||
                        fd == out_pipe[1] || fd == hdr_pipe[0] || fd == hdr_pipe[1];
@@ -1527,19 +1529,19 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 if (want_auth)
                     ::close(hdr_pipe[1]);
                 if (::dup2(in_pipe[0], STDIN_FILENO) < 0 || ::dup2(out_pipe[1], STDOUT_FILENO) < 0)
-                    ::_exit(127);
+                    ::_exit(::aura::scale::kOneTwentySeven);
                 if (in_pipe[0] != STDIN_FILENO)
                     ::close(in_pipe[0]);
                 if (out_pipe[1] != STDOUT_FILENO)
                     ::close(out_pipe[1]);
                 if (want_auth) {
                     if (::dup2(hdr_pipe[0], hdr_keep) < 0)
-                        ::_exit(127);
+                        ::_exit(::aura::scale::kOneTwentySeven);
                     if (hdr_pipe[0] != hdr_keep)
                         ::close(hdr_pipe[0]);
                 }
                 ::execvp(argv_ptrs[0], argv_ptrs.data());
-                ::_exit(127);
+                ::_exit(::aura::scale::kOneTwentySeven);
             }
             ::close(in_pipe[0]);
             ::close(out_pipe[1]);
@@ -1575,7 +1577,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const int code = WEXITSTATUS(cstat);
             if (code == static_cast<int>(CURLE_OPERATION_TIMEDOUT))
                 return HTTP_FAIL("http-post: timeout");
-            if (code == 127)
+            if (code == ::aura::scale::kOneTwentySeven)
                 return HTTP_FAIL("http-post: curl unavailable");
             if (code != 0)
                 return HTTP_FAIL("http-post: curl exit " + std::to_string(code));
@@ -1928,7 +1930,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 sec = 3600;
             if (!minted_fd_tenant_allows(ev, lfd, "tcp-accept-timeout"))
                 return make_void();
-            return accept_with_timeout_ms(lfd, static_cast<int>(sec * 1000), "tcp-accept-timeout");
+            return accept_with_timeout_ms(lfd, static_cast<int>(sec * ::aura::scale::kThousand),
+                                          "tcp-accept-timeout");
         });
 
     // (tcp-accept-timeout-ms listener ms) → client-fd | () | fiber-cancelled (#5716)
@@ -1955,7 +1958,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         if (len == 0)
             return types::make_int(0);
         set_fd_nonblock(fd);
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        const auto deadline = std::chrono::steady_clock::now() +
+                              std::chrono::milliseconds(::aura::scale::kTenThousand);
         for (;;) {
             if (aura_fiber_cancel_peek_current() != 0) {
                 (void)aura_fiber_cancel_take_current();
@@ -2053,7 +2057,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 for (std::size_t i = offset0; i < elems.size(); ++i) {
                     if (!types::is_int(elems[i]))
                         return types::make_int(-1);
-                    raw.push_back(static_cast<char>(types::as_int(elems[i]) & 0xFF));
+                    raw.push_back(
+                        static_cast<char>(types::as_int(elems[i]) & ::aura::scale::kMaskFF));
                 }
             } else {
                 return types::make_int(-1);
@@ -2136,12 +2141,13 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             if (!minted_fd_tenant_allows(ev, fd, "tcp-recv"))
                 return make_void();
             auto maxlen = static_cast<std::size_t>(
-                a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+                a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : ::aura::scale::kFourK);
             if (maxlen == 0)
                 maxlen = 1;
-            if (maxlen > 65536)
-                maxlen = 65536;
-            return recv_with_timeout_ms(fd, maxlen, 10000, /*return_timeout_sym=*/true,
+            if (maxlen > ::aura::scale::kSixtyFourK)
+                maxlen = ::aura::scale::kSixtyFourK;
+            return recv_with_timeout_ms(fd, maxlen, ::aura::scale::kTenThousand,
+                                        /*return_timeout_sym=*/true,
                                         /*as_bytes=*/false, "tcp-recv");
         });
 
@@ -2153,12 +2159,12 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const auto fd = static_cast<int>(types::as_int(a[0]));
             if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-timeout"))
                 return make_void();
-            auto maxlen =
-                static_cast<std::size_t>(types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+            auto maxlen = static_cast<std::size_t>(types::is_int(a[1]) ? types::as_int(a[1])
+                                                                       : ::aura::scale::kFourK);
             if (maxlen == 0)
                 maxlen = 1;
-            if (maxlen > 65536)
-                maxlen = 65536;
+            if (maxlen > ::aura::scale::kSixtyFourK)
+                maxlen = ::aura::scale::kSixtyFourK;
             auto ms = types::as_int(a[2]);
             if (ms < 0)
                 ms = 0;
@@ -2178,39 +2184,41 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-bytes"))
                 return make_void();
             auto maxlen = static_cast<std::size_t>(
-                a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
+                a.size() >= 2 && types::is_int(a[1]) ? types::as_int(a[1]) : ::aura::scale::kFourK);
             if (maxlen == 0)
                 maxlen = 1;
-            if (maxlen > 65536)
-                maxlen = 65536;
-            return recv_with_timeout_ms(fd, maxlen, 10000, /*return_timeout_sym=*/true,
+            if (maxlen > ::aura::scale::kSixtyFourK)
+                maxlen = ::aura::scale::kSixtyFourK;
+            return recv_with_timeout_ms(fd, maxlen, ::aura::scale::kTenThousand,
+                                        /*return_timeout_sym=*/true,
                                         /*as_bytes=*/true, "tcp-recv-bytes");
         });
 
     // (tcp-recv-bytes-timeout socket maxlen ms) → bytes | 'timeout | () | fiber-cancelled
     // (#5716)
-    ev.defer_std_host_prim("tcp-recv-bytes-timeout",
-                           [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
-                               if (a.size() < 3 || !types::is_int(a[0]) || !types::is_int(a[2]))
-                                   return make_void();
-                               const auto fd = static_cast<int>(types::as_int(a[0]));
-                               if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-bytes-timeout"))
-                                   return make_void();
-                               auto maxlen = static_cast<std::size_t>(
-                                   types::is_int(a[1]) ? types::as_int(a[1]) : 4096);
-                               if (maxlen == 0)
-                                   maxlen = 1;
-                               if (maxlen > 65536)
-                                   maxlen = 65536;
-                               auto ms = types::as_int(a[2]);
-                               if (ms < 0)
-                                   ms = 0;
-                               if (ms > 3'600'000)
-                                   ms = 3'600'000;
-                               return recv_with_timeout_ms(
-                                   fd, maxlen, static_cast<int>(ms), /*return_timeout_sym=*/true,
-                                   /*as_bytes=*/true, "tcp-recv-bytes-timeout");
-                           });
+    ev.defer_std_host_prim(
+        "tcp-recv-bytes-timeout",
+        [&ev, recv_with_timeout_ms](std::span<const EvalValue> a) -> EvalValue {
+            if (a.size() < 3 || !types::is_int(a[0]) || !types::is_int(a[2]))
+                return make_void();
+            const auto fd = static_cast<int>(types::as_int(a[0]));
+            if (!minted_fd_tenant_allows(ev, fd, "tcp-recv-bytes-timeout"))
+                return make_void();
+            auto maxlen = static_cast<std::size_t>(types::is_int(a[1]) ? types::as_int(a[1])
+                                                                       : ::aura::scale::kFourK);
+            if (maxlen == 0)
+                maxlen = 1;
+            if (maxlen > ::aura::scale::kSixtyFourK)
+                maxlen = ::aura::scale::kSixtyFourK;
+            auto ms = types::as_int(a[2]);
+            if (ms < 0)
+                ms = 0;
+            if (ms > 3'600'000)
+                ms = 3'600'000;
+            return recv_with_timeout_ms(fd, maxlen, static_cast<int>(ms),
+                                        /*return_timeout_sym=*/true,
+                                        /*as_bytes=*/true, "tcp-recv-bytes-timeout");
+        });
 
     // (tcp-close-graceful socket grace-ms) → void
     ev.defer_std_host_prim(
@@ -2414,17 +2422,17 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     auto wh_trim = [](std::string_view s) {
         std::size_t lo = 0;
         std::size_t hi = s.size();
-        while (lo < hi && static_cast<unsigned char>(s[lo]) <= 32)
+        while (lo < hi && static_cast<unsigned char>(s[lo]) <= ::aura::scale::kBits32)
             ++lo;
-        while (hi > lo && static_cast<unsigned char>(s[hi - 1]) <= 32)
+        while (hi > lo && static_cast<unsigned char>(s[hi - 1]) <= ::aura::scale::kBits32)
             --hi;
         return std::string(s.substr(lo, hi - lo));
     };
     auto wh_token_char = [](unsigned char c) {
         return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-               (c == 33 || c == 35 || c == 36 || c == 37 || c == 38 || c == 39 || c == 42 ||
-                c == 43 || c == 45 || c == 46 || c == 94 || c == 95 || c == 96 || c == 124 ||
-                c == 126);
+               (c == ::aura::scale::kThirtyThree || c == 35 || c == ::aura::scale::kThirtySix ||
+                c == 37 || c == 38 || c == 39 || c == 42 || c == 43 || c == 45 || c == 46 ||
+                c == 94 || c == 95 || c == 96 || c == 124 || c == 126);
     };
     auto wh_header_name_ok = [wh_token_char](std::string_view name) {
         if (name.empty())
@@ -2438,7 +2446,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         for (const unsigned char c : value) {
             if (c == 9)
                 continue;
-            if (c < 32 || c == 127)
+            if (c < ::aura::scale::kBits32 || c == ::aura::scale::kOneTwentySeven)
                 return false;
         }
         return true;
@@ -2505,8 +2513,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 const auto colon = hdr.find(':');
                 if (colon != std::string_view::npos && colon > 0) {
                     std::string raw_name(hdr.substr(0, colon));
-                    if ((static_cast<unsigned char>(raw_name.front()) <= 32) ||
-                        (static_cast<unsigned char>(raw_name.back()) <= 32))
+                    if ((static_cast<unsigned char>(raw_name.front()) <= ::aura::scale::kBits32) ||
+                        (static_cast<unsigned char>(raw_name.back()) <= ::aura::scale::kBits32))
                         raw_name = wh_trim(raw_name);
                     for (char& c : raw_name)
                         c = wh_ascii_lower(c);
@@ -2694,9 +2702,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
     // response writer for std/webhook.
     auto wh_reason_sv = [](std::int64_t status) noexcept -> std::string_view {
         switch (status) {
-            case 100:
+            case ::aura::scale::kHundred:
                 return "Continue";
-            case 200:
+            case ::aura::scale::kTwoHundred:
                 return "OK";
             case 201:
                 return "Created";
@@ -2720,7 +2728,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return "Payload Too Large";
             case 431:
                 return "Request Header Fields Too Large";
-            case 500:
+            case ::aura::scale::kFiveHundred:
                 return "Internal Server Error";
             case 501:
                 return "Not Implemented";
@@ -2816,7 +2824,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return 0;
         set_fd_nonblock(fd);
         std::size_t sent_total = 0;
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10000);
+        const auto deadline = std::chrono::steady_clock::now() +
+                              std::chrono::milliseconds(::aura::scale::kTenThousand);
         while (sent_total < len) {
             if (aura_fiber_cancel_peek_current() != 0) {
                 (void)aura_fiber_cancel_take_current();
@@ -3013,18 +3022,19 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 return def;
             };
 
-            const std::size_t max_header =
-                static_cast<std::size_t>(std::max<std::int64_t>(256, cfg_int("max-header", 16384)));
-            const std::int64_t max_body = std::max<std::int64_t>(0, cfg_int("max-body", 65536));
-            const std::int64_t header_timeout_ms =
-                std::max<std::int64_t>(10, cfg_int("header-timeout-ms", 2000));
+            const std::size_t max_header = static_cast<std::size_t>(std::max<std::int64_t>(
+                ::aura::scale::kTwoHundredFiftySix, cfg_int("max-header", 16384)));
+            const std::int64_t max_body =
+                std::max<std::int64_t>(0, cfg_int("max-body", ::aura::scale::kSixtyFourK));
+            const std::int64_t header_timeout_ms = std::max<std::int64_t>(
+                10, cfg_int("header-timeout-ms", ::aura::scale::kTwoThousand));
             const std::int64_t body_timeout_ms =
-                std::max<std::int64_t>(10, cfg_int("body-timeout-ms", 2000));
-            const std::int64_t keepalive_timeout_ms =
-                std::max<std::int64_t>(1, cfg_int("keepalive-timeout-ms", 5000));
+                std::max<std::int64_t>(10, cfg_int("body-timeout-ms", ::aura::scale::kTwoThousand));
+            const std::int64_t keepalive_timeout_ms = std::max<std::int64_t>(
+                1, cfg_int("keepalive-timeout-ms", ::aura::scale::kFiveThousand));
             const bool server_keepalive = cfg_bool("keep-alive", false);
             const std::int64_t max_requests =
-                std::max<std::int64_t>(1, cfg_int("max-requests", 100));
+                std::max<std::int64_t>(1, cfg_int("max-requests", ::aura::scale::kHundred));
             const bool has_upgrade = cfg_bool("has-upgrade", false);
             const bool has_server_auth = cfg_bool("has-auth", false);
             const auto fallback_cid = types::as_closure_id(a[3]);
@@ -3104,11 +3114,11 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
 
             // Reusable per-connection buffers (zero reallocs across keep-alive requests).
             std::string pending;
-            pending.reserve(4096);
+            pending.reserve(::aura::scale::kFourK);
             std::string wire_buf;
-            wire_buf.reserve(4096);
+            wire_buf.reserve(::aura::scale::kFourK);
             std::string route_key;
-            route_key.reserve(128);
+            route_key.reserve(::aura::scale::kOneTwentyEight);
             set_fd_nonblock(fd);
 
             auto recv_chunk = [&](std::string& dst, std::size_t max_len, std::int64_t timeout_ms,
@@ -3197,7 +3207,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     bool timed_out = false;
                     bool cancelled = false;
                     const bool was_empty = pending.empty();
-                    const ssize_t n = recv_chunk(pending, 4096, left, timed_out, cancelled);
+                    const ssize_t n =
+                        recv_chunk(pending, ::aura::scale::kFourK, left, timed_out, cancelled);
                     if (cancelled)
                         return make_bool(false);
                     if (timed_out) {
@@ -3257,8 +3268,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                     const auto colon = hdr.find(':');
                     if (colon != std::string_view::npos && colon > 0) {
                         std::string raw_name(hdr.substr(0, colon));
-                        if ((static_cast<unsigned char>(raw_name.front()) <= 32) ||
-                            (static_cast<unsigned char>(raw_name.back()) <= 32))
+                        if ((static_cast<unsigned char>(raw_name.front()) <=
+                             ::aura::scale::kBits32) ||
+                            (static_cast<unsigned char>(raw_name.back()) <= ::aura::scale::kBits32))
                             raw_name = wh_trim(raw_name);
                         for (char& c : raw_name)
                             c = wh_ascii_lower(c);
@@ -3327,7 +3339,8 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         }
                         bool timed_out = false;
                         bool cancelled = false;
-                        const ssize_t n = recv_chunk(pending, 65536, left, timed_out, cancelled);
+                        const ssize_t n = recv_chunk(pending, ::aura::scale::kSixtyFourK, left,
+                                                     timed_out, cancelled);
                         if (cancelled)
                             return make_bool(false);
                         if (timed_out) {
@@ -3411,7 +3424,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 if (fast_authorized) {
                     const EvalValue call_args[] = {req_val};
                     const auto res_opt = ev.apply_closure(rit->second.handler, call_args);
-                    std::int64_t resp_status = 200;
+                    std::int64_t resp_status = ::aura::scale::kTwoHundred;
                     std::string resp_body;
                     EvalValue resp_headers = make_void();
                     bool resp_drain = false;
@@ -3423,7 +3436,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                             if (emsg.starts_with("fiber-cancelled"))
                                 return make_bool(false);
                         }
-                        resp_status = 500;
+                        resp_status = ::aura::scale::kFiveHundred;
                         resp_body = "handler failed\n";
                     } else if (types::is_string(*res_opt)) {
                         const auto ridx = types::as_string_idx(*res_opt);
@@ -3465,7 +3478,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                         bool body_inline = false;
                         if (!wh_format_wire(resp_status, resp_headers, resp_body, head_only,
                                             persist, wire_buf, body_inline)) {
-                            resp_status = 500;
+                            resp_status = ::aura::scale::kFiveHundred;
                             resp_body = "invalid response header\n";
                             resp_headers = make_void();
                             (void)wh_format_wire(resp_status, resp_headers, resp_body, head_only,
@@ -3600,7 +3613,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             return make_string(ev.push_string_heap(""));
         int fd = static_cast<int>(as_int(a[0]));
         auto n = as_int(a[1]);
-        if (n < 0 || n > 1 << 20)
+        if (n < 0 || n > 1 << ::aura::scale::kTwenty)
             return make_string(ev.push_string_heap(""));
         // Issue #4561: same owner map as tcp-recv. Do not read a foreign
         // or unminted fd. The sys-write /proc/self/fd path check stays.
@@ -3652,9 +3665,9 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
             const auto mode = ev.effect_sandbox_mode();
             const bool mt = hard_capture_tenant_active() || multi_tenant_env_active();
             if (tenant_host_path_policy_active(mode, mt)) {
-                std::array<char, 64> link{};
+                std::array<char, ::aura::scale::kBits64> link{};
                 std::snprintf(link.data(), link.size(), "/proc/self/fd/%d", fd);
-                std::array<char, 4096> buf{};
+                std::array<char, ::aura::scale::kFourK> buf{};
                 const auto nlink = ::readlink(link.data(), buf.data(), buf.size() - 1);
                 if (nlink > 0 && buf[0] == '/') {
                     buf[static_cast<std::size_t>(nlink)] = '\0';

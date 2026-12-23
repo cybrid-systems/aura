@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #2858: stub for test_concurrent to avoid C++20 module
 // compilation cascade. The real definition lives in
 // src/compiler/evaluator_fiber_mutation.cpp (a C++20 module
@@ -112,7 +113,7 @@ extern "C" __attribute__((weak)) void* aura_typed_audit_current_commit_type_chec
 // (kAuraTypedAuditSolveStatusUnknown; callers keep their snapshot).
 extern "C" __attribute__((weak)) std::uint8_t
 aura_typed_audit_recover_live_solve_status() noexcept {
-    return 0xFF;
+    return ::aura::scale::kMaskFF;
 }
 extern "C" __attribute__((weak)) void
 aura_typed_audit_test_seed_commit_solve_status(int /*status*/) noexcept {}

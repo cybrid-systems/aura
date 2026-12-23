@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // layout_stamp.hh — Issue #2170
 // Unified LayoutStamp / generation truth-source API.
 //
@@ -158,17 +159,18 @@ struct LayoutStamp {
 // insert (the class that forced a revert once) corrupts neighboring
 // fields. Compile-time only, zero runtime. Last field is
 // ir_soa_generation (#2432 8th field).
-static_assert(offsetof(LayoutStamp, flat_gen) == 16,
+static_assert(offsetof(LayoutStamp, flat_gen) == ::aura::scale::kBits16,
               "Issue #3314: LayoutStamp.flat_gen must stay at offset 16 "
               "(uint16 + pad before mutation_epoch, #2906/#3292)");
-static_assert(offsetof(LayoutStamp, shape_version) == 48,
+static_assert(offsetof(LayoutStamp, shape_version) == ::aura::scale::kFortyEight,
               "Issue #3314: LayoutStamp.shape_version must stay at offset 48 "
               "(#2255 7th field, #2906/#3292)");
-static_assert(offsetof(LayoutStamp, ir_soa_generation) == 56,
+static_assert(offsetof(LayoutStamp, ir_soa_generation) == ::aura::scale::kFiftySix,
               "Issue #3314: LayoutStamp.ir_soa_generation must stay at offset 56 "
               "(last field, append-only at struct END, #2432/#2906/#3292)");
-static_assert(sizeof(LayoutStamp) == 64, "Issue #3314: LayoutStamp size must stay 64 "
-                                         "(append-only at struct END, #2906/#3292)");
+static_assert(sizeof(LayoutStamp) == ::aura::scale::kBits64,
+              "Issue #3314: LayoutStamp size must stay 64 "
+              "(append-only at struct END, #2906/#3292)");
 
 // Schema marker — surface for the (query:stable-ref-stats-hash)
 // extension's layout-stamp-schema key. Bumped when the LayoutStamp

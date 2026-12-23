@@ -3,6 +3,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include "runtime_shared.h"
@@ -121,7 +122,7 @@ EvalValue JsonParser::parse_string() {
             terminated = true;
             break;
         }
-        if (c < 0x20)
+        if (c < ::aura::scale::kMask20)
             return parse_error("unescaped control character in string");
         if (c == '\\') {
             if (pos + 1 >= json_str.size())
@@ -175,15 +176,18 @@ EvalValue JsonParser::parse_string() {
                     if (!ok)
                         return parse_error("invalid \\u escape");
                     pos += 4; // last hex; loop pos++ advances past it
-                    if (code < 0x80) {
+                    if (code < ::aura::scale::kHighBit80) {
                         result += static_cast<char>(code);
                     } else if (code < 0x800) {
                         result += static_cast<char>(0xC0 | (code >> 6));
-                        result += static_cast<char>(0x80 | (code & 0x3F));
+                        result += static_cast<char>(::aura::scale::kHighBit80 |
+                                                    (code & ::aura::scale::kMask3F));
                     } else {
                         result += static_cast<char>(0xE0 | (code >> 12));
-                        result += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
-                        result += static_cast<char>(0x80 | (code & 0x3F));
+                        result += static_cast<char>(::aura::scale::kHighBit80 |
+                                                    ((code >> 6) & ::aura::scale::kMask3F));
+                        result += static_cast<char>(::aura::scale::kHighBit80 |
+                                                    (code & ::aura::scale::kMask3F));
                     }
                     break;
                 }
@@ -419,7 +423,7 @@ EvalValue JsonParser::parse_object() {
         auto new_keys = new_ht->keys();
         auto new_vals = new_ht->values();
         for (std::uint64_t i = 0; i < old_cap; ++i) {
-            if (old_meta[i] == 0xFF)
+            if (old_meta[i] == ::aura::scale::kMaskFF)
                 continue;
             // Issue #4612: a deleted slot (tombstone) must not be
             // resurrected by the rehash.
@@ -431,7 +435,7 @@ EvalValue JsonParser::parse_object() {
             bool placed = false;
             for (std::uint64_t at = 0; at < new_cap; ++at) {
                 auto idx = ((kh >> 1) + at) & (new_cap - 1);
-                if (new_meta[idx] == 0xFF) {
+                if (new_meta[idx] == ::aura::scale::kMaskFF) {
                     new_meta[idx] = fp;
                     new_keys[idx] = old_keys[i];
                     new_vals[idx] = old_vals[i];
@@ -765,7 +769,7 @@ void RegSplitParts::register_json_evo_primitives(
             return types::make_string(string_heap.mint(id));
         },
         aura::compiler::impure_general(
-            255,
+            ::aura::scale::kMaskFF,
             "(evo:record! candidate decision reason evidence [new-src dur-ms parent extras]) -> "
             "id|#f",
             "Append a worldline record to the evolution trace (in-process ring by default, "
@@ -885,7 +889,7 @@ void RegSplitParts::register_json_codec_primitives(
                                 r += "\\t";
                                 break;
                             default:
-                                if (c < 0x20) {
+                                if (c < ::aura::scale::kMask20) {
                                     constexpr char hex[] = "0123456789abcdef";
                                     r += "\\u00";
                                     r.push_back(hex[c >> 4]);

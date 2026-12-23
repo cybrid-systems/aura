@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // tenant_host_path.hh — Issue #3802: host FS path-prefix isolation under
 // Restricted+MT / Strict for EXEMPT_2ARG write-file / sys-* (and siblings).
 //
@@ -350,7 +351,8 @@ struct TenantOpenHow {
     std::uint64_t mode = 0;
     std::uint64_t resolve = 0;
 };
-static_assert(sizeof(TenantOpenHow) == 24, "openat2 how must match the kernel ABI");
+static_assert(sizeof(TenantOpenHow) == ::aura::scale::kTwentyFour,
+              "openat2 how must match the kernel ABI");
 
 // ELOOP: symlink (RESOLVE_NO_SYMLINKS / O_NOFOLLOW). EXDEV: ".." or an
 // absolute component left the root (RESOLVE_BENEATH). EPERM: a component
@@ -414,7 +416,7 @@ static_assert(sizeof(TenantOpenHow) == 24, "openat2 how must match the kernel AB
         const auto end = slash == std::string_view::npos ? rel.size() : slash;
         const bool last = slash == std::string_view::npos;
         const auto name = rel.substr(i, end - i);
-        if (name.size() > 255) {
+        if (name.size() > ::aura::scale::kMaskFF) {
             ::close(dirfd);
             errno = ENAMETOOLONG;
             return -1;
@@ -555,9 +557,9 @@ static_assert(sizeof(TenantOpenHow) == 24, "openat2 how must match the kernel AB
         const auto slash = rel.find('/', i);
         const auto end = slash == std::string_view::npos ? rel.size() : slash;
         const auto name = rel.substr(i, end - i);
-        if (name.empty() || name == "." || name == ".." || name.size() > 255) {
+        if (name.empty() || name == "." || name == ".." || name.size() > ::aura::scale::kMaskFF) {
             ::close(dirfd);
-            errno = name.size() > 255 ? ENAMETOOLONG : EPERM;
+            errno = name.size() > ::aura::scale::kMaskFF ? ENAMETOOLONG : EPERM;
             return -1;
         }
         char leaf[256];

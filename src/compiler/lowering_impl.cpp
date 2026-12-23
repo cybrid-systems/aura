@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include <bit>
 #include <cstdlib>
 
@@ -256,12 +257,12 @@ static void emit_int_const(LoweringState& state, std::uint32_t slot, std::int64_
     if (!types::fits_fixnum(v)) {
         const auto bits = std::bit_cast<std::uint64_t>(static_cast<double>(v));
         state.emit(IROpcode::ConstF64, slot, static_cast<std::uint32_t>(bits & 0xFFFFFFFFu),
-                   static_cast<std::uint32_t>(bits >> 32));
+                   static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32));
         return;
     }
     const auto bits = static_cast<std::uint64_t>(v);
     state.emit(IROpcode::ConstI64, slot, static_cast<std::uint32_t>(bits),
-               static_cast<std::uint32_t>(bits >> 32));
+               static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32));
 }
 
 // Issue #4552: a non-tail body form that produced an error value leaves
@@ -391,8 +392,8 @@ static std::uint32_t lower_flat_coercion(
         return inner;
     }
     auto slot = state.alloc_local();
-    std::uint32_t blame_loc =
-        (static_cast<std::uint32_t>(v.line) << 16) | (static_cast<std::uint32_t>(v.col) & 0xFFFFu);
+    std::uint32_t blame_loc = (static_cast<std::uint32_t>(v.line) << ::aura::scale::kBits16) |
+                              (static_cast<std::uint32_t>(v.col) & 0xFFFFu);
     // Inserted CoercionNodes are typed boundaries and CHECK; an explicit
     // `(cast e T)` keeps conversion semantics (`(cast "12" Int)` → 12,
     // `(cast "x" Int)` → TypeError).
@@ -2154,7 +2155,7 @@ static std::uint32_t lower_call_with_arena(
                              aura::core::TransparentStringHash, std::equal_to<>>* cache,
     std::vector<std::string>* cache_hits) {
     auto result_slot = state.alloc_local();
-    std::uint32_t arena_size = 65536; // default 64KB
+    std::uint32_t arena_size = ::aura::scale::kSixtyFourK; // default 64KB
     std::uint32_t body_start = 1;
 
     // Optional size: (with-arena 1024 body...) or (with-arena (1024) body...).
@@ -2210,7 +2211,7 @@ static std::uint32_t lower_call_with_request_arena(
     }
     auto thunk_slot = lower_flat_expr(state, flat, pool, v.child(1), cache, cache_hits);
     auto saved_slot = state.alloc_local();
-    state.emit(IROpcode::ArenaPush, saved_slot, 65536, 1, 0);
+    state.emit(IROpcode::ArenaPush, saved_slot, ::aura::scale::kSixtyFourK, 1, 0);
     state.emit(IROpcode::Call, thunk_slot, 0, 0, result_slot);
     state.emit(IROpcode::ArenaPop, result_slot, 0, 1, 0);
     return result_slot;
@@ -2364,7 +2365,7 @@ static std::uint32_t lower_flat_literal(
             auto slot = state.alloc_local();
             std::uint64_t bits = std::bit_cast<std::uint64_t>(v.float_value);
             state.emit(IROpcode::ConstF64, slot, static_cast<std::uint32_t>(bits & 0xFFFFFFFF),
-                       static_cast<std::uint32_t>(bits >> 32));
+                       static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32));
             return slot;
         }
         case NodeTag::LiteralInt: {
@@ -3339,8 +3340,9 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             for (std::size_t i = 1; i < v.children.size(); ++i) {
                 auto arg_str = unparse_node(flat, pool, v.child(i), indent + 1);
                 // If arg is multiline or makes total line too long, use newline
-                bool long_arg =
-                    arg_str.size() > 40 || (s.size() + arg_str.size() + 2 > 80 && s.size() > 20);
+                bool long_arg = arg_str.size() > ::aura::scale::kForty ||
+                                (s.size() + arg_str.size() + 2 > ::aura::scale::kEighty &&
+                                 s.size() > ::aura::scale::kTwenty);
                 if (long_arg) {
                     s += "\n" + indent_str(indent + 1) + arg_str;
                 } else {
@@ -3356,7 +3358,7 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             s += unparse_node(flat, pool, v.child(0), indent + 1);
             auto then_str = unparse_node(flat, pool, v.child(1), indent + 1);
             auto else_str = unparse_node(flat, pool, v.child(2), indent + 1);
-            if (then_str.size() + else_str.size() > 40) {
+            if (then_str.size() + else_str.size() > ::aura::scale::kForty) {
                 s += "\n" + indent_str(indent + 1) + then_str;
                 s += "\n" + indent_str(indent + 1) + else_str;
             } else {
@@ -3406,7 +3408,7 @@ std::string unparse_node(const FlatAST& flat, const StringPool& pool, NodeId id,
             std::string s = "(define ";
             s += pool.resolve(v.sym_id);
             auto val_str = unparse_node(flat, pool, v.child(0), indent + 1);
-            if (val_str.size() > 30) {
+            if (val_str.size() > ::aura::scale::kThirty) {
                 s += "\n" + indent_str(indent + 1) + val_str;
             } else {
                 s += " " + val_str;

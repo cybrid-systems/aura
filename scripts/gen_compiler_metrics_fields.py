@@ -71,18 +71,27 @@ def struct_scalar_fields(header: str) -> list[str]:
     body = header[start : i - 1]
     names: list[str] = []
     depth = 0
+    buf: list[str] = []
     for line in body.splitlines():
+        stripped = line.strip()
+        if depth == 0:
+            buf = [stripped]
+        else:
+            buf.append(stripped)
         depth += line.count("{") - line.count("}")
         if depth != 0:
             continue
-        if re.search(r"std::atomic<[^>]+>\s+\w+\s*\[", line):
+        text = " ".join(x for x in buf if x)
+        buf = []
+        if not (text.startswith("std::atomic<") or text.startswith("aura::core::ShardedCounter")):
             continue
-        mm = re.search(r"std::atomic<\s*std::uint(?:64|32|16|8)_t\s*>\s+(\w+)", line)
+        if re.search(r"std::atomic<[^>]+>\s+\w+\s*\[", text):
+            continue
+        mm = re.search(r"std::atomic<\s*std::uint(?:64|32|16|8)_t\s*>\s+(\w+)", text)
         if mm:
             names.append(mm.group(1))
             continue
-        # Issue #4717: ShardedCounter is a scalar atomic-equivalent counter.
-        sm = re.search(r"aura::core::ShardedCounter\s+(\w+)", line)
+        sm = re.search(r"aura::core::ShardedCounter\s+(\w+)", text)
         if sm:
             names.append(sm.group(1))
     return [n for n in names if n not in EXCLUDED]

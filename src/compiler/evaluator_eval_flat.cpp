@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/ext_host_frame.hh"     // Issue #6164: fiber-local ext host frame
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "compiler/lock_order_audit.h"    // Issue #6046: no preempt under mutation locks
@@ -904,7 +905,8 @@ static bool production_ffi_apply_densify_hard_refuse(ast::ASTArena* arena, const
 // post-rebind path. Does not bump the func-table epoch.
 static std::optional<EvalValue> try_aot_host_slot(void* ev, const char* name,
                                                   std::span<const EvalValue> args) {
-    if (name == nullptr || name[0] == '\0' || args.size() > 64 || !aura_host_any_arity_noted())
+    if (name == nullptr || name[0] == '\0' || args.size() > ::aura::scale::kBits64 ||
+        !aura_host_any_arity_noted())
         return std::nullopt;
     if (aura_jit_is_deopt_pending(name) != 0)
         return std::nullopt;
@@ -1100,7 +1102,7 @@ namespace {
         auto& t = tls_apply_meter;
         bind_apply_meter(ev, t);
         ++t.hits;
-        if (t.hits + t.soa >= 256)
+        if (t.hits + t.soa >= ::aura::scale::kTwoHundredFiftySix)
             flush_apply_meter(&ev);
     }
 
@@ -1108,7 +1110,7 @@ namespace {
         auto& t = tls_apply_meter;
         bind_apply_meter(ev, t);
         ++t.soa;
-        if (t.hits + t.soa >= 256)
+        if (t.hits + t.soa >= ::aura::scale::kTwoHundredFiftySix)
             flush_apply_meter(&ev);
     }
 } // namespace
@@ -1171,7 +1173,7 @@ static void store_apply_closure_tls(Evaluator& ev, ClosureId cid, const Closure&
 // clang-tidy module scan (the gate keys are per source file).
 void Evaluator::sample_name_res_cap_once() const noexcept {
     const std::uint64_t limit = aura::heap_budget::limit_bytes();
-    std::size_t cap = static_cast<std::size_t>(limit / 16);
+    std::size_t cap = static_cast<std::size_t>(limit / ::aura::scale::kBits16);
     if (cap < kNameResMinBytes)
         cap = kNameResMinBytes;
     if (cap > kNameResMaxBytesCeiling)
@@ -1808,7 +1810,7 @@ namespace {
         auto& t = tls_tw_meter;
         ++t.calls;
         ++t.tw;
-        if (t.calls >= 128)
+        if (t.calls >= ::aura::scale::kOneTwentyEight)
             flush_tw_meter(owner);
     }
 
@@ -1922,7 +1924,7 @@ namespace {
         ++c.lookups;
         if (hit)
             ++c.hits;
-        if (c.lookups < 256)
+        if (c.lookups < ::aura::scale::kTwoHundredFiftySix)
             return;
         if (c.hits != 0)
             ev.note_tw_meta_hit_n(c.hits);
@@ -2447,7 +2449,7 @@ namespace {
                     // attempt bounded, but cool down only 1 ms so the next
                     // slice can retry instead of starving incremental GC for
                     // 10 ms and spiking fiber RSS.
-                    g_tw_stw_cooldown_until_us.store(tw_steady_us() + 1000,
+                    g_tw_stw_cooldown_until_us.store(tw_steady_us() + ::aura::scale::kThousand,
                                                      std::memory_order_relaxed);
                     ready = false;
                     h.timed_out = true;
@@ -2463,7 +2465,8 @@ namespace {
         // completion as a timeout so a slice does not charge the scheduling
         // stall as its bounded STW window (and keeps the 1 ms cooldown).
         if (ready && std::chrono::steady_clock::now() - t0 > budget) {
-            g_tw_stw_cooldown_until_us.store(tw_steady_us() + 1000, std::memory_order_relaxed);
+            g_tw_stw_cooldown_until_us.store(tw_steady_us() + ::aura::scale::kThousand,
+                                             std::memory_order_relaxed);
             ready = false;
             h.timed_out = true;
         }
@@ -2834,8 +2837,9 @@ namespace {
             char* end = nullptr;
             const unsigned long long parsed = std::strtoull(raw_slice, &end, 10);
             if (end != raw_slice && parsed > 0) {
-                cfg.target_pause_us =
-                    std::clamp<std::uint64_t>(static_cast<std::uint64_t>(parsed), 200, 10000);
+                cfg.target_pause_us = std::clamp<std::uint64_t>(static_cast<std::uint64_t>(parsed),
+                                                                ::aura::scale::kTwoHundred,
+                                                                ::aura::scale::kTenThousand);
                 explicit_slice = true;
             }
         }
@@ -2864,12 +2868,13 @@ namespace {
                 const unsigned long long num = std::strtoull(buf, &end, 10);
                 if (end != buf && num > 0) {
                     if (key == "cpu" || key == "cpu_pct") {
-                        cfg.target_cpu_pct =
-                            static_cast<std::uint32_t>(std::clamp<unsigned long long>(num, 1, 50));
+                        cfg.target_cpu_pct = static_cast<std::uint32_t>(
+                            std::clamp<unsigned long long>(num, 1, ::aura::scale::kFifty));
                     } else if ((key == "pause" || key == "pause_us" || key == "slice_us") &&
                                !explicit_slice) {
-                        cfg.target_pause_us =
-                            std::clamp<std::uint64_t>(static_cast<std::uint64_t>(num), 200, 10000);
+                        cfg.target_pause_us = std::clamp<std::uint64_t>(
+                            static_cast<std::uint64_t>(num), ::aura::scale::kTwoHundred,
+                            ::aura::scale::kTenThousand);
                     }
                 }
             }
@@ -3036,7 +3041,7 @@ int Evaluator::waitpid_reclaiming(int child_pid, int& exit_status) {
 void Evaluator::read_fd_reclaiming(int source_fd, std::string& captured) {
     if (source_fd < 0)
         return;
-    std::array<char, 4096> buffer{};
+    std::array<char, ::aura::scale::kFourK> buffer{};
     for (;;) {
         int polled = 0;
         pollfd ready{};
@@ -3079,7 +3084,7 @@ void Evaluator::arm_tw_pacer_cooldown_for_test(std::uint32_t trigger,
     file_heap_bytes_since_reclaim_.store(0, std::memory_order_relaxed);
     tw_closure_allocs_.store(0, std::memory_order_relaxed);
     // Above kPacerMinCycleUsForCooldown so the pacer cooldown applies.
-    tw_last_mark_us_.store(1000, std::memory_order_relaxed);
+    tw_last_mark_us_.store(::aura::scale::kThousand, std::memory_order_relaxed);
     tw_last_live_.store(0, std::memory_order_relaxed);
     tw_cooldown_alloc_cap_.store(0, std::memory_order_relaxed);
     tw_cooldown_bytes_cap_.store(0, std::memory_order_relaxed);
@@ -3169,11 +3174,12 @@ void Evaluator::maybe_reclaim_tw_unreachable() {
         // Issue #5923 safety valve: if the incremental heap still climbs
         // past 4 GiB resident, stop slicing and run full STW cycles until
         // it is back under control. Full cycles trim the dead tail.
-        if (aura::heap_budget::aura_rss_now() > (4ull << 30) && reclaim_tw_unreachable_now()) {
+        if (aura::heap_budget::aura_rss_now() > (4ull << ::aura::scale::kThirty) &&
+            reclaim_tw_unreachable_now()) {
             return;
         }
         const std::size_t live_pairs = tw_last_live_.load(std::memory_order_relaxed);
-        if (pairs_.size() > std::max<std::size_t>(1uz << 20, live_pairs * 8) &&
+        if (pairs_.size() > std::max<std::size_t>(1uz << ::aura::scale::kTwenty, live_pairs * 8) &&
             reclaim_tw_unreachable_now()) {
             return;
         }
@@ -3640,7 +3646,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             if (stw.snapshot.size() > kIncRootScanChunk) {
                 g_inc_root_scan_segs = std::move(stw.snapshot);
                 const std::size_t end = std::min(g_inc_root_scan_segs.size(), kIncRootScanChunk);
-                envs.reserve(end * 2 + 16);
+                envs.reserve(end * 2 + ::aura::scale::kBits16);
                 for (std::size_t idx = 0; idx < end; ++idx) {
                     TwRootSet* set = g_inc_root_scan_segs[idx].get();
                     if (set == self_cur || set == self_def ||
@@ -3657,7 +3663,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
                 if (!more_root_chunks)
                     g_inc_root_scan_segs.clear();
             } else {
-                envs.reserve(stw.snapshot.size() * 2 + 16);
+                envs.reserve(stw.snapshot.size() * 2 + ::aura::scale::kBits16);
                 for (const auto& sp : stw.snapshot) {
                     TwRootSet* set = sp.get();
                     if (set == self_cur || set == self_def ||
@@ -3684,7 +3690,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             // Phase::RootScan continuation — scan the next chunk of parked fibers.
             const std::size_t end =
                 std::min(g_inc_root_scan_segs.size(), g_inc_root_scan_cursor + kIncRootScanChunk);
-            envs.reserve((end - g_inc_root_scan_cursor) * 2 + 16);
+            envs.reserve((end - g_inc_root_scan_cursor) * 2 + ::aura::scale::kBits16);
             for (std::size_t idx = g_inc_root_scan_cursor; idx < end; ++idx) {
                 TwRootSet* set = g_inc_root_scan_segs[idx].get();
                 if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
@@ -3706,7 +3712,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
             // plus any walking/parked plain segments, #5739/#5754/#6089).
             if (stw.timed_out)
                 remark_roots_complete = false;
-            envs.reserve(stw.snapshot.size() * 2 + 16);
+            envs.reserve(stw.snapshot.size() * 2 + ::aura::scale::kBits16);
             if (self_cur) {
                 collect_tw_root_segment(self_cur->frames, self_cur->results, self_cur->vecs,
                                         self_cur->spans, envs, held);
@@ -3775,7 +3781,7 @@ bool Evaluator::reclaim_tw_step_incremental(int sched_mode, std::uint64_t budget
         if (self_def && self_def != self_cur)
             collect_tw_root_segment(self_def->frames, self_def->results, self_def->vecs,
                                     self_def->spans, envs, held);
-        envs.reserve(stw.snapshot.size() * 2 + 16);
+        envs.reserve(stw.snapshot.size() * 2 + ::aura::scale::kBits16);
         for (const auto& sp : stw.snapshot) {
             TwRootSet* set = sp.get();
             if (set == self_cur || set == self_def || !tw_segment_markable_at(set, stw.epoch))
@@ -4828,7 +4834,7 @@ std::optional<EvalValue> Evaluator::apply_closure(ClosureId cid, std::span<const
                 }
                 if (args.size() != static_cast<std::size_t>(ff.ext_nargs))
                     return make_arith_type_error("ext call: arity mismatch");
-                if (args.size() > 32)
+                if (args.size() > ::aura::scale::kBits32)
                     return make_arith_type_error("ext call: arity is too large");
                 std::int64_t words[32] = {};
                 for (std::size_t index = 0; index < args.size(); ++index)
@@ -5460,7 +5466,7 @@ static void set_closure_tags(std::uint64_t instance, std::uint64_t cid,
     }
     if (tags.empty())
         return;
-    if (tls.tags.size() > 4096)
+    if (tls.tags.size() > ::aura::scale::kFourK)
         tls.tags.clear();
     tls.tags[cid] = std::move(tags);
 }
@@ -5497,7 +5503,7 @@ static aura::ast::NodeId linear_borrow_scope(const aura::ast::FlatAST& flat,
                                              aura::ast::NodeId node) {
     using aura::ast::NodeTag;
     auto cur = node;
-    for (int depth = 0; depth < 4096; ++depth) {
+    for (int depth = 0; depth < ::aura::scale::kFourK; ++depth) {
         auto parent = flat.parent_of(cur);
         if (parent == aura::ast::NULL_NODE || parent >= flat.size())
             return aura::ast::NULL_NODE;
@@ -5514,7 +5520,7 @@ static bool linear_scope_encloses(const aura::ast::FlatAST& flat, aura::ast::Nod
     if (scope == aura::ast::NULL_NODE)
         return true;
     auto cur = node;
-    for (int depth = 0; depth < 4096; ++depth) {
+    for (int depth = 0; depth < ::aura::scale::kFourK; ++depth) {
         if (cur == scope)
             return true;
         auto parent = flat.parent_of(cur);
@@ -5672,7 +5678,7 @@ std::optional<EvalValue> Evaluator::apply_closure_eval_body(ClosureId cid,
                             ~RetryPop() { --depth; }
                         } retry_pop{t_apply_ws_retry};
                         ++t_apply_ws_retry;
-                        for (int spin = 0; spin < 500; ++spin) {
+                        for (int spin = 0; spin < ::aura::scale::kFiveHundred; ++spin) {
                             yield_for_rebind_publish(spin);
                             auto bound = top_env().lookup(cl_copy.name);
                             if (!bound)
@@ -6401,7 +6407,7 @@ EvalValue Evaluator::ast_to_data(const aura::ast::FlatAST& flat, const aura::ast
 ast::NodeId Evaluator::data_to_flat(const types::EvalValue& data, aura::ast::FlatAST& flat,
                                     aura::ast::StringPool& pool, int depth) {
     using namespace types;
-    if (depth > 256)
+    if (depth > ::aura::scale::kTwoHundredFiftySix)
         return ast::NULL_NODE;
     if (is_int(data)) {
         return flat.add_literal(as_int(data));
@@ -7748,7 +7754,7 @@ EvalResult Evaluator::eval_flat_apply_mutate_replace_pattern(std::span<const typ
     // Issue #2802: local arena isolates pattern flat/pool from shared
     // temp_arena_ (and from sibling sub-ops in the same atomic-batch).
     // 256 KiB is ample for a pattern AST; heap-backed, not stack.
-    aura::ast::ASTArena pat_arena(/*initial_size=*/256uz * 1024);
+    aura::ast::ASTArena pat_arena(/*initial_size=*/256uz * ::aura::scale::kOneK);
     auto alloc = pat_arena.allocator();
     aura::ast::StringPool* pat_pool = nullptr;
     aura::ast::FlatAST* pat_flat = nullptr;
@@ -8036,7 +8042,9 @@ EvalResult Evaluator::apply_replace_pattern_matches(
     // owning define of every dirty parent the same way.
     for (auto pid : dirty_parents) {
         auto cur = pid;
-        for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE && cur < flat.size(); ++hop) {
+        for (int hop = 0;
+             hop < ::aura::scale::kBits64 && cur != aura::ast::NULL_NODE && cur < flat.size();
+             ++hop) {
             if (flat.is_free_slot(cur))
                 break;
             if (flat.tag(cur) == aura::ast::NodeTag::Define) {
@@ -9298,7 +9306,8 @@ namespace {
                                                         aura::ast::SymId sym) noexcept {
         const std::uint64_t h = (fuid * 0x9E3779B97F4A7C15ULL) ^
                                 (static_cast<std::uint64_t>(sym) * 0x94D049BB133111EBULL);
-        return static_cast<std::size_t>((h ^ (h >> 32)) & (kTopCellCacheSize6073 - 1));
+        return static_cast<std::size_t>((h ^ (h >> ::aura::scale::kBits32)) &
+                                        (kTopCellCacheSize6073 - 1));
     }
     thread_local std::array<TopCellSite5066, kTopCellCacheSize6073> tls_top_cell_var{};
 
@@ -9319,10 +9328,10 @@ namespace {
         bool is_direct = false;
         types::EvalValue direct_val{};
         std::uint8_t nchild = 0;
-        std::uint8_t meta_slot = 0xFF;
+        std::uint8_t meta_slot = ::aura::scale::kMaskFF;
         std::array<aura::ast::NodeId, 8> child{};
     };
-    thread_local std::array<CallClosureSite5838, 64> tls_call_closure{};
+    thread_local std::array<CallClosureSite5838, ::aura::scale::kBits64> tls_call_closure{};
 
     inline void tls_call_closure_clear() noexcept {
         for (auto& s : tls_call_closure)
@@ -9360,7 +9369,7 @@ namespace {
     struct HotArgDepthGuard5838 {
         bool ok = false;
         HotArgDepthGuard5838() noexcept {
-            if (tls_hot_arg_depth < 64) {
+            if (tls_hot_arg_depth < ::aura::scale::kBits64) {
                 ++tls_hot_arg_depth;
                 ok = true;
             }
@@ -9419,7 +9428,8 @@ namespace {
                                                          aura::ast::NodeId node) noexcept {
         const std::uint64_t h = (fuid * 0x9E3779B97F4A7C15ULL) ^
                                 (static_cast<std::uint64_t>(node) * 0xBF58476D1CE4E5B9ULL);
-        return static_cast<std::size_t>((h ^ (h >> 32)) & (kPrimCallCacheSize6073 - 1));
+        return static_cast<std::size_t>((h ^ (h >> ::aura::scale::kBits32)) &
+                                        (kPrimCallCacheSize6073 - 1));
     }
     thread_local std::array<PrimCallSite5066, kPrimCallCacheSize6073> tls_prim_call{};
 
@@ -9804,14 +9814,14 @@ namespace {
         bind_tw_meter(m, owner);
         auto& t = tls_tw_meter;
         while (n > 0) {
-            if (t.calls >= 128)
+            if (t.calls >= ::aura::scale::kOneTwentyEight)
                 flush_tw_meter(owner);
-            const std::uint32_t room = 128 - t.calls;
+            const std::uint32_t room = ::aura::scale::kOneTwentyEight - t.calls;
             const auto take = static_cast<std::uint32_t>(std::min<std::uint64_t>(n, room));
             t.calls += take;
             t.tw += take;
             n -= take;
-            if (t.calls >= 128)
+            if (t.calls >= ::aura::scale::kOneTwentyEight)
                 flush_tw_meter(owner);
         }
     }
@@ -10469,7 +10479,7 @@ namespace {
                     break;
                 }
             }
-            if (slot < 0 && tls_fast_i_n < 16)
+            if (slot < 0 && tls_fast_i_n < ::aura::scale::kBits16)
                 slot = tls_fast_i_n++;
         }
         if (slot < 0)
@@ -11019,7 +11029,7 @@ namespace {
         };
         if (flat.tag(kids[0]) != aura::ast::NodeTag::Call)
             return reject();
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < ::aura::scale::kBits16; ++i)
             tls_fast_keep[i] = 0;
         ensure_fast_sites(flat, pool, env, top_gen, kids[0], 0);
         FastISite* test = find_fast_site(flat, kids[0]);
@@ -11564,7 +11574,7 @@ void Evaluator::remember_prim_call(aura::ast::NodeId call_id, aura::ast::NodeId 
                     break;
                 }
             }
-            if (slot_i < 0 && tls_fast_i_n < 16)
+            if (slot_i < 0 && tls_fast_i_n < ::aura::scale::kBits16)
                 slot_i = tls_fast_i_n++;
             if (slot_i >= 0) {
                 FastISite& site = tls_fast_i[slot_i];
@@ -13137,7 +13147,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
     const auto cells_n = cells_.size();
     const auto flat_gen = f->generation();
     SetCellSite5066* set_site = nullptr;
-    for (std::size_t i = 0; i < 16; ++i) {
+    for (std::size_t i = 0; i < ::aura::scale::kBits16; ++i) {
         SetCellSite5066& s = tls_set_cell[i];
         if (s.flat == f && s.flat_uid == f->name_res_uid() && s.sym == v.sym_id &&
             s.top_gen == top_gen && s.bind_n == top_bind_n && s.cells_n == cells_n &&
@@ -13315,7 +13325,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_set(EvalFlatCursor& cur, const aura:
             return SoaWriteStatus::NotFound;
         };
         EnvId cur = eval_env.parent_id();
-        for (std::size_t hops = 0; cur != NULL_ENV_ID && hops < 64; ++hops) {
+        for (std::size_t hops = 0; cur != NULL_ENV_ID && hops < ::aura::scale::kBits64; ++hops) {
             // Issue #4529: the chain can be stale post-truncate
             // (restore_panic_checkpoint shrank env_frames_ while
             // this env was parked) — the unchecked env_frame_mut
@@ -14605,7 +14615,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_variable(EvalFlatCursor& cur,
         auto h = (uid * 0x9e3779b97f4a7c15ULL) ^
                  (static_cast<std::uint64_t>(node) * 0x94d049bb133111ebULL) ^
                  (static_cast<std::uint64_t>(sym) * 0xbf58476d1ce4e5b9ULL);
-        h ^= h >> 32;
+        h ^= h >> ::aura::scale::kBits32;
         return tls_var_res[h & 127u];
     };
     const bool host_thread = aura::serve::g_current_fiber == nullptr;
@@ -15703,7 +15713,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
                         } retry_pop{t_ws_inline_retry};
                         ++t_ws_inline_retry;
                         const auto stale_cid = cid;
-                        for (int spin = 0; spin < 500; ++spin) {
+                        for (int spin = 0; spin < ::aura::scale::kFiveHundred; ++spin) {
                             yield_for_rebind_publish(spin);
                             auto fresh_fn = eval_flat(*f, *p, v.child(0), eval_env);
                             if (!fresh_fn || !is_closure(*fresh_fn))
@@ -17674,10 +17684,10 @@ Evaluator::eval_flat_on_macro_hygienic(EvalFlatCursor& cur, const aura::ast::Nod
         // expansion (bounded; cleared when full).
         if (memo_ok && expanded != aura::ast::NULL_NODE && f->is_macro_introduced(expanded)) {
             std::scoped_lock memo_lk(hyg_call_memo_mtx);
-            if (hyg_call_memo.size() >= 64 && !hyg_call_memo.contains(f))
+            if (hyg_call_memo.size() >= ::aura::scale::kBits64 && !hyg_call_memo.contains(f))
                 hyg_call_memo.clear();
             auto& sites = hyg_call_memo[f];
-            if (sites.size() >= 4096)
+            if (sites.size() >= ::aura::scale::kFourK)
                 sites.clear();
             sites.insert_or_assign(
                 current_id,
@@ -18397,9 +18407,9 @@ namespace {
                 return n == "with-arena";
             case 15:
                 return n == "with-capability";
-            case 16:
+            case ::aura::scale::kBits16:
                 return n == "evolution-region" || n == "check-capability";
-            case 18:
+            case ::aura::scale::kEighteen:
                 return n == "performance-region";
             default:
                 return false;
@@ -18805,7 +18815,7 @@ void Evaluator::eval_flat_sample_memory() {
         std::string level = "low";
         if (overall >= 95)
             level = "critical";
-        else if (overall >= 80)
+        else if (overall >= ::aura::scale::kEighty)
             level = "high";
         else if (overall >= 60)
             level = "medium";
@@ -20533,7 +20543,7 @@ __attribute__((noinline)) EvalResult Evaluator::eval_flat_body(aura::ast::FlatAS
     TcoReuseGuard tco_reuse_guard(this);
     // Issue #4717: the self-TCO stamp is per-body state (fiber Context).
     auto& tco = tco_reuse_ctx();
-    if (compiler_metrics_ && ++tco.hotpath_calls >= 1024) {
+    if (compiler_metrics_ && ++tco.hotpath_calls >= ::aura::scale::kOneK) {
         static_cast<CompilerMetrics*>(compiler_metrics_)
             ->hotpath_eval_flat_calls.fetch_add(tco.hotpath_calls, std::memory_order_relaxed);
         tco.hotpath_calls = 0;
@@ -21086,7 +21096,8 @@ std::size_t Evaluator::post_mutation_macro_reexpand(aura::ast::FlatAST& flat,
     // Safety-bounded to defend against cycles in malformed
     // FlatASTs.
     NodeId climb = rec.target_node;
-    for (int i = 0; i < 256 && climb != NULL_NODE && climb < flat.size(); ++i) {
+    for (int i = 0;
+         i < ::aura::scale::kTwoHundredFiftySix && climb != NULL_NODE && climb < flat.size(); ++i) {
         if (auto p = flat.parent_of(climb); p != NULL_NODE && p < flat.size()) {
             if (affected_set.insert(p).second)
                 affected.push_back(p);

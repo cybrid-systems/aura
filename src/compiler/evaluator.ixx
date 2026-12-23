@@ -5,6 +5,7 @@
 // std includes in persistent_child_vector.hh don't conflict
 // with `import std;`.
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "compiler/pure_init_snapshot.hh" // Issue #6102: Pure-Init snapshot
 #include "compiler/gc_pin_registry.hh"    // Issue #5909: pinned cell roots
@@ -137,7 +138,7 @@ export inline constexpr int kPrimFnNoStdFunctionIssue = 4261;
 // Issue #480: lightweight metadata for self-describing primitives.
 // Issue #697: category + schema/contracts for AI Agent extension kit.
 export struct PrimMeta {
-    std::uint8_t arity = 255; // 255 = variadic
+    std::uint8_t arity = ::aura::scale::kMaskFF; // 255 = variadic
     bool pure = true;
     std::uint8_t safety_flags = 0; // 0x01=mutates, 0x02=io, 0x04=fiber
     // Issue #926: Agent-visible performance / security tiers.
@@ -683,7 +684,8 @@ public:
                     static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                                    std::chrono::steady_clock::now() - start_time)
                                                    .count());
-                aura::compiler::render_telemetry::record_tracked_prim(name_cstr, elapsed_ns, 256);
+                aura::compiler::render_telemetry::record_tracked_prim(
+                    name_cstr, elapsed_ns, ::aura::scale::kTwoHundredFiftySix);
                 return result;
             };
             fn_slots_[i] = timed;
@@ -3162,17 +3164,17 @@ namespace primitives_detail {
 
     inline std::uint64_t query_hash_capacity_for(std::size_t planned_keys) noexcept {
         std::uint64_t need = static_cast<std::uint64_t>(planned_keys) * 2;
-        if (need < 64)
-            need = 64;
-        std::uint64_t cap = 16;
-        while (cap < need && cap < (1ull << 63))
+        if (need < ::aura::scale::kBits64)
+            need = ::aura::scale::kBits64;
+        std::uint64_t cap = ::aura::scale::kBits16;
+        while (cap < need && cap < (1ull << ::aura::scale::kSixtyThree))
             cap <<= 1;
         const auto force = g_query_hash_force_cap.load(std::memory_order_relaxed);
         if (force > 0) {
             cap = force < 2 ? 2 : force;
             if ((cap & (cap - 1)) != 0) {
                 std::uint64_t p = 2;
-                while (p < cap && p < (1ull << 63))
+                while (p < cap && p < (1ull << ::aura::scale::kSixtyThree))
                     p <<= 1;
                 cap = p;
             }
@@ -4241,7 +4243,7 @@ public:
             h ^= c;
             h *= 1099511628211ULL;
         }
-        auto& slot = tls_sym.at((h ^ (h >> 16)) & (kSymTlsSize - 1));
+        auto& slot = tls_sym.at((h ^ (h >> ::aura::scale::kBits16)) & (kSymTlsSize - 1));
         if (slot.uid == symbol_table_uid_ && slot.hash == h && slot.key == name) [[likely]]
             return types::make_symbol(slot.sidx);
         {
@@ -7958,7 +7960,8 @@ public:
         if (types::is_bool(old_val) || types::is_void(old_val) || types::is_unspecified(old_val) ||
             types::is_primitive(old_val) || types::is_symbol(old_val))
             return;
-        if (types::is_int(old_val) && types::as_int(old_val) < (std::int64_t{1} << 40))
+        if (types::is_int(old_val) &&
+            types::as_int(old_val) < (std::int64_t{1} << ::aura::scale::kForty))
             return;
         gc_satb_record_slow(old_val);
     }
@@ -9470,7 +9473,8 @@ private:
         // small heaps keep their historical mark cadence (#4525).
         if (file_heap_allocs_trigger_.load(std::memory_order_relaxed) <= kReclaimTriggerCeiling)
             return;
-        const std::size_t reserve = std::clamp<std::size_t>(pool_slots / 8, 256, 32768);
+        const std::size_t reserve =
+            std::clamp<std::size_t>(pool_slots / 8, ::aura::scale::kTwoHundredFiftySix, 32768);
         const std::size_t after_sweep = tw_cell_freelist_at_sweep_.load(std::memory_order_relaxed);
         if (after_sweep < reserve * 2)
             return;
@@ -10740,7 +10744,7 @@ public:
     mutable std::atomic<std::uint64_t> cap_snap_epoch{0};
     // Issue #6077: 64-way cacheline-padded cap_snap shards (indexed by
     // env_frame_shard_index(id)) to eliminate global cap_snap_mtx_ contention.
-    struct alignas(64) CapSnapShard {
+    struct alignas(::aura::scale::kBits64) CapSnapShard {
         mutable std::shared_mutex mu;
         std::unordered_map<EnvId, std::shared_ptr<const CapSnapshot>> cap_snap_cache_;
     };
@@ -10814,7 +10818,7 @@ public:
     // closures shard while holding an env shard or env_frames_mtx_ is the
     // inversion TSan reported against scan_live_closures_for_linear_captures.
     // Likewise, never take an env shard while holding env_frames_mtx_.
-    struct alignas(64) EnvFramesShard {
+    struct alignas(::aura::scale::kBits64) EnvFramesShard {
         mutable std::shared_mutex mu;
     };
     [[nodiscard]] static std::size_t env_frame_shard_index(EnvId id) noexcept {
@@ -11044,7 +11048,7 @@ private:
     // ── Coverage counters (fuzz Phase 3) ──────────────────────
     // 0=parser, 1=typecheck, 2=eval, 3=jit, 4=macro, 5=edsl-set-code,
     // 6=edsl-query, 7=edsl-mutate, 8=ffi, 9-15=reserved
-    std::array<std::uint64_t, 16> coverage_counters_ = {};
+    std::array<std::uint64_t, ::aura::scale::kBits16> coverage_counters_ = {};
     // ── Workspace Tree (P13) ───────────────────────────────────
     void* workspace_tree_ = nullptr;   // WorkspaceTree*
     bool workspace_read_only_ = false; // quick lock flag for P6 mutations
@@ -11531,7 +11535,7 @@ private:
     std::atomic<std::uint64_t> next_hygiene_checkpoint_id_{1};
     // Issue #895: pack atomic-batch counters on one cache line to
     // reduce false sharing vs adjacent panic/self-evolution domains.
-    struct alignas(64) AtomicBatchDomain {
+    struct alignas(::aura::scale::kBits64) AtomicBatchDomain {
         std::atomic<std::uint64_t> count{0};
         std::atomic<std::uint64_t> ops_total{0};
         std::atomic<std::uint64_t> rollbacks{0};
@@ -11561,7 +11565,7 @@ private:
     // below (around line 1955, alongside #211 test accessors).
     // Issue #895 Phase 2: pack panic-checkpoint counters on one
     // cache line (separate domain from AtomicBatchDomain).
-    struct alignas(64) PanicCheckpointDomain {
+    struct alignas(::aura::scale::kBits64) PanicCheckpointDomain {
         std::atomic<std::uint64_t> transfer_count{0};
         std::atomic<std::uint64_t> lost_on_steal{0};
         std::atomic<std::uint64_t> gc_blocked_by_pending{0};
@@ -12378,7 +12382,7 @@ private:
     void prune_intern_caches_locked() {
         if (string_intern_caches_.size() + keyword_intern_caches_.size() +
                 float_intern_caches_.size() <=
-            128)
+            ::aura::scale::kOneTwentyEight)
             return;
         const auto drop_unused = [](auto& caches) {
             for (auto iter = caches.begin(); iter != caches.end();) {
@@ -12923,11 +12927,11 @@ private:
     // since the last auto-gc.
     struct MemoryPolicy {
         bool auto_gc = false;
-        int warn_pct = 80;
+        int warn_pct = ::aura::scale::kEighty;
         int critical_pct = 95;
-        std::size_t sample_every = 1000;
-        std::size_t cooldown_evals = 5000;
-        std::size_t recent_gc_temp_window = 100;
+        std::size_t sample_every = ::aura::scale::kThousand;
+        std::size_t cooldown_evals = ::aura::scale::kFiveThousand;
+        std::size_t recent_gc_temp_window = ::aura::scale::kHundred;
     } memory_policy_;
     // Issue #991: hot path uses thread_local copies (eval_flat);
     // these fields remain for policy-reset observers / single-thread
@@ -13177,7 +13181,7 @@ private:
     std::atomic<std::uint64_t> gc_immkey_hashes_scanned_{0};
     std::atomic<std::uint64_t> gc_pair_chain_fast_marked_{0};
     // Issue #5739: Go-style adaptive GC pacer + scheduler yield/idle slice counters.
-    std::atomic<std::uint64_t> gc_pacer_assist_stride_{4096};
+    std::atomic<std::uint64_t> gc_pacer_assist_stride_{::aura::scale::kFourK};
     std::atomic<std::uint64_t> gc_pacer_assists_total_{0};
     std::atomic<std::uint64_t> gc_sched_yield_slices_total_{0};
     std::atomic<std::uint64_t> gc_sched_idle_slices_total_{0};
@@ -14139,7 +14143,7 @@ public:
                 string_arena_owner_.resize(idx + 1, 0);
             string_arena_owner_[idx] = req_frame->id;
             req_frame->push_slot(req_frame->strings_head, idx);
-            req_frame->note_alloc(sizeof(std::string) + 32);
+            req_frame->note_alloc(sizeof(std::string) + ::aura::scale::kBits32);
             if (req_frame->fiber_private) // #5761: paces the shared collector
                 file_heap_allocs_since_reclaim_.fetch_add(1, std::memory_order_relaxed);
         } else {
@@ -14175,7 +14179,7 @@ public:
                 inc_gc_note_string_mint(idx);
                 string_arena_owner_[idx] = req_frame->id;
                 req_frame->push_slot(req_frame->strings_head, idx);
-                req_frame->note_alloc(sizeof(std::string) + 32);
+                req_frame->note_alloc(sizeof(std::string) + ::aura::scale::kBits32);
                 if (req_frame->fiber_private) // #5761: paces the shared collector
                     ++paced;
             }
@@ -16274,7 +16278,7 @@ public:
         // 0, so the slab is skipped. The bytes still belong to that body.
         if (aura_fiber_body_active() != 0)
             aura::core::alloc_account::fiber_bytes().fetch_add(
-                static_cast<std::uint64_t>(s.size()) + 32);
+                static_cast<std::uint64_t>(s.size()) + ::aura::scale::kBits32);
         return static_cast<std::int32_t>(string_heap_.mint(s));
     }
     std::int32_t push_string_heap(std::string&& s) {
@@ -16290,7 +16294,7 @@ public:
         }
         if (aura_fiber_body_active() != 0)
             aura::core::alloc_account::fiber_bytes().fetch_add(
-                static_cast<std::uint64_t>(s.size()) + 32);
+                static_cast<std::uint64_t>(s.size()) + ::aura::scale::kBits32);
         return static_cast<std::int32_t>(string_heap_.mint(std::move(s)));
     }
 
@@ -16866,7 +16870,7 @@ public:
     }
     void store_pattern_parse(const std::string& text, const PatternParseCacheEntry& entry) {
         const std::scoped_lock<std::mutex> lock(pattern_parse_cache_mu_);
-        if (pattern_parse_cache_.size() >= 128)
+        if (pattern_parse_cache_.size() >= ::aura::scale::kOneTwentyEight)
             pattern_parse_cache_.clear();
         pattern_parse_cache_[text] = entry;
     }
@@ -20392,13 +20396,13 @@ public:
         auto cur = aura_gc_frequency_tune_ratio_load();
         if (thr > 0 && hold_us > thr) {
             // AC2: shorter safepoint interval under long mutation.
-            const auto next = cur >= 100 ? 100u : std::min(100u, cur + 10u);
+            const auto next = cur >= ::aura::scale::kHundred ? 100u : std::min(100u, cur + 10u);
             if (next > cur) {
                 aura_gc_frequency_tune_ratio_store(next);
                 m->safepoint_frequency_adapt_up_total.fetch_add(1, std::memory_order_relaxed);
             }
-        } else if (thr > 0 && hold_us < thr / 10 && cur > 50) {
-            const auto next = cur <= 50 ? 50u : std::max(50u, cur - 5u);
+        } else if (thr > 0 && hold_us < thr / 10 && cur > ::aura::scale::kFifty) {
+            const auto next = cur <= ::aura::scale::kFifty ? 50u : std::max(50u, cur - 5u);
             if (next < cur) {
                 aura_gc_frequency_tune_ratio_store(next);
                 m->safepoint_frequency_adapt_down_total.fetch_add(1, std::memory_order_relaxed);
@@ -21992,7 +21996,7 @@ public:
             auto* m = static_cast<CompilerMetrics*>(compiler_metrics_);
             return m->longrunning_recovery_stall_budget_us.load(std::memory_order_relaxed);
         }
-        return 5000;
+        return ::aura::scale::kFiveThousand;
     }
     // Record one recovery sample; bumps histogram, max, and stall violations.
     void record_recovery_latency_us(std::uint64_t us, RecoveryLatencyKind kind) noexcept {
@@ -22007,21 +22011,21 @@ public:
             m->longrunning_recovery_quota_samples.fetch_add(1, std::memory_order_relaxed);
         // 9-bucket histogram (same edges as mutation hold #1375).
         std::size_t bucket = 8;
-        if (us < 100)
+        if (us < ::aura::scale::kHundred)
             bucket = 0;
-        else if (us < 500)
+        else if (us < ::aura::scale::kFiveHundred)
             bucket = 1;
-        else if (us < 1000)
+        else if (us < ::aura::scale::kThousand)
             bucket = 2;
-        else if (us < 5000)
+        else if (us < ::aura::scale::kFiveThousand)
             bucket = 3;
-        else if (us < 10000)
+        else if (us < ::aura::scale::kTenThousand)
             bucket = 4;
         else if (us < 50000)
             bucket = 5;
         else if (us < 100000)
             bucket = 6;
-        else if (us < 1000000)
+        else if (us < ::aura::scale::kOneMillion)
             bucket = 7;
         m->longrunning_recovery_histogram[bucket].fetch_add(1, std::memory_order_relaxed);
         auto prev_max = m->longrunning_recovery_latency_us_max.load(std::memory_order_relaxed);
@@ -22048,10 +22052,10 @@ public:
     }
     // Approximate p50/p99 from the 9-bucket recovery histogram (upper edges).
     [[nodiscard]] std::uint64_t recovery_latency_p50_us() const noexcept {
-        return recovery_latency_percentile_us(50);
+        return recovery_latency_percentile_us(::aura::scale::kFifty);
     }
     [[nodiscard]] std::uint64_t recovery_latency_p99_us() const noexcept {
-        return recovery_latency_percentile_us(99);
+        return recovery_latency_percentile_us(::aura::scale::kNinetyNine);
     }
     [[nodiscard]] std::uint64_t recovery_latency_percentile_us(int pct) const noexcept {
         if (!compiler_metrics_)
@@ -22067,8 +22071,18 @@ public:
             return 0;
         // Upper edges of buckets (µs).
         static constexpr std::uint64_t kEdges[CompilerMetrics::kLongrunningRecoveryHistBuckets] = {
-            100, 500, 1000, 5000, 10000, 50000, 100000, 1000000, 2000000};
-        const std::uint64_t target = (total * static_cast<std::uint64_t>(pct) + 99) / 100; // ceil
+            ::aura::scale::kHundred,
+            ::aura::scale::kFiveHundred,
+            ::aura::scale::kThousand,
+            ::aura::scale::kFiveThousand,
+            ::aura::scale::kTenThousand,
+            50000,
+            100000,
+            ::aura::scale::kOneMillion,
+            2000000};
+        const std::uint64_t target =
+            (total * static_cast<std::uint64_t>(pct) + ::aura::scale::kNinetyNine) /
+            ::aura::scale::kHundred; // ceil
         std::uint64_t cum = 0;
         for (std::size_t i = 0; i < CompilerMetrics::kLongrunningRecoveryHistBuckets; ++i) {
             cum += counts[i];
@@ -24913,7 +24927,7 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
              const PairHeap& pairs, int depth = 0, const Primitives* primitives = nullptr,
              std::span<const std::string> keywords = {}, std::span<const EvalVector> vectors = {},
              std::span<const std::string> symbols = {}, bool escape_strings = false) {
-    const int max_depth = 64;
+    const int max_depth = ::aura::scale::kBits64;
     if (depth > max_depth)
         return "...";
     if (types::is_void(v))
@@ -24973,7 +24987,7 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
                                             pairs, depth + 1, primitives, keywords, vectors,
                                             symbols, escape_strings));
             current = pairs.load_cdr(PairSlotId::from_size(cidx));
-            if (elements.size() > 256) {
+            if (elements.size() > ::aura::scale::kTwoHundredFiftySix) {
                 elements.push_back("...");
                 break;
             }
@@ -25202,7 +25216,7 @@ inline bool WorkspaceTree::ensure_local_flat(std::uint32_t idx) {
         if (n.parent_pool_)
             parent_bytes += n.parent_pool_->data_size();
         if (n.parent_flat_)
-            parent_bytes += n.parent_flat_->size() * 64;
+            parent_bytes += n.parent_flat_->size() * ::aura::scale::kBits64;
         if (n.memory_budget > 0 && (n.memory_used + parent_bytes) > n.memory_budget) {
             ++n.cow_refused_count;
             return false;

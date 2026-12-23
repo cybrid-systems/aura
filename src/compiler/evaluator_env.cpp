@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 #include "core/published_snapshot.hh"
 
 #include "runtime_shared.h"
@@ -1716,7 +1717,7 @@ ExportViewIndex::build(std::span<const ExportTableView> views) {
         return out;
 
     // 2 的幂容量，保证负载因子 <= 0.5（至少 16 槽位）
-    std::size_t cap = 16;
+    std::size_t cap = ::aura::scale::kBits16;
     const std::size_t min_cap = upper_keys * 2;
     while (cap < min_cap)
         cap <<= 1;
@@ -2483,7 +2484,7 @@ std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
     out->name_count_ = bindings.size();
 
     if (bindings_symid.size() > kThreshold) {
-        std::size_t cap = 16;
+        std::size_t cap = ::aura::scale::kBits16;
         const std::size_t target = bindings_symid.size() * 2 + 1;
         while (cap < target)
             cap <<= 1;
@@ -2509,7 +2510,7 @@ std::shared_ptr<const EnvFrameLookupIndex> EnvFrameLookupIndex::build(
     }
 
     if (bindings.size() > kThreshold) {
-        std::size_t cap = 16;
+        std::size_t cap = ::aura::scale::kBits16;
         const std::size_t target = bindings.size() * 2 + 1;
         while (cap < target)
             cap <<= 1;

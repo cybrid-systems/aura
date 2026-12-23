@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "core/fiber_context.hh"          // Issue #4735: try-body stderr face
 
@@ -314,16 +315,22 @@ Primitives::Primitives() {
         if (slot < meta_.size())
             meta_[slot] = std::move(meta);
     };
-    set_meta("+",
-             {.arity = 255, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Variadic addition."});
-    set_meta(
-        "-",
-        {.arity = 255, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Variadic subtraction."});
-    set_meta(
-        "*",
-        {.arity = 255, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Variadic multiplication."});
-    set_meta("/",
-             {.arity = 255, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Variadic division."});
+    set_meta("+", {.arity = ::aura::scale::kMaskFF,
+                   .pure = true,
+                   .perf_tier = kPrimPerfHot,
+                   .doc = "Variadic addition."});
+    set_meta("-", {.arity = ::aura::scale::kMaskFF,
+                   .pure = true,
+                   .perf_tier = kPrimPerfHot,
+                   .doc = "Variadic subtraction."});
+    set_meta("*", {.arity = ::aura::scale::kMaskFF,
+                   .pure = true,
+                   .perf_tier = kPrimPerfHot,
+                   .doc = "Variadic multiplication."});
+    set_meta("/", {.arity = ::aura::scale::kMaskFF,
+                   .pure = true,
+                   .perf_tier = kPrimPerfHot,
+                   .doc = "Variadic division."});
     set_meta("not",
              {.arity = 1, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Boolean negation."});
     set_meta("car", {.arity = 1, .pure = true, .perf_tier = kPrimPerfHot, .doc = "Pair car."});

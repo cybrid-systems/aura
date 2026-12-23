@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include "core/ownership.hh" // Issue #4936: immortal<T>
 // Issue #5269 pilot: std declarations come from the module import below;
 // keep only headers whose macros/types are needed in the GMF.
@@ -82,7 +83,7 @@ namespace {
             if (end != e && n > 0 && n <= 1'000'000ull)
                 return static_cast<std::size_t>(n);
         }
-        return 256;
+        return ::aura::scale::kTwoHundredFiftySix;
     }();
     return v;
 }
@@ -105,7 +106,7 @@ namespace {
         if (e && *e) {
             char* end = nullptr;
             const auto n = std::strtoull(e, &end, 10);
-            if (end != e && n > 0 && n <= 100'000ull)
+            if (end != e && n > 0 && n <= ::aura::scale::kLiteralAVull)
                 return static_cast<std::size_t>(n);
         }
         return 64;
@@ -310,7 +311,7 @@ static TypeId lambda_forward_type(ConstraintSystem& solver, TypeEnv& env, TypeRe
 // spelling cannot hide one.
 static std::string diagnostic_type_name(TypeRegistry& reg, ConstraintSystem& cs, TypeId id,
                                         int depth = 0) {
-    if (!id.valid() || depth > 16)
+    if (!id.valid() || depth > ::aura::scale::kBits16)
         return "Any";
     TypeId t = cs.find(id);
     if (!t.valid())
@@ -570,7 +571,7 @@ std::uint32_t ConstraintSystem::union_find_rep_index(TypeId id) const {
     if (it == uf_sparse_.end() || it->second.parent < 0)
         return UINT32_MAX;
     auto p = static_cast<std::uint32_t>(it->second.parent);
-    for (int guard = 0; guard < 1000000; ++guard) {
+    for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
         auto pit = uf_sparse_.find(p);
         if (pit == uf_sparse_.end() || pit->second.parent < 0)
             break;
@@ -644,7 +645,7 @@ std::size_t ConstraintSystem::adt_goal_table_cap() noexcept {
             if (end != e && n > 0 && n <= 1'000'000ull)
                 return static_cast<std::size_t>(n);
         }
-        return 256;
+        return ::aura::scale::kTwoHundredFiftySix;
     }();
     return v;
 }
@@ -904,7 +905,7 @@ std::size_t ConstraintSystem::occurrence_persist_cap() noexcept {
             if (end != e && n > 0 && n <= 1'000'000ull)
                 return static_cast<std::size_t>(n);
         }
-        return 256; // #2560 soft-cone discipline
+        return ::aura::scale::kTwoHundredFiftySix; // #2560 soft-cone discipline
     }();
     return v;
 }
@@ -1126,9 +1127,10 @@ std::size_t ConstraintSystem::effective_reverify_limit() const noexcept {
     // Occurrence / let-poly inflate first so priority scan order stays hot.
     // reverify_adaptive_adjustments_total is bumped by the caller when
     // the returned limit exceeds base.
-    const std::size_t impact =
-        dirty_count_ * 8 + touched_roots_.size() * 4 + occurrence_priority_roots_.size() * 16 +
-        let_poly_dirty_roots_.size() * 12 + pending_full_solve_roots_.size() * 8;
+    const std::size_t impact = dirty_count_ * 8 + touched_roots_.size() * 4 +
+                               occurrence_priority_roots_.size() * ::aura::scale::kBits16 +
+                               let_poly_dirty_roots_.size() * 12 +
+                               pending_full_solve_roots_.size() * 8;
     const std::size_t scaled = std::max(kReverifyCleanScanLimit, impact);
     return std::min(scaled, kReverifyCleanScanMax);
 }
@@ -1414,7 +1416,7 @@ bool ConstraintSystem::constraint_references_touched(const Constraint& c) const 
 
 std::unordered_set<std::size_t> ConstraintSystem::collect_reverify_closure(std::size_t scan_limit) {
     std::unordered_set<std::size_t> to_check;
-    to_check.reserve(std::min(scan_limit, static_cast<std::size_t>(64)));
+    to_check.reserve(std::min(scan_limit, static_cast<std::size_t>(::aura::scale::kBits64)));
     std::vector<std::uint32_t> frontier;
     frontier.reserve(touched_roots_.size() + occurrence_priority_roots_.size() +
                      let_poly_dirty_roots_.size() + pending_full_solve_roots_.size());
@@ -1929,7 +1931,7 @@ TypeId ConstraintSystem::find_var(TypeId id) {
     if (it == uf_sparse_.end() || it->second.parent < 0)
         return TypeId{id.index, id.generation};
     auto root = static_cast<std::uint32_t>(it->second.parent);
-    for (int guard = 0; guard < 1000000; ++guard) {
+    for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
         auto rit = uf_sparse_.find(root);
         if (rit == uf_sparse_.end() || rit->second.parent < 0)
             break;
@@ -1940,7 +1942,7 @@ TypeId ConstraintSystem::find_var(TypeId id) {
     }
     // Compress path: make all nodes on the path point directly to root.
     auto q = id.index;
-    for (int guard = 0; guard < 1000000; ++guard) {
+    for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
         auto qit = uf_sparse_.find(q);
         if (qit == uf_sparse_.end() || qit->second.parent < 0)
             break;
@@ -3038,7 +3040,7 @@ ConstraintSystem::run_delta_worklist(DeltaWorklist& dw, std::vector<Constraint>*
                 m->solve_delta_locality_misses_total.load(std::memory_order_relaxed);
             const auto denom = hits + misses;
             if (denom > 0) {
-                m->incremental_locality_hit_rate.store((hits * 100) / denom,
+                m->incremental_locality_hit_rate.store((hits * ::aura::scale::kHundred) / denom,
                                                        std::memory_order_relaxed);
             }
         }
@@ -4119,9 +4121,9 @@ std::uint64_t ConstraintSystem::compute_dirty_set_hash() const {
             mix(static_cast<std::uint64_t>(c.kind));
             // TypeId is {index, generation}; combine both
             // to detect re-binding that changes either field.
-            mix((static_cast<std::uint64_t>(c.lhs.index) << 32) |
+            mix((static_cast<std::uint64_t>(c.lhs.index) << ::aura::scale::kBits32) |
                 static_cast<std::uint64_t>(c.lhs.generation));
-            mix((static_cast<std::uint64_t>(c.rhs.index) << 32) |
+            mix((static_cast<std::uint64_t>(c.rhs.index) << ::aura::scale::kBits32) |
                 static_cast<std::uint64_t>(c.rhs.generation));
         }
     }
@@ -4141,7 +4143,8 @@ std::uint64_t ConstraintSystem::compute_vars_hash() const {
         mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(p)));
     }
     for (auto b : binding_) {
-        mix((static_cast<std::uint64_t>(b.index) << 32) | static_cast<std::uint64_t>(b.generation));
+        mix((static_cast<std::uint64_t>(b.index) << ::aura::scale::kBits32) |
+            static_cast<std::uint64_t>(b.generation));
     }
     for (auto r : rank_) {
         mix(static_cast<std::uint64_t>(r));
@@ -4156,7 +4159,7 @@ std::uint64_t ConstraintSystem::compute_vars_hash() const {
         mix(static_cast<std::uint64_t>(k));
         mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(s.parent)));
         mix(static_cast<std::uint64_t>(s.rank));
-        mix((static_cast<std::uint64_t>(s.binding.index) << 32) |
+        mix((static_cast<std::uint64_t>(s.binding.index) << ::aura::scale::kBits32) |
             static_cast<std::uint64_t>(s.binding.generation));
     }
     return h;
@@ -4345,7 +4348,7 @@ TypeId TypeSink::map_impl(TypeId id, std::uint32_t depth) {
     }
     if (!overlay_.is_scratch_index(id.index))
         return id;
-    if (depth > 64) {
+    if (depth > ::aura::scale::kBits64) {
         ++depth_cap_total_;
         return base_.dynamic_type();
     }
@@ -5904,7 +5907,7 @@ TypeId InferenceEngine::lub(TypeId a, TypeId b) {
         // "join X and Void" lines. Report the first join at a range; later
         // joins there are the same fact restated.
         const std::uint64_t loc_key =
-            (static_cast<std::uint64_t>(cur_loc_.line) << 32) | cur_loc_.column;
+            (static_cast<std::uint64_t>(cur_loc_.line) << ::aura::scale::kBits32) | cur_loc_.column;
         if (join_error_locs_.insert(loc_key).second) {
             diag_.report(
                 Diagnostic(ErrorKind::TypeError,
@@ -7231,7 +7234,7 @@ std::optional<TypeId> InferenceEngine::match_binding_field_type(const FlatAST& f
     // clause this binding lives in.
     NodeId cond = NULL_NODE;
     NodeId child = node_id;
-    for (int depth = 0; depth < 64; ++depth) {
+    for (int depth = 0; depth < ::aura::scale::kBits64; ++depth) {
         const NodeId par = flat.parent_of(child);
         if (par == NULL_NODE || par >= flat.size())
             break;
@@ -7334,7 +7337,7 @@ namespace {
 
     bool parse_type_spec_node(std::string_view spec, std::size_t& pos, TypeSpecNode& out,
                               int depth) {
-        if (depth > 32)
+        if (depth > ::aura::scale::kBits32)
             return false;
         while (pos < spec.size() && spec[pos] == ' ')
             ++pos;
@@ -8101,7 +8104,9 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
                 const auto arg_id = v.child(1);
                 bool match_tag_extract = false;
                 NodeId cur = arg_id;
-                for (int depth = 0; depth < 64 && cur != NULL_NODE && cur < flat.size(); ++depth) {
+                for (int depth = 0;
+                     depth < ::aura::scale::kBits64 && cur != NULL_NODE && cur < flat.size();
+                     ++depth) {
                     const auto cv = flat.get(cur);
                     if (cv.tag == NodeTag::Variable) {
                         match_tag_extract =
@@ -8173,7 +8178,7 @@ TypeId InferenceEngine::synthesize_flat_call(FlatAST& flat, StringPool& pool, No
             return reg_.dynamic_type(); // circular self-instantiation
         return self(inst, depth - 1);
     };
-    func_type = instantiate_all_direct(func_type, 32);
+    func_type = instantiate_all_direct(func_type, ::aura::scale::kBits32);
 
     // COPY func type before processing args — synthesize_flat may call
     // register_func which can reallocate entries_, invalidating func_of* pointers.
@@ -9218,8 +9223,8 @@ static void record_refreshed_narrowing_provenance(FlatAST& flat, StringPool& poo
                         pred_src += " " + std::string(pool.resolve(arg.sym_id));
                 }
             }
-            if (pred_src.size() > 80)
-                pred_src.resize(80);
+            if (pred_src.size() > ::aura::scale::kEighty)
+                pred_src.resize(::aura::scale::kEighty);
         }
     }
     NarrowingRecord rec;
@@ -9324,7 +9329,7 @@ InferenceEngine::reanalyze_occurrence_contexts(FlatAST& flat, StringPool& pool,
             std::vector<std::uint8_t> visited(flat.size(), 0);
             visited[static_cast<std::size_t>(cond_id)] = 1;
             int hops = 0;
-            while (!stack.empty() && hops < 64) {
+            while (!stack.empty() && hops < ::aura::scale::kBits64) {
                 ++hops;
                 const auto nid = stack.back();
                 stack.pop_back();
@@ -9669,7 +9674,7 @@ void InferenceEngine::propagate_narrowing_to_uses(FlatAST& flat, StringPool& poo
         // polymorphic use-sites.
         NodeId cur = flat.parent_of(id);
         std::size_t safety = 0;
-        while (cur != NULL_NODE && cur < flat.size() && safety++ < 32) {
+        while (cur != NULL_NODE && cur < flat.size() && safety++ < ::aura::scale::kBits32) {
             const auto pv = flat.get(cur);
             if (pv.tag == NodeTag::Let || pv.tag == NodeTag::LetRec) {
                 if (pv.sym_id != INVALID_SYM) {
@@ -9855,7 +9860,7 @@ InferenceEngine::resolve_if_predicate_occurrence(FlatAST& flat, StringPool& pool
                 std::vector<std::uint8_t> visited(flat.size(), 0);
                 visited[static_cast<std::size_t>(cond_id)] = 1;
                 int hops = 0;
-                while (!stack.empty() && hops < 64) {
+                while (!stack.empty() && hops < ::aura::scale::kBits64) {
                     ++hops;
                     const auto nid = stack.back();
                     stack.pop_back();
@@ -10083,8 +10088,8 @@ TypeId InferenceEngine::synthesize_flat_if(FlatAST& flat, StringPool& pool, Node
                             }
                         }
                     }
-                    if (s.size() > 80)
-                        s.resize(80);
+                    if (s.size() > ::aura::scale::kEighty)
+                        s.resize(::aura::scale::kEighty);
                     pred_src = s;
                 }
             }
@@ -10633,7 +10638,7 @@ static bool has_later_rebind_in_begin(const FlatAST& flat, const StringPool& poo
 }
 
 static bool subtree_references_sym(const FlatAST& flat, NodeId root, SymId sym, int depth = 0) {
-    if (root == NULL_NODE || root >= flat.size() || depth > 64)
+    if (root == NULL_NODE || root >= flat.size() || depth > ::aura::scale::kBits64)
         return false;
     const auto v = flat.get(root);
     if (v.tag == NodeTag::Variable && v.sym_id == sym)
@@ -10836,7 +10841,7 @@ static void quote_queue_children(const NodeView& nv, std::vector<NodeId>& work) 
 template <class Env, class Probe>
 static bool quote_is_application(const FlatAST& flat, StringPool& pool, NodeId id, Env& env,
                                  const Probe& probe, const void* probe_ctx, int depth) {
-    if (id == NULL_NODE || id >= flat.size() || depth > 64)
+    if (id == NULL_NODE || id >= flat.size() || depth > ::aura::scale::kBits64)
         return false;
     const auto hv = flat.get(id);
     if (hv.tag == NodeTag::Lambda)
@@ -13258,7 +13263,8 @@ namespace {
                 std::vector<std::uint8_t> visited(st.flat.size(), 0);
                 visited[static_cast<std::size_t>(st.rec.target_node)] = 1;
                 int hops = 0;
-                while (!stack.empty() && hops < 48 && dirty_var_names.size() < 32) {
+                while (!stack.empty() && hops < ::aura::scale::kFortyEight &&
+                       dirty_var_names.size() < ::aura::scale::kBits32) {
                     ++hops;
                     const auto nid = stack.back();
                     stack.pop_back();
@@ -14982,7 +14988,7 @@ bool OwnershipEnv::validate_ownership_impl(
     auto sym_is_dirty = [&](SymId sym) -> bool {
         const auto i = static_cast<std::size_t>(sym);
         if (i >= sym_dirty_memo.size())
-            sym_dirty_memo.resize(i + 64, 0);
+            sym_dirty_memo.resize(i + ::aura::scale::kBits64, 0);
         auto& m = sym_dirty_memo[i];
         if (m == 0) {
             const auto nm = pool.resolve(sym);
@@ -16741,8 +16747,8 @@ void ConstraintSystem::export_unresolved_var_constraint_graph(
         for (auto idx : it->second) {
             if (idx >= constraints_.size())
                 continue;
-            const std::uint64_t key =
-                (static_cast<std::uint64_t>(rep) << 32) | static_cast<std::uint64_t>(idx);
+            const std::uint64_t key = (static_cast<std::uint64_t>(rep) << ::aura::scale::kBits32) |
+                                      static_cast<std::uint64_t>(idx);
             if (!seen_edge.insert(key).second)
                 continue;
             const auto& c = constraints_[idx];

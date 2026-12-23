@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  tasks.cpp — the bus task board and its leases (#5399)
 // ──────────────────────────────────────────────────────────────
@@ -25,7 +26,7 @@ namespace {
         std::uint32_t reserved;
         std::uint64_t count;
     };
-    static_assert(sizeof(TaskCheckpointHeaderV1) == 24);
+    static_assert(sizeof(TaskCheckpointHeaderV1) == ::aura::scale::kTwentyFour);
 
     struct TaskCheckpointHeaderV2 {
         char magic[8];
@@ -34,7 +35,7 @@ namespace {
         std::uint64_t count;
         std::uint64_t next_id;
     };
-    static_assert(sizeof(TaskCheckpointHeaderV2) == 32);
+    static_assert(sizeof(TaskCheckpointHeaderV2) == ::aura::scale::kBits32);
 
     bool is_terminal(TaskState state) {
         return state == TaskState::Done || state == TaskState::Failed;
@@ -234,7 +235,7 @@ bool TaskBoard::resume(const std::string& path, std::string* why) {
     // the window now, then rewrite once if the stream carries history
     // beyond the live board.
     maybe_prune_terminal();
-    if (stream_records_ > tasks_.size() * 2 + 64)
+    if (stream_records_ > tasks_.size() * 2 + ::aura::scale::kBits64)
         (void)compact_checkpoint();
     return true;
 }
@@ -750,7 +751,7 @@ void TaskBoard::maybe_prune_terminal() {
     }
     if (!pruned)
         return;
-    const std::size_t threshold = std::max<std::size_t>(64, tasks_.size());
+    const std::size_t threshold = std::max<std::size_t>(::aura::scale::kBits64, tasks_.size());
     if (pruned_since_compact_ >= threshold)
         (void)compact_checkpoint();
 }

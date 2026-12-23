@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // value_tags.h — Cross-boundary tagged-value constants for the compiler.
 //
 // ┌──────────────────────────────────────────────────────────────────┐
@@ -113,7 +114,7 @@ enum class EvalValueTag : std::uint8_t {
     StringV2 = 2, // enum id only; the string encoding is ImmKind 9 (#4502)
     Special = 3,
     Float = 4,
-    Unknown = 255,
+    Unknown = ::aura::scale::kMaskFF,
 };
 
 // consteval low-2-bit dispatch table (bits 0-1 of the tagged int64).
@@ -259,7 +260,7 @@ inline constexpr RefType RefImmVector = 13;
 // switch to 8-bit type tag in both this header and lib/runtime.c.
 static_assert(RefKeyword == 11, "RefType drift: update value_tags.h + lib/runtime.c");
 // Issue #742: Ref sub-type range must fit the 4-bit field (bits 2-5).
-static_assert(RefKeyword < 16, "Ref sub-types must fit in 4 bits");
+static_assert(RefKeyword < ::aura::scale::kBits16, "Ref sub-types must fit in 4 bits");
 static_assert(RefPair == 0 && RefClosure == 1 && RefCell == 2,
               "Ref sub-type ids 0..2 must be stable for dispatch");
 
@@ -384,7 +385,8 @@ inline constexpr std::uint64_t symbol_idx_raw_v2(std::int64_t v) noexcept {
 }
 
 // Tag and roundtrip guards, including indices up to 2^56 (AC: no type change).
-static_assert(is_string_raw_v2(make_string_raw_v2(0)) && is_string_raw_v2(make_string_raw_v2(31)),
+static_assert(is_string_raw_v2(make_string_raw_v2(0)) &&
+                  is_string_raw_v2(make_string_raw_v2(::aura::scale::kThirtyOne)),
               "string tag");
 static_assert(is_float_raw_v2(make_float_raw_v2(0)) && is_float_raw_v2(make_float_raw_v2(3)),
               "float tag");
@@ -396,15 +398,18 @@ static_assert(is_symbol_raw_v2(make_symbol_raw_v2(0)) && is_symbol_raw_v2(make_s
 static_assert(!is_symbol_raw_v2(make_string_raw_v2(7)) && !is_symbol_raw_v2(make_float_raw_v2(7)) &&
                   !is_string_raw_v2(make_symbol_raw_v2(7)),
               "symbol/string/float disjoint");
-static_assert(symbol_idx_raw_v2(make_symbol_raw_v2((1ULL << 56) - 1)) == (1ULL << 56) - 1,
+static_assert(symbol_idx_raw_v2(make_symbol_raw_v2((1ULL << ::aura::scale::kFiftySix) - 1)) ==
+                  (1ULL << ::aura::scale::kFiftySix) - 1,
               "symbol roundtrip");
 static_assert(string_idx_raw_v2(make_string_raw_v2(42)) == 42, "string roundtrip");
 static_assert(float_idx_raw_v2(make_float_raw_v2(0xFFFFFULL)) == 0xFFFFFULL, "float roundtrip");
-static_assert(float_idx_raw_v2(make_float_raw_v2((1ULL << 56) - 1)) == (1ULL << 56) - 1 &&
-                  is_float_raw_v2(make_float_raw_v2((1ULL << 56) - 1)),
+static_assert(float_idx_raw_v2(make_float_raw_v2((1ULL << ::aura::scale::kFiftySix) - 1)) ==
+                      (1ULL << ::aura::scale::kFiftySix) - 1 &&
+                  is_float_raw_v2(make_float_raw_v2((1ULL << ::aura::scale::kFiftySix) - 1)),
               "float index up to 2^56 keeps its type");
-static_assert(string_idx_raw_v2(make_string_raw_v2((1ULL << 56) - 1)) == (1ULL << 56) - 1 &&
-                  is_string_raw_v2(make_string_raw_v2((1ULL << 56) - 1)),
+static_assert(string_idx_raw_v2(make_string_raw_v2((1ULL << ::aura::scale::kFiftySix) - 1)) ==
+                      (1ULL << ::aura::scale::kFiftySix) - 1 &&
+                  is_string_raw_v2(make_string_raw_v2((1ULL << ::aura::scale::kFiftySix) - 1)),
               "string index up to 2^56 keeps its type");
 // Issue #4714: space 0 is bit-identical to the pre-#4714 encoding, and a
 // non-zero space is still a String (the tag low byte is untouched).

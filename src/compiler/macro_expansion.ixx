@@ -3,6 +3,7 @@
 // No Evaluator state — operates only on FlatAST + StringPool.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <atomic>
 #include <cstdint>
@@ -303,7 +304,8 @@ export aura::ast::NodeId expand_inner_macros(
                              std::equal_to<>>& macros);
 
 export aura::ast::NodeId macro_expand_all(aura::ast::FlatAST& flat, aura::ast::StringPool& pool,
-                                          aura::ast::NodeId root, int max_passes = 32);
+                                          aura::ast::NodeId root,
+                                          int max_passes = ::aura::scale::kBits32);
 
 // Issue #4687: install a successfully expanded non-root macro Call into
 // the LIVE tree slot that actually lists it. `live_root` is the root of

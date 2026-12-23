@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  replay.cpp — audit replay and deterministic reproduction (#5392)
 // ──────────────────────────────────────────────────────────────
@@ -166,7 +167,7 @@ ReplayReport replay_lineage(const std::vector<AuditEvent>& events, std::span<con
         // #5424: an image written before the fingerprint was truncated
         // may still carry a raw 64-bit FNV value. The replay node feeds
         // an Aura immediate, so mask it here as well as at the source.
-        node.fingerprint = record->gate_fingerprint & ((1ull << 62) - 1);
+        node.fingerprint = record->gate_fingerprint & ((1ull << ::aura::scale::kSixtyTwo) - 1);
         if (node.parent != 0 && node.parent >= window_floor &&
             by_id.find(node.parent) == by_id.end() && opened.find(node.parent) == opened.end()) {
             sink.add(ReplayFinding::BrokenParent, node.trial_seq,
@@ -204,7 +205,8 @@ ReplayReport replay_lineage(const std::vector<AuditEvent>& events, std::span<con
             // bytes: a tampered hash breaks the reproduction.
             if (item.has_five && candidate_digest) {
                 const std::uint64_t digest = candidate_digest(item.worldline);
-                if ((digest & ((1ull << 62) - 1)) != (item.candidate_hash & ((1ull << 62) - 1))) {
+                if ((digest & ((1ull << ::aura::scale::kSixtyTwo) - 1)) !=
+                    (item.candidate_hash & ((1ull << ::aura::scale::kSixtyTwo) - 1))) {
                     sink.add(ReplayFinding::EvidenceMismatch, node.verdict_seq,
                              "the candidate hash of worldline " + std::to_string(item.worldline) +
                                  " does not match its patch bytes");

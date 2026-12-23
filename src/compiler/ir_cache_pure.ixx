@@ -22,6 +22,7 @@
 //   - `should_relower` is a pure decision function
 
 module;
+#include "core/scale_constants.hh"
 
 #include <atomic>
 #include "core/cpp26_contract_stats.h"
@@ -283,15 +284,17 @@ ImpactScope compute_impact_scope(
         auto it = source_to_ir_map.find(id);
         if (it != source_to_ir_map.end()) {
             const auto& loc = it->second;
-            const auto bkey = (static_cast<std::uint64_t>(loc.function_index) << 32) |
-                              static_cast<std::uint64_t>(loc.block_index);
+            const auto bkey =
+                (static_cast<std::uint64_t>(loc.function_index) << ::aura::scale::kBits32) |
+                static_cast<std::uint64_t>(loc.block_index);
             if (seen_blocks.insert(bkey).second) {
                 result.affected_blocks.push_back({loc.function_index, loc.block_index});
             }
             if (loc.has_instr()) {
-                const auto ikey = (static_cast<std::uint64_t>(loc.function_index) << 40) |
-                                  (static_cast<std::uint64_t>(loc.block_index) << 20) |
-                                  static_cast<std::uint64_t>(loc.instr_index);
+                const auto ikey =
+                    (static_cast<std::uint64_t>(loc.function_index) << ::aura::scale::kForty) |
+                    (static_cast<std::uint64_t>(loc.block_index) << ::aura::scale::kTwenty) |
+                    static_cast<std::uint64_t>(loc.instr_index);
                 if (seen_instrs.insert(ikey).second) {
                     result.affected_instrs.push_back(
                         {loc.function_index, loc.block_index, loc.instr_index});
@@ -382,15 +385,16 @@ inline ImpactScope compute_impact_scope(
                     if (ins.operands[0] < irs.size()) {
                         const auto& callee_fn = irs[ins.operands[0]];
                         if (callee_fn.name == mutated_name) {
-                            const auto bkey_cf =
-                                (static_cast<std::uint64_t>(caller_func_idx) << 32) |
-                                static_cast<std::uint64_t>(bi);
+                            const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx)
+                                                  << ::aura::scale::kBits32) |
+                                                 static_cast<std::uint64_t>(bi);
                             if (seen_blocks_cf.insert(bkey_cf).second) {
                                 result.affected_blocks.push_back({caller_func_idx, bi});
                             }
                             const auto ikey_cf =
-                                (static_cast<std::uint64_t>(caller_func_idx) << 40) |
-                                (static_cast<std::uint64_t>(bi) << 20) |
+                                (static_cast<std::uint64_t>(caller_func_idx)
+                                 << ::aura::scale::kForty) |
+                                (static_cast<std::uint64_t>(bi) << ::aura::scale::kTwenty) |
                                 static_cast<std::uint64_t>(ii);
                             if (seen_instrs_cf.insert(ikey_cf).second) {
                                 result.affected_instrs.push_back({caller_func_idx, bi, ii});
@@ -440,14 +444,16 @@ inline ImpactScope compute_impact_scope(
                         resolved = false; // explicit; no body_source match
                     }
                     if (resolved) {
-                        const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx) << 32) |
+                        const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx)
+                                              << ::aura::scale::kBits32) |
                                              static_cast<std::uint64_t>(bi);
                         if (seen_blocks_cf.insert(bkey_cf).second) {
                             result.affected_blocks.push_back({caller_func_idx, bi});
                         }
-                        const auto ikey_cf = (static_cast<std::uint64_t>(caller_func_idx) << 40) |
-                                             (static_cast<std::uint64_t>(bi) << 20) |
-                                             static_cast<std::uint64_t>(ii);
+                        const auto ikey_cf =
+                            (static_cast<std::uint64_t>(caller_func_idx) << ::aura::scale::kForty) |
+                            (static_cast<std::uint64_t>(bi) << ::aura::scale::kTwenty) |
+                            static_cast<std::uint64_t>(ii);
                         if (seen_instrs_cf.insert(ikey_cf).second) {
                             result.affected_instrs.push_back({caller_func_idx, bi, ii});
                             ++result.instr_level_hits;
@@ -455,7 +461,8 @@ inline ImpactScope compute_impact_scope(
                         ++result.cross_fn_indirect_hits;
                     } else if (is_unresolved_callish_for(ins)) {
                         // AC3: unresolved callish -> block-level dirty.
-                        const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx) << 32) |
+                        const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx)
+                                              << ::aura::scale::kBits32) |
                                              static_cast<std::uint64_t>(bi);
                         if (seen_blocks_cf.insert(bkey_cf).second) {
                             result.affected_blocks.push_back({caller_func_idx, bi});
@@ -466,8 +473,9 @@ inline ImpactScope compute_impact_scope(
                 // AC3 (Issue #2246): any other callish opcode with
                 // no resolution path -> conservative block-level dirty.
                 else if (is_unresolved_callish_for(ins)) {
-                    const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx) << 32) |
-                                         static_cast<std::uint64_t>(bi);
+                    const auto bkey_cf =
+                        (static_cast<std::uint64_t>(caller_func_idx) << ::aura::scale::kBits32) |
+                        static_cast<std::uint64_t>(bi);
                     if (seen_blocks_cf.insert(bkey_cf).second) {
                         result.affected_blocks.push_back({caller_func_idx, bi});
                         ++result.unresolved_callee_hits;
@@ -1517,7 +1525,7 @@ inline constexpr int kQuietForcedThrCapIssue = 3987;
                                                           std::uint64_t deopt_window_count,
                                                           std::uint64_t deopt_storm_threshold,
                                                           bool deopt_storm_active) noexcept {
-    if (dirty_density_bp >= 5000)
+    if (dirty_density_bp >= ::aura::scale::kFiveThousand)
         return true;
     if (deopt_storm_active)
         return true;
@@ -1555,7 +1563,7 @@ struct AdaptiveRelowerPolicy {
         }
         // Density: high (≥50%) → prefer full sooner (↓ thr by 2).
         // Low (<15%) with some dirt → prefer partial longer (↑ thr by 1).
-        if (dirty_density_bp >= 5000) {
+        if (dirty_density_bp >= ::aura::scale::kFiveThousand) {
             thr = thr > kAdaptivePartialRelowerMin + 1 ? thr - 2 : kAdaptivePartialRelowerMin;
             reason |= kAdaptiveReasonHighDensity;
         } else if (dirty_density_bp > 0 && dirty_density_bp < 1500) {
@@ -1616,8 +1624,8 @@ inline bool adaptive_thr_frozen() noexcept;
         d.dirty_density_bp =
             static_cast<std::uint32_t>((static_cast<std::uint64_t>(dirty_count) * 10000ull) /
                                        static_cast<std::uint64_t>(total_blocks));
-        if (d.dirty_density_bp > 10000)
-            d.dirty_density_bp = 10000;
+        if (d.dirty_density_bp > ::aura::scale::kTenThousand)
+            d.dirty_density_bp = ::aura::scale::kTenThousand;
     }
     AdaptiveRelowerPolicy pol;
     pol.base = get_partial_relower_threshold();
@@ -1774,8 +1782,8 @@ struct AdaptiveThrPolicy {
     std::uint32_t base_partial_cost_thr = 8; // #2112 default (pinned by coverage_adaptive_thr.py)
     std::uint32_t current_thr = 8;           // #4156: lowered under bad reasons, <= base always
     std::uint32_t bad_window_count = 0;      // MapInconsistent + DesyncForceFull
-    std::uint32_t bad_window_cap = 50;       // prevent unbounded growth
-    std::uint32_t clean_window_count = 0;    // Ok successes for recovery
+    std::uint32_t bad_window_cap = ::aura::scale::kFifty; // prevent unbounded growth
+    std::uint32_t clean_window_count = 0;                 // Ok successes for recovery
     static constexpr std::uint32_t kStepBp = 250; // 25% of base per event (per-mille arithmetic)
     static constexpr std::uint32_t kMinRatioBp =
         250; // #4156 floor: 0.25x base under sustained risk
@@ -1826,10 +1834,10 @@ inline void note_relower_fallback_for_adaptive(int r) noexcept {
         // floored at kMinRatioBp of base (never 0: some partial stays).
         const std::uint64_t step =
             (static_cast<std::uint64_t>(p.base_partial_cost_thr) * AdaptiveThrPolicy::kStepBp) /
-            1000;
+            ::aura::scale::kThousand;
         const std::uint64_t min_thr =
             (static_cast<std::uint64_t>(p.base_partial_cost_thr) * AdaptiveThrPolicy::kMinRatioBp) /
-            1000;
+            ::aura::scale::kThousand;
         const std::uint64_t narrowed = static_cast<std::uint64_t>(p.current_thr) > step
                                            ? static_cast<std::uint64_t>(p.current_thr) - step
                                            : 0;
@@ -1845,7 +1853,7 @@ inline void note_relower_fallback_for_adaptive(int r) noexcept {
             if (p.current_thr < p.base_partial_cost_thr) {
                 const std::uint64_t step = (static_cast<std::uint64_t>(p.base_partial_cost_thr) *
                                             AdaptiveThrPolicy::kStepBp) /
-                                           1000;
+                                           ::aura::scale::kThousand;
                 const std::uint64_t raised = static_cast<std::uint64_t>(p.current_thr) + step;
                 p.current_thr = raised > p.base_partial_cost_thr
                                     ? p.base_partial_cost_thr
@@ -2203,7 +2211,7 @@ inline void reset_jit_equivalence_for_test() noexcept {
 //     double-sample when full path already ran).
 
 inline std::atomic<int>& soundness_sample_bp_atomic() noexcept {
-    static std::atomic<int> bp{100}; // default 1%
+    static std::atomic<int> bp{::aura::scale::kHundred}; // default 1%
     return bp;
 }
 
@@ -2211,8 +2219,8 @@ inline int soundness_sample_bp() noexcept {
     int v = soundness_sample_bp_atomic().load(std::memory_order_relaxed);
     if (v < 0)
         return 0;
-    if (v > 10000)
-        return 10000;
+    if (v > ::aura::scale::kTenThousand)
+        return ::aura::scale::kTenThousand;
     return v;
 }
 
@@ -2232,11 +2240,13 @@ enum class StormLevel : std::uint8_t { None = 0, Elevated = 1, Storm = 2 };
     if (level == StormLevel::Storm) {
         // 10x elevate, capped at 10000 (always).
         const long long elevated = static_cast<long long>(base_bp) * 10;
-        return elevated > 10000 ? 10000 : static_cast<int>(elevated);
+        return elevated > ::aura::scale::kTenThousand ? ::aura::scale::kTenThousand
+                                                      : static_cast<int>(elevated);
     }
     if (level == StormLevel::Elevated) {
         const long long elevated = static_cast<long long>(base_bp) * 3;
-        return elevated > 10000 ? 10000 : static_cast<int>(elevated);
+        return elevated > ::aura::scale::kTenThousand ? ::aura::scale::kTenThousand
+                                                      : static_cast<int>(elevated);
     }
     return base_bp;
 }
@@ -2250,8 +2260,8 @@ inline std::atomic<std::uint32_t>& g_recent_partial_fallback_pct() noexcept {
 }
 
 inline void note_recent_partial_fallback_pct_for_test(std::uint32_t pct) noexcept {
-    if (pct > 100)
-        pct = 100;
+    if (pct > ::aura::scale::kHundred)
+        pct = ::aura::scale::kHundred;
     g_recent_partial_fallback_pct().store(pct, std::memory_order_relaxed);
 }
 
@@ -2274,7 +2284,7 @@ inline void set_soundness_force_mismatch_for_test(int v) noexcept {
 }
 
 [[nodiscard]] inline bool recent_full_fallback_rate_high() noexcept {
-    return g_recent_partial_fallback_pct().load(std::memory_order_relaxed) > 30;
+    return g_recent_partial_fallback_pct().load(std::memory_order_relaxed) > ::aura::scale::kThirty;
 }
 
 // Combined policy. Returns effective sample_bp (0 = skip) given the
@@ -2290,9 +2300,9 @@ should_sample_soundness_prod(StormLevel level = StormLevel::None) noexcept {
     if (base == 0)
         return 0;
     int effective = storm_level_elevates_sample_bp(base, level);
-    if (recent_full_fallback_rate_high() && effective < 1000) {
+    if (recent_full_fallback_rate_high() && effective < ::aura::scale::kThousand) {
         // Fallback-rate-driven elevation: bump to at least 1000 bp (10%).
-        effective = 1000;
+        effective = ::aura::scale::kThousand;
     }
     return effective;
 }

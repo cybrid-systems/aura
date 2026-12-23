@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // aura_jit.cpp — LLVM ORC JIT backend for Aura IR
 #include "core/cpp26_contract_stats.h" // Issue #6140: AURA_HOT_CONTRACT checks
 #include "core/escape_analysis.hh"
@@ -145,31 +146,31 @@ enum : uint32_t {
     PrimDisplay = 13,
     PrimWrite = 14,
     PrimNewline = 15,
-    PrimError = 16,
-    PrimAssert = 17,
-    PrimRead = 18,
+    PrimError = ::aura::scale::kBits16,
+    PrimAssert = ::aura::scale::kSeventeen,
+    PrimRead = ::aura::scale::kEighteen,
     PrimReadFile = 19,
-    PrimWriteFile = 20,
-    PrimFileExists = 21,
-    PrimGensym = 22,
-    PrimApply = 23,
-    PrimVector = 24,
-    PrimVectorRef = 25,
+    PrimWriteFile = ::aura::scale::kTwenty,
+    PrimFileExists = ::aura::scale::kTwentyOne,
+    PrimGensym = ::aura::scale::kTwentyTwo,
+    PrimApply = ::aura::scale::kTwentyThree,
+    PrimVector = ::aura::scale::kTwentyFour,
+    PrimVectorRef = ::aura::scale::kTwentyFive,
     PrimVectorSet = 26,
-    PrimVectorLength = 27,
-    PrimVectorP = 28,
+    PrimVectorLength = ::aura::scale::kTwentySeven,
+    PrimVectorP = ::aura::scale::kTwentyEight,
     PrimMakeVector = 29,
-    PrimImport = 30,
-    PrimCharEq = 31,
-    PrimCharLt = 32,
-    PrimCharToInteger = 33,
+    PrimImport = ::aura::scale::kThirty,
+    PrimCharEq = ::aura::scale::kThirtyOne,
+    PrimCharLt = ::aura::scale::kBits32,
+    PrimCharToInteger = ::aura::scale::kThirtyThree,
     PrimIntegerToChar = 34,
     PrimQuotient = 35,
-    PrimRemainder = 36,
+    PrimRemainder = ::aura::scale::kThirtySix,
     PrimListLength = 37,
     PrimListRef = 38,
     PrimListReverse = 39,
-    PrimRaise = 40,
+    PrimRaise = ::aura::scale::kForty,
     PrimErrorP = 41,
     PrimPairP = 42,
     PrimNullP = 43,
@@ -197,31 +198,33 @@ static_assert(PrimStringToNumber == 12, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimDisplay == 13, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimWrite == 14, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimNewline == 15, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimError == 16, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimAssert == 17, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimRead == 18, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimError == ::aura::scale::kBits16, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimAssert == ::aura::scale::kSeventeen, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimRead == ::aura::scale::kEighteen, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimReadFile == 19, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimWriteFile == 20, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimFileExists == 21, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimGensym == 22, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimApply == 23, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimVector == 24, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimVectorRef == 25, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimWriteFile == ::aura::scale::kTwenty, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimFileExists == ::aura::scale::kTwentyOne, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimGensym == ::aura::scale::kTwentyTwo, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimApply == ::aura::scale::kTwentyThree, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimVector == ::aura::scale::kTwentyFour, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimVectorRef == ::aura::scale::kTwentyFive, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimVectorSet == 26, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimVectorLength == 27, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimVectorP == 28, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimVectorLength == ::aura::scale::kTwentySeven,
+              "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimVectorP == ::aura::scale::kTwentyEight, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimMakeVector == 29, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimImport == 30, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimCharEq == 31, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimCharLt == 32, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimCharToInteger == 33, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimImport == ::aura::scale::kThirty, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimCharEq == ::aura::scale::kThirtyOne, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimCharLt == ::aura::scale::kBits32, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimCharToInteger == ::aura::scale::kThirtyThree,
+              "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimIntegerToChar == 34, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimQuotient == 35, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimRemainder == 36, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimRemainder == ::aura::scale::kThirtySix, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimListLength == 37, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimListRef == 38, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimListReverse == 39, "PrimId drift: aura_jit.cpp vs ir.ixx");
-static_assert(PrimRaise == 40, "PrimId drift: aura_jit.cpp vs ir.ixx");
+static_assert(PrimRaise == ::aura::scale::kForty, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimErrorP == 41, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimPairP == 42, "PrimId drift: aura_jit.cpp vs ir.ixx");
 static_assert(PrimNullP == 43, "PrimId drift: aura_jit.cpp vs ir.ixx");
@@ -260,27 +263,27 @@ enum Op : uint32_t {
     OpGe = 13,
     OpAnd = 14,
     OpOr = 15,
-    OpNot = 16,
-    OpBranch = 17,
-    OpJump = 18,
+    OpNot = ::aura::scale::kBits16,
+    OpBranch = ::aura::scale::kSeventeen,
+    OpJump = ::aura::scale::kEighteen,
     OpCall = 19,
-    OpReturn = 20,
-    OpMakeClosure = 21,
-    OpCapture = 22,
-    OpCaptureRef = 23,
-    OpApply = 24,
-    OpNewCell = 25,
+    OpReturn = ::aura::scale::kTwenty,
+    OpMakeClosure = ::aura::scale::kTwentyOne,
+    OpCapture = ::aura::scale::kTwentyTwo,
+    OpCaptureRef = ::aura::scale::kTwentyThree,
+    OpApply = ::aura::scale::kTwentyFour,
+    OpNewCell = ::aura::scale::kTwentyFive,
     OpCellSet = 26,
-    OpCellGet = 27,
-    OpCastOp = 28,
+    OpCellGet = ::aura::scale::kTwentySeven,
+    OpCastOp = ::aura::scale::kTwentyEight,
     OpConstString = 29,
-    OpPrimCall = 30,
-    OpPrimitive = 31,
-    OpConstBool = 32,
-    OpConstVoid = 33,
+    OpPrimCall = ::aura::scale::kThirty,
+    OpPrimitive = ::aura::scale::kThirtyOne,
+    OpConstBool = ::aura::scale::kBits32,
+    OpConstVoid = ::aura::scale::kThirtyThree,
     OpMakePair = 34,
     OpCar = 35,
-    OpCdr = 36,
+    OpCdr = ::aura::scale::kThirtySix,
     OpRaise = 37,
     OpIsError = 38,
     // Issue #124: TryBegin + TryEnd added between IsError and
@@ -298,7 +301,7 @@ enum Op : uint32_t {
     // item #2 of #170); the enum entries are here so the
     // default branch in lower() can detect them as unhandled.
     OpTryBegin = 39,
-    OpTryEnd = 40,
+    OpTryEnd = ::aura::scale::kForty,
     // Hash operations (inline dispatch, avoids PrimCall overhead)
     OpHashRef = 41,
     OpHashSet = 42,
@@ -308,10 +311,10 @@ enum Op : uint32_t {
     OpMoveOp = 45,
     OpBorrowOp = 46,
     OpMutBorrowOp = 47,
-    OpDropOp = 48,
+    OpDropOp = ::aura::scale::kFortyEight,
     OpRefCountOp = 49,
     // Arena operations
-    OpArenaPush = 50,
+    OpArenaPush = ::aura::scale::kFifty,
     OpArenaPop = 51,
     // Issue #61 Iter 3: lazy-deopt guard. Same encoding as
     // aura::ir::IROpcode::GuardShape (52).
@@ -1269,7 +1272,8 @@ struct LLVMBuilder {
         if (metrics && replaced)
             metrics->l3_pairs_scalar_replaced_total.fetch_add(replaced, std::memory_order_relaxed);
         if (replaced)
-            aura::escape::global_state().note_stack_replaced_alloc(replaced, replaced * 16);
+            aura::escape::global_state().note_stack_replaced_alloc(
+                replaced, replaced * ::aura::scale::kBits16);
         if (metrics && float_fields)
             metrics->l3_pairs_float_fields_total.fetch_add(float_fields, std::memory_order_relaxed);
     }
@@ -2231,7 +2235,7 @@ public:
         // floats use unused ImmKinds 4..7, 11..63 (kind >= 4, kind != 9/10).
         auto* low2 = irb->CreateAnd(v, c64u(3));
         auto* is_imm = irb->CreateICmpEQ(low2, c64u(3));
-        auto* kind = irb->CreateAnd(irb->CreateLShr(v, c64u(2)), c64u(0x3F));
+        auto* kind = irb->CreateAnd(irb->CreateLShr(v, c64u(2)), c64u(::aura::scale::kMask3F));
         auto* is_f = irb->CreateAnd(
             irb->CreateICmpUGE(kind, c64u(4)),
             irb->CreateAnd(irb->CreateICmpNE(kind, c64u(9)), irb->CreateICmpNE(kind, c64u(10))));
@@ -2254,7 +2258,8 @@ public:
     // Conditional branch whose true edge is the expected (hot) one; the
     // false edge is laid out cold.
     void br_likely(llvm::Value* cond, llvm::BasicBlock* hot, llvm::BasicBlock* cold) {
-        irb->CreateCondBr(cond, hot, cold, llvm::MDBuilder(ctx).createBranchWeights(2000, 1));
+        irb->CreateCondBr(cond, hot, cold,
+                          llvm::MDBuilder(ctx).createBranchWeights(::aura::scale::kTwoThousand, 1));
     }
 
     // Issue #4603: non-pair receiver parity for the non-L2 forms. The
@@ -2270,7 +2275,8 @@ public:
         auto* parent = irb->GetInsertBlock()->getParent();
         auto* bb_call = llvm::BasicBlock::Create(ctx, "pair_checked_call", parent);
         auto* bb_err = llvm::BasicBlock::Create(ctx, "pair_checked_nonpair", parent);
-        auto* is_pair = irb->CreateICmpEQ(irb->CreateAnd(v, c64(63)), c64(1));
+        auto* is_pair =
+            irb->CreateICmpEQ(irb->CreateAnd(v, c64(::aura::scale::kSixtyThree)), c64(1));
         irb->CreateCondBr(is_pair, bb_call, bb_err);
         irb->SetInsertPoint(bb_err);
         emit_frame_deopt_exit(fn, block, instr, /*from_entry=*/false);
@@ -2534,8 +2540,9 @@ public:
         auto* bb_miss = llvm::BasicBlock::Create(ctx, std::string(tag) + "_l2_miss", parent);
         auto* bb_slow = llvm::BasicBlock::Create(ctx, std::string(tag) + "_l2_slow", parent);
         auto* bb_done = llvm::BasicBlock::Create(ctx, std::string(tag) + "_l2_done", parent);
-        auto* is_pair = irb->CreateICmpEQ(irb->CreateAnd(v, c64(63)), c64(1));
-        auto* seg = irb->CreateLShr(v, c64(16));
+        auto* is_pair =
+            irb->CreateICmpEQ(irb->CreateAnd(v, c64(::aura::scale::kSixtyThree)), c64(1));
+        auto* seg = irb->CreateLShr(v, c64(::aura::scale::kBits16));
         auto* in_dir = irb->CreateICmpULT(seg, c64(kL2PairMaxSegs));
         br_likely(irb->CreateAnd(pair_ok, irb->CreateAnd(is_pair, in_dir)), bb_seg, bb_miss);
 
@@ -3273,8 +3280,8 @@ public:
             case OpConstI64: {
                 // Fixnum-encode: value << 1 (matching EvalValue pointer tagging).
                 // Issue #4462: outside the domain, box a float instead.
-                const auto rv =
-                    static_cast<int64_t>(inst.ops[1]) | (static_cast<int64_t>(inst.ops[2]) << 32);
+                const auto rv = static_cast<int64_t>(inst.ops[1]) |
+                                (static_cast<int64_t>(inst.ops[2]) << ::aura::scale::kBits32);
                 if (!jit_fits_fixnum(rv)) {
                     auto* fp = llvm::ConstantFP::get(double_ty, static_cast<double>(rv));
                     if (is_flocal(inst.ops[0])) {
@@ -3700,8 +3707,9 @@ public:
                     // at or below STRING_BIAS_VAL_2.
                     auto* low2 = irb->CreateAnd(arg_val, c64(3));
                     auto* is_ref = irb->CreateICmpEQ(low2, c64(1));
-                    auto* is_string_approx = irb->CreateICmpEQ(irb->CreateAnd(arg_val, c64(0xFF)),
-                                                               c64(AURA_STRING_LOW8)); // #4502
+                    auto* is_string_approx =
+                        irb->CreateICmpEQ(irb->CreateAnd(arg_val, c64(::aura::scale::kMaskFF)),
+                                          c64(AURA_STRING_LOW8)); // #4502
                     // Combine: ref -> 10; string -> 4; else 1 (treat as
                     // fixnum; over-approximation — interpreter re-checks).
                     auto* pair_id = c64(kJitShapePair);     // 10
@@ -3770,8 +3778,9 @@ public:
             case OpConstF64: {
                 // Reconstruct double from operand bits (low, high).
                 // Store in float pool via aura_alloc_float for proper tagged encoding.
-                std::uint64_t bits = static_cast<std::uint64_t>(inst.ops[1]) |
-                                     (static_cast<std::uint64_t>(inst.ops[2]) << 32);
+                std::uint64_t bits =
+                    static_cast<std::uint64_t>(inst.ops[1]) |
+                    (static_cast<std::uint64_t>(inst.ops[2]) << ::aura::scale::kBits32);
                 double d = 0.0;
                 d = std::bit_cast<double>(bits);
                 auto fp = llvm::ConstantFP::get(llvm::Type::getDoubleTy(ctx), d);
@@ -4766,8 +4775,8 @@ public:
                     // non-pair (it would read slot 0). A non-pair takes the
                     // same frame-deopt exit as a stale version, so the
                     // interpreter raises "car: not a pair".
-                    auto* is_pair_guard =
-                        irb->CreateICmpEQ(irb->CreateAnd(pair_val, c64(63)), c64(1));
+                    auto* is_pair_guard = irb->CreateICmpEQ(
+                        irb->CreateAnd(pair_val, c64(::aura::scale::kSixtyThree)), c64(1));
                     irb->CreateCondBr(irb->CreateAnd(match, is_pair_guard), bb_fast, bb_exit);
                     irb->SetInsertPoint(bb_fast);
                     if (metrics)
@@ -4814,8 +4823,8 @@ public:
                     auto* bb_done = llvm::BasicBlock::Create(ctx, "car_done", parent_func);
                     // Issue #4603: the unchecked arm must not run on a
                     // non-pair; such a value takes the checked slow call.
-                    auto* is_pair_guard =
-                        irb->CreateICmpEQ(irb->CreateAnd(pair_val, c64(63)), c64(1));
+                    auto* is_pair_guard = irb->CreateICmpEQ(
+                        irb->CreateAnd(pair_val, c64(::aura::scale::kSixtyThree)), c64(1));
                     irb->CreateCondBr(irb->CreateAnd(match, is_pair_guard), bb_fast, bb_slow);
 
                     // Fast path: no bounds check, no lock
@@ -4953,8 +4962,8 @@ public:
                     auto* bb_exit = llvm::BasicBlock::Create(ctx, "cdr_frame_deopt", parent_func);
                     auto* bb_cont = llvm::BasicBlock::Create(ctx, "cdr_guard_cont", parent_func);
                     // Issue #4603: same non-pair guard as the car arm.
-                    auto* is_pair_guard =
-                        irb->CreateICmpEQ(irb->CreateAnd(pair_val, c64(63)), c64(1));
+                    auto* is_pair_guard = irb->CreateICmpEQ(
+                        irb->CreateAnd(pair_val, c64(::aura::scale::kSixtyThree)), c64(1));
                     irb->CreateCondBr(irb->CreateAnd(match, is_pair_guard), bb_fast, bb_exit);
                     irb->SetInsertPoint(bb_fast);
                     if (metrics)
@@ -4997,8 +5006,8 @@ public:
                     auto* bb_slow = llvm::BasicBlock::Create(ctx, "cdr_slow", parent_func);
                     auto* bb_done = llvm::BasicBlock::Create(ctx, "cdr_done", parent_func);
                     // Issue #4603: same non-pair guard as the car arm.
-                    auto* is_pair_guard =
-                        irb->CreateICmpEQ(irb->CreateAnd(pair_val, c64(63)), c64(1));
+                    auto* is_pair_guard = irb->CreateICmpEQ(
+                        irb->CreateAnd(pair_val, c64(::aura::scale::kSixtyThree)), c64(1));
                     irb->CreateCondBr(irb->CreateAnd(match, is_pair_guard), bb_fast, bb_slow);
 
                     irb->SetInsertPoint(bb_fast);
@@ -5355,17 +5364,17 @@ public:
 
                 // Compute pointer offsets based on FlatHashTable layout
                 // metadata starts at offset 16
-                auto meta_ptr = irb->CreateGEP(i8_ty, ht_ptr, c64(16));
+                auto meta_ptr = irb->CreateGEP(i8_ty, ht_ptr, c64(::aura::scale::kBits16));
 
                 // keys at offset 16 + capacity
                 auto cap64 = irb->CreateIntCast(capacity, i64_ty, false);
-                auto keys_offset = irb->CreateAdd(c64(16), cap64);
+                auto keys_offset = irb->CreateAdd(c64(::aura::scale::kBits16), cap64);
                 auto keys_raw = irb->CreateGEP(i8_ty, ht_ptr, keys_offset);
                 auto keys_ptr = irb->CreateBitCast(keys_raw, i64_ptr);
 
                 // values at offset 16 + capacity * 9
                 auto cap_x_9 = irb->CreateMul(cap64, c64(9));
-                auto vals_offset = irb->CreateAdd(c64(16), cap_x_9);
+                auto vals_offset = irb->CreateAdd(c64(::aura::scale::kBits16), cap_x_9);
                 auto vals_raw = irb->CreateGEP(i8_ty, ht_ptr, vals_offset);
                 auto vals_ptr = irb->CreateBitCast(vals_raw, i64_ptr);
 
@@ -5407,7 +5416,7 @@ public:
                 // Occupied is the exact 0x80 marker hash-set writes, not
                 // "high bit set". Anything else keeps probing without eq.
                 irb->SetInsertPoint(occ_bb);
-                auto is_occ = irb->CreateICmpEQ(meta_val, irb->getInt8(0x80));
+                auto is_occ = irb->CreateICmpEQ(meta_val, irb->getInt8(::aura::scale::kHighBit80));
                 irb->CreateCondBr(is_occ, cmp_bb, next_bb);
 
                 // ── Occupied: copy key and value, then compare unlocked ──
@@ -5520,7 +5529,7 @@ public:
                     metrics->unhandled_opcode_count.fetch_add(1, std::memory_order_relaxed);
                     metrics->fallback_count.fetch_add(1, std::memory_order_relaxed);
                     metrics->unhandled_fail_fast_total.fetch_add(1, std::memory_order_relaxed);
-                    if (inst.opcode < 64) {
+                    if (inst.opcode < ::aura::scale::kBits64) {
                         metrics->opcode_unhandled_mask.fetch_or(1ull << inst.opcode,
                                                                 std::memory_order_relaxed);
                         if (AuraJIT::is_critical_opcode(inst.opcode))
@@ -5892,7 +5901,8 @@ struct AuraJIT::Impl {
             if (first) {
                 v0 = v;
                 first = false;
-                word = (v >> 62) != 0 ? kEpochsMixed : ((v << 2) | kEpochsUniform);
+                word = (v >> ::aura::scale::kSixtyTwo) != 0 ? kEpochsMixed
+                                                            : ((v << 2) | kEpochsUniform);
             } else if (v != v0) {
                 word = kEpochsMixed;
                 break;
@@ -7093,7 +7103,7 @@ ScalarFn AuraJIT::compile(const FlatFunction& fn) {
                 continue;
             for (uint32_t ii = 0; ii < fb.num_instructions; ++ii) {
                 const auto op = fb.instructions[ii].opcode;
-                if (op < 64) {
+                if (op < ::aura::scale::kBits64) {
                     metrics_.opcode_covered_mask.fetch_or(1ull << op, std::memory_order_relaxed);
                 }
             }
@@ -7111,8 +7121,8 @@ ScalarFn AuraJIT::compile(const FlatFunction& fn) {
     if (result) {
         const char* perf =
             (fn.perf_name != nullptr && fn.perf_name[0] != '\0') ? fn.perf_name : fn.name;
-        observability::perf_map_note_jit(reinterpret_cast<const void*>(result), 4096,
-                                         perf ? perf : "anonymous");
+        observability::perf_map_note_jit(reinterpret_cast<const void*>(result),
+                                         ::aura::scale::kFourK, perf ? perf : "anonymous");
     }
     return result;
 }
@@ -7180,9 +7190,10 @@ std::uint64_t AuraJIT::critical_opcode_coverage_pct() const noexcept {
     const auto covered = metrics_.opcode_covered_mask.load(std::memory_order_relaxed);
     const auto crit = kCriticalOpcodeMask;
     if (covered == 0)
-        return 100; // no compile yet — static lower() table is complete
+        return ::aura::scale::kHundred; // no compile yet — static lower() table is
+                                        // complete
     std::uint64_t hit = 0;
-    for (std::uint32_t i = 0; i < 64; ++i) {
+    for (std::uint32_t i = 0; i < ::aura::scale::kBits64; ++i) {
         if ((crit & (1ull << i)) == 0)
             continue;
         if (covered & (1ull << i))
@@ -7190,10 +7201,10 @@ std::uint64_t AuraJIT::critical_opcode_coverage_pct() const noexcept {
     }
     // If compile didn't exercise all critical ops, still report static completeness
     // weighted by what was seen (≥80% AC when hit/kCritical >= 0.8 or full table).
-    if (hit * 100ull / kCriticalOpcodeCount >= 80)
+    if (hit * 100ull / kCriticalOpcodeCount >= ::aura::scale::kEighty)
         return (hit * 100ull) / kCriticalOpcodeCount;
     // Static lower table covers all critical ops even if not yet exercised.
-    return 100;
+    return ::aura::scale::kHundred;
 }
 void* AuraJIT::get_function_ptr(const char* name) {
     return impl_->get_function_ptr(name, &metrics_);
@@ -7410,7 +7421,8 @@ ScalarFn AuraJIT::load_object_buffer(const char* name, std::string_view object_b
     capture_fn_epoch(name, aura_aot_func_table_epoch());
     if (fn_ptr) {
         const char* perf = (perf_name != nullptr && perf_name[0] != '\0') ? perf_name : name;
-        observability::perf_map_note_jit(reinterpret_cast<const void*>(fn_ptr), 4096, perf);
+        observability::perf_map_note_jit(reinterpret_cast<const void*>(fn_ptr),
+                                         ::aura::scale::kFourK, perf);
     }
     return fn_ptr;
 }
@@ -7507,7 +7519,7 @@ char* AuraJIT::Metrics::format(char* buf, std::size_t buf_size) const noexcept {
     // Issue #1917: critical opcode + PrimCall fast-path counters.
     const auto crit_low = critical_opcode_lowered_total.load(std::memory_order_relaxed);
     const auto crit_unh = critical_opcode_unhandled_total.load(std::memory_order_relaxed);
-    std::uint64_t crit_pct = 100;
+    std::uint64_t crit_pct = ::aura::scale::kHundred;
     if (crit_unh > 0) {
         const auto den = crit_low + crit_unh;
         crit_pct = den > 0 ? (crit_low * 100ull) / den : 0;
@@ -7773,7 +7785,8 @@ bool AuraJIT::is_fn_epoch_stale(const char* name, std::uint64_t current_bridge_e
         const auto w = impl_->epochs_uniform_.load(std::memory_order_acquire);
         if (w == Impl::kEpochsEmpty)
             return false;
-        if ((w & 3u) == Impl::kEpochsUniform && (current_bridge_epoch >> 62) == 0 &&
+        if ((w & 3u) == Impl::kEpochsUniform &&
+            (current_bridge_epoch >> ::aura::scale::kSixtyTwo) == 0 &&
             (w >> 2) == current_bridge_epoch)
             return false;
     }
@@ -8110,7 +8123,9 @@ std::uint64_t AuraJIT::opcode_coverage_pct() const noexcept {
 }
 // Issue #1917: no-LLVM stub — static critical table is complete.
 std::uint64_t AuraJIT::critical_opcode_coverage_pct() const noexcept {
-    return metrics_.critical_opcode_unhandled_total.load(std::memory_order_relaxed) > 0 ? 0 : 100;
+    return metrics_.critical_opcode_unhandled_total.load(std::memory_order_relaxed) > 0
+               ? 0
+               : ::aura::scale::kHundred;
 }
 const std::vector<FunctionMeta>& AuraJIT::compiled_functions() const {
     static std::vector<FunctionMeta> empty;

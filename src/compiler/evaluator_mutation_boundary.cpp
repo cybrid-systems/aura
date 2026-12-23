@@ -35,6 +35,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 module;
+#include "core/scale_constants.hh"
 
 // Issue #221: PCV header in GMF (same as evaluator.ixx) so enter_mutation_boundary
 // can name PersistentChildVector in the checkpoint snapshot type.
@@ -690,7 +691,8 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
                     ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                     /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
-                    /*goal_fingerprint=*/0, /*from_cs=*/false, /*force_reason=*/16);
+                    /*goal_fingerprint=*/0, /*from_cs=*/false,
+                    /*force_reason=*/::aura::scale::kBits16);
             aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
@@ -717,7 +719,8 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
                     ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                     /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
-                    /*goal_fingerprint=*/0, /*from_cs=*/false, /*force_reason=*/16);
+                    /*goal_fingerprint=*/0, /*from_cs=*/false,
+                    /*force_reason=*/::aura::scale::kBits16);
             aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
@@ -763,7 +766,8 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
                     ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                     /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
-                    /*goal_fingerprint=*/0, /*from_cs=*/false, /*force_reason=*/16);
+                    /*goal_fingerprint=*/0, /*from_cs=*/false,
+                    /*force_reason=*/::aura::scale::kBits16);
             aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
@@ -792,7 +796,8 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
         (void)aura::compiler::typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
             ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
             /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
-            /*goal_fingerprint=*/0, /*from_cs=*/false, /*force_reason=*/16);
+            /*goal_fingerprint=*/0, /*from_cs=*/false,
+            /*force_reason=*/::aura::scale::kBits16);
         aura::compiler::typed_audit::publish_type_linear_proof_outcome(
             aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
         aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
@@ -818,7 +823,8 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
                     ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                     /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
-                    /*goal_fingerprint=*/0, /*from_cs=*/false, /*force_reason=*/16);
+                    /*goal_fingerprint=*/0, /*from_cs=*/false,
+                    /*force_reason=*/::aura::scale::kBits16);
             aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::g_mid_abort_authority_mismatch_total.fetch_add(
@@ -881,7 +887,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                         /*linear_ok=*/false,
                         aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
                         /*goal_fingerprint=*/0, /*from_cs=*/false,
-                        /*force_reason=*/16);
+                        /*force_reason=*/::aura::scale::kBits16);
                 aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                     aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
                 // Issue #3376: half-green fix — clear the previous green
@@ -930,7 +936,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                     ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                     /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
                     /*goal_fingerprint=*/0, /*from_cs=*/false,
-                    /*force_reason=*/16);
+                    /*force_reason=*/::aura::scale::kBits16);
             aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             // Issue #3376: half-green fix — clear the previous green
@@ -965,7 +971,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                     ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                     /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
                     /*goal_fingerprint=*/0, /*from_cs=*/false,
-                    /*force_reason=*/16);
+                    /*force_reason=*/::aura::scale::kBits16);
             aura::compiler::typed_audit::publish_type_linear_proof_outcome(
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             // Issue #3376: half-green fix — clear the previous green
@@ -1042,7 +1048,8 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
         (void)aura::compiler::typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
             ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
             /*linear_ok=*/false, aura::compiler::typed_audit::kProofLiveGoalCountHintAuto,
-            /*goal_fingerprint=*/0, /*from_cs=*/false, /*force_reason=*/16);
+            /*goal_fingerprint=*/0, /*from_cs=*/false,
+            /*force_reason=*/::aura::scale::kBits16);
         aura::compiler::typed_audit::publish_type_linear_proof_outcome(
             aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
         aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
@@ -1974,7 +1981,7 @@ void Evaluator::exit_rollback_failed_dual_topology_(
             ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
             /*linear_ok=*/false, typed_audit::kProofLiveGoalCountHintAuto,
             /*goal_fingerprint=*/0,
-            /*from_cs=*/false, /*force_reason=*/16);
+            /*from_cs=*/false, /*force_reason=*/::aura::scale::kBits16);
         typed_audit::publish_type_linear_proof_outcome(typed_audit::kTypeLinearProofOutcomeReject);
     }
     typed_audit::end_mid_abort_authority(cp.audit_mid);
@@ -2615,7 +2622,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                                     /*would_allow_commit=*/false,
                                     /*linear_ok=*/false, typed_audit::kProofLiveGoalCountHintAuto,
                                     /*goal_fingerprint=*/0, /*from_cs=*/false,
-                                    /*force_reason=*/16);
+                                    /*force_reason=*/::aura::scale::kBits16);
                             typed_audit::publish_type_linear_proof_outcome(
                                 typed_audit::kTypeLinearProofOutcomeReject);
                         }
@@ -2784,7 +2791,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         ::aura::core::current_mutation_epoch(), /*would_allow_commit=*/false,
                         /*linear_ok=*/false, typed_audit::kProofLiveGoalCountHintAuto,
                         /*goal_fingerprint=*/0,
-                        /*from_cs=*/false, /*force_reason=*/16);
+                        /*from_cs=*/false, /*force_reason=*/::aura::scale::kBits16);
                     typed_audit::publish_type_linear_proof_outcome(
                         typed_audit::kTypeLinearProofOutcomeReject);
                 }
@@ -5705,25 +5712,25 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             } b{};
             b.hold_us = uus;
             b.holds = 1;
-            if (uus > 1000)
+            if (uus > ::aura::scale::kThousand)
                 b.holds_over_1ms = 1;
             // Issue #1375: 9-bucket hold-time histogram.
             b.hist_bucket = 8; // >1s
-            if (uus < 100)
+            if (uus < ::aura::scale::kHundred)
                 b.hist_bucket = 0;
-            else if (uus < 500)
+            else if (uus < ::aura::scale::kFiveHundred)
                 b.hist_bucket = 1;
-            else if (uus < 1000)
+            else if (uus < ::aura::scale::kThousand)
                 b.hist_bucket = 2;
-            else if (uus < 5000)
+            else if (uus < ::aura::scale::kFiveThousand)
                 b.hist_bucket = 3;
-            else if (uus < 10000)
+            else if (uus < ::aura::scale::kTenThousand)
                 b.hist_bucket = 4;
             else if (uus < 50000)
                 b.hist_bucket = 5;
             else if (uus < 100000)
                 b.hist_bucket = 6;
-            else if (uus < 1000000)
+            else if (uus < ::aura::scale::kOneMillion)
                 b.hist_bucket = 7;
             // Issue #1493: adaptive safepoint (may touch GC hooks; not a metric atomic).
             ev_->adapt_gc_frequency_from_hold_us(uus);
@@ -8686,7 +8693,7 @@ std::uint64_t Evaluator::save_hygiene_checkpoint_handle() noexcept {
         return 0; // 0 = "no workspace" — caller treats as no-op
     // Reserve slot 0 as a sentinel "invalid"; real ids start at 1.
     if (hygiene_checkpoints_.empty())
-        hygiene_checkpoints_.resize(16, std::nullopt);
+        hygiene_checkpoints_.resize(::aura::scale::kBits16, std::nullopt);
     // Issue #4936: "no free slot" is its own state. Slot 0 is a valid slot
     // (handle 1); using 0 as the not-found sentinel evicted a live
     // checkpoint whenever slot 0 was the free one.

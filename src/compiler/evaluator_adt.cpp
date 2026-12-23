@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstring>
 
@@ -105,7 +106,7 @@ void Evaluator::register_adt_ctor(const std::string& ctor_name, types::EvalValue
         const auto check_count = std::min(tags.size(), args.size());
         for (std::size_t i = 0; i < check_count; ++i) {
             const auto code = tags[i];
-            if (code == 255 || code == 3)
+            if (code == ::aura::scale::kMaskFF || code == 3)
                 continue;
             const auto actual = value_tag(args[i]);
             if (actual == code || (code == 4 && actual == 0))

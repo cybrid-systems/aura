@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // parallel_orch.h — Issue #1586 / #1202: parallel agent orchestration.
 // Header form (like multi_fiber_mailbox.h) so serve + tests can include
 // without module churn. Spawns fibers under a concurrency cap, joins via
@@ -98,7 +99,7 @@ struct ParallelPolicy {
     std::uint32_t retry_backoff_ms = 0;       // RetryN: yield-spin between attempts
     // Issue #2153: secondary drain after cancel on overall Timeout (ms).
     // Default 2000 preserves #2082; 0 = cancel only (no secondary wait).
-    std::uint64_t drain_ms = 2000;
+    std::uint64_t drain_ms = ::aura::scale::kTwoThousand;
 };
 
 // Resolve effective policy: fail_fast flag wins for binary compatibility.
@@ -339,7 +340,7 @@ inline constexpr const char* kSerializedReasonMissingOrOverlapKeys = "missing-or
 inline ParallelOrchStats g_parallel_orch_stats{};
 
 [[nodiscard]] inline bool validate_policy(const ParallelPolicy& p) noexcept {
-    if (p.max_concurrency == 0 || p.max_concurrency > 1024)
+    if (p.max_concurrency == 0 || p.max_concurrency > ::aura::scale::kOneK)
         return false;
     // CircuitBreaker requires a positive consecutive-fail threshold.
     if (resolved_failure_policy(p) == FailurePolicy::CircuitBreaker &&

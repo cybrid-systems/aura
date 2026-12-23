@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #6091 (G7): SLO-driven adaptive GC pacing controller with hysteresis.
 //
 // Adjusts the GC trigger window multiplier and incremental slice budget once
@@ -48,7 +49,7 @@ struct SloPacerInput {
 };
 
 struct SloPacerOutput {
-    std::uint32_t window_mult_pct = 100;
+    std::uint32_t window_mult_pct = ::aura::scale::kHundred;
     std::uint64_t slice_budget_us = 8000;
     SloRegime regime = SloRegime::Steady;
 };
@@ -56,7 +57,7 @@ struct SloPacerOutput {
 struct SloPacerSnapshot {
     bool enabled = true;
     std::uint64_t steps = 0;
-    std::uint32_t window_mult_pct = 100;
+    std::uint32_t window_mult_pct = ::aura::scale::kHundred;
     std::uint64_t slice_budget_us = 8000;
     SloRegime regime = SloRegime::Steady;
     std::uint64_t pressure_events = 0;
@@ -104,12 +105,13 @@ public:
 
         const std::uint64_t total_objs = in.live_objects + in.dead_objects;
         const std::uint64_t survival_pct =
-            total_objs > 0 ? (in.live_objects * 100) / total_objs : 100;
+            total_objs > 0 ? (in.live_objects * ::aura::scale::kHundred) / total_objs
+                           : ::aura::scale::kHundred;
         const bool high_alloc_rate =
-            in.elapsed_us == 0 ||
-            in.mints_since_mark >= (kBurstAllocRatePerMs * in.elapsed_us) / 1000;
-        const bool burst_alloc =
-            survival_pct <= 25 && in.mints_since_mark >= 1024 && high_alloc_rate;
+            in.elapsed_us == 0 || in.mints_since_mark >= (kBurstAllocRatePerMs * in.elapsed_us) /
+                                                             ::aura::scale::kThousand;
+        const bool burst_alloc = survival_pct <= ::aura::scale::kTwentyFive &&
+                                 in.mints_since_mark >= ::aura::scale::kOneK && high_alloc_rate;
         const bool frequent_short_stw =
             in.stw_ratio_bp > kHighStwRatioBp && in.stw_p95_us <= kTargetP95Us;
 

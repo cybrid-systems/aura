@@ -2,6 +2,7 @@
 // concrete passes/contracts + #1578 RenderPass dirty-aware incremental render.
 
 module;
+#include "core/scale_constants.hh"
 
 // Issue #2611: note_dce_narrow_hits after evidence-backed elisions.
 #include "compiler/typed_mutation_audit.h"
@@ -43,7 +44,7 @@ inline std::atomic<std::uint64_t> render_framebuffer_present_skips{0};
 inline std::atomic<std::uint64_t> render_framebuffer_present_ok{0};
 
 // Per-kind run counters (indexed by PassKind).
-inline std::array<std::atomic<std::uint64_t>, 16> opt_pass_runs_by_kind{};
+inline std::array<std::atomic<std::uint64_t>, ::aura::scale::kBits16> opt_pass_runs_by_kind{};
 
 // Issue #2025: IR dead-coercion pipeline counters (AST elision lives in
 // coercion_map.ixx as g_dead_coercion_ast_elided_total). Combined on

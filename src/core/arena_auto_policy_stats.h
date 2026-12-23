@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // arena_auto_policy_stats.h — Issue #743: runtime observability for
 // Arena auto-compact + live defrag + fiber safepoint + dirty/Shape
 // closed loop (zero release cost, plain header for cross-module bumps).
@@ -102,7 +103,8 @@ inline void record_compact_soft_gated_render() noexcept {
 // load/store check-then-act so N concurrent callers within the window get
 // exactly one `true` (applied_total += 1). Uses now_ns >= prev so equal
 // timestamps (same ns sample) still throttle the losers after CAS.
-[[nodiscard]] inline bool try_render_deopt_throttle(std::uint64_t window_ms = 500) noexcept {
+[[nodiscard]] inline bool
+try_render_deopt_throttle(std::uint64_t window_ms = ::aura::scale::kFiveHundred) noexcept {
     using clock = std::chrono::steady_clock;
     const auto now_ns = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(clock::now().time_since_epoch())

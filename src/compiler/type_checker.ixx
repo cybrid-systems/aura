@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -295,7 +296,7 @@ export constexpr std::string_view gradual_permissiveness_name(GradualPermissiven
 }
 
 export inline GradualPermissiveness parse_gradual_permissiveness(std::string_view s) noexcept {
-    std::array<char, 16> buf;
+    std::array<char, ::aura::scale::kBits16> buf;
     std::size_t n = s.size() < 15 ? s.size() : 15;
     for (std::size_t i = 0; i < n; ++i) {
         char c = s[i];
@@ -344,7 +345,7 @@ export constexpr std::string_view typecheck_metrics_tier_name(TypecheckMetricsTi
 }
 
 export inline TypecheckMetricsTier parse_typecheck_metrics_tier(std::string_view s) noexcept {
-    std::array<char, 16> buf;
+    std::array<char, ::aura::scale::kBits16> buf;
     std::size_t n = s.size() < 15 ? s.size() : 15;
     for (std::size_t i = 0; i < n; ++i) {
         char c = s[i];
@@ -3411,7 +3412,7 @@ export struct TypeChecker {
     [[nodiscard]] bool delta_scope_allows(std::uint32_t node_id, std::uint64_t loc_key) const;
     [[nodiscard]] static std::uint64_t diag_loc_key(std::uint32_t line,
                                                     std::uint32_t col) noexcept {
-        return (static_cast<std::uint64_t>(line) << 32) | col;
+        return (static_cast<std::uint64_t>(line) << ::aura::scale::kBits32) | col;
     }
     void publish_delta_scope(const aura::ast::FlatAST& flat, std::uint32_t target_node,
                              std::uint32_t parent_node,

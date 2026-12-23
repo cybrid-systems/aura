@@ -10,6 +10,7 @@
 // used by (current-source) / roundtrip tests (#2921).
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstdint>
 
@@ -27,7 +28,7 @@ struct UnparseOptions {
     /// Spaces per indent level when `pretty` is true (uses the former unused indent).
     int indent_width = 2;
     /// Depth cap; deeper nodes become `"..."`.
-    int max_depth = 256;
+    int max_depth = ::aura::scale::kTwoHundredFiftySix;
     /// Prefer `(define (f x) body)` when value is a lambda (agent sugar).
     bool define_fn_sugar = false;
 };
@@ -44,7 +45,7 @@ namespace detail {
         void append(char c) { out.push_back(c); }
 
         void append_int(std::int64_t v) {
-            std::array<char, 32> buf;
+            std::array<char, ::aura::scale::kBits32> buf;
             auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), v);
             if (ec == std::errc{})
                 out.append(buf.data(), static_cast<std::size_t>(ptr - buf.data()));
@@ -63,7 +64,7 @@ namespace detail {
                 out.append("nan");
                 return;
             }
-            std::array<char, 64> buf;
+            std::array<char, ::aura::scale::kBits64> buf;
             const auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), v);
             if (ec != std::errc{}) {
                 auto s = std::to_string(v);
@@ -120,7 +121,7 @@ namespace detail {
                         append("\\r");
                         break;
                     default:
-                        if (c < 0x20) {
+                        if (c < ::aura::scale::kMask20) {
                             append("\\x");
                             static constexpr char hex[] = "0123456789abcdef";
                             append(hex[(c >> 4) & 0xF]);

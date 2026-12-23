@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 #include "core/published_snapshot.hh"
 
 #include "observability_metrics.h"
@@ -59,7 +60,8 @@ namespace {
 
     [[nodiscard]] std::uint64_t tag_arity_key(aura::ast::NodeTag tag, std::size_t arity) noexcept {
         contract_assert(arity <= std::numeric_limits<std::uint32_t>::max());
-        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(tag)) << 32) |
+        return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(tag))
+                << ::aura::scale::kBits32) |
                static_cast<std::uint64_t>(arity);
     }
 
@@ -475,7 +477,8 @@ void Evaluator::tag_arity_index_sync_after_atomic_batch(bool sync_query_index) c
 
     const std::uint8_t pct = flat.tag_arity_index_full_rebuild_threshold_pct();
     const std::size_t denom = cur_size > 0 ? cur_size : 1;
-    const bool prefer_full = dirty_n * 100 > denom * static_cast<std::size_t>(pct);
+    const bool prefer_full =
+        dirty_n * ::aura::scale::kHundred > denom * static_cast<std::size_t>(pct);
 
     if (prefer_full) {
         tag_arity_index_rebuild_full(flat);
@@ -603,7 +606,8 @@ void Evaluator::build_tag_arity_index_unlocked(std::uint8_t trigger) const {
     flat.collect_dirty_ids_below(scan_n, dirty_ids);
     const std::size_t dirty_n = dirty_ids.size();
     const std::uint8_t pct = flat.tag_arity_index_full_rebuild_threshold_pct();
-    const bool prefer_full = scan_n > 0 && dirty_n * 100 > scan_n * static_cast<std::size_t>(pct);
+    const bool prefer_full =
+        scan_n > 0 && dirty_n * ::aura::scale::kHundred > scan_n * static_cast<std::size_t>(pct);
     if (prefer_full) {
         // Full Evaluator index rebuild; also refresh FlatAST index with
         // the same threshold policy (bumps threshold-full-rebuilds when
@@ -853,7 +857,7 @@ Evaluator::snapshot_tag_all_arities(std::uint32_t tag, std::uint8_t trigger,
                           : 0;
     auto collect = [tag](const auto& map) {
         std::vector<aura::ast::NodeId> out;
-        const std::uint64_t tag_hi = static_cast<std::uint64_t>(tag) << 32;
+        const std::uint64_t tag_hi = static_cast<std::uint64_t>(tag) << ::aura::scale::kBits32;
         for (const auto& [key, bucket] : map) {
             if ((key & 0xFFFF'FFFF'0000'0000ull) != tag_hi)
                 continue;

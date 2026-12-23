@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  image_format.hh — v0.3.0 relocatable image protocol (#5122)
 //
@@ -240,22 +241,22 @@ struct TaskRecord {
 };
 
 static_assert(sizeof(ImageHeader) == kImageHeaderSize);
-static_assert(offsetof(ImageHeader, committed_gen) == 64);
-static_assert(offsetof(ImageHeader, bell) == 128);
+static_assert(offsetof(ImageHeader, committed_gen) == ::aura::scale::kBits64);
+static_assert(offsetof(ImageHeader, bell) == ::aura::scale::kOneTwentyEight);
 static_assert(offsetof(ImageHeader, section_dir_off) == 192);
-static_assert(sizeof(SectionEntry) == 64);
-static_assert(sizeof(StringTableEntry) == 16);
-static_assert(sizeof(SymbolEntry) == 16);
-static_assert(sizeof(NodeRecord) == 64);
-static_assert(sizeof(PatchRecord) == 40);
-static_assert(sizeof(MetricRecord) == 24);
-static_assert(sizeof(CctRecord) == 48);
-static_assert(sizeof(WorldlineRecord) == 128);
-static_assert(offsetof(WorldlineRecord, baseline_gen) == 48);
+static_assert(sizeof(SectionEntry) == ::aura::scale::kBits64);
+static_assert(sizeof(StringTableEntry) == ::aura::scale::kBits16);
+static_assert(sizeof(SymbolEntry) == ::aura::scale::kBits16);
+static_assert(sizeof(NodeRecord) == ::aura::scale::kBits64);
+static_assert(sizeof(PatchRecord) == ::aura::scale::kForty);
+static_assert(sizeof(MetricRecord) == ::aura::scale::kTwentyFour);
+static_assert(sizeof(CctRecord) == ::aura::scale::kFortyEight);
+static_assert(sizeof(WorldlineRecord) == ::aura::scale::kOneTwentyEight);
+static_assert(offsetof(WorldlineRecord, baseline_gen) == ::aura::scale::kFortyEight);
 static_assert(offsetof(WorldlineRecord, gate_verdict) == 88);
-static_assert(sizeof(ConstraintSetHeader) == 32);
-static_assert(sizeof(AuditRecord) == 40);
-static_assert(sizeof(TaskRecord) == 64);
+static_assert(sizeof(ConstraintSetHeader) == ::aura::scale::kBits32);
+static_assert(sizeof(AuditRecord) == ::aura::scale::kForty);
+static_assert(sizeof(TaskRecord) == ::aura::scale::kBits64);
 
 // v1 frozen field counts. A schema id hashes only this prefix, so a
 // later layout that appends fields keeps the id and bumps

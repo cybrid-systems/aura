@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // runtime_ssot.cpp — SSOT definitions for shared runtime globals used by
 // both libaura_test_objects.so (evaluator / IR) and the light/full JIT SOs.
 //
@@ -42,7 +43,7 @@ std::recursive_mutex& aura_hash_registry_mutex() noexcept {
 }
 
 std::recursive_mutex& aura_hash_shard_mutex(std::size_t hidx) noexcept {
-    struct alignas(64) ShardMu {
+    struct alignas(::aura::scale::kBits64) ShardMu {
         std::recursive_mutex mu;
     };
     static constexpr std::size_t kHashShardCount = 64;
@@ -72,7 +73,7 @@ namespace {
 constexpr std::size_t kPairSegSlots = 1024;
 constexpr std::size_t kPairMaxSegs = 1u << 16;
 
-struct alignas(4096) PairSegment {
+struct alignas(::aura::scale::kFourK) PairSegment {
     std::atomic<PairSlot*> slots[kPairSegSlots];
     std::atomic<std::uint64_t> tenants[kPairSegSlots];
     PairSegment() {
@@ -135,7 +136,7 @@ PairSegment* pair_segment(std::size_t id, bool create) {
 constexpr std::size_t kPairSlabBytes = 16384; // 4 x 4 KiB OS pages
 constexpr std::uint32_t kPairSlabCap = 1020;  // 1020 * 16 B + 64 B header = 16384 B
 constexpr std::uint64_t kPairSlabMagic = 0x4155524150534C42ull;
-struct alignas(4096) PairSlab {
+struct alignas(::aura::scale::kFourK) PairSlab {
     std::uint64_t magic{kPairSlabMagic};
     std::uint32_t cap{kPairSlabCap};
     std::uint32_t free_count{0};
@@ -144,8 +145,9 @@ struct alignas(4096) PairSlab {
 };
 static_assert(sizeof(PairSlab) == kPairSlabBytes,
               "PairSlab must be exact 4 OS pages for mmap/munmap RSS return");
-static_assert(offsetof(PairSlab, slots) == 64, "PairSlab header must be 64 bytes");
-static_assert(sizeof(PairSegment) == 16384 && alignof(PairSegment) == 4096,
+static_assert(offsetof(PairSlab, slots) == ::aura::scale::kBits64,
+              "PairSlab header must be 64 bytes");
+static_assert(sizeof(PairSegment) == 16384 && alignof(PairSegment) == ::aura::scale::kFourK,
               "PairSegment must be exact 4 OS pages for THP-safe page return");
 struct PairSlabDeleter {
     void operator()(PairSlab* s) const noexcept {
@@ -191,7 +193,8 @@ PairSlotTable g_pair_slots;
 // Issue #4571 (L2): inline car/cdr reads dir[id >> 10]->slots[id & 1023]
 // with two acquire loads (aura_jit.cpp emit_l2_pair_field). These asserts
 // pin the layout that lowering hard-codes (kL2PairSegSlots/kL2PairMaxSegs).
-static_assert(kPairSegSlots == 1024 && kPairMaxSegs == (1u << 16),
+static_assert(kPairSegSlots == ::aura::scale::kOneK &&
+                  kPairMaxSegs == (1u << ::aura::scale::kBits16),
               "#4571: aura_jit.cpp kL2PairSegSlots / kL2PairMaxSegs drift");
 static_assert(offsetof(PairSegment, slots) == 0, "#4571: PairSegment::slots must lead");
 static_assert(sizeof(std::atomic<PairSlot*>) == sizeof(PairSlot*) &&
@@ -473,7 +476,7 @@ extern "C" void aura_gc_satb_drain(std::vector<std::int64_t>& out) {
 // kAuraGcBarrierCard is armed.
 namespace {
 constexpr std::size_t kCardValShards = 16;
-struct alignas(64) CardValShard {
+struct alignas(::aura::scale::kBits64) CardValShard {
     std::mutex mtx;
     std::vector<std::int64_t> vals;
 };
@@ -1704,7 +1707,8 @@ extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size
     }
     std::erase_if(g_pair_slabs,
                   [](const PairSlabPtr& s) noexcept { return s->free_count == kPairSlabCap; });
-    if (g_pair_slabs.capacity() > std::max<std::size_t>(256, g_pair_slabs.size() * 2))
+    if (g_pair_slabs.capacity() >
+        std::max<std::size_t>(::aura::scale::kTwoHundredFiftySix, g_pair_slabs.size() * 2))
         g_pair_slabs.shrink_to_fit();
     return kept;
 }
@@ -1749,7 +1753,8 @@ extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_i
             std::erase_if(g_pair_free_ids,
                           [active_jw](std::uint64_t id) noexcept { return id >= active_jw; });
         }
-        if (g_pair_free_ids.capacity() > std::max<std::size_t>(65536, g_pair_free_ids.size() * 2))
+        if (g_pair_free_ids.capacity() >
+            std::max<std::size_t>(::aura::scale::kSixtyFourK, g_pair_free_ids.size() * 2))
             g_pair_free_ids.shrink_to_fit();
         g_pair_free_avail.store(g_pair_free_ids.size(), std::memory_order_release);
     }
@@ -2058,7 +2063,8 @@ extern "C" void* aura_escape_state_global_ptr() noexcept {
 
 FlatHashTable* FlatHashTable::create(uint64_t cap) {
     const std::size_t bytes = static_cast<std::size_t>(total_bytes(cap));
-    auto* ht = static_cast<FlatHashTable*>(aura::region_heap::global_heap().alloc(bytes, 16));
+    auto* ht = static_cast<FlatHashTable*>(
+        aura::region_heap::global_heap().alloc(bytes, ::aura::scale::kBits16));
     if (!ht)
         return nullptr;
     ht->capacity = cap;
@@ -2095,7 +2101,7 @@ extern "C" std::size_t aura_gc_evacuate_sparse_hash_tables(std::size_t max_objs)
     // evacuated objects never ping-pong and the source region empties cleanly.
     auto& rheap = aura::region_heap::global_heap();
     std::size_t moved = 0;
-    for (int rounds = 0; rounds < 32 && moved < max_objs; ++rounds) {
+    for (int rounds = 0; rounds < ::aura::scale::kBits32 && moved < max_objs; ++rounds) {
         const auto* src_reg = rheap.pick_sparse_evacuation_source();
         if (!src_reg)
             break;

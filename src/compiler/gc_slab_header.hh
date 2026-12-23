@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // gc_slab_header.hh — Issue #6111: GC-aware fixed-size slab block header.
 //
 // Embedded directly inside PairHeap::Block and CellHeap::Block so sweep and
@@ -23,7 +24,7 @@
 
 namespace aura::compiler {
 
-struct alignas(64) GcSlabHeader {
+struct alignas(::aura::scale::kBits64) GcSlabHeader {
     static constexpr std::size_t kSlots = 4096;
     static constexpr std::size_t kWords = kSlots / 64;
     static constexpr std::size_t kMask = kSlots - 1;

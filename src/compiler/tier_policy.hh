@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // tier_policy.hh - Issue #6029 (adaptive compilation P5): tier promotion
 // policy, thresholds and cost model.
 #ifndef AURA_COMPILER_TIER_POLICY_HH
@@ -11,17 +12,17 @@
 namespace aura::compiler::tier_policy {
 
 struct Config {
-    std::uint64_t tier1_threshold = 16;
-    std::uint64_t tier2_threshold = 256;
+    std::uint64_t tier1_threshold = ::aura::scale::kBits16;
+    std::uint64_t tier2_threshold = ::aura::scale::kTwoHundredFiftySix;
     std::uint64_t call_weight = 1;
     std::uint64_t backedge_weight = 3;
-    std::uint64_t short_script_ms = 50;
-    std::uint64_t deopt_window_ms = 5000;
+    std::uint64_t short_script_ms = ::aura::scale::kFifty;
+    std::uint64_t deopt_window_ms = ::aura::scale::kFiveThousand;
     std::uint32_t deopt_threshold = 3;
-    std::uint32_t queue_capacity = 512;
+    std::uint32_t queue_capacity = ::aura::scale::kFiveTwelve;
     // Estimated per-call benefit (nanoseconds) of moving up a tier.
-    std::uint64_t tier1_call_benefit_ns = 100;
-    std::uint64_t tier2_call_benefit_ns = 500;
+    std::uint64_t tier1_call_benefit_ns = ::aura::scale::kHundred;
+    std::uint64_t tier2_call_benefit_ns = ::aura::scale::kFiveHundred;
     // Estimated compile cost base (nanoseconds) + per-instruction cost.
     std::uint64_t compile_base_cost_ns = 400;
     std::uint64_t compile_instr_cost_ns = 5;
@@ -38,8 +39,8 @@ struct Inputs {
     std::uint64_t code_budget_used = 0;
     std::uint64_t code_budget_capacity = 0;
     std::uint32_t recent_deopts = 0;
-    std::uint64_t ir_instructions = 64;
-    std::uint64_t code_bytes_estimate = 512;
+    std::uint64_t ir_instructions = ::aura::scale::kBits64;
+    std::uint64_t code_bytes_estimate = ::aura::scale::kFiveTwelve;
     std::uint64_t avg_compile_us = 0;
 };
 
@@ -105,7 +106,7 @@ struct Decision {
                               static_cast<std::uint64_t>(inputs.backedges) * per_call * 2;
     const std::uint64_t compile_cost =
         inputs.avg_compile_us != 0
-            ? inputs.avg_compile_us * 1000
+            ? inputs.avg_compile_us * ::aura::scale::kThousand
             : cfg.compile_base_cost_ns + inputs.ir_instructions * cfg.compile_instr_cost_ns;
     out.expected_cost_ns = compile_cost + static_cast<std::uint64_t>(inputs.code_bytes_estimate);
     if (out.expected_benefit_ns < out.expected_cost_ns) {
@@ -153,8 +154,9 @@ public:
         const auto now = clock_();
         return now >= start_us_ ? (now - start_us_) / 1000ull : 0;
     }
-    [[nodiscard]] Decision evaluate(std::uint8_t current_tier, std::uint64_t ir_instructions = 64,
-                                    std::uint64_t code_bytes = 512) const noexcept {
+    [[nodiscard]] Decision
+    evaluate(std::uint8_t current_tier, std::uint64_t ir_instructions = ::aura::scale::kBits64,
+             std::uint64_t code_bytes = ::aura::scale::kFiveTwelve) const noexcept {
         Inputs inputs;
         inputs.calls = static_cast<std::uint32_t>(std::min<std::uint64_t>(calls_, 0xffffffffu));
         inputs.backedges =

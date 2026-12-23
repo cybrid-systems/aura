@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // fiber_context.cpp — Issue #4716: fiber-local evaluator execution context.
 //
 // The pointer the running thread caches is the ONLY thread_local here; the
@@ -33,7 +34,7 @@ namespace {
     // worker on each yield+resume. Each thread owns a cache line. The
     // getter sums the slots, so a same-thread attach is visible to the
     // next getter call (the #4716 exact +1 check).
-    struct alignas(64) CtxCountSlot {
+    struct alignas(::aura::scale::kBits64) CtxCountSlot {
         std::atomic<std::uint64_t> attach{0};
         std::atomic<std::uint64_t> detach{0};
     };

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // crypto.cpp — Issue #5701: see crypto.hh. Straight-line reference
 // implementations of FIPS 180-4, RFC 2104, RFC 8018, RFC 5869 and RFC 8032
 // (verification), standard library only.
@@ -29,20 +30,21 @@ namespace aura::crypto {
 namespace {
 
     [[nodiscard]] inline std::uint32_t load_be32(const std::uint8_t* p) noexcept {
-        return (std::uint32_t{p[0]} << 24) | (std::uint32_t{p[1]} << 16) |
-               (std::uint32_t{p[2]} << 8) | std::uint32_t{p[3]};
+        return (std::uint32_t{p[0]} << ::aura::scale::kTwentyFour) |
+               (std::uint32_t{p[1]} << ::aura::scale::kBits16) | (std::uint32_t{p[2]} << 8) |
+               std::uint32_t{p[3]};
     }
     [[nodiscard]] inline std::uint64_t load_be64(const std::uint8_t* p) noexcept {
-        return (std::uint64_t{load_be32(p)} << 32) | load_be32(p + 4);
+        return (std::uint64_t{load_be32(p)} << ::aura::scale::kBits32) | load_be32(p + 4);
     }
     inline void store_be32(std::uint8_t* p, std::uint32_t v) noexcept {
-        p[0] = static_cast<std::uint8_t>(v >> 24);
-        p[1] = static_cast<std::uint8_t>(v >> 16);
+        p[0] = static_cast<std::uint8_t>(v >> ::aura::scale::kTwentyFour);
+        p[1] = static_cast<std::uint8_t>(v >> ::aura::scale::kBits16);
         p[2] = static_cast<std::uint8_t>(v >> 8);
         p[3] = static_cast<std::uint8_t>(v);
     }
     inline void store_be64(std::uint8_t* p, std::uint64_t v) noexcept {
-        store_be32(p, static_cast<std::uint32_t>(v >> 32));
+        store_be32(p, static_cast<std::uint32_t>(v >> ::aura::scale::kBits32));
         store_be32(p + 4, static_cast<std::uint32_t>(v));
     }
 
@@ -74,7 +76,7 @@ namespace {
     void md_pad(H& s, std::size_t len_bytes, Compress compress) noexcept {
         const std::uint64_t bits = s.len * 8;
         auto fill = static_cast<std::size_t>(s.len % H::kBlock);
-        s.buf[fill++] = 0x80;
+        s.buf[fill++] = ::aura::scale::kHighBit80;
         if (fill > H::kBlock - len_bytes) {
             std::fill(s.buf.begin() + static_cast<std::ptrdiff_t>(fill), s.buf.end(), 0);
             compress(s, s.buf.data());
@@ -87,18 +89,18 @@ namespace {
 
     // ── SHA-1 ──
     void sha1_compress(Sha1& s, const std::uint8_t* p) noexcept {
-        std::array<std::uint32_t, 80> w{};
-        for (int t = 0; t < 16; ++t)
+        std::array<std::uint32_t, ::aura::scale::kEighty> w{};
+        for (int t = 0; t < ::aura::scale::kBits16; ++t)
             w[t] = load_be32(p + (std::size_t{4} * static_cast<std::size_t>(t)));
-        for (int t = 16; t < 80; ++t)
-            w[t] = std::rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16], 1);
+        for (int t = ::aura::scale::kBits16; t < ::aura::scale::kEighty; ++t)
+            w[t] = std::rotl(w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - ::aura::scale::kBits16], 1);
         auto [a, b, c, d, e] = s.h;
-        for (int t = 0; t < 80; ++t) {
+        for (int t = 0; t < ::aura::scale::kEighty; ++t) {
             std::uint32_t f = 0, k = 0;
-            if (t < 20) {
+            if (t < ::aura::scale::kTwenty) {
                 f = (b & c) | (~b & d);
                 k = 0x5a827999;
-            } else if (t < 40) {
+            } else if (t < ::aura::scale::kForty) {
                 f = b ^ c ^ d;
                 k = 0x6ed9eba1;
             } else if (t < 60) {
@@ -111,7 +113,7 @@ namespace {
             const std::uint32_t tmp = std::rotl(a, 5) + f + e + k + w[t];
             e = d;
             d = c;
-            c = std::rotl(b, 30);
+            c = std::rotl(b, ::aura::scale::kThirty);
             b = a;
             a = tmp;
         }
@@ -136,20 +138,24 @@ namespace {
         0xc67178f2};
 
     void sha256_compress(Sha256& s, const std::uint8_t* p) noexcept {
-        std::array<std::uint32_t, 64> w{};
-        for (int t = 0; t < 16; ++t)
+        std::array<std::uint32_t, ::aura::scale::kBits64> w{};
+        for (int t = 0; t < ::aura::scale::kBits16; ++t)
             w[t] = load_be32(p + (std::size_t{4} * static_cast<std::size_t>(t)));
-        for (int t = 16; t < 64; ++t) {
-            const auto s0 = std::rotr(w[t - 15], 7) ^ std::rotr(w[t - 15], 18) ^ (w[t - 15] >> 3);
-            const auto s1 = std::rotr(w[t - 2], 17) ^ std::rotr(w[t - 2], 19) ^ (w[t - 2] >> 10);
-            w[t] = w[t - 16] + s0 + w[t - 7] + s1;
+        for (int t = ::aura::scale::kBits16; t < ::aura::scale::kBits64; ++t) {
+            const auto s0 = std::rotr(w[t - 15], 7) ^
+                            std::rotr(w[t - 15], ::aura::scale::kEighteen) ^ (w[t - 15] >> 3);
+            const auto s1 = std::rotr(w[t - 2], ::aura::scale::kSeventeen) ^
+                            std::rotr(w[t - 2], 19) ^ (w[t - 2] >> 10);
+            w[t] = w[t - ::aura::scale::kBits16] + s0 + w[t - 7] + s1;
         }
         auto [a, b, c, d, e, f, g, h] = s.h;
-        for (int t = 0; t < 64; ++t) {
-            const auto S1 = std::rotr(e, 6) ^ std::rotr(e, 11) ^ std::rotr(e, 25);
+        for (int t = 0; t < ::aura::scale::kBits64; ++t) {
+            const auto S1 =
+                std::rotr(e, 6) ^ std::rotr(e, 11) ^ std::rotr(e, ::aura::scale::kTwentyFive);
             const auto ch = (e & f) ^ (~e & g);
             const auto t1 = h + S1 + ch + kK256[t] + w[t];
-            const auto S0 = std::rotr(a, 2) ^ std::rotr(a, 13) ^ std::rotr(a, 22);
+            const auto S0 =
+                std::rotr(a, 2) ^ std::rotr(a, 13) ^ std::rotr(a, ::aura::scale::kTwentyTwo);
             const auto maj = (a & b) ^ (a & c) ^ (b & c);
             const auto t2 = S0 + maj;
             h = g;
@@ -195,20 +201,22 @@ namespace {
         0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817};
 
     void sha512_compress(Sha512& s, const std::uint8_t* p) noexcept {
-        std::array<std::uint64_t, 80> w{};
-        for (int t = 0; t < 16; ++t)
+        std::array<std::uint64_t, ::aura::scale::kEighty> w{};
+        for (int t = 0; t < ::aura::scale::kBits16; ++t)
             w[t] = load_be64(p + (std::size_t{8} * static_cast<std::size_t>(t)));
-        for (int t = 16; t < 80; ++t) {
+        for (int t = ::aura::scale::kBits16; t < ::aura::scale::kEighty; ++t) {
             const auto s0 = std::rotr(w[t - 15], 1) ^ std::rotr(w[t - 15], 8) ^ (w[t - 15] >> 7);
             const auto s1 = std::rotr(w[t - 2], 19) ^ std::rotr(w[t - 2], 61) ^ (w[t - 2] >> 6);
-            w[t] = w[t - 16] + s0 + w[t - 7] + s1;
+            w[t] = w[t - ::aura::scale::kBits16] + s0 + w[t - 7] + s1;
         }
         auto [a, b, c, d, e, f, g, h] = s.h;
-        for (int t = 0; t < 80; ++t) {
-            const auto S1 = std::rotr(e, 14) ^ std::rotr(e, 18) ^ std::rotr(e, 41);
+        for (int t = 0; t < ::aura::scale::kEighty; ++t) {
+            const auto S1 =
+                std::rotr(e, 14) ^ std::rotr(e, ::aura::scale::kEighteen) ^ std::rotr(e, 41);
             const auto ch = (e & f) ^ (~e & g);
             const auto t1 = h + S1 + ch + kK512[t] + w[t];
-            const auto S0 = std::rotr(a, 28) ^ std::rotr(a, 34) ^ std::rotr(a, 39);
+            const auto S0 =
+                std::rotr(a, ::aura::scale::kTwentyEight) ^ std::rotr(a, 34) ^ std::rotr(a, 39);
             const auto maj = (a & b) ^ (a & c) ^ (b & c);
             const auto t2 = S0 + maj;
             h = g;
@@ -266,7 +274,7 @@ void Sha512::update(Bytes data) noexcept {
     md_update(*this, data, sha512_compress);
 }
 std::array<std::uint8_t, Sha512::kDigest> Sha512::finish() noexcept {
-    md_pad(*this, 16, sha512_compress);
+    md_pad(*this, ::aura::scale::kBits16, sha512_compress);
     std::array<std::uint8_t, kDigest> out{};
     for (std::size_t i = 0; i < 8; ++i)
         store_be64(out.data() + 8 * i, h[i]);
@@ -343,7 +351,7 @@ std::vector<std::uint8_t> pbkdf2_sha256(Bytes password, Bytes salt, std::uint32_
 }
 
 std::vector<std::uint8_t> hkdf_sha256(Bytes ikm, Bytes salt, Bytes info, std::size_t out_len) {
-    if (out_len > 255 * Sha256::kDigest)
+    if (out_len > ::aura::scale::kMaskFF * Sha256::kDigest)
         return {};
     std::array<std::uint8_t, Sha256::kDigest> zero{};
     const auto prk = hmac(Hash::Sha256, salt.empty() ? Bytes(zero) : salt, ikm);
@@ -389,7 +397,7 @@ bool random_bytes(std::span<std::uint8_t> out) noexcept {
 // all products fit int64. Constant-time in the field ops; verification
 // takes public inputs only.
 namespace {
-    using gf = std::array<std::int64_t, 16>;
+    using gf = std::array<std::int64_t, ::aura::scale::kBits16>;
 
     constexpr gf kGf0{};
     constexpr gf kGf1{1};
@@ -410,19 +418,19 @@ namespace {
                                               0,    0,    0,    0,    0,    0,    0,    0x10};
 
     void car25519(gf& o) noexcept {
-        for (int i = 0; i < 16; ++i) {
-            o[i] += std::int64_t{1} << 16;
-            const std::int64_t c = o[i] >> 16;
+        for (int i = 0; i < ::aura::scale::kBits16; ++i) {
+            o[i] += std::int64_t{1} << ::aura::scale::kBits16;
+            const std::int64_t c = o[i] >> ::aura::scale::kBits16;
             if (i < 15)
                 o[i + 1] += c - 1;
             else
                 o[0] += 38 * (c - 1);
-            o[i] -= c * (std::int64_t{1} << 16);
+            o[i] -= c * (std::int64_t{1} << ::aura::scale::kBits16);
         }
     }
     void sel25519(gf& p, gf& q, int b) noexcept {
         const std::int64_t c = ~(std::int64_t{b} - 1);
-        for (int i = 0; i < 16; ++i) {
+        for (int i = 0; i < ::aura::scale::kBits16; ++i) {
             const std::int64_t t = c & (p[i] ^ q[i]);
             p[i] ^= t;
             q[i] ^= t;
@@ -436,51 +444,51 @@ namespace {
         for (int j = 0; j < 2; ++j) {
             m[0] = t[0] - 0xffed;
             for (int i = 1; i < 15; ++i) {
-                m[i] = t[i] - 0xffff - ((m[i - 1] >> 16) & 1);
+                m[i] = t[i] - 0xffff - ((m[i - 1] >> ::aura::scale::kBits16) & 1);
                 m[i - 1] &= 0xffff;
             }
-            m[15] = t[15] - 0x7fff - ((m[14] >> 16) & 1);
-            const int b = static_cast<int>((m[15] >> 16) & 1);
+            m[15] = t[15] - 0x7fff - ((m[14] >> ::aura::scale::kBits16) & 1);
+            const int b = static_cast<int>((m[15] >> ::aura::scale::kBits16) & 1);
             m[14] &= 0xffff;
             sel25519(t, m, 1 - b);
         }
-        for (int i = 0; i < 16; ++i) {
+        for (int i = 0; i < ::aura::scale::kBits16; ++i) {
             o[2 * i] = static_cast<std::uint8_t>(t[i] & 0xff);
             o[2 * i + 1] = static_cast<std::uint8_t>(t[i] >> 8);
         }
     }
     bool neq25519(const gf& a, const gf& b) noexcept {
-        std::array<std::uint8_t, 32> c{}, d{};
+        std::array<std::uint8_t, ::aura::scale::kBits32> c{}, d{};
         pack25519(c.data(), a);
         pack25519(d.data(), b);
         return !ct_equal(c, d);
     }
     int par25519(const gf& a) noexcept {
-        std::array<std::uint8_t, 32> d{};
+        std::array<std::uint8_t, ::aura::scale::kBits32> d{};
         pack25519(d.data(), a);
         return d[0] & 1;
     }
     void unpack25519(gf& o, const std::uint8_t* n) noexcept {
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < ::aura::scale::kBits16; ++i)
             o[i] = n[2 * i] + (std::int64_t{n[2 * i + 1]} << 8);
         o[15] &= 0x7fff;
     }
     void A(gf& o, const gf& a, const gf& b) noexcept {
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < ::aura::scale::kBits16; ++i)
             o[i] = a[i] + b[i];
     }
     void Z(gf& o, const gf& a, const gf& b) noexcept {
-        for (int i = 0; i < 16; ++i)
+        for (int i = 0; i < ::aura::scale::kBits16; ++i)
             o[i] = a[i] - b[i];
     }
     void M(gf& o, const gf& a, const gf& b) noexcept {
-        std::array<std::int64_t, 31> t{};
-        for (int i = 0; i < 16; ++i)
-            for (int j = 0; j < 16; ++j)
+        std::array<std::int64_t, ::aura::scale::kThirtyOne> t{};
+        for (int i = 0; i < ::aura::scale::kBits16; ++i)
+            for (int j = 0; j < ::aura::scale::kBits16; ++j)
                 t[i + j] += a[i] * b[j];
         for (int i = 0; i < 15; ++i)
-            t[i] += 38 * t[i + 16];
-        for (int i = 0; i < 16; ++i)
+            t[i] += 38 * t[i + ::aura::scale::kBits16];
+        for (int i = 0; i < ::aura::scale::kBits16; ++i)
             o[i] = t[i];
         car25519(o);
         car25519(o);
@@ -544,7 +552,7 @@ namespace {
     }
     void scalarmult(Point& p, Point& q, const std::uint8_t* s) noexcept {
         p = Point{kGf0, kGf1, kGf1, kGf0};
-        for (int i = 255; i >= 0; --i) {
+        for (int i = ::aura::scale::kMaskFF; i >= 0; --i) {
             const int b = (s[i / 8] >> (i & 7)) & 1;
             cswap(p, q, b);
             add(q, p);
@@ -557,36 +565,37 @@ namespace {
         M(q[3], kX, kY);
         scalarmult(p, q, s);
     }
-    void modL(std::uint8_t* r, std::array<std::int64_t, 64>& x) noexcept {
-        for (int i = 63; i >= 32; --i) {
+    void modL(std::uint8_t* r, std::array<std::int64_t, ::aura::scale::kBits64>& x) noexcept {
+        for (int i = ::aura::scale::kSixtyThree; i >= ::aura::scale::kBits32; --i) {
             std::int64_t carry = 0;
-            int j = i - 32;
+            int j = i - ::aura::scale::kBits32;
             for (; j < i - 12; ++j) {
-                x[j] += carry - 16 * x[i] * kL[j - (i - 32)];
-                carry = (x[j] + 128) >> 8;
-                x[j] -= carry * 256;
+                x[j] +=
+                    carry - ::aura::scale::kBits16 * x[i] * kL[j - (i - ::aura::scale::kBits32)];
+                carry = (x[j] + ::aura::scale::kOneTwentyEight) >> 8;
+                x[j] -= carry * ::aura::scale::kTwoHundredFiftySix;
             }
             x[j] += carry;
             x[i] = 0;
         }
         std::int64_t carry = 0;
-        for (int j = 0; j < 32; ++j) {
+        for (int j = 0; j < ::aura::scale::kBits32; ++j) {
             x[j] += carry - (x[31] >> 4) * kL[j];
             carry = x[j] >> 8;
-            x[j] &= 255;
+            x[j] &= ::aura::scale::kMaskFF;
         }
-        for (int j = 0; j < 32; ++j)
+        for (int j = 0; j < ::aura::scale::kBits32; ++j)
             x[j] -= carry * kL[j];
-        for (int i = 0; i < 32; ++i) {
+        for (int i = 0; i < ::aura::scale::kBits32; ++i) {
             x[i + 1] += x[i] >> 8;
-            r[i] = static_cast<std::uint8_t>(x[i] & 255);
+            r[i] = static_cast<std::uint8_t>(x[i] & ::aura::scale::kMaskFF);
         }
     }
     void reduce(std::uint8_t* r) noexcept {
-        std::array<std::int64_t, 64> x{};
-        for (int i = 0; i < 64; ++i)
+        std::array<std::int64_t, ::aura::scale::kBits64> x{};
+        for (int i = 0; i < ::aura::scale::kBits64; ++i)
             x[i] = r[i];
-        std::fill(r, r + 64, std::uint8_t{0});
+        std::fill(r, r + ::aura::scale::kBits64, std::uint8_t{0});
         modL(r, x);
     }
     bool unpackneg(Point& r, const std::uint8_t* p) noexcept {
@@ -622,7 +631,7 @@ namespace {
     }
     // S < L (little-endian compare), RFC 8032 §5.1.7 step 1.
     bool scalar_canonical(const std::uint8_t* s) noexcept {
-        for (int i = 31; i >= 0; --i) {
+        for (int i = ::aura::scale::kThirtyOne; i >= 0; --i) {
             if (s[i] < kL[i])
                 return true;
             if (s[i] > kL[i])
@@ -633,27 +642,27 @@ namespace {
 } // namespace
 
 bool ed25519_verify(Bytes sig, Bytes msg, Bytes pk) {
-    if (sig.size() != 64 || pk.size() != 32)
+    if (sig.size() != ::aura::scale::kBits64 || pk.size() != ::aura::scale::kBits32)
         return false;
-    if (!scalar_canonical(sig.data() + 32))
+    if (!scalar_canonical(sig.data() + ::aura::scale::kBits32))
         return false;
     Point p{}, q{};
     if (!unpackneg(q, pk.data()))
         return false;
     Sha512 hs;
-    hs.update(sig.first(32));
+    hs.update(sig.first(::aura::scale::kBits32));
     hs.update(pk);
     hs.update(msg);
     const auto hd = hs.finish();
-    std::array<std::uint8_t, 64> h{};
+    std::array<std::uint8_t, ::aura::scale::kBits64> h{};
     std::copy(hd.begin(), hd.end(), h.begin());
     reduce(h.data());
     scalarmult(p, q, h.data());
-    scalarbase(q, sig.data() + 32);
+    scalarbase(q, sig.data() + ::aura::scale::kBits32);
     add(p, q);
-    std::array<std::uint8_t, 32> t{};
+    std::array<std::uint8_t, ::aura::scale::kBits32> t{};
     pack(t.data(), p);
-    return ct_equal(t, sig.first(32));
+    return ct_equal(t, sig.first(::aura::scale::kBits32));
 }
 
 } // namespace aura::crypto

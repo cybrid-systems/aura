@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  image.hh — relocatable bus image reader/validator (#5122)
 //
@@ -147,7 +148,7 @@ inline SectionEntry load_section_entry(std::span<const std::byte> image, std::ui
     const ImageHeader h = load_header(image);
     // Issue #5503: the directory offset and count are peer-writable. A
     // wrapped at must never read the header back as a directory entry.
-    if (h.section_count > 64 || h.section_dir_off < kImageHeaderSize ||
+    if (h.section_count > ::aura::scale::kBits64 || h.section_dir_off < kImageHeaderSize ||
         h.section_dir_off % 8 != 0 || h.section_dir_off > image.size())
         return e;
     const std::uint64_t dir_bytes =
@@ -164,7 +165,7 @@ inline SectionEntry load_section_entry(std::span<const std::byte> image, std::ui
 // entry read on the way is not sane for its own declared kind.
 inline bool find_section(std::span<const std::byte> image, SectionKind kind, SectionEntry* out) {
     const ImageHeader h = load_header(image);
-    if (h.section_count > 64)
+    if (h.section_count > ::aura::scale::kBits64)
         return false;
     for (std::uint32_t i = 0; i < h.section_count; ++i) {
         const SectionEntry e = load_section_entry(image, i);

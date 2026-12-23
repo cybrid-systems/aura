@@ -9,6 +9,7 @@
 // refused with a named reason.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstdio>
 
@@ -91,7 +92,7 @@ int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const v
         TwWhileKey4682 key{flat, node_id, flat_generation};
         auto it = tw_while.find(key);
         if (it == tw_while.end()) {
-            if (tw_while.size() >= 512)
+            if (tw_while.size() >= ::aura::scale::kFiveTwelve)
                 tw_while.clear(); // bounded: one entry per hot loop body
             it = tw_while.try_emplace(key).first;
             TwWhileEntry4682& entry = it->second;

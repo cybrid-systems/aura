@@ -13,6 +13,7 @@
 // (same as FFIRuntime).
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include <array>
 #include <cstddef>
@@ -55,10 +56,10 @@ public:
     // from parser side via the registered primitive. Full logic move follow-on.
     // 5.2 hygiene: signature now matches ffi exactly (string_heap + opaque + coverage counters)
     // for consistency; last two nullable for tests / partial wiring.
-    void register_primitives(RegisterFn add_primitive,
-                             ::aura::compiler::LockedStringHeap* string_heap = nullptr,
-                             std::vector<void*>* opaque_heap = nullptr,
-                             std::array<std::uint64_t, 16>* coverage_counters = nullptr);
+    void register_primitives(
+        RegisterFn add_primitive, ::aura::compiler::LockedStringHeap* string_heap = nullptr,
+        std::vector<void*>* opaque_heap = nullptr,
+        std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters = nullptr);
 
     // Register a dynamically-defined multi-arg constructor (from define-type
     // eval). The PrimFn body is built by the Evaluator module (which owns
@@ -79,7 +80,7 @@ public:
         ctor_slots_.clear();
     }
     // Soft cap: if over max, clear all (dynamic ctors are rebuildable).
-    void maybe_cap_dynamic_ctors(std::size_t max_entries = 4096) {
+    void maybe_cap_dynamic_ctors(std::size_t max_entries = ::aura::scale::kFourK) {
         if (ctors_.size() > max_entries)
             clear_dynamic_ctors();
     }

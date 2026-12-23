@@ -6,6 +6,7 @@
 // Issue #2627: seva:* demo wrappers removed. query:seva-audit-log stays on.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/lock_order_audit.h"
 
 #include "runtime_shared.h"
@@ -155,7 +156,7 @@ CompileNodeArg parse_compile_node_arg(Evaluator& ev, const EvalValue& v) {
         if (tidx < pairs.size() && is_int(pairs.load_car(PairSlotId::from_size(tidx))))
             out.tenant =
                 static_cast<std::uint64_t>(as_int(pairs.load_car(PairSlotId::from_size(tidx))));
-    } else if (is_int(c2) && (as_int(c2) <= 0 || as_int(c2) >= 65536)) {
+    } else if (is_int(c2) && (as_int(c2) <= 0 || as_int(c2) >= ::aura::scale::kSixtyFourK)) {
         out.tenant = static_cast<std::uint64_t>(as_int(c2));
     }
     return out;
@@ -384,7 +385,7 @@ void CompilePrims::register_compile_p2(PrimRegistrar add, Evaluator& ev) {
             const std::int64_t evidence_hit_rate = static_cast<std::int64_t>(
                 (evidence_hits * 100ULL) / (evidence_hits + castop_emitted + 1ULL));
             // Power-of-2 capacity; #1925 adds ~8 keys.
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -458,7 +459,7 @@ void CompilePrims::register_compile_p3(PrimRegistrar add, Evaluator& ev) {
                 // functions-emitted, view-cache-hits, block-dirty-hits,
                 // relower-blocks-saved) — capacity 16 to fit with the
                 // 50% max-load open-addressing policy.
-                auto* ht = FlatHashTable::create(16);
+                auto* ht = FlatHashTable::create(::aura::scale::kBits16);
                 if (!ht)
                     return make_void();
                 auto meta = ht->metadata();
@@ -787,7 +788,7 @@ void CompilePrims::register_compile_p6(PrimRegistrar add, Evaluator& ev) {
                 // failed to insert one key (val=11 = void returned by
                 // hash-ref for missing keys). 32 leaves plenty of headroom
                 // and avoids the rare 5-key + cap-8 collision.
-                auto* ht = FlatHashTable::create(32);
+                auto* ht = FlatHashTable::create(::aura::scale::kBits32);
                 if (!ht)
                     return make_void();
                 auto meta = ht->metadata();
@@ -881,7 +882,7 @@ void CompilePrims::register_compile_p7(PrimRegistrar add, Evaluator& ev) {
             // Re-use the build_hash pattern from above primitives.
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                auto* ht = FlatHashTable::create(16);
+                auto* ht = FlatHashTable::create(::aura::scale::kBits16);
                 if (!ht)
                     return make_void();
                 auto meta = ht->metadata();
@@ -2091,7 +2092,7 @@ void CompilePrims::register_compile_p20(PrimRegistrar add, Evaluator& ev) {
         // pattern as the other compile:*-stats primitives above.
         auto build_hash = [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
             // Issue #422: 9 keys after hygiene-violation-attempts.
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2233,7 +2234,7 @@ void CompilePrims::register_compile_p22(PrimRegistrar add, Evaluator& ev) {
         if (!ev.get_incremental_stats_fn_)
             return make_int(0);
         auto packed = ev.get_incremental_stats_fn_();
-        return make_int(static_cast<std::int64_t>(packed >> 48));
+        return make_int(static_cast<std::int64_t>(packed >> ::aura::scale::kFortyEight));
     });
 
     // (compile:dirty-count) — Issue #196: number of currently-
@@ -2244,7 +2245,7 @@ void CompilePrims::register_compile_p22(PrimRegistrar add, Evaluator& ev) {
         if (!ev.get_incremental_stats_fn_)
             return make_int(0);
         auto packed = ev.get_incremental_stats_fn_();
-        return make_int(static_cast<std::int64_t>((packed >> 32) & 0xFFFF));
+        return make_int(static_cast<std::int64_t>((packed >> ::aura::scale::kBits32) & 0xFFFF));
     });
 
     // (compile:mark-dirty-upward-fast node-id [reasons]) —
@@ -2354,11 +2355,11 @@ void CompilePrims::register_compile_p23(PrimRegistrar add, Evaluator& ev) {
                     ++counts[3];
                 if (byte & 0x10)
                     ++counts[4];
-                if (byte & 0x20)
+                if (byte & ::aura::scale::kMask20)
                     ++counts[5];
                 if (byte & 0x40)
                     ++counts[6];
-                if (byte & 0x80)
+                if (byte & ::aura::scale::kHighBit80)
                     ++counts[7];
             }
             // Build the 8-tuple (nested pairs, right-folded).
@@ -2409,11 +2410,11 @@ void CompilePrims::register_compile_p24(PrimRegistrar add, Evaluator& ev) {
         else if (reason_name == "coercion")
             mask = 0x10;
         else if (reason_name == "struct")
-            mask = 0x20;
+            mask = ::aura::scale::kMask20;
         else if (reason_name == "defuse")
             mask = 0x40;
         else if (reason_name == "ppa-hint")
-            mask = 0x80;
+            mask = ::aura::scale::kHighBit80;
         else
             return make_void();
         // Walk the dirty column; collect NodeIds
@@ -2745,7 +2746,7 @@ void RegSplitParts::register_compile_incremental_stats_primitives(PrimRegistrar 
                 exceptions = static_cast<std::int64_t>(
                     m->mutation_guard_exception_total.load(std::memory_order_relaxed));
             }
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2820,7 +2821,7 @@ void RegSplitParts::register_compile_safety_stats_primitives(PrimRegistrar add, 
                     m->mutation_boundary_primitives_wrapped.load(std::memory_order_relaxed));
             }
             // #1931 adds AC wire keys; #2986 adds fail-closed — create(128).
-            auto* ht = FlatHashTable::create(128);
+            auto* ht = FlatHashTable::create(::aura::scale::kOneTwentyEight);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2938,7 +2939,7 @@ void RegSplitParts::register_compile_safety_stats_primitives(PrimRegistrar add, 
             svc_gen = static_cast<std::int64_t>(ev.compiler_service_generation());
             reg_gen = static_cast<std::int64_t>(ev.type_registry_generation());
             ws_gen = static_cast<std::int64_t>(ev.workspace_flat_generation());
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3885,7 +3886,7 @@ void CompilePrims::register_compile_p38(PrimRegistrar add, Evaluator& ev) {
             // Pre-#1795 used create(8) → ~87% load / probe storms / silent
             // drop when an 8th field is added.
             constexpr std::size_t kClosedloopKeys = 7;
-            std::size_t cap = 16;
+            std::size_t cap = ::aura::scale::kBits16;
             while (cap < kClosedloopKeys * 2)
                 cap *= 2;
             auto* ht = FlatHashTable::create(cap);
@@ -4019,7 +4020,7 @@ void CompilePrims::register_compile_p39(PrimRegistrar add, Evaluator& ev) {
 // minimum 16 slots).
 [[nodiscard]] EvalValue build_kv_hash(Evaluator& ev,
                                       std::span<const std::pair<std::string, EvalValue>> kv) {
-    std::size_t ncap = 16;
+    std::size_t ncap = ::aura::scale::kBits16;
     while (ncap < kv.size() * 2)
         ncap *= 2;
     auto* ht = FlatHashTable::create(ncap);
@@ -4082,7 +4083,8 @@ void CompilePrims::register_compile_p40(PrimRegistrar add, Evaluator& ev) {
                 // through int32_t by mistake.
                 const std::uint64_t packed = ev.get_inline_stats_fn_();
                 const std::uint32_t inlined_u32 = static_cast<std::uint32_t>(packed & 0xFFFFFFFFu);
-                const std::uint32_t branch_aware_u32 = static_cast<std::uint32_t>(packed >> 32);
+                const std::uint32_t branch_aware_u32 =
+                    static_cast<std::uint32_t>(packed >> ::aura::scale::kBits32);
                 inlined = static_cast<std::int64_t>(inlined_u32);
                 branch_aware = static_cast<std::int64_t>(branch_aware_u32);
             }
@@ -4538,8 +4540,8 @@ void CompilePrims::register_compile_p45(PrimRegistrar add, Evaluator& ev) {
             if (ancestor_affected > 0 && !per_symbol_affected.empty()) {
                 const auto num = static_cast<std::int64_t>(per_symbol_affected.size());
                 ratio_bp = (num * ::aura::compiler::kBasisPointScale) / ancestor_affected;
-                if (ratio_bp > 10000)
-                    ratio_bp = 10000;
+                if (ratio_bp > ::aura::scale::kTenThousand)
+                    ratio_bp = ::aura::scale::kTenThousand;
             }
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"per-symbol-affected-count",
@@ -5980,9 +5982,10 @@ void CompilePrims::register_compile_p63(PrimRegistrar add, Evaluator& ev) {
                 packed = ev.get_bidirectional_stats_fn_();
             }
             const std::uint64_t check_call = packed & 0xFFFFFF;
-            const std::uint64_t pass = (packed >> 24) & 0xFFFF;
-            const std::uint64_t fail = (packed >> 40) & 0xFFFF;
-            const std::uint64_t coercion = (packed >> 56) & 0xFF;
+            const std::uint64_t pass = (packed >> ::aura::scale::kTwentyFour) & 0xFFFF;
+            const std::uint64_t fail = (packed >> ::aura::scale::kForty) & 0xFFFF;
+            const std::uint64_t coercion =
+                (packed >> ::aura::scale::kFiftySix) & ::aura::scale::kMaskFF;
 
             std::string mode_str = "full"; // default if no service back-pointer
             if (auto* svc = static_cast<CompilerService*>(ev.compiler_service())) {

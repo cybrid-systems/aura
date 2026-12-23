@@ -6,6 +6,7 @@
 // Registration uses PrimRegistrar + heap refs (FFI/adt_runtime pattern).
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 
@@ -141,7 +142,7 @@ namespace {
             if (!is_int(a[1]))
                 return radix_out_of_range(ev, error_values, "string->number");
             const auto r = as_int(a[1]);
-            if (r < 2 || r > 36)
+            if (r < 2 || r > ::aura::scale::kThirtySix)
                 return radix_out_of_range(ev, error_values, "string->number");
             base = static_cast<int>(r);
         }
@@ -1444,7 +1445,7 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
             auto id = string_heap.mint(std::move(result));
             return make_string(id);
         },
-        pure_general(255, "(...strings) -> string", "Concatenate strings."));
+        pure_general(::aura::scale::kMaskFF, "(...strings) -> string", "Concatenate strings."));
     register_prim(
         add, ev, "string-length",
         [&ev, &pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
@@ -1626,7 +1627,7 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
                 out.reserve(s.size());
                 for (unsigned char c : s) {
                     if (c >= 'a' && c <= 'z')
-                        c = static_cast<unsigned char>(c - 32);
+                        c = static_cast<unsigned char>(c - ::aura::scale::kBits32);
                     out.push_back(static_cast<char>(c));
                 }
             }
@@ -1657,7 +1658,7 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
                 out.reserve(s.size());
                 for (unsigned char c : s) {
                     if (c >= 'A' && c <= 'Z')
-                        c = static_cast<unsigned char>(c + 32);
+                        c = static_cast<unsigned char>(c + ::aura::scale::kBits32);
                     out.push_back(static_cast<char>(c));
                 }
             }
@@ -1690,7 +1691,9 @@ void RegSplitParts::register_string_ops(PrimRegistrar add, Evaluator& ev, PairHe
                                                 "string-split-words: corrupt slot",
                                                 ev.primitive_error_counter_ptr());
                 const std::string& s = string_heap[idx];
-                const auto word_byte = [](unsigned char c) { return c > 32 && c < 127; };
+                const auto word_byte = [](unsigned char c) {
+                    return c > ::aura::scale::kBits32 && c < ::aura::scale::kOneTwentySeven;
+                };
                 std::size_t i = 0;
                 const std::size_t n = s.size();
                 while (i < n) {
@@ -2031,7 +2034,7 @@ void RegSplitParts::register_string_number_ops(
                 if (!is_int(a[1]))
                     return radix_out_of_range(ev, error_values, "number->string");
                 const auto r = as_int(a[1]);
-                if (r < 2 || r > 36)
+                if (r < 2 || r > ::aura::scale::kThirtySix)
                     return radix_out_of_range(ev, error_values, "number->string");
                 radix = static_cast<int>(r);
             }

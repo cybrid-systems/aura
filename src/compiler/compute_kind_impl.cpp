@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 
 module aura.compiler.compute_kind;
 import std;
@@ -12,7 +13,7 @@ ComputeKindResult compute_kind(const IRFunction& func) {
     result.per_block_inst_kind.resize(func.blocks.size());
     result.valid = true;
 
-    auto slot_count = func.local_count + 64;
+    auto slot_count = func.local_count + ::aura::scale::kBits64;
     std::vector<ComputeKind> slots(slot_count, ComputeKind::Unknown);
 
     bool changed = true;

@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 
 module aura.parser.lexer;
 import std;
@@ -371,11 +372,11 @@ Token Lexer::read_character() {
     else if (lower == "return")
         cp = 13;
     else if (lower == "escape" || lower == "altmode")
-        cp = 27;
+        cp = ::aura::scale::kTwentySeven;
     else if (lower == "space")
-        cp = 32;
+        cp = ::aura::scale::kBits32;
     else if (lower == "delete" || lower == "rubout")
-        cp = 127;
+        cp = ::aura::scale::kOneTwentySeven;
     if (cp < 0)
         return make_tok(TokenKind::Error, source_.substr(start, pos_ - start)); // unknown name
     string_buf_ = std::to_string(cp);

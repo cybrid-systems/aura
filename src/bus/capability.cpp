@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  capability.cpp — attenuation, grant tree, worldline ownership (#5124)
 // ──────────────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ bool allows(const Capability& caps, std::uint64_t bit, std::uint64_t channel,
             *why = std::string("missing capability: ") + capability_name(bit);
         return false;
     }
-    if (channel >= 64 || (caps.channels & (1ull << channel)) == 0) {
+    if (channel >= ::aura::scale::kBits64 || (caps.channels & (1ull << channel)) == 0) {
         if (why)
             *why = "channel not in the capability mask";
         return false;
@@ -135,20 +136,20 @@ std::uint64_t CapabilityTable::mint_token_() {
     // then reveal the key and every other token in the table, so a session
     // could derive another session's root token. Draw from getrandom
     // instead and reject a collision.
-    for (int attempt = 0; attempt < 16; ++attempt) {
+    for (int attempt = 0; attempt < ::aura::scale::kBits16; ++attempt) {
         std::uint64_t candidate = 0;
         if (::getrandom(&candidate, sizeof(candidate), 0) !=
             static_cast<ssize_t>(sizeof(candidate)))
             candidate = 0;
         if (candidate == 0) {
             std::random_device rd;
-            candidate = (static_cast<std::uint64_t>(rd()) << 32) ^ rd();
+            candidate = (static_cast<std::uint64_t>(rd()) << ::aura::scale::kBits32) ^ rd();
         }
         // Issue #5505: a token travels through Aura as a fixnum, so it must
         // fit make_int's 62-bit domain. 62 random bits are still far beyond
         // guessing and, unlike the old counter*K^secret shape, reveal
         // nothing about any other token.
-        candidate &= (1ull << 62) - 1;
+        candidate &= (1ull << ::aura::scale::kSixtyTwo) - 1;
         if (candidate == 0)
             continue;
         const bool used =
@@ -159,9 +160,10 @@ std::uint64_t CapabilityTable::mint_token_() {
     }
     // Practically unreachable: stay non-zero and unique enough.
     std::random_device rd;
-    std::uint64_t fallback = (((static_cast<std::uint64_t>(rd()) << 32) ^ rd()) ^
-                              ((records_.size() + 1) * 0x9e3779b97f4a7c15ull)) &
-                             ((1ull << 62) - 1);
+    std::uint64_t fallback =
+        (((static_cast<std::uint64_t>(rd()) << ::aura::scale::kBits32) ^ rd()) ^
+         ((records_.size() + 1) * 0x9e3779b97f4a7c15ull)) &
+        ((1ull << ::aura::scale::kSixtyTwo) - 1);
     return fallback == 0 ? 1 : fallback;
 }
 
@@ -177,7 +179,7 @@ std::size_t CapabilityTable::depth_of(std::uint64_t token) const {
     std::size_t depth = 0;
     std::uint64_t current = token;
     // The tree is short by construction; the walk is bounded anyway.
-    for (std::size_t guard = 0; guard < 64; ++guard) {
+    for (std::size_t guard = 0; guard < ::aura::scale::kBits64; ++guard) {
         const GrantRecord* rec = nullptr;
         for (const auto& candidate : records_) {
             if (candidate.token == current) {
@@ -211,7 +213,7 @@ std::size_t CapabilityTable::session_grants(std::uint64_t root) const {
         if (rec.token == root || rec.revoked)
             continue;
         std::uint64_t current = rec.parent;
-        for (std::size_t guard = 0; guard < 64 && current != 0; ++guard) {
+        for (std::size_t guard = 0; guard < ::aura::scale::kBits64 && current != 0; ++guard) {
             if (current == root) {
                 ++count;
                 break;
@@ -263,7 +265,7 @@ std::optional<std::uint64_t> CapabilityTable::derive(std::uint64_t parent, const
     // The session that holds the parent may not hold an unbounded
     // number of grants.
     std::uint64_t root = parent;
-    for (std::size_t guard = 0; guard < 64; ++guard) {
+    for (std::size_t guard = 0; guard < ::aura::scale::kBits64; ++guard) {
         const GrantRecord* rec = nullptr;
         for (const auto& candidate : records_) {
             if (candidate.token == root) {

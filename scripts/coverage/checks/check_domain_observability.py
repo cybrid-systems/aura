@@ -26,7 +26,11 @@ def main() -> int:
     env = os.environ.copy()
     env.setdefault("AURA_COVERAGE_NO_CASCADE", "1")
     checks = ROOT / "scripts" / "coverage" / "checks"
-    env["PYTHONPATH"] = str(checks) + os.pathsep + env.get("PYTHONPATH", "")
+    compat_site = ROOT / "scripts" / "coverage" / "compat_site"
+    cov_dir = ROOT / "scripts" / "coverage"
+    env["PYTHONPATH"] = (
+        str(compat_site) + os.pathsep + str(cov_dir) + os.pathsep + str(checks) + os.pathsep + env.get("PYTHONPATH", "")
+    )
     failed = []
     for item in items:
         cmd = [sys.executable, str(ROOT / item["module"]), *item.get("args", [])]

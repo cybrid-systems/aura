@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // dce_elided_deopt_meta.h — Issue #2611
 // Bounded side map of elided CastOp deopt meta: {mutation_id, narrow_evidence,
 // original_type_tag} keyed by site. Zero cost when no evidence-backed elision.
@@ -28,8 +29,9 @@ namespace aura::compiler::dce_deopt {
     contract_assert(block_id <= 0x00FFFFFFu);
     contract_assert(instr_idx <= 0x00FFFFFFu);
     contract_assert(result_slot <= 0xFFFFu);
-    return (static_cast<std::uint64_t>(block_id) << 40) |
-           (static_cast<std::uint64_t>(instr_idx) << 16) | static_cast<std::uint64_t>(result_slot);
+    return (static_cast<std::uint64_t>(block_id) << ::aura::scale::kForty) |
+           (static_cast<std::uint64_t>(instr_idx) << ::aura::scale::kBits16) |
+           static_cast<std::uint64_t>(result_slot);
 }
 
 struct ElidedCastDeoptMeta {
@@ -135,9 +137,9 @@ lookup_elided_cast_deopt_meta(std::uint64_t site_key) noexcept {
 
 // Issue #3547: AST elision site_key is make_site_key(0, original_child, parent).
 [[nodiscard]] inline std::uint32_t site_key_ast_node(std::uint64_t site_key) noexcept {
-    if ((site_key >> 40) != 0)
+    if ((site_key >> ::aura::scale::kForty) != 0)
         return 0;
-    return static_cast<std::uint32_t>((site_key >> 16) & 0x00FFFFFFu);
+    return static_cast<std::uint32_t>((site_key >> ::aura::scale::kBits16) & 0x00FFFFFFu);
 }
 
 // Purpose: drop one (or all, site_key==0) elided-cast deopt entries.

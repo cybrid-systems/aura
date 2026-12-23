@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // render_telemetry.hh — Issue #1357: per-prim latency + frame-time histogram.
 // Header-only for global module fragment inclusion.
 
@@ -19,11 +20,11 @@ inline constexpr int kFrameTimeBuckets = 12;
 // Latency buckets (ns): 0-100, 100-200, 200-500, 500-1k, 1-2k, 2-5k,
 // 5-10k, 10-20k, 20-50k, 50-100k, 100-200k, 200-500k, 500k-1M, 1-2M, 2-10M, 10M+
 [[nodiscard]] inline int latency_bucket(std::uint64_t ns) noexcept {
-    if (ns < 100)
+    if (ns < ::aura::scale::kHundred)
         return 0;
-    if (ns < 200)
+    if (ns < ::aura::scale::kTwoHundred)
         return 1;
-    if (ns < 500)
+    if (ns < ::aura::scale::kFiveHundred)
         return 2;
     if (ns < 1'000)
         return 3;
@@ -33,15 +34,15 @@ inline constexpr int kFrameTimeBuckets = 12;
         return 5;
     if (ns < 10'000)
         return 6;
-    if (ns < 20'000)
+    if (ns < ::aura::scale::kTwentyThousand)
         return 7;
     if (ns < 50'000)
         return 8;
-    if (ns < 100'000)
+    if (ns < ::aura::scale::kOneHundredThousand)
         return 9;
     if (ns < 200'000)
         return 10;
-    if (ns < 500'000)
+    if (ns < ::aura::scale::kLiteralAW)
         return 11;
     if (ns < 1'000'000)
         return 12;
@@ -110,8 +111,22 @@ struct PrimLatencyStats {
         const auto target = (total + 1) / 2;
         std::uint64_t cum = 0;
         static constexpr std::uint64_t kMids[kPrimLatencyBuckets] = {
-            50,     150,    350,     750,     1'500,   3'500,     7'500,     15'000,
-            35'000, 75'000, 150'000, 350'000, 750'000, 1'500'000, 6'000'000, 15'000'000};
+            50,
+            150,
+            350,
+            750,
+            ::aura::scale::kFifteenHundred,
+            ::aura::scale::kThirtyFiveHundred,
+            ::aura::scale::kSevenThousandFiveHundred,
+            ::aura::scale::kFifteenThousand,
+            35'000,
+            75'000,
+            150'000,
+            350'000,
+            750'000,
+            1'500'000,
+            6'000'000,
+            15'000'000};
         for (int i = 0; i < kPrimLatencyBuckets; ++i) {
             cum += bucket_counts[static_cast<std::size_t>(i)].load(std::memory_order_relaxed);
             if (cum >= target)

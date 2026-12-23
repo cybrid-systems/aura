@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  slo.hh — the bus's own performance and capacity counters (#5395)
 //
@@ -36,7 +37,7 @@ public:
     void reset();
 
 private:
-    std::array<std::uint64_t, 64> buckets_{};
+    std::array<std::uint64_t, ::aura::scale::kBits64> buckets_{};
     std::uint64_t count_ = 0;
 };
 

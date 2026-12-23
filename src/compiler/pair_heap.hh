@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // The module baseline predates these stable-address heaps. Their structural
 // checks (raw block pointers, fixed arrays, bump offsets, TLAB fields) stay
 // suppressed here instead of being written into the baseline, matching the
@@ -455,7 +456,8 @@ public:
                 const std::size_t word_start = w << 6;
                 if (word_start >= limit)
                     break;
-                const std::size_t count = std::min<std::size_t>(64, limit - word_start);
+                const std::size_t count =
+                    std::min<std::size_t>(::aura::scale::kBits64, limit - word_start);
                 for (std::size_t k = 0; k < count; ++k) {
                     const std::size_t local = word_start + k;
                     const std::size_t idx = base + local;
@@ -492,15 +494,18 @@ public:
                 const std::size_t word_start = w << 6;
                 if (word_start >= keep_limit)
                     break;
-                const std::size_t keep_count = std::min<std::size_t>(64, keep_limit - word_start);
-                const std::uint64_t keep_valid =
-                    keep_count >= 64 ? ~std::uint64_t{0} : ((std::uint64_t{1} << keep_count) - 1);
+                const std::size_t keep_count =
+                    std::min<std::size_t>(::aura::scale::kBits64, keep_limit - word_start);
+                const std::uint64_t keep_valid = keep_count >= ::aura::scale::kBits64
+                                                     ? ~std::uint64_t{0}
+                                                     : ((std::uint64_t{1} << keep_count) - 1);
                 std::uint64_t swept_valid = 0;
                 if (word_start < swept_limit) {
                     const std::size_t swept_count =
-                        std::min<std::size_t>(64, swept_limit - word_start);
-                    swept_valid = swept_count >= 64 ? ~std::uint64_t{0}
-                                                    : ((std::uint64_t{1} << swept_count) - 1);
+                        std::min<std::size_t>(::aura::scale::kBits64, swept_limit - word_start);
+                    swept_valid = swept_count >= ::aura::scale::kBits64
+                                      ? ~std::uint64_t{0}
+                                      : ((std::uint64_t{1} << swept_count) - 1);
                 }
                 const std::uint64_t free_mask =
                     blk->header.free_bits[w].load(std::memory_order_relaxed);
@@ -686,8 +691,9 @@ public:
                     break;
                 const std::uint64_t free_bits =
                     blk->header.free_bits[w].load(std::memory_order_relaxed);
-                const std::size_t bits_in_word = std::min<std::size_t>(64, live_limit - word_start);
-                const std::uint64_t valid_mask = bits_in_word >= 64
+                const std::size_t bits_in_word =
+                    std::min<std::size_t>(::aura::scale::kBits64, live_limit - word_start);
+                const std::uint64_t valid_mask = bits_in_word >= ::aura::scale::kBits64
                                                      ? ~std::uint64_t{0}
                                                      : ((std::uint64_t{1} << bits_in_word) - 1);
                 const std::uint64_t free_valid = free_bits & valid_mask;
@@ -1001,7 +1007,7 @@ private:
 // Each worker thread holds a shared_ptr<PairTlabNode> in TLS; the Evaluator
 // also keeps a shared_ptr in PairTlabRegistry. Either the thread or the
 // Evaluator can exit first without UAF.
-export struct alignas(64) PairTlabNode {
+export struct alignas(::aura::scale::kBits64) PairTlabNode {
     static constexpr std::size_t kBatchSize = 256;
 
     std::atomic_flag busy = ATOMIC_FLAG_INIT;

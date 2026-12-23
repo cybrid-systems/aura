@@ -2,6 +2,7 @@
 // interface (#5242). Move-only: the body is unchanged.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "observability_snapshot.h"    // CompilerSnapshot
 #include "shape.h"                     // shape::make_fn_key
@@ -1086,11 +1087,13 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     tier_inputs.calls = static_cast<std::uint32_t>(
         std::min<std::uint64_t>(slot.calls.load(std::memory_order_relaxed), 0xffffffffu));
     tier_inputs.current_tier = 1;
-    const bool profile_stable = job->feedback_profile && job->feedback_profile->entries.load(
-                                                             std::memory_order_relaxed) >= 16;
+    const bool profile_stable =
+        job->feedback_profile &&
+        job->feedback_profile->entries.load(std::memory_order_relaxed) >= ::aura::scale::kBits16;
     tier_inputs.profile_stable = profile_stable;
-    const double cpu_ms = static_cast<double>(std::clock()) * 1000.0 /
-                          static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC : 1000000);
+    const double cpu_ms =
+        static_cast<double>(std::clock()) * 1000.0 /
+        static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC : ::aura::scale::kOneMillion);
     tier_inputs.elapsed_ms = static_cast<std::uint64_t>(cpu_ms);
     tier_inputs.queue_depth = static_cast<std::uint32_t>(
         std::min<std::size_t>(adaptive::compile_queue().queued(), 0xffffffffu));
@@ -1322,12 +1325,13 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
                         const auto bits = static_cast<std::uint64_t>(v);
                         in.opcode = static_cast<std::uint32_t>(Op::ConstI64);
                         in.ops[1] = static_cast<std::uint32_t>(bits & 0xffffffffu);
-                        in.ops[2] = static_cast<std::uint32_t>(bits >> 32);
+                        in.ops[2] = static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32);
                         in.ops[3] = 0;
                         vals[in.ops[0]] = v;
                     } else if (op == Op::ConstI64) {
-                        const auto bits = static_cast<std::uint64_t>(in.ops[1]) |
-                                          (static_cast<std::uint64_t>(in.ops[2]) << 32);
+                        const auto bits =
+                            static_cast<std::uint64_t>(in.ops[1]) |
+                            (static_cast<std::uint64_t>(in.ops[2]) << ::aura::scale::kBits32);
                         vals[in.ops[0]] = static_cast<std::int64_t>(bits);
                     } else if (op == Op::Add || op == Op::Sub || op == Op::Mul) {
                         const auto a = vals.find(in.ops[1]);
@@ -1348,7 +1352,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
                         const auto bits = static_cast<std::uint64_t>(v);
                         in.opcode = static_cast<std::uint32_t>(Op::ConstI64);
                         in.ops[1] = static_cast<std::uint32_t>(bits & 0xffffffffu);
-                        in.ops[2] = static_cast<std::uint32_t>(bits >> 32);
+                        in.ops[2] = static_cast<std::uint32_t>(bits >> ::aura::scale::kBits32);
                         in.ops[3] = 0;
                         vals[in.ops[0]] = v;
                     } else if (op == Op::Eq || op == Op::Lt || op == Op::Gt || op == Op::Le ||

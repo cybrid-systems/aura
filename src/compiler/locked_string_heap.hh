@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #4543: the Evaluator string heap with a single, locked mint API.
 //
 // #2651 requires every string_heap_ growth to be serialized behind
@@ -912,7 +913,7 @@ public:
         node->push_return(batch);
         const auto pending = node->remote_pushed.load(std::memory_order_relaxed) -
                              node->remote_absorbed.load(std::memory_order_relaxed);
-        if (pending >= 1024) [[unlikely]]
+        if (pending >= ::aura::scale::kOneK) [[unlikely]]
             drain_deferred_closes();
     }
     void drain_deferred_closes() {
@@ -1490,7 +1491,8 @@ public:
             freed_blocks = v_.release_blocks_above(keep);
             if (tenants != nullptr && tenants->size() > keep)
                 tenants->resize(keep);
-            if (slot_free_.capacity() > std::max<std::size_t>(keep * 4, 65536)) {
+            if (slot_free_.capacity() >
+                std::max<std::size_t>(keep * 4, ::aura::scale::kSixtyFourK)) {
                 slot_free_.shrink_to_fit();
                 free_slots_.shrink_to_fit();
                 claimed_.shrink_to_fit();
@@ -1500,7 +1502,8 @@ public:
                 dup_next_.shrink_to_fit();
                 slot_chain_.shrink_to_fit();
                 if (tenants != nullptr &&
-                    tenants->capacity() > std::max<std::size_t>(keep * 4, 65536))
+                    tenants->capacity() >
+                        std::max<std::size_t>(keep * 4, ::aura::scale::kSixtyFourK))
                     tenants->shrink_to_fit();
             }
         }
@@ -1874,7 +1877,7 @@ private:
                 }
             }
             for (; ascii && k < n; ++k)
-                ascii = static_cast<unsigned char>(p[k]) < 0x80;
+                ascii = static_cast<unsigned char>(p[k]) < ::aura::scale::kHighBit80;
         }
         m.ascii = ascii;
         if (ascii) {
@@ -1994,7 +1997,7 @@ private:
         const std::size_t old_cap = content_.size();
         const std::uint64_t t0_us = aura::gc_trace::now_steady_us();
         const std::int64_t w0_ms = aura::gc_trace::now_wall_ms();
-        std::size_t cap = 16;
+        std::size_t cap = ::aura::scale::kBits16;
         while (cap < min_cap)
             cap *= 2;
         std::vector<ContentEnt> neu(cap);
@@ -2031,7 +2034,8 @@ private:
             const bool tombstone_heavy = !content_.empty() &&
                                          content_fill_ * 2 >= content_.size() &&
                                          content_live_ * 4 < content_.size();
-            std::size_t target = content_.empty() ? std::size_t{16} : content_.size() * 2;
+            std::size_t target =
+                content_.empty() ? std::size_t{::aura::scale::kBits16} : content_.size() * 2;
             if (tombstone_heavy)
                 target = std::bit_ceil(std::max<std::size_t>(need, 8) * 2);
             content_rehash(std::max(target, need * 2));

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_native.cpp — pack, verify, and load a native artifact.
 // Decompression uses the host libzstd via dlopen. The signature check is
 // ed25519 over the archive's raw SHA-256. Official aura- names need a key
@@ -295,9 +296,9 @@ namespace {
     }
 
     void ustar_header(char header[512], const std::string& name, std::uint64_t size, int mode) {
-        std::memset(header, 0, 512);
+        std::memset(header, 0, ::aura::scale::kFiveTwelve);
         std::memcpy(header, name.data(), name.size());
-        write_octal(header + 100, 8, static_cast<std::uint64_t>(mode));
+        write_octal(header + ::aura::scale::kHundred, 8, static_cast<std::uint64_t>(mode));
         write_octal(header + 108, 8, 0);
         write_octal(header + 116, 8, 0);
         write_octal(header + 124, 12, size);
@@ -308,7 +309,7 @@ namespace {
         header[263] = '0';
         header[264] = '0';
         unsigned sum = 0;
-        for (int index = 0; index < 512; ++index)
+        for (int index = 0; index < ::aura::scale::kFiveTwelve; ++index)
             sum += static_cast<unsigned char>(header[index]);
         write_octal(header + 148, 7, sum);
         header[154] = '\0';
@@ -319,7 +320,7 @@ namespace {
                        int mode) {
         char header[512];
         ustar_header(header, name, bytes.size(), mode);
-        tar.append(header, 512);
+        tar.append(header, ::aura::scale::kFiveTwelve);
         tar += bytes;
         const std::size_t pad = (512U - (bytes.size() % 512U)) % 512U;
         tar.append(pad, '\0');
@@ -328,7 +329,7 @@ namespace {
     // Issue #5816: one member-name rule for artifacts and source archives;
     // artifacts keep the ustar 100-byte name field as their bound.
     bool safe_member_name(const std::string& name) {
-        return guard::safe_member_name(name, 100);
+        return guard::safe_member_name(name, ::aura::scale::kHundred);
     }
 
     struct Member {
@@ -339,11 +340,11 @@ namespace {
     bool parse_tar(const std::string& tar, std::vector<Member>& out, std::string& error) {
         std::size_t cursor = 0;
         int zero_blocks = 0;
-        while (cursor + 512 <= tar.size()) {
+        while (cursor + ::aura::scale::kFiveTwelve <= tar.size()) {
             const char* header = tar.data() + cursor;
-            cursor += 512;
+            cursor += ::aura::scale::kFiveTwelve;
             bool blank = true;
-            for (int index = 0; index < 512; ++index) {
+            for (int index = 0; index < ::aura::scale::kFiveTwelve; ++index) {
                 if (header[index] != '\0') {
                     blank = false;
                     break;
@@ -356,9 +357,9 @@ namespace {
                 continue;
             }
             zero_blocks = 0;
-            const std::string name(header, strnlen(header, 100));
+            const std::string name(header, strnlen(header, ::aura::scale::kHundred));
             unsigned stored = 0;
-            for (int index = 0; index < 512; ++index) {
+            for (int index = 0; index < ::aura::scale::kFiveTwelve; ++index) {
                 if (index >= 148 && index < 156)
                     stored += static_cast<unsigned char>(' ');
                 else
@@ -394,7 +395,7 @@ namespace {
             }
             const std::size_t span = (static_cast<std::size_t>(size) + 511U) & ~std::size_t{511};
             cursor += span;
-            if (out.size() > 16) {
+            if (out.size() > ::aura::scale::kBits16) {
                 error = "error: native archive member";
                 return false;
             }
@@ -470,7 +471,7 @@ namespace {
                 ++at;
                 return true;
             }
-            while (at < text.size() && out.keys.size() < 64) {
+            while (at < text.size() && out.keys.size() < ::aura::scale::kBits64) {
                 JVal key;
                 if (!string(key, error))
                     return false;
@@ -517,7 +518,7 @@ namespace {
                 ++at;
                 return true;
             }
-            while (at < text.size() && out.elements.size() < 64) {
+            while (at < text.size() && out.elements.size() < ::aura::scale::kBits64) {
                 JVal child;
                 if (!value(child, depth + 1, error))
                     return false;
@@ -547,7 +548,7 @@ namespace {
             ++at;
             out.kind = JKind::String;
             while (at < text.size() && text[at] != '"') {
-                if (static_cast<unsigned char>(text[at]) < 0x20) {
+                if (static_cast<unsigned char>(text[at]) < ::aura::scale::kMask20) {
                     error = "error: native manifest json";
                     return false;
                 }
@@ -844,13 +845,13 @@ namespace {
         std::uint8_t digest[32];
         std::uint8_t sig[64];
         std::uint8_t key[32];
-        if (!decode_hex(digest_hex, 32, digest) ||
-            !decode_prefixed(spec.sig, "ed25519:", 64, sig) ||
-            !decode_prefixed(spec.key, "ed25519:", 32, key)) {
+        if (!decode_hex(digest_hex, ::aura::scale::kBits32, digest) ||
+            !decode_prefixed(spec.sig, "ed25519:", ::aura::scale::kBits64, sig) ||
+            !decode_prefixed(spec.key, "ed25519:", ::aura::scale::kBits32, key)) {
             error = "error: bad signature";
             return false;
         }
-        if (!aura::crypto::ed25519_verify(digest, 32, sig, key)) {
+        if (!aura::crypto::ed25519_verify(digest, ::aura::scale::kBits32, sig, key)) {
             error = "error: bad signature";
             return false;
         }
@@ -1176,7 +1177,7 @@ namespace {
             }
             ::dup2(STDERR_FILENO, STDOUT_FILENO);
             ::execvp(argv[0], argv.data());
-            _exit(127);
+            _exit(::aura::scale::kOneTwentySeven);
         }
         int status = 0;
         if (::waitpid(pid, &status, 0) < 0) {
@@ -1184,7 +1185,7 @@ namespace {
             return false;
         }
         if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-            if (WIFEXITED(status) && WEXITSTATUS(status) == 127) {
+            if (WIFEXITED(status) && WEXITSTATUS(status) == ::aura::scale::kOneTwentySeven) {
                 error = std::format("error: compiler \"{}\" is not available", args.front());
                 return false;
             }
@@ -1195,14 +1196,15 @@ namespace {
             std::string read_error;
             std::string detail;
             if (read_file(stderr_path, log_text, read_error)) {
-                for (std::size_t begin = 0; begin < log_text.size() && detail.size() <= 200;) {
+                for (std::size_t begin = 0;
+                     begin < log_text.size() && detail.size() <= ::aura::scale::kTwoHundred;) {
                     const auto end = log_text.find('\n', begin);
                     const std::size_t stop = end == std::string::npos ? log_text.size() : end;
                     const std::string_view line(log_text.data() + begin, stop - begin);
                     if (!line.empty()) {
                         if (!detail.empty())
                             detail += " | ";
-                        detail.append(line.substr(0, 200));
+                        detail.append(line.substr(0, ::aura::scale::kTwoHundred));
                     }
                     if (end == std::string::npos)
                         break;
@@ -1473,7 +1475,7 @@ bool build_native_package(const fs::path& project, const std::string& requested,
     }
     append_member(tar, native_object_name(id.name), object_bytes, 0755);
     append_member(tar, "MANIFEST.json", manifest_text, 0644);
-    tar.append(1024, '\0');
+    tar.append(::aura::scale::kOneK, '\0');
     std::string compressed;
     if (!zstd_compress(tar, compressed, error)) {
         fs::remove_all(scratch, ec);

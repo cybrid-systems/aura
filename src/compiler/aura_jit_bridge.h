@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // src/compiler/aura_jit_bridge.h
 //
 // C-linkage declarations for the AOT/JIT bridge functions
@@ -264,13 +265,13 @@ inline constexpr std::uint8_t aot_reload_fail_to_force_jit_bit_index(AotReloadFa
             return 4;
         case AotReloadFail::Ok:
         default:
-            return 0xFF;
+            return ::aura::scale::kMaskFF;
     }
 }
 
 inline constexpr std::uint64_t aot_reload_fail_to_force_jit_mask(AotReloadFail r) noexcept {
     const auto bit = aot_reload_fail_to_force_jit_bit_index(r);
-    if (bit == 0xFF)
+    if (bit == ::aura::scale::kMaskFF)
         return 0;
     return static_cast<std::uint64_t>(1) << bit;
 }

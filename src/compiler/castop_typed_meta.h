@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // castop_typed_meta.h — Issue #2624 Phase A + #3140 Phase C.
 // Process-local side table of CastOp type metadata:
 //   {src_type_id, dst_type_id, narrow_evidence, type_tag, epoch_or_mid} keyed by site.
@@ -26,8 +27,9 @@ namespace aura::compiler::castop_meta {
     contract_assert(block_id <= 0x00FFFFFFu);
     contract_assert(instr_idx <= 0x00FFFFFFu);
     contract_assert(result_slot <= 0xFFFFu);
-    return (static_cast<std::uint64_t>(block_id) << 40) |
-           (static_cast<std::uint64_t>(instr_idx) << 16) | static_cast<std::uint64_t>(result_slot);
+    return (static_cast<std::uint64_t>(block_id) << ::aura::scale::kForty) |
+           (static_cast<std::uint64_t>(instr_idx) << ::aura::scale::kBits16) |
+           static_cast<std::uint64_t>(result_slot);
 }
 
 struct CastOpTypedMeta {

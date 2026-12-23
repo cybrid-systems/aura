@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // densify_consistency_report.h — Issue #2341: unified post-densify consistency probe.
 //
 // Aggregates pin / linear / RootRemap / closure-remount / EnvFrame axes into a
@@ -378,7 +379,7 @@ inline std::array<DensifyEvalSlot, kDensifyEvalSlotCount> g_densify_eval_slots{}
 
 inline std::size_t densify_eval_slot_base(const void* eval_id) noexcept {
     auto h = aura::core::address_bits(eval_id);
-    h ^= h >> 17;
+    h ^= h >> ::aura::scale::kSeventeen;
     h *= 0x9E3779B97F4A7C15ULL;
     h ^= h >> 29;
     return static_cast<std::size_t>(h) & (kDensifyEvalSlotCount - 1);

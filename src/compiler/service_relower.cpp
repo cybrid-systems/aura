@@ -3,6 +3,7 @@
 // unchanged.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "observability_metrics.h"         // note_relower_fallback / RelowerFallbackReason
 #include "compiler/typed_mutation_audit.h" // typed_audit::
@@ -1137,7 +1138,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                         // Issue #3136: success-path bitmap coherence (see 4968).
                         if (aura_production_defaults_active_probe() != 0) {
                             hot_update_registry().note_relower_success_coverage(
-                                1ULL << (fnv1a_64(name) & 63));
+                                1ULL << (fnv1a_64(name) & ::aura::scale::kSixtyThree));
                             // Issue #3229: define-id side set (6-bit collision).
                             hot_update_registry().note_relower_success_define(
                                 relower_success_define_id(name));

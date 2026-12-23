@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -454,10 +455,10 @@ static_assert(std::size(kPrimNames) == 47, "kPrimNames must have exactly one ent
 
 // Helper: pack two uint32 into one (for Call: args_begin << 16 | arg_count)
 export constexpr std::uint32_t pack_pair(std::uint32_t hi, std::uint32_t lo) {
-    return (hi << 16) | (lo & 0xFFFF);
+    return (hi << ::aura::scale::kBits16) | (lo & 0xFFFF);
 }
 export constexpr std::uint32_t unpack_hi(std::uint32_t p) {
-    return p >> 16;
+    return p >> ::aura::scale::kBits16;
 }
 export constexpr std::uint32_t unpack_lo(std::uint32_t p) {
     return p & 0xFFFF;

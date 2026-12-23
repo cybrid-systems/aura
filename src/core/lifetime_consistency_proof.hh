@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // lifetime_consistency_proof.hh — Issue #2888: unified LifetimeConsistencyProof.
 //
 // Aggregates the four proof surfaces + residual flags into ONE read-only
@@ -216,7 +217,7 @@ inline LcpEvalSlot g_lcp_eval_slots[kLcpEvalSlotCount];
 
 inline std::size_t lcp_eval_slot_base(const void* eval_id) noexcept {
     auto h = reinterpret_cast<std::uintptr_t>(eval_id);
-    h ^= h >> 17;
+    h ^= h >> ::aura::scale::kSeventeen;
     h *= 0x9E3779B97F4A7C15ULL;
     h ^= h >> 29;
     return static_cast<std::size_t>(h) & (kLcpEvalSlotCount - 1);

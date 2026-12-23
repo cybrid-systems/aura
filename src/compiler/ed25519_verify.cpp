@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ed25519_verify.cpp — SHA-512 and ed25519 verification from RFC 8032.
 // Field elements are four little-endian limbs. Point addition is the
 // complete twisted-Edwards law with a = -1.
@@ -24,7 +25,7 @@ namespace {
                                            0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL,
                                            0x510e527fade682d1ULL, 0x9b05688c2b3e6c1fULL,
                                            0x1f83d9abfb41bd6bULL, 0x5be0cd19137e2179ULL};
-        std::array<std::uint8_t, 128> block{};
+        std::array<std::uint8_t, ::aura::scale::kOneTwentyEight> block{};
         std::uint64_t bits_hi = 0;
         std::uint64_t bits_lo = 0;
         std::size_t used = 0;
@@ -61,7 +62,7 @@ namespace {
             0x431d67c49c100d4cULL, 0x4cc5d4becb3e42b6ULL, 0x597f299cfc657e2aULL,
             0x5fcb6fab3ad6faecULL, 0x6c44198c4a475817ULL};
         std::uint64_t word[80];
-        for (int index = 0; index < 16; ++index) {
+        for (int index = 0; index < ::aura::scale::kBits16; ++index) {
             const std::size_t offset = static_cast<std::size_t>(index) * 8U;
             std::uint64_t value = 0;
             for (int byte = 0; byte < 8; ++byte) {
@@ -69,12 +70,12 @@ namespace {
             }
             word[index] = value;
         }
-        for (int index = 16; index < 80; ++index) {
+        for (int index = ::aura::scale::kBits16; index < ::aura::scale::kEighty; ++index) {
             const std::uint64_t small = rotr64(word[index - 15], 1U) ^
                                         rotr64(word[index - 15], 8U) ^ (word[index - 15] >> 7U);
             const std::uint64_t big = rotr64(word[index - 2], 19U) ^ rotr64(word[index - 2], 61U) ^
                                       (word[index - 2] >> 6U);
-            word[index] = word[index - 16] + small + word[index - 7] + big;
+            word[index] = word[index - ::aura::scale::kBits16] + small + word[index - 7] + big;
         }
         std::uint64_t a = hasher.state[0];
         std::uint64_t b = hasher.state[1];
@@ -84,7 +85,7 @@ namespace {
         std::uint64_t f = hasher.state[5];
         std::uint64_t g = hasher.state[6];
         std::uint64_t h = hasher.state[7];
-        for (int index = 0; index < 80; ++index) {
+        for (int index = 0; index < ::aura::scale::kEighty; ++index) {
             const std::uint64_t s1 = rotr64(e, 14U) ^ rotr64(e, 18U) ^ rotr64(e, 41U);
             const std::uint64_t ch = (e & f) ^ ((~e) & g);
             const std::uint64_t t1 = h + s1 + ch + k[index] + word[index];
@@ -153,7 +154,7 @@ namespace {
             length[index] = static_cast<std::uint8_t>((hi >> shift) & 0xffU);
             length[index + 8] = static_cast<std::uint8_t>((lo >> shift) & 0xffU);
         }
-        sha512_raw(hasher, length, 16);
+        sha512_raw(hasher, length, ::aura::scale::kBits16);
         for (int index = 0; index < 8; ++index) {
             const std::uint64_t word = hasher.state[static_cast<std::size_t>(index)];
             for (int byte = 0; byte < 8; ++byte) {
@@ -216,7 +217,7 @@ namespace {
             acc += value.limb[index];
             acc += prime.limb[index];
             value.limb[index] = static_cast<std::uint64_t>(acc);
-            acc >>= 64;
+            acc >>= ::aura::scale::kBits64;
         }
     }
 
@@ -243,20 +244,20 @@ namespace {
         Wide acc = wide[0] + static_cast<Wide>(wide[4]) * 38U;
         std::uint64_t limb[4];
         limb[0] = static_cast<std::uint64_t>(acc);
-        acc >>= 64;
+        acc >>= ::aura::scale::kBits64;
         for (int index = 1; index < 4; ++index) {
             acc += wide[index];
             limb[index] = static_cast<std::uint64_t>(acc);
-            acc >>= 64;
+            acc >>= ::aura::scale::kBits64;
         }
         if (acc != 0) {
             acc = limb[0] + acc * 38U;
             limb[0] = static_cast<std::uint64_t>(acc);
-            acc >>= 64;
+            acc >>= ::aura::scale::kBits64;
             for (int index = 1; index < 4 && acc != 0; ++index) {
                 acc += limb[index];
                 limb[index] = static_cast<std::uint64_t>(acc);
-                acc >>= 64;
+                acc >>= ::aura::scale::kBits64;
             }
         }
         out.limb[0] = limb[0];
@@ -274,7 +275,7 @@ namespace {
             acc += left.limb[index];
             acc += right.limb[index];
             wide[index] = static_cast<std::uint64_t>(acc);
-            acc >>= 64;
+            acc >>= ::aura::scale::kBits64;
         }
         wide[4] = static_cast<std::uint64_t>(acc);
         fe_reduce_256(out, wide);
@@ -302,7 +303,7 @@ namespace {
                 const Wide prod =
                     static_cast<Wide>(left.limb[i]) * static_cast<Wide>(right.limb[j]);
                 column[i + j] += static_cast<std::uint64_t>(prod);
-                column[i + j + 1] += static_cast<std::uint64_t>(prod >> 64);
+                column[i + j + 1] += static_cast<std::uint64_t>(prod >> ::aura::scale::kBits64);
             }
         }
         std::uint64_t wide[8]{};
@@ -310,7 +311,7 @@ namespace {
         for (int index = 0; index < 8; ++index) {
             const Wide sum = column[index] + carry;
             wide[index] = static_cast<std::uint64_t>(sum);
-            carry = sum >> 64;
+            carry = sum >> ::aura::scale::kBits64;
         }
         Wide acc = 0;
         std::uint64_t folded[5]{};
@@ -318,7 +319,7 @@ namespace {
             acc += wide[index];
             acc += static_cast<Wide>(wide[index + 4]) * 38U;
             folded[index] = static_cast<std::uint64_t>(acc);
-            acc >>= 64;
+            acc >>= ::aura::scale::kBits64;
         }
         folded[4] = static_cast<std::uint64_t>(acc);
         fe_reduce_256(out, folded);
@@ -337,7 +338,7 @@ namespace {
     void fe_pow(Fe& out, const Fe& base, const std::uint8_t exponent[32]) {
         Fe result = fe_one();
         bool started = false;
-        for (int bit = 255; bit >= 0; --bit) {
+        for (int bit = ::aura::scale::kMaskFF; bit >= 0; --bit) {
             if (started)
                 fe_sqr(result, result);
             if (!bit_of(exponent, bit))
@@ -360,7 +361,7 @@ namespace {
 
     void sub_small(std::uint8_t bytes[32], unsigned value) {
         unsigned borrow = value;
-        for (int index = 0; index < 32 && borrow != 0; ++index) {
+        for (int index = 0; index < ::aura::scale::kBits32 && borrow != 0; ++index) {
             const unsigned byte = bytes[index];
             if (byte >= borrow) {
                 bytes[index] = static_cast<std::uint8_t>(byte - borrow);
@@ -375,7 +376,7 @@ namespace {
     void shift_right(std::uint8_t bytes[32], int bits) {
         for (int step = 0; step < bits; ++step) {
             unsigned carry = 0;
-            for (int index = 31; index >= 0; --index) {
+            for (int index = ::aura::scale::kThirtyOne; index >= 0; --index) {
                 const unsigned byte = bytes[index];
                 bytes[index] = static_cast<std::uint8_t>((byte >> 1) | (carry << 7));
                 carry = byte & 1U;
@@ -384,15 +385,15 @@ namespace {
     }
 
     void exponent_minus_2(std::uint8_t out[32]) {
-        std::memset(out, 0, 32);
+        std::memset(out, 0, ::aura::scale::kBits32);
         store_bit(out, 252);
         sub_small(out, 2);
     }
 
     void exponent_p_minus_1_over_4(std::uint8_t out[32]) {
-        std::memset(out, 0, 32);
-        store_bit(out, 255);
-        sub_small(out, 20);
+        std::memset(out, 0, ::aura::scale::kBits32);
+        store_bit(out, ::aura::scale::kMaskFF);
+        sub_small(out, ::aura::scale::kTwenty);
         shift_right(out, 2);
     }
 
@@ -405,9 +406,9 @@ namespace {
             Fe den;
             fe_from_u64(den, 121666);
             std::uint8_t exponent[32]{};
-            std::memset(exponent, 0, 32);
-            store_bit(exponent, 255);
-            sub_small(exponent, 21);
+            std::memset(exponent, 0, ::aura::scale::kBits32);
+            store_bit(exponent, ::aura::scale::kMaskFF);
+            sub_small(exponent, ::aura::scale::kTwentyOne);
             Fe inv;
             fe_pow(inv, den, exponent);
             Fe out;
@@ -467,8 +468,8 @@ namespace {
         Fe v;
         fe_add(v, dy2, fe_one());
         std::uint8_t inv_exp[32]{};
-        store_bit(inv_exp, 255);
-        sub_small(inv_exp, 21);
+        store_bit(inv_exp, ::aura::scale::kMaskFF);
+        sub_small(inv_exp, ::aura::scale::kTwentyOne);
         Fe vinv;
         fe_pow(vinv, v, inv_exp);
         Fe x2;
@@ -540,8 +541,8 @@ namespace {
         if (fe_is_zero(den_x) || fe_is_zero(den_y))
             return false;
         std::uint8_t inv_exp[32]{};
-        store_bit(inv_exp, 255);
-        sub_small(inv_exp, 21);
+        store_bit(inv_exp, ::aura::scale::kMaskFF);
+        sub_small(inv_exp, ::aura::scale::kTwentyOne);
         Fe inv_x;
         fe_pow(inv_x, den_x, inv_exp);
         Fe inv_y;
@@ -632,7 +633,7 @@ namespace {
             for (int index = 0; index < 5; ++index) {
                 const Wide shifted = (static_cast<Wide>(acc[index]) << 1) | carry;
                 acc[index] = static_cast<std::uint64_t>(shifted);
-                carry = static_cast<std::uint64_t>(shifted >> 64);
+                carry = static_cast<std::uint64_t>(shifted >> ::aura::scale::kBits64);
             }
             if (carry != 0)
                 return false;
@@ -660,8 +661,8 @@ namespace {
     }
 
     bool scalar_bit(const Sc& scalar, int bit) {
-        const int index = bit / 64;
-        const int shift = bit % 64;
+        const int index = bit / ::aura::scale::kBits64;
+        const int shift = bit % ::aura::scale::kBits64;
         if (index < 0 || index > 3)
             return false;
         return ((scalar.limb[index] >> shift) & 1ULL) != 0;
@@ -704,7 +705,7 @@ bool ed25519_verify(const std::uint8_t* message, std::size_t size, const std::ui
     if (signature == nullptr || public_key == nullptr || (message == nullptr && size != 0))
         return false;
     Sc scalar_s;
-    if (!sc_from_bytes(scalar_s, signature + 32))
+    if (!sc_from_bytes(scalar_s, signature + ::aura::scale::kBits32))
         return false;
     Pt public_point;
     Pt r_point;
@@ -715,10 +716,11 @@ bool ed25519_verify(const std::uint8_t* message, std::size_t size, const std::ui
     Pt cleared = public_point;
     if (!point_double_n(cleared, 3) || point_is_identity(cleared))
         return false;
-    std::array<std::uint8_t, 64> digest{};
+    std::array<std::uint8_t, ::aura::scale::kBits64> digest{};
     {
         Sha512 hasher;
-        if (!sha512_absorb(hasher, signature, 32) || !sha512_absorb(hasher, public_key, 32))
+        if (!sha512_absorb(hasher, signature, ::aura::scale::kBits32) ||
+            !sha512_absorb(hasher, public_key, ::aura::scale::kBits32))
             return false;
         if (size != 0 && !sha512_absorb(hasher, message, size))
             return false;

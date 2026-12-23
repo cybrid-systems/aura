@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // module_fingerprint.cpp - Issue #6103 (I5): Aura source normalization,
 // body_hash computation, and atomic cross-process fingerprint index I/O.
 #include "compiler/module_fingerprint.hh"
@@ -87,7 +88,7 @@ namespace {
     }
 
     bool parse_hex_u64(std::string_view text, std::uint64_t& out) noexcept {
-        if (text.empty() || text.size() > 16)
+        if (text.empty() || text.size() > ::aura::scale::kBits16)
             return false;
         std::uint64_t val = 0;
         for (const char chr : text) {
@@ -109,8 +110,8 @@ namespace {
     }
 
     std::string format_hex_u64(std::uint64_t val) {
-        std::string out(16, '0');
-        for (std::size_t step = 0; step < 16; ++step) {
+        std::string out(::aura::scale::kBits16, '0');
+        for (std::size_t step = 0; step < ::aura::scale::kBits16; ++step) {
             const std::size_t pos = 15 - step;
             out[pos] = kHexDigits.at(static_cast<std::size_t>(val & 0x0full));
             val >>= 4u;

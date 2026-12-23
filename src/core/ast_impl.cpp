@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include <chrono>
 #include <cstdlib>
 #include <deque>
@@ -1397,7 +1398,7 @@ void FlatAST::mark_dirty_upward(const NodeId id, std::uint8_t reasons, std::uint
     // Issue #1620: dirty cascade is a core mutation hot path —
     // probe invariant hit for Agents (pairs with Contracts pre/post).
     aura::core::cpp26::record_hotpath_invariant_hit();
-    contract_assert(kMarkDirtyMaxDepth == 64);
+    contract_assert(kMarkDirtyMaxDepth == ::aura::scale::kBits64);
     // Issue #256: bump the call counter + track total nodes
     // touched. The ratio (total_nodes / call_count) gives
     // the average dirty-propagation depth per mutation —

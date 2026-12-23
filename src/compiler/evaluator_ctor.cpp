@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "messaging_bridge.h"
 #include "core/gc_hooks.h" // Issue #3850: note_panic_checkpoint_cleared at teardown
@@ -865,7 +866,7 @@ void Evaluator::cleanup_orch_agents() noexcept {
             // 100ms short timeout — agent bodies should complete quickly.
             // If they don't, the AgentHandle destructor still releases
             // the arena reservation when `handles` goes out of scope.
-            (void)aura::orch::join_agent(h, std::optional<std::uint64_t>{100});
+            (void)aura::orch::join_agent(h, std::optional<std::uint64_t>{::aura::scale::kHundred});
         }
     }
     // handles goes out of scope; AgentHandle destructors run and release

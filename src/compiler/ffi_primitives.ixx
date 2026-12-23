@@ -14,6 +14,7 @@
 // the evaluator partition by extracting focused modules.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/ffi_addr.hh"           // #4936 named FFI address conversions
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include <array>
@@ -199,10 +200,10 @@ public:
     // Evaluator owns them; this module just borrows).
     // The coverage_counters pointer is the Evaluator's
     // coverage array; nullable for tests.
-    void register_primitives(RegisterFn add_primitive,
-                             ::aura::compiler::LockedStringHeap* string_heap,
-                             std::vector<void*>* opaque_heap,
-                             std::array<std::uint64_t, 16>* coverage_counters = nullptr);
+    void register_primitives(
+        RegisterFn add_primitive, ::aura::compiler::LockedStringHeap* string_heap,
+        std::vector<void*>* opaque_heap,
+        std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters = nullptr);
 
     // Issue #5033: peeled register_primitives parts. Each one owns a single FFI
     // responsibility group and needs this class's private tables, so they stay
@@ -210,16 +211,18 @@ public:
     // order (defined in ffi_primitives_impl.cpp).
     // Issue #5033: declarations use >=3-character parameter names so the
     // clang-tidy readability-identifier-length baseline stays put.
-    void register_library_primitives(RegisterFn add,
-                                     ::aura::compiler::LockedStringHeap* string_heap,
-                                     std::vector<void*>* opaque_heap,
-                                     std::array<std::uint64_t, 16>* coverage_counters);
-    void register_opaque_primitives(RegisterFn add, ::aura::compiler::LockedStringHeap* string_heap,
-                                    std::vector<void*>* opaque_heap,
-                                    std::array<std::uint64_t, 16>* coverage_counters);
-    void register_struct_primitives(RegisterFn add, ::aura::compiler::LockedStringHeap* string_heap,
-                                    std::vector<void*>* opaque_heap,
-                                    std::array<std::uint64_t, 16>* coverage_counters);
+    void register_library_primitives(
+        RegisterFn add, ::aura::compiler::LockedStringHeap* string_heap,
+        std::vector<void*>* opaque_heap,
+        std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters);
+    void register_opaque_primitives(
+        RegisterFn add, ::aura::compiler::LockedStringHeap* string_heap,
+        std::vector<void*>* opaque_heap,
+        std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters);
+    void register_struct_primitives(
+        RegisterFn add, ::aura::compiler::LockedStringHeap* string_heap,
+        std::vector<void*>* opaque_heap,
+        std::array<std::uint64_t, ::aura::scale::kBits16>* coverage_counters);
     void register_pin_primitives(RegisterFn add);
 
     // Accessors for the FFI state (for tests / debug).

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // The module baseline predates these stable-address heaps. Their structural
 // checks (raw block pointers, fixed atomic arrays, bit offsets) stay
 // suppressed here instead of being written into the baseline, matching the
@@ -252,7 +253,8 @@ public:
                 const std::size_t word_start = w << 6;
                 if (word_start >= limit)
                     break;
-                const std::size_t count = std::min<std::size_t>(64, limit - word_start);
+                const std::size_t count =
+                    std::min<std::size_t>(::aura::scale::kBits64, limit - word_start);
                 const std::uint64_t free_mask =
                     blk->header.free_bits[w].load(std::memory_order_relaxed);
                 std::uint64_t live_mask = 0;
@@ -422,8 +424,9 @@ public:
                     break;
                 const std::uint64_t free_bits =
                     blk->header.free_bits[w].load(std::memory_order_relaxed);
-                const std::size_t bits_in_word = std::min<std::size_t>(64, live_limit - word_start);
-                const std::uint64_t valid_mask = bits_in_word >= 64
+                const std::size_t bits_in_word =
+                    std::min<std::size_t>(::aura::scale::kBits64, live_limit - word_start);
+                const std::uint64_t valid_mask = bits_in_word >= ::aura::scale::kBits64
                                                      ? ~std::uint64_t{0}
                                                      : ((std::uint64_t{1} << bits_in_word) - 1);
                 const std::uint64_t free_valid = free_bits & valid_mask;
@@ -633,7 +636,7 @@ public:
         if (b == nullptr)
             return false;
         const std::size_t word = (i & kBlockMask) >> 6;
-        const std::uint64_t bit = std::uint64_t{1} << (i & 63);
+        const std::uint64_t bit = std::uint64_t{1} << (i & ::aura::scale::kSixtyThree);
         return (b->w[word].load(std::memory_order_relaxed) & bit) != 0;
     }
 
@@ -643,7 +646,8 @@ public:
             return;
         Block* b = ensure_block(bi);
         const std::size_t word = (i & kBlockMask) >> 6;
-        b->w[word].fetch_or(std::uint64_t{1} << (i & 63), std::memory_order_release);
+        b->w[word].fetch_or(std::uint64_t{1} << (i & ::aura::scale::kSixtyThree),
+                            std::memory_order_release);
         note_high_water(i + 1);
     }
 
@@ -655,7 +659,8 @@ public:
         if (b == nullptr)
             return;
         const std::size_t word = (i & kBlockMask) >> 6;
-        b->w[word].fetch_and(~(std::uint64_t{1} << (i & 63)), std::memory_order_release);
+        b->w[word].fetch_and(~(std::uint64_t{1} << (i & ::aura::scale::kSixtyThree)),
+                             std::memory_order_release);
     }
 
     // Issue #5856: clear n bits starting at start in one pass. Used for a
@@ -675,14 +680,16 @@ public:
                 continue;
             }
             const std::size_t word = (i & kBlockMask) >> 6;
-            const std::size_t bit = i & 63;
-            if (bit == 0 && blk_end - i >= 64) {
+            const std::size_t bit = i & ::aura::scale::kSixtyThree;
+            if (bit == 0 && blk_end - i >= ::aura::scale::kBits64) {
                 b->w[word].store(0, std::memory_order_release);
-                i += 64;
+                i += ::aura::scale::kBits64;
             } else {
-                const std::size_t take = std::min<std::size_t>(64 - bit, blk_end - i);
+                const std::size_t take =
+                    std::min<std::size_t>(::aura::scale::kBits64 - bit, blk_end - i);
                 const std::uint64_t mask =
-                    (take >= 64 ? ~std::uint64_t{0} : ((std::uint64_t{1} << take) - 1) << bit);
+                    (take >= ::aura::scale::kBits64 ? ~std::uint64_t{0}
+                                                    : ((std::uint64_t{1} << take) - 1) << bit);
                 b->w[word].fetch_and(~mask, std::memory_order_release);
                 i += take;
             }
@@ -704,14 +711,14 @@ public:
                 continue;
             }
             const std::size_t word = (i & kBlockMask) >> 6;
-            const std::size_t bit = i & 63;
+            const std::size_t bit = i & ::aura::scale::kSixtyThree;
             if (bit != 0) {
                 const std::uint64_t keep = (std::uint64_t{1} << bit) - 1;
                 b->w[word].fetch_and(keep, std::memory_order_release);
-                i = (i | 63) + 1; // advance past this word
+                i = (i | ::aura::scale::kSixtyThree) + 1; // advance past this word
             } else {
                 b->w[word].store(0, std::memory_order_release);
-                i += 64;
+                i += ::aura::scale::kBits64;
             }
         }
         high_water_.store(n, std::memory_order_release);
@@ -757,10 +764,11 @@ public:
             while (idx < block_end) {
                 const std::size_t word_idx = (idx & kBlockMask) >> 6;
                 const std::uint64_t bits = block->w[word_idx].load(std::memory_order_relaxed);
-                const std::size_t word_end = std::min(block_end, (idx | 63) + 1);
+                const std::size_t word_end =
+                    std::min(block_end, (idx | ::aura::scale::kSixtyThree) + 1);
                 if (bits != 0) {
                     for (std::size_t slot = idx; slot < word_end; ++slot) {
-                        if ((bits & (std::uint64_t{1} << (slot & 63))) != 0)
+                        if ((bits & (std::uint64_t{1} << (slot & ::aura::scale::kSixtyThree))) != 0)
                             dest[slot] = 1;
                     }
                 }

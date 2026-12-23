@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_ctor.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -135,7 +136,7 @@ using types::make_void;
 // `(Variant …)`, `(forall a …)` syntax the signature loader/injector parse.
 static std::string format_sig_type(aura::core::TypeRegistry& treg, aura::core::TypeId t,
                                    int depth = 0) {
-    if (!t.valid() || depth > 24)
+    if (!t.valid() || depth > ::aura::scale::kTwentyFour)
         return "Any";
     using aura::core::TypeTag;
     switch (treg.tag_of(t)) {
@@ -528,7 +529,9 @@ void RegSplitParts::register_check_module_signature_primitive(PrimRegistrar add,
                     continue;
                 if (line.starts_with(";;")) {
                     if (first_line && line.starts_with(";; aura-type-format ")) {
-                        const auto ver = line.size() > 20 ? line.substr(20) : std::string();
+                        const auto ver = line.size() > ::aura::scale::kTwenty
+                                             ? line.substr(::aura::scale::kTwenty)
+                                             : std::string();
                         if (ver != "2")
                             std::println(std::cerr,
                                          "check-module-signature: unsupported signature format "

@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 
 // ──────────────────────────────────────────────────────────────
 // IR SoA scaffold — Issue #167 Phase 1
@@ -1846,12 +1847,13 @@ export struct IRModuleV2 {
 };
 
 // Compile-time sanity: the view must be cheap to copy.
-static_assert(sizeof(IRInstructionView) <= 16,
+static_assert(sizeof(IRInstructionView) <= ::aura::scale::kBits16,
               "IRInstructionView should be a small POD (pointer + uint32)");
 // Issue #3314: pin exact offsetof/sizeof so a mid-struct field on the
 // hot view fails the build (append-only, #2906/#3292 lineage).
-static_assert(sizeof(IRInstructionView) == 16, "Issue #3314: IRInstructionView size must stay 16 "
-                                               "(pointer + uint32 + pad, #2906/#3292)");
+static_assert(sizeof(IRInstructionView) == ::aura::scale::kBits16,
+              "Issue #3314: IRInstructionView size must stay 16 "
+              "(pointer + uint32 + pad, #2906/#3292)");
 static_assert(offsetof(IRInstructionView, idx) == 8,
               "Issue #3314: IRInstructionView.idx must stay at offset 8 "
               "(append-only hot view, #2906/#3292)");

@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_ctor.cpp.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "prim_registrar_scaffold.hh" // #5414: register_prim + PrimSpec (fiber:sleep)
@@ -737,7 +738,8 @@ namespace {
             // Wait until a sibling body has taken the mutex over. Bounded:
             // a lost wakeup or a sibling that finished must never hang a
             // session - the yield then takes the mutex back.
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+            const auto deadline = std::chrono::steady_clock::now() +
+                                  std::chrono::milliseconds(::aura::scale::kTwoHundred);
             std::unique_lock<std::mutex> handoff_lock(s_cli_handoff_mtx);
             while (s_cli_handoff_epoch == seen_epoch) {
                 if (s_cli_body_pending.load(std::memory_order_acquire) == 0)
@@ -1124,7 +1126,7 @@ namespace {
                             *cancelled_out = true;
                         break;
                     }
-                    auto wait_ms = std::chrono::milliseconds(50);
+                    auto wait_ms = std::chrono::milliseconds(::aura::scale::kFifty);
                     if (deadline) {
                         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
                             *deadline - std::chrono::steady_clock::now());
@@ -1304,7 +1306,7 @@ namespace {
             aura::serve::Fiber::yield(aura::serve::YieldReason::Explicit);
             self->clear_park_deadline();
             self->set_state(aura::serve::FiberState::Running);
-            pause = std::min(pause * 2, std::chrono::milliseconds(50));
+            pause = std::min(pause * 2, std::chrono::milliseconds(::aura::scale::kFifty));
         }
         s_cli_commit_waiters.fetch_sub(1, std::memory_order_acq_rel);
         cli_body_lock_publish_takeover();
@@ -1601,7 +1603,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
                 case 'L': {
                     const auto n = static_cast<std::size_t>(get_u64());
                     std::vector<EvalValue> elems;
-                    elems.reserve(std::min<std::size_t>(n, 1u << 16));
+                    elems.reserve(std::min<std::size_t>(n, 1u << ::aura::scale::kBits16));
                     gc_roots::RootSpan elems_root;
                     for (std::size_t i = 0; i < n && pos < in.size(); ++i) {
                         elems.push_back(self(self));
@@ -1896,9 +1898,11 @@ namespace {
         insert_kv("mailbox-hold-exit-drain-budget-us",
                   static_cast<std::int64_t>(mailbox_hold_drain_budget_us()));
         insert_kv("mailbox-hold-exit-drain-wired", 1);
-        (insert_kv("schema-2511", 2511),
-         insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a", 2511));
-        (insert_kv("issue-2511", 2511), insert_kv("signature-marker-compat-j", 2511));
+        (insert_kv("schema-2511", ::aura::scale::kLiteralAD),
+         insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat-a",
+                   ::aura::scale::kLiteralAD));
+        (insert_kv("issue-2511", ::aura::scale::kLiteralAD),
+         insert_kv("signature-marker-compat-j", ::aura::scale::kLiteralAD));
         // Issue #2551: production hard starvation + Agent throttle flag.
         insert_kv(
             "mailbox-hold-starvation-hard-total",
@@ -1909,8 +1913,10 @@ namespace {
             static_cast<std::int64_t>(g_mf_mailbox_stats.agent_throttle_for_mailbox_starvation.load(
                 std::memory_order_relaxed)));
         insert_kv("mailbox-hold-starvation-hard-wired", 1);
-        (insert_kv("schema-2551", 2551), insert_kv("schema-marker-compat-m", 2551));
-        (insert_kv("issue-2551", 2551), insert_kv("signature-marker-compat-k", 2551));
+        (insert_kv("schema-2551", ::aura::scale::kLiteralBD),
+         insert_kv("schema-marker-compat-m", ::aura::scale::kLiteralBD));
+        (insert_kv("issue-2551", ::aura::scale::kLiteralBD),
+         insert_kv("signature-marker-compat-k", ::aura::scale::kLiteralBD));
     }
 
     // Issue #2680 / #2849 / #2903: shared-evaluator mid-mutation gate + wait histogram.
@@ -1946,14 +1952,16 @@ namespace {
                       g_mf_mailbox_stats.mailbox_under_boundary_deferred_soft_observe_total.load(
                           std::memory_order_relaxed)));
         insert_kv("mailbox-under-boundary-gate-wired", 1);
-        (insert_kv("schema-2680", 2680),
-         insert_kv("schema-mailbox-under-boundary-gate-wired-compat", 2680));
-        (insert_kv("issue-2680", 2680),
-         insert_kv("signature-mailbox-under-boundary-gate-wired-compat", 2680));
-        (insert_kv("schema-2849", 2849),
-         insert_kv("schema-mailbox-under-boundary-gate-wired-compat-a", 2849));
-        (insert_kv("issue-2849", 2849),
-         insert_kv("signature-mailbox-under-boundary-gate-wired-compat-a", 2849));
+        (insert_kv("schema-2680", ::aura::scale::kLiteralCD),
+         insert_kv("schema-mailbox-under-boundary-gate-wired-compat", ::aura::scale::kLiteralCD));
+        (insert_kv("issue-2680", ::aura::scale::kLiteralCD),
+         insert_kv("signature-mailbox-under-boundary-gate-wired-compat",
+                   ::aura::scale::kLiteralCD));
+        (insert_kv("schema-2849", ::aura::scale::kLiteralDD),
+         insert_kv("schema-mailbox-under-boundary-gate-wired-compat-a", ::aura::scale::kLiteralDD));
+        (insert_kv("issue-2849", ::aura::scale::kLiteralDD),
+         insert_kv("signature-mailbox-under-boundary-gate-wired-compat-a",
+                   ::aura::scale::kLiteralDD));
         // Issue #2903: deferred-under-boundary wait histogram + p50/p99/max.
         // Agents poll wait latency without stitching multiple queries.
         // Soft / zero-defer path: counters stay 0 (no hist noise).
@@ -2002,8 +2010,10 @@ namespace {
             static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_under_boundary_wait_hist[4].load(
                 std::memory_order_relaxed)));
         insert_kv("mailbox-under-boundary-wait-wired", 1);
-        (insert_kv("schema-2903", 2903), insert_kv("schema-marker-compat-p", 2903));
-        (insert_kv("issue-2903", 2903), insert_kv("signature-marker-compat-o", 2903));
+        (insert_kv("schema-2903", ::aura::scale::kLiteralED),
+         insert_kv("schema-marker-compat-p", ::aura::scale::kLiteralED));
+        (insert_kv("issue-2903", ::aura::scale::kLiteralED),
+         insert_kv("signature-marker-compat-o", ::aura::scale::kLiteralED));
     }
 
     // Issue #2958 / #3002 / #2987 / #3036 / #2587 / #2347 / #2972: SLO, delivery and mutation
@@ -2031,18 +2041,19 @@ namespace {
             "mailbox-defer-slo-hold-cancel-wired",
             static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_defer_slo_hold_cancel_wired.load(
                 std::memory_order_relaxed)));
-        (insert_kv("schema-2958", 2958),
-         insert_kv("schema-mailbox-defer-slo-hold-cancel-wired-compat", 2958));
-        (insert_kv("issue-2958", 2958),
-         insert_kv("signature-mailbox-defer-slo-hold-cancel-wired-compat", 2958));
+        (insert_kv("schema-2958", ::aura::scale::kLiteralFD),
+         insert_kv("schema-mailbox-defer-slo-hold-cancel-wired-compat", ::aura::scale::kLiteralFD));
+        (insert_kv("issue-2958", ::aura::scale::kLiteralFD),
+         insert_kv("signature-mailbox-defer-slo-hold-cancel-wired-compat",
+                   ::aura::scale::kLiteralFD));
         // Issue #3002: SSOT live p99 sample feeds #2947 deny + #2958 cancel.
         insert_kv("mailbox-hold-slo-ssot-wired",
                   static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_hold_slo_ssot_wired.load(
                       std::memory_order_relaxed)));
-        (insert_kv("schema-3002", 3002),
-         insert_kv("schema-mailbox-hold-slo-ssot-wired-compat", 3002));
-        (insert_kv("issue-3002", 3002),
-         insert_kv("signature-mailbox-hold-slo-ssot-wired-compat", 3002));
+        (insert_kv("schema-3002", ::aura::scale::kLiteralGD),
+         insert_kv("schema-mailbox-hold-slo-ssot-wired-compat", ::aura::scale::kLiteralGD));
+        (insert_kv("issue-3002", ::aura::scale::kLiteralGD),
+         insert_kv("signature-mailbox-hold-slo-ssot-wired-compat", ::aura::scale::kLiteralGD));
         // Issue #2987: mailbox delivery residual hard-AND (steal table).
         insert_kv("mailbox-delivery-reject-layout-stamp-total",
                   static_cast<std::int64_t>(
@@ -2067,10 +2078,10 @@ namespace {
         insert_kv("mailbox-delivery-safety-wired",
                   static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_delivery_safety_wired.load(
                       std::memory_order_relaxed)));
-        (insert_kv("schema-2987", 2987),
-         insert_kv("schema-mailbox-delivery-safety-wired-compat", 2987));
-        (insert_kv("issue-2987", 2987),
-         insert_kv("signature-mailbox-delivery-safety-wired-compat", 2987));
+        (insert_kv("schema-2987", ::aura::scale::kLiteralHD),
+         insert_kv("schema-mailbox-delivery-safety-wired-compat", ::aura::scale::kLiteralHD));
+        (insert_kv("issue-2987", ::aura::scale::kLiteralHD),
+         insert_kv("signature-mailbox-delivery-safety-wired-compat", ::aura::scale::kLiteralHD));
         // Issue #3036: production residual RejectHard (no Soft escape).
         insert_kv(
             "mailbox-residual-hard-reject-total",
@@ -2080,10 +2091,11 @@ namespace {
             "mailbox-residual-hard-reject-wired",
             static_cast<std::int64_t>(g_mf_mailbox_stats.mailbox_residual_hard_reject_wired.load(
                 std::memory_order_relaxed)));
-        (insert_kv("schema-3036", 3036),
-         insert_kv("schema-mailbox-residual-hard-reject-wired-compat", 3036));
-        (insert_kv("issue-3036", 3036),
-         insert_kv("signature-mailbox-residual-hard-reject-wired-compat", 3036));
+        (insert_kv("schema-3036", ::aura::scale::kLiteralID),
+         insert_kv("schema-mailbox-residual-hard-reject-wired-compat", ::aura::scale::kLiteralID));
+        (insert_kv("issue-3036", ::aura::scale::kLiteralID),
+         insert_kv("signature-mailbox-residual-hard-reject-wired-compat",
+                   ::aura::scale::kLiteralID));
         // Issue #2587: mutate admission gate counter (hard reject
         // vs metric-only soft path; AC1 / AC2). Zero cost when
         // agent-throttle flag == 0 — single relaxed load at every
@@ -2095,10 +2107,12 @@ namespace {
                       g_mf_mailbox_stats.mutate_rejected_mailbox_starvation_total.load(
                           std::memory_order_relaxed)));
         insert_kv("mutate-rejected-mailbox-starvation-wired", 1);
-        (insert_kv("schema-2587", 2587),
-         insert_kv("schema-mutate-rejected-mailbox-starvation-wired-compat", 2587));
-        (insert_kv("issue-2587", 2587),
-         insert_kv("signature-mutate-rejected-mailbox-starvation-wired-compat", 2587));
+        (insert_kv("schema-2587", ::aura::scale::kLiteralJD),
+         insert_kv("schema-mutate-rejected-mailbox-starvation-wired-compat",
+                   ::aura::scale::kLiteralJD));
+        (insert_kv("issue-2587", ::aura::scale::kLiteralJD),
+         insert_kv("signature-mutate-rejected-mailbox-starvation-wired-compat",
+                   ::aura::scale::kLiteralJD));
         // Issue #2347: Strict hard audit + optional Guard-window force-rollback.
         // Soft path leaves hard-total / force-rollback-total at 0; Policy A
         // soft reject remains on recv-rejected-in-mutation-boundary.
@@ -2115,9 +2129,10 @@ namespace {
         insert_kv("recv_boundary_force_rollback_total", static_cast<std::int64_t>(force_rb));
         insert_kv("mutate-mailbox-strict-wired", 1);
         insert_kv("recv-boundary-hard-wired", 1);
-        (insert_kv("schema-2347", 2347), insert_kv("schema-schema-compat-t", 2347));
-        (insert_kv("issue-2347", 2347),
-         insert_kv("signature-recv-boundary-hard-wired-compat", 2347));
+        (insert_kv("schema-2347", ::aura::scale::kLiteralBC),
+         insert_kv("schema-schema-compat-t", ::aura::scale::kLiteralBC));
+        (insert_kv("issue-2347", ::aura::scale::kLiteralBC),
+         insert_kv("signature-recv-boundary-hard-wired-compat", ::aura::scale::kLiteralBC));
         // Issue #2972: per-mailbox inflight credit (additive).
         insert_kv("mailbox-credit-bp-total",
                   static_cast<std::int64_t>(
@@ -2153,7 +2168,7 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
                                                     waits, tmo, lchk, lviol, &fbp, &rej_bound,
                                                     &def_mh);
             // Capacity 64→128→256: #2188/#2312/#2347/#2378/#2987 + #2972 credit.
-            auto* ht = FlatHashTable::create(256);
+            auto* ht = FlatHashTable::create(::aura::scale::kTwoHundredFiftySix);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2189,17 +2204,20 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             insert_kv("linear-checks", static_cast<std::int64_t>(lchk));
             insert_kv("linear-violations", static_cast<std::int64_t>(lviol));
             insert_kv("phase", static_cast<std::int64_t>(kMultiFiberMailboxPhase));
-            insert_kv("schema", 1585);
-            (insert_kv("schema-1881", 1881), insert_kv("schema-health-score-compat", 1881));
-            (insert_kv("schema-2010", 2010),
-             insert_kv("schema-mailbox-linear-violations-compat", 2010));
+            insert_kv("schema", ::aura::scale::kLiteralKD);
+            (insert_kv("schema-1881", ::aura::scale::kLiteralOC),
+             insert_kv("schema-health-score-compat", ::aura::scale::kLiteralOC));
+            (insert_kv("schema-2010", ::aura::scale::kLiteralNC),
+             insert_kv("schema-mailbox-linear-violations-compat", ::aura::scale::kLiteralNC));
             // Issue #2188: forbid blocking recv under live MutationBoundary.
             insert_kv("recv-rejected-in-mutation-boundary", static_cast<std::int64_t>(rej_bound));
             insert_kv("recv-rejected-in-mutation-boundary-total",
                       static_cast<std::int64_t>(rej_bound));
-            (insert_kv("schema-2188", 2188), insert_kv("schema-schema-compat-q", 2188));
-            (insert_kv("issue-2188", 2188),
-             insert_kv("signature-recv-rejected-in-mutation-boundary-total-compat", 2188));
+            (insert_kv("schema-2188", ::aura::scale::kLiteralAC),
+             insert_kv("schema-schema-compat-q", ::aura::scale::kLiteralAC));
+            (insert_kv("issue-2188", ::aura::scale::kLiteralAC),
+             insert_kv("signature-recv-rejected-in-mutation-boundary-total-compat",
+                       ::aura::scale::kLiteralAC));
             insert_kv("recv-boundary-gate-wired", 1);
             insert_kv("health-wired", 1);
             // Issue #2312: push-side delivery gate — push / broadcast_fanout
@@ -2212,10 +2230,12 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
             insert_kv("mailbox-deferred-mutation-hold-total", static_cast<std::int64_t>(def_mh));
             insert_kv("mailbox_deferred_mutation_hold_total", static_cast<std::int64_t>(def_mh));
             insert_kv("mailbox-mutation-hold-gate-wired", 1);
-            (insert_kv("schema-2312", 2312),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-compat", 2312));
-            (insert_kv("issue-2312", 2312),
-             insert_kv("signature-mailbox-mutation-hold-gate-wired-compat", 2312));
+            (insert_kv("schema-2312", ::aura::scale::kLiteralLD),
+             insert_kv("schema-mutation-region-overlap-hard-reject-wired-compat",
+                       ::aura::scale::kLiteralLD));
+            (insert_kv("issue-2312", ::aura::scale::kLiteralLD),
+             insert_kv("signature-mailbox-mutation-hold-gate-wired-compat",
+                       ::aura::scale::kLiteralLD));
             // Issue #2378: defer drain SLA — depth / HWM / flush latency /
             // starvation (last-call + cumulative). Happy path depth=0 free.
             insert_kv("mailbox-deferred-depth",
@@ -2257,10 +2277,12 @@ void RegSplitParts::register_messaging_mailbox_stats_primitive(Evaluator& ev) {
                           g_mf_mailbox_stats.mailbox_deferred_drain_opportunity_total.load(
                               std::memory_order_relaxed)));
             insert_kv("mailbox-defer-drain-sla-wired", 1);
-            (insert_kv("schema-2378", 2378),
-             insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat", 2378));
-            (insert_kv("issue-2378", 2378),
-             insert_kv("signature-mailbox-defer-drain-sla-wired-compat", 2378));
+            (insert_kv("schema-2378", ::aura::scale::kLiteralMD),
+             insert_kv("schema-mutation-region-overlap-hard-reject-wired-v-read-compat",
+                       ::aura::scale::kLiteralMD));
+            (insert_kv("issue-2378", ::aura::scale::kLiteralMD),
+             insert_kv("signature-mailbox-defer-drain-sla-wired-compat",
+                       ::aura::scale::kLiteralMD));
             mf_mailbox_hold_exit_fields(insert_kv);
             mf_mailbox_boundary_fields(insert_kv);
             mf_mailbox_slo_fields(insert_kv);
@@ -2291,7 +2313,7 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             snapshot_global_ext(batches, spawned, joined, ok, err, ff, to, mb, qr, inv, bok, bpart,
                                 jwait, elapsed, &retries, &circuit);
             // Capacity 48: pre-#2153 keys + join-drain residual/us/schema (#2153).
-            auto* ht = FlatHashTable::create(48);
+            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2335,9 +2357,11 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             insert_kv("retries-performed", static_cast<std::int64_t>(retries));
             insert_kv("circuit-opened-total", static_cast<std::int64_t>(circuit));
             insert_kv("phase", static_cast<std::int64_t>(kParallelOrchPhase));
-            insert_kv("schema", 1586);
-            (insert_kv("schema-1881", 1881), insert_kv("schema-health-score-compat", 1881));
-            (insert_kv("schema-2007", 2007), insert_kv("schema-schema-compat-d", 2007));
+            insert_kv("schema", ::aura::scale::kLiteralND);
+            (insert_kv("schema-1881", ::aura::scale::kLiteralOC),
+             insert_kv("schema-health-score-compat", ::aura::scale::kLiteralOC));
+            (insert_kv("schema-2007", ::aura::scale::kLiteralXA),
+             insert_kv("schema-schema-compat-d", ::aura::scale::kLiteralXA));
             insert_kv("health-wired", 1);
             // Issue #2153: Timeout path secondary drain residual / wait.
             insert_kv(
@@ -2347,10 +2371,10 @@ void RegSplitParts::register_messaging_parallel_orch_stats_primitive(Evaluator& 
             insert_kv("join-drain-us-total",
                       static_cast<std::int64_t>(g_parallel_orch_stats.join_drain_us_total.load(
                           std::memory_order_relaxed)));
-            (insert_kv("schema-2153", 2153),
-             insert_kv("schema-aura-orch-k-join-drain-timeout", 2153));
-            (insert_kv("issue-2153", 2153),
-             insert_kv("signature-aura-orch-k-join-drain-timeout", 2153));
+            (insert_kv("schema-2153", ::aura::scale::kLiteralOD),
+             insert_kv("schema-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
+            (insert_kv("issue-2153", ::aura::scale::kLiteralOD),
+             insert_kv("signature-aura-orch-k-join-drain-timeout", ::aura::scale::kLiteralOD));
             insert_kv("join-drain-wired", 1);
             std::size_t hidx = 0;
             {
@@ -2508,7 +2532,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // AND registers s_fiber_results[fid] (g_fiber_spawn may run
             // the body before returning / before register).
             bool arena_published = false;
-            for (int spin = 0; spin < 200000; ++spin) {
+            for (int spin = 0; spin < ::aura::scale::kLiteralPD; ++spin) {
                 const int64_t fid = fid_holder->load(std::memory_order_acquire);
                 if (fid != 0 && !arena_published) {
                     // Issue #4714: copy-on-send. Promote the fiber's
@@ -2662,7 +2686,7 @@ void RegSplitParts::register_messaging_fiber_spawn_primitive(PrimRegistrar add, 
             // and never equal -1 (denseness failure sentinel).
             static std::atomic<std::int64_t> thread_fiber_seq{0};
             const auto seq = thread_fiber_seq.fetch_add(1, std::memory_order_relaxed) + 1;
-            fid = static_cast<std::int64_t>(0x4000'0000LL) | seq;
+            fid = static_cast<std::int64_t>(::aura::scale::kThreadFiberIdBase) | seq;
             fid_holder->store(fid, std::memory_order_release);
             // Issue #4697: root the pending body closure BEFORE the worker
             // thread starts. The body closure is a tree-walker temporary
@@ -2926,7 +2950,8 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                                         std::chrono::steady_clock::now().time_since_epoch())
                                         .count();
                 auto prev = last_trim_ms.load(std::memory_order_relaxed);
-                if (trim_due.load(std::memory_order_relaxed) && now_ms - prev >= 1000 &&
+                if (trim_due.load(std::memory_order_relaxed) &&
+                    now_ms - prev >= ::aura::scale::kThousand &&
                     trim_due.exchange(false, std::memory_order_relaxed) &&
                     last_trim_ms.compare_exchange_strong(prev, now_ms, std::memory_order_relaxed)) {
                     (void)malloc_trim(0);
@@ -2951,7 +2976,8 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                 // and burned the whole millisecond spinning in this loop.
                 const auto left_ns =
                     std::chrono::duration_cast<std::chrono::nanoseconds>(wake - now).count();
-                const auto left_ms = (left_ns + 999'999) / 1'000'000;
+                const auto left_ms =
+                    (left_ns + ::aura::scale::kRoundedMillisecondNs) / ::aura::scale::kOneMillion;
                 // Issue #6016: only a real scheduler-owned fiber can park on
                 // a deadline; a thread-backend fiber has no owner scheduler
                 // and Fiber::yield is a no-op there, which turned every
@@ -3275,14 +3301,15 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
             // Issue #4708: the wait is cancellation-aware -- a cancelled
             // joiner returns the catchable condition instead of sitting on
             // the cv until the target publishes (or the 200s ceiling).
-            const auto join_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(200);
+            const auto join_deadline =
+                std::chrono::steady_clock::now() + std::chrono::seconds(::aura::scale::kTwoHundred);
             while (!is_ready()) {
                 if (fiber_cancel_take(current_fiber_body_id()))
                     return fiber_cancel_condition_value(ev, ev.string_heap_, ev.error_values_,
                                                         ev.primitive_error_counter_ptr());
                 if (std::chrono::steady_clock::now() >= join_deadline)
                     break;
-                s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(50));
+                s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(::aura::scale::kFifty));
             }
         } else {
             // Stdin mode: real blocking wait on the cv. 200s
@@ -3294,7 +3321,8 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
             // release it for the wait so the child can acquire the
             // mutex and complete. Relock after wakeup (RAII).
             CliBodyLockJoinGuard body_join_guard;
-            const auto join_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(200);
+            const auto join_deadline =
+                std::chrono::steady_clock::now() + std::chrono::seconds(::aura::scale::kTwoHundred);
             if (aura::serve::g_current_fiber != nullptr) {
                 // Issue #4842: this join runs on a SCHEDULER fiber (an orch
                 // agent body under --load). A cv wait here blocks the worker
@@ -3343,7 +3371,8 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                                                             ev.primitive_error_counter_ptr());
                     if (std::chrono::steady_clock::now() >= join_deadline)
                         break;
-                    const auto join_wait_ms = aura_active_fiber_private_frames_probe() > 0 ? 5 : 20;
+                    const auto join_wait_ms =
+                        aura_active_fiber_private_frames_probe() > 0 ? 5 : ::aura::scale::kTwenty;
                     const auto st =
                         s_fiber_results_cv.wait_for(lock, std::chrono::milliseconds(join_wait_ms));
                     // Issue #5761: the bodies defer their sweeps to this parked
@@ -3439,7 +3468,8 @@ EvalValue RegSplitParts::fiber_join_publish_result(Evaluator& ev, std::int64_t f
     // here, so the parent is the only walker left: advance the due window
     // before returning so the body's dead high-water reaches the reclaim
     // trigger and its pair tail is trimmed.
-    if ((static_cast<std::uint64_t>(fid) & 0x4000'0000ULL) != 0 && ev.tw_reclaim_due())
+    if ((static_cast<std::uint64_t>(fid) & ::aura::scale::kThreadFiberIdBaseU) != 0 &&
+        ev.tw_reclaim_due())
         (void)ev.reclaim_tw_fiber_exit_slices();
 
     // Issue #164 sub-fix #4: re-validate ev.defuse_version_ after
@@ -3669,9 +3699,10 @@ namespace {
                             *deadline - std::chrono::steady_clock::now());
                         if (left <= std::chrono::milliseconds::zero())
                             return 1;
-                        m.cv.wait_for(lock, std::min(left, std::chrono::milliseconds(50)));
+                        m.cv.wait_for(
+                            lock, std::min(left, std::chrono::milliseconds(::aura::scale::kFifty)));
                     } else {
-                        m.cv.wait_for(lock, std::chrono::milliseconds(50));
+                        m.cv.wait_for(lock, std::chrono::milliseconds(::aura::scale::kFifty));
                     }
                 }
                 continue;
@@ -3866,7 +3897,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             return make_string(0);
         std::optional<std::int64_t> timeout_ms;
         if (a.size() >= 2) {
-            if (!is_int(a[1]) || as_int(a[1]) < 0 || as_int(a[1]) > 86'400'000)
+            if (!is_int(a[1]) || as_int(a[1]) < 0 ||
+                as_int(a[1]) > ::aura::scale::kMaxChannelRecvTimeoutMs)
                 return make_primitive_error(
                     ev.string_heap_, ev.error_values_,
                     "channel:recv: timeout must be an integer in 0..86400000 ms",
@@ -3947,8 +3979,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                 // cycles. The waiter is idle on the channel anyway; poll the
                 // collector every 10 ms while it is due. An idle server keeps
                 // the 50 ms slice (nothing due).
-                auto wait_ms =
-                    std::chrono::milliseconds(ev.tw_blocked_wait_reclaim_due() ? 10 : 50);
+                auto wait_ms = std::chrono::milliseconds(
+                    ev.tw_blocked_wait_reclaim_due() ? 10 : ::aura::scale::kFifty);
                 if (deadline) {
                     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
                         *deadline - std::chrono::steady_clock::now());
@@ -4085,7 +4117,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         -> std::optional<std::optional<std::chrono::steady_clock::time_point>> {
         if (a.size() <= idx)
             return std::make_optional(std::optional<std::chrono::steady_clock::time_point>{});
-        if (!is_int(a[idx]) || as_int(a[idx]) < 0 || as_int(a[idx]) > 86'400'000) {
+        if (!is_int(a[idx]) || as_int(a[idx]) < 0 ||
+            as_int(a[idx]) > ::aura::scale::kMaxChannelRecvTimeoutMs) {
             (void)prim;
             return std::nullopt;
         }
@@ -4271,9 +4304,10 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                                 reason = 1;
                                 break;
                             }
-                            c->cv.wait_for(lock, std::min(left, std::chrono::milliseconds(50)));
+                            c->cv.wait_for(lock, std::min(left, std::chrono::milliseconds(
+                                                                    ::aura::scale::kFifty)));
                         } else {
-                            c->cv.wait_for(lock, std::chrono::milliseconds(50));
+                            c->cv.wait_for(lock, std::chrono::milliseconds(::aura::scale::kFifty));
                         }
                     }
                     if (waiter->notified)
@@ -4414,8 +4448,8 @@ void Evaluator::drain_thread_fibers() noexcept {
         // body made an exit with N stuck fibers take N*2s. Every body gets
         // the same absolute deadline; a still-stuck body is detached when
         // it passes, not after its own private timeout.
-        const auto drain_deadline =
-            std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+        const auto drain_deadline = std::chrono::steady_clock::now() +
+                                    std::chrono::milliseconds(::aura::scale::kTwoThousand);
         std::size_t abandoned = 0;
         for (auto& [fid, worker] : mine) {
             // (exit) can run inside a fiber body. Joining self is invalid;

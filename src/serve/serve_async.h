@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/serve_async.h — Async serve mode (fiber-based multi-session)
 #ifndef AURA_SERVE_SERVE_ASYNC_H
 #define AURA_SERVE_SERVE_ASYNC_H
@@ -142,15 +143,18 @@ namespace detail {
                         // json_escape's \u00XX control-char emission. We emit
                         // the UTF-8 of the codepoint for BMP. Values <0x80 are
                         // single-byte; others are 2/3-byte UTF-8.
-                        if (cp < 0x80) {
+                        if (cp < ::aura::scale::kHighBit80) {
                             val.push_back(static_cast<char>(cp));
                         } else if (cp < 0x800) {
                             val.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-                            val.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                            val.push_back(static_cast<char>(::aura::scale::kHighBit80 |
+                                                            (cp & ::aura::scale::kMask3F)));
                         } else {
                             val.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-                            val.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-                            val.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+                            val.push_back(static_cast<char>(::aura::scale::kHighBit80 |
+                                                            ((cp >> 6) & ::aura::scale::kMask3F)));
+                            val.push_back(static_cast<char>(::aura::scale::kHighBit80 |
+                                                            (cp & ::aura::scale::kMask3F)));
                         }
                         advance = 6; // skip \uXXXX (1 + 1 + 4)
                     }

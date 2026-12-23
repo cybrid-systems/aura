@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #5735: Compile-Time 3-Tier Escape Analysis & Runtime Allocation-Site Feedback.
 //
 // Unified escape lattice shared across IR passes, IR interpreter, JIT, AOT-C,
@@ -368,7 +369,7 @@ public:
             key = 1;
         const std::size_t mask = kSiteTableCap - 1;
         const std::size_t slot = static_cast<std::size_t>(key) & mask;
-        for (std::size_t probe = 0; probe < 32; ++probe) {
+        for (std::size_t probe = 0; probe < ::aura::scale::kBits32; ++probe) {
             auto& entry = site_slot((slot + probe) & mask);
             std::uint64_t cur = entry.site_key.load(std::memory_order_acquire);
             if (cur == key)
@@ -406,7 +407,7 @@ public:
             return SiteRoute::Default;
         const std::size_t mask = kSiteTableCap - 1;
         const std::size_t slot = static_cast<std::size_t>(key) & mask;
-        for (std::size_t probe = 0; probe < 32; ++probe) {
+        for (std::size_t probe = 0; probe < ::aura::scale::kBits32; ++probe) {
             const auto& entry = site_slot((slot + probe) & mask);
             const std::uint64_t cur = entry.site_key.load(std::memory_order_acquire);
             if (cur == key) {
@@ -484,7 +485,7 @@ public:
             entry->survivals.fetch_add(promoted_objs, std::memory_order_relaxed);
             const std::uint64_t denom = std::max<std::uint64_t>(total_allocs, esc);
             if (escape_profile_enabled() && denom >= kBypassWarmupAllocs &&
-                esc * 100 >= denom * kBypassRatePct) {
+                esc * ::aura::scale::kHundred >= denom * kBypassRatePct) {
                 entry->lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::LongLived),
                                             std::memory_order_relaxed);
                 entry->route_decision.store(static_cast<std::uint8_t>(SiteRoute::SharedHeap),
@@ -498,8 +499,8 @@ public:
         } else if (escape_profile_enabled() && total_allocs >= kBypassWarmupAllocs) {
             const std::uint64_t esc = entry->escapes.load(std::memory_order_relaxed);
             const std::uint64_t recl = entry->arena_reclaimed.load(std::memory_order_relaxed);
-            if (recl * 100 >= total_allocs * kShortLivedReclaimPct &&
-                esc * 100 <= total_allocs * kShortLivedMaxPromoPct) {
+            if (recl * ::aura::scale::kHundred >= total_allocs * kShortLivedReclaimPct &&
+                esc * ::aura::scale::kHundred <= total_allocs * kShortLivedMaxPromoPct) {
                 entry->lifetime_class.store(
                     static_cast<std::uint8_t>(SiteLifetimeClass::RequestShort),
                     std::memory_order_relaxed);
@@ -523,7 +524,7 @@ public:
             const std::uint64_t allocs = entry->allocs.load(std::memory_order_relaxed);
             const std::uint64_t denom = std::max<std::uint64_t>(allocs, esc);
             if (escape_profile_enabled() && denom >= kBypassWarmupAllocs &&
-                esc * 100 >= denom * kBypassRatePct) {
+                esc * ::aura::scale::kHundred >= denom * kBypassRatePct) {
                 entry->lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::LongLived),
                                             std::memory_order_relaxed);
                 entry->route_decision.store(static_cast<std::uint8_t>(SiteRoute::SharedHeap),
@@ -556,10 +557,11 @@ public:
             const std::uint64_t denom = std::max<std::uint64_t>(allocs, esc);
             if (denom < kBypassWarmupAllocs)
                 continue;
-            const std::uint64_t promo_pct = (esc * 100) / denom;
-            const std::uint64_t recl_pct = (recl * 100) / denom;
+            const std::uint64_t promo_pct = (esc * ::aura::scale::kHundred) / denom;
+            const std::uint64_t recl_pct = (recl * ::aura::scale::kHundred) / denom;
             const bool was_bypassed = entry.bypass_arena.load(std::memory_order_relaxed) != 0;
-            if (promo_pct >= kBypassRatePct || (was_bypassed && promo_pct >= 25)) {
+            if (promo_pct >= kBypassRatePct ||
+                (was_bypassed && promo_pct >= ::aura::scale::kTwentyFive)) {
                 entry.lifetime_class.store(static_cast<std::uint8_t>(SiteLifetimeClass::LongLived),
                                            std::memory_order_relaxed);
                 entry.route_decision.store(static_cast<std::uint8_t>(SiteRoute::SharedHeap),
@@ -607,7 +609,9 @@ public:
         out.arena_promotions = arena_promotions_.load(std::memory_order_relaxed);
         out.promotion_rate_pct =
             out.arena_allocs > 0
-                ? std::min<std::uint64_t>(100, (out.arena_promotions * 100) / out.arena_allocs)
+                ? std::min<std::uint64_t>(::aura::scale::kHundred,
+                                          (out.arena_promotions * ::aura::scale::kHundred) /
+                                              out.arena_allocs)
                 : 0;
         out.feedback_sites_tracked = feedback_sites_tracked_.load(std::memory_order_relaxed);
         out.feedback_sites_bypassed = feedback_sites_bypassed_.load(std::memory_order_relaxed);
@@ -722,31 +726,31 @@ enum class IrOp : std::uint32_t {
     Ge = 13,
     And = 14,
     Or = 15,
-    Not = 16,
-    Branch = 17,
-    Jump = 18,
+    Not = ::aura::scale::kBits16,
+    Branch = ::aura::scale::kSeventeen,
+    Jump = ::aura::scale::kEighteen,
     Call = 19,
-    Return = 20,
-    MakeClosure = 21,
-    Capture = 22,
-    CaptureRef = 23,
-    Apply = 24,
-    NewCell = 25,
+    Return = ::aura::scale::kTwenty,
+    MakeClosure = ::aura::scale::kTwentyOne,
+    Capture = ::aura::scale::kTwentyTwo,
+    CaptureRef = ::aura::scale::kTwentyThree,
+    Apply = ::aura::scale::kTwentyFour,
+    NewCell = ::aura::scale::kTwentyFive,
     CellSet = 26,
-    CellGet = 27,
-    CastOp = 28,
+    CellGet = ::aura::scale::kTwentySeven,
+    CastOp = ::aura::scale::kTwentyEight,
     ConstString = 29,
-    PrimCall = 30,
-    Primitive = 31,
-    ConstBool = 32,
-    ConstVoid = 33,
+    PrimCall = ::aura::scale::kThirty,
+    Primitive = ::aura::scale::kThirtyOne,
+    ConstBool = ::aura::scale::kBits32,
+    ConstVoid = ::aura::scale::kThirtyThree,
     MakePair = 34,
     Car = 35,
-    Cdr = 36,
+    Cdr = ::aura::scale::kThirtySix,
     Raise = 37,
     IsError = 38,
     TryBegin = 39,
-    TryEnd = 40,
+    TryEnd = ::aura::scale::kForty,
     HashRef = 41,
     HashSet = 42,
     HashRemove = 43,
@@ -754,9 +758,9 @@ enum class IrOp : std::uint32_t {
     MoveOp = 45,
     BorrowOp = 46,
     MutBorrowOp = 47,
-    DropOp = 48,
+    DropOp = ::aura::scale::kFortyEight,
     RefCountOp = 49,
-    ArenaPush = 50,
+    ArenaPush = ::aura::scale::kFifty,
     ArenaPop = 51,
     GuardShape = 52,
     TopCellLoad = 53,
@@ -784,31 +788,31 @@ enum class IrPrim : std::uint32_t {
     Display = 13,
     Write = 14,
     Newline = 15,
-    Error = 16,
-    Assert = 17,
-    Read = 18,
+    Error = ::aura::scale::kBits16,
+    Assert = ::aura::scale::kSeventeen,
+    Read = ::aura::scale::kEighteen,
     ReadFile = 19,
-    WriteFile = 20,
-    FileExists = 21,
-    Gensym = 22,
-    Apply = 23,
-    Vector = 24,
-    VectorRef = 25,
+    WriteFile = ::aura::scale::kTwenty,
+    FileExists = ::aura::scale::kTwentyOne,
+    Gensym = ::aura::scale::kTwentyTwo,
+    Apply = ::aura::scale::kTwentyThree,
+    Vector = ::aura::scale::kTwentyFour,
+    VectorRef = ::aura::scale::kTwentyFive,
     VectorSet = 26,
-    VectorLength = 27,
-    VectorP = 28,
+    VectorLength = ::aura::scale::kTwentySeven,
+    VectorP = ::aura::scale::kTwentyEight,
     MakeVector = 29,
-    Import = 30,
-    CharEq = 31,
-    CharLt = 32,
-    CharToInteger = 33,
+    Import = ::aura::scale::kThirty,
+    CharEq = ::aura::scale::kThirtyOne,
+    CharLt = ::aura::scale::kBits32,
+    CharToInteger = ::aura::scale::kThirtyThree,
     IntegerToChar = 34,
     Quotient = 35,
-    Remainder = 36,
+    Remainder = ::aura::scale::kThirtySix,
     ListLength = 37,
     ListRef = 38,
     ListReverse = 39,
-    Raise = 40,
+    Raise = ::aura::scale::kForty,
     ErrorP = 41,
     PairP = 42,
     NullP = 43,
@@ -1012,7 +1016,7 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
             ir_op != IrOp::Jump && ir_op != IrOp::Return && ir_op != IrOp::Capture &&
             ir_op != IrOp::CaptureRef && ir_op != IrOp::CellSet && ir_op != IrOp::DropOp &&
             ir_op != IrOp::ArenaPop && ir_op != IrOp::TopCellStore) {
-            if (slot_def_count[dst] < 255)
+            if (slot_def_count[dst] < ::aura::scale::kMaskFF)
                 ++slot_def_count[dst];
         }
         switch (ir_op) {
@@ -1053,7 +1057,7 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                 }
                 break;
             case IrOp::Arg:
-                if (instr.ops[0] < local_count && instr.ops[1] < 64)
+                if (instr.ops[0] < local_count && instr.ops[1] < ::aura::scale::kBits64)
                     slot_arg_mask[instr.ops[0]] |= (1ull << instr.ops[1]);
                 break;
             case IrOp::MakeClosure:
@@ -1272,7 +1276,8 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                         has_allocs = true;
                     for (std::uint32_t idx = 0; idx < arg_count_c; ++idx) {
                         const bool escapes_in_callee =
-                            (idx >= 64) || ((sum->param_escape_mask & (1ull << idx)) != 0);
+                            (idx >= ::aura::scale::kBits64) ||
+                            ((sum->param_escape_mask & (1ull << idx)) != 0);
                         if (escapes_in_callee) {
                             set_tier(arg_base + idx, EscapeTier::Escape);
                         } else if (sum->fiber_local_safe) {
@@ -1302,7 +1307,8 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                         has_allocs = true;
                     for (std::uint32_t idx = 0; idx < arg_count_a; ++idx) {
                         const bool escapes_in_callee =
-                            (idx >= 64) || ((sum->param_escape_mask & (1ull << idx)) != 0);
+                            (idx >= ::aura::scale::kBits64) ||
+                            ((sum->param_escape_mask & (1ull << idx)) != 0);
                         if (escapes_in_callee)
                             set_tier(closure_slot + 1 + idx, EscapeTier::Escape);
                         else if (sum->fiber_local_safe)
@@ -1377,7 +1383,7 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
 
     bool changed = true;
     int iter_guard = 0;
-    while (changed && iter_guard < 64) {
+    while (changed && iter_guard < ::aura::scale::kBits64) {
         changed = false;
         ++iter_guard;
         for_each_instr([&](const InstrView& instr) {
@@ -1582,7 +1588,8 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                         break;
                     }
                     if (const auto* sum = lookup_callee_summary(callee)) {
-                        for (std::uint32_t idx = 0; idx < arg_count_c && idx < 64; ++idx) {
+                        for (std::uint32_t idx = 0;
+                             idx < arg_count_c && idx < ::aura::scale::kBits64; ++idx) {
                             if ((sum->param_return_mask & (1ull << idx)) != 0)
                                 prop(res, arg_base + idx);
                         }
@@ -1594,7 +1601,8 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
                     const std::uint32_t arg_count_a = instr.ops[1];
                     const std::uint32_t res = instr.ops[2];
                     if (const auto* sum = lookup_callee_summary(closure_slot)) {
-                        for (std::uint32_t idx = 0; idx < arg_count_a && idx < 64; ++idx) {
+                        for (std::uint32_t idx = 0;
+                             idx < arg_count_a && idx < ::aura::scale::kBits64; ++idx) {
                             if ((sum->param_return_mask & (1ull << idx)) != 0)
                                 prop(res, closure_slot + 1 + idx);
                         }
@@ -1645,8 +1653,8 @@ inline void analyze_function_escape(std::uint32_t func_id, std::uint32_t local_c
         out_summary->param_escape_mask = 0;
         out_summary->param_return_mask = return_arg_mask;
         for_each_instr([&](const InstrView& instr) {
-            if (static_cast<IrOp>(instr.opcode) == IrOp::Arg && instr.ops[1] < 64 &&
-                instr.ops[0] < local_count) {
+            if (static_cast<IrOp>(instr.opcode) == IrOp::Arg &&
+                instr.ops[1] < ::aura::scale::kBits64 && instr.ops[0] < local_count) {
                 // Only mark param as escaping if it is written to a global/external
                 // sink (not merely because we initialized Arg slots conservatively).
                 // For simple inter-procedural summary: a param escapes if the function

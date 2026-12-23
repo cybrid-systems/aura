@@ -1,10 +1,8 @@
 // evaluator_primitives_security.cpp — Issue #676 security/sandbox/audit primitives.
-
 module;
-
+#include "core/scale_constants.hh"
 #include <fcntl.h>
 #include <unistd.h>
-
 #include "runtime_shared.h"
 #include "compiler/observability_metrics.h"
 #include "primitives_detail.h"
@@ -31,19 +29,15 @@ module;
 #include "core/wal_append_fail_slo.h" // #3056: wal-append-fail-breach posture arm
 #include "orch/security_schedule_gate.h" // #2590: g_orch_security_schedule_counters (query:security-schedule-gate)
 #include "core/moving_densify_health.hh" // #3114 densify-ok fold
-
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
-
 import std;
 import aura.core.ast;
 import aura.compiler.value;
-
+using namespace ::aura::scale;
 namespace aura::compiler::primitives_detail {
-
 using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
-
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
 using types::as_cell_id;
@@ -93,8 +87,6 @@ using aura::core::capability::CapabilityRegistry;
 using aura::core::capability::snapshot_capability_effect_stats;
 using aura::core::security_event::SecurityEventKind;
 using aura::core::security_event_wal::g_security_event_wal;
-
-
 // Issue #4018: audit-query tenant auth — requester==tenant || TenantAdmin.
 // Soft/Off (hard_face false): zero cost. Wildcard-only is not TA (#3362).
 // Non-TA unfiltered → scope to requester (block cross-tenant enum).
@@ -122,7 +114,6 @@ using aura::core::security_event_wal::g_security_event_wal;
     }
     return true;
 }
-
 // Values the evolution-audit-decision query loads before it publishes keys.
 // The in-memory face and the durable WAL face fill this; the registrar
 // publishes it. Strings stay in this object so the WAL face can append
@@ -155,7 +146,6 @@ struct EvolutionAuditDecisionFace {
     std::int64_t typed_summary_from_wal = 0;
     std::int64_t typed_kind = 0;
 };
-
 // In-memory evolution-audit face: join mid, same-mid SE ring row, typed
 // trail, forensic-source priority, proof / playbook / densify, posture.
 // No WAL I/O. The durable face runs after this returns.
@@ -206,7 +196,6 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
     // instead of folding an arbitrary M-mid reason beside join 0).
     const bool no_arg = !filt_mid && !completed_valid; // #4661
     const bool se_filter_by_mid = filt_mid || join_mid != 0 || completed_valid || no_arg;
-
     std::int64_t last_se_denied = 0;
     std::int64_t last_se_reason_code = 0; // 0=none; else SecurityEventKind+1
     std::string last_se_reason_str;       // Issue #3149: SE reason[64] string snapshot
@@ -255,7 +244,6 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
         }
         se_mid_miss = (se_filter_by_mid && !se_mid_hit) ? 1 : 0;
     }
-
     TypedMutationAuditEvent te{};
     const bool typed_hit = join_mid != 0 && trail_find_by_mutation_id(join_mid, te);
     const int typed_miss = (join_mid != 0 && !typed_hit) ? 1 : 0;
@@ -274,7 +262,6 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
                 break;
         }
     }
-
     // Issue #3152 / #3371: forensic-source enum — maps typed-trail-miss
     // to the next forensic step. Pure loads only: one extra
     // O(kSecurityEventRingSize) scan when typed miss + mid, plus
@@ -324,7 +311,6 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
     } else if (wal_enabled) {
         forensic_source = 3;
     }
-
     // Issue #4647: observe-only fold - publish the LAST STAMPED
     // proof face (published at commit by publish_last_proof_face +
     // the #4534 scalar stamps). The previous body called the live
@@ -348,12 +334,9 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
     // The #3347 commit-time remirror on the live readiness surface
     // (query:type-linear-commit-health) is unchanged.
     const LastProofFace proof_face = last_proof_face_v_read();
-
     ReloadRecoveryPlaybookResult pb{};
     aura_hot_update_reload_recovery_playbook_get(&pb);
-
     const auto densify = ::aura::core::moving_densify_health::snapshot();
-
     // Issue #4028: typed trail wrap is forensic degrade (forensic-source=3 /
     // WAL point-query), NOT permanent posture deny. posture_degraded
     // only reflects WAL SLO would_arm_degraded; wrap stays observe-only
@@ -382,7 +365,6 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
         wrap_risk = tseq > kTypedMutationAuditTrailSize && se_total > 0;
         posture_degraded = d.would_arm_degraded; // #4028: NOT wrap_risk
     }
-
     // Issue #3205: optional :durable mid point-query. Join key is join_mid
     // (explicit mid or last stamped) — never a synthetic process-origin mid.
     // Soft / Off refuse I/O even with :durable.
@@ -442,7 +424,6 @@ static EvolutionAuditDecisionFace load_evolution_audit_memory_face(Ev& ev, const
     face.typed_kind = typed_kind;
     return face;
 }
-
 // Durable evolution-audit face. Runs only after the memory face, and only
 // takes the production/Full WAL path the memory face already decided.
 // Mutates the same strings the memory face filled (no extra copy).
@@ -672,10 +653,7 @@ static void load_evolution_audit_durable_face(Ev& ev, const Args& args,
         }
     }
 }
-
-
 void register_security_set_sandbox_mode(PrimRegistrar add, Evaluator& ev) {
-
     // Issue #1020: capability-gated sandbox admin surface.
     // - Enabling sandbox from open mode is always allowed.
     // - Changing mode while already sandboxed requires kCapWildcard
@@ -729,7 +707,6 @@ void register_security_set_sandbox_mode(PrimRegistrar add, Evaluator& ev) {
         ev.set_sandbox_mode(want);
         return make_bool(old);
     });
-
     // Issue #1565: (security:set-effect-sandbox-mode! n) 0=Off 1=Restricted 2=Strict
     add("security:set-effect-sandbox-mode!", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty())
@@ -790,7 +767,6 @@ void register_security_set_sandbox_mode(PrimRegistrar add, Evaluator& ev) {
         ev.set_effect_sandbox_mode(static_cast<std::uint8_t>(new_mode));
         return make_int(static_cast<std::int64_t>(prev));
     });
-
     // Issue #1565: (security:grant-effect! name effect-bits [tenant])
     add("security:grant-effect!", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !is_string(a[0]) || !is_int(a[1]))
@@ -877,7 +853,6 @@ void register_security_set_sandbox_mode(PrimRegistrar add, Evaluator& ev) {
         }
         return make_bool(true);
     });
-
     // Issue #1565 / #2706: (security:check-effect required-bits) → #t/#f
     // Routes through require_effect (sole public side-effect gate) so
     // isolation + live mid stamp run the same as production prims.
@@ -887,12 +862,10 @@ void register_security_set_sandbox_mode(PrimRegistrar add, Evaluator& ev) {
         const auto bits = static_cast<std::uint16_t>(as_int(a[0]));
         return make_bool(ev.require_effect(bits, "security:check-effect"));
     });
-
     ObservabilityPrims::register_stats_impl(
         "security:sandbox-mode?",
         [&ev](const auto&) -> EvalValue { return make_bool(ev.sandbox_mode()); });
 }
-
 void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
     // Issue #1020: granting capabilities while sandboxed requires wildcard
     // (otherwise any code can self-elevate).
@@ -945,13 +918,12 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                                        aura::diag::ErrorKind::InternalError);
         return make_bool(true);
     });
-
     ObservabilityPrims::register_stats_impl(
         "query:security-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(16), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kBits16), kv);
             };
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"sandbox-mode", make_bool(ev.sandbox_mode())},
@@ -965,15 +937,14 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(ev.effect_sandbox_mode()))},
                 // Issue #3011: IsolationDeny fiber stamp + query:security-audit
                 // fiber filter (limit tenant fiber …). Additive keys only.
-                {"schema-3011", make_int(3011)},
-                {"schema-effect-sandbox-mode-compat", make_int(3011)},
-                {"issue-3011", make_int(3011)},
-                {"signature-effect-sandbox-mode-compat", make_int(3011)},
+                {"schema-3011", make_int(kLiteralGHA)},
+                {"schema-effect-sandbox-mode-compat", make_int(kLiteralGHA)},
+                {"issue-3011", make_int(kLiteralGHA)},
+                {"signature-effect-sandbox-mode-compat", make_int(kLiteralGHA)},
                 {"isolation-deny-fiber-wired", make_int(1)},
             };
             return build_hash(kv);
         });
-
     // Issue #2590: query:security-schedule-gate — pure gate synthesized
     // from commit_readiness (#2553), capability deny rate (#2534 trail),
     // mid-fallback SLO breach, and posture wal_off under Restricted
@@ -991,7 +962,7 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // #3244: 25 prior keys + 5 overflow observe keys; 32 overflowed.
                 // Issue #4005: +5 wal-enable-failed keys; planned 48.
-                auto* ht = FlatHashTable::create(query_hash_capacity_for(48));
+                auto* ht = FlatHashTable::create(query_hash_capacity_for(kFortyEight));
                 if (!ht)
                     return make_void();
                 bool overflowed = false;
@@ -1074,18 +1045,18 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
                  make_int(
                      static_cast<std::int64_t>(aura::orch::kSecurityScheduleWalAppendFailIssue))},
                 {"security-schedule-gate-wired", make_int(1)},
-                {"schema-2590", make_int(2590)},
-                {"schema-security-schedule-gate-wired-compat", make_int(2590)},
-                {"issue-2590", make_int(2590)},
-                {"signature-security-schedule-gate-wired-compat", make_int(2590)},
+                {"schema-2590", make_int(kLiteralHHA)},
+                {"schema-security-schedule-gate-wired-compat", make_int(kLiteralHHA)},
+                {"issue-2590", make_int(kLiteralHHA)},
+                {"signature-security-schedule-gate-wired-compat", make_int(kLiteralHHA)},
                 // Issue #2630: call-site wiring in MutationBoundaryGuard::
                 // try_acquire + try_acquire_for_region. Soft/sandbox=off
                 // stays observe-only (never denies — AC3 of #2590 preserved).
                 {"security-schedule-mutate-admit-wired", make_int(1)},
-                {"schema-2630", make_int(2630)},
-                {"schema-security-schedule-mutate-admit-wired-compat", make_int(2630)},
-                {"issue-2630", make_int(2630)},
-                {"signature-security-schedule-mutate-admit-wired-compat", make_int(2630)},
+                {"schema-2630", make_int(kLiteralIHA)},
+                {"schema-security-schedule-mutate-admit-wired-compat", make_int(kLiteralIHA)},
+                {"issue-2630", make_int(kLiteralIHA)},
+                {"signature-security-schedule-mutate-admit-wired-compat", make_int(kLiteralIHA)},
                 // Issue #2947: mailbox hold SLO face of the same gate.
                 {"security-schedule-mailbox-hold-slo-wired", make_int(1)},
                 {"schema-2947", make_int(static_cast<std::int64_t>(
@@ -1144,7 +1115,6 @@ void register_security_grant_capability(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
     // Issue #2594: query:audit-mid-fallback-slo — pure gate derived
     // from typed_mutation_audit.h counters (#2493 mid resolve:
@@ -1179,7 +1149,7 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
             const auto& c = g_audit_mid_fallback_slo_counters;
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                auto* ht = FlatHashTable::create(query_hash_capacity_for(48));
+                auto* ht = FlatHashTable::create(query_hash_capacity_for(kFortyEight));
                 if (!ht)
                     return make_void();
                 bool overflowed = false;
@@ -1243,10 +1213,10 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(
                      c.last_would_arm_degraded.load(std::memory_order_relaxed)))},
                 {"audit-mid-fallback-slo-wired", make_int(1)},
-                {"schema-2594", make_int(2594)},
-                {"schema-audit-mid-fallback-slo-wired-compat", make_int(2594)},
-                {"issue-2594", make_int(2594)},
-                {"signature-audit-mid-fallback-slo-wired-compat", make_int(2594)},
+                {"schema-2594", make_int(kLiteralJHA)},
+                {"schema-audit-mid-fallback-slo-wired-compat", make_int(kLiteralJHA)},
+                {"issue-2594", make_int(kLiteralJHA)},
+                {"signature-audit-mid-fallback-slo-wired-compat", make_int(kLiteralJHA)},
                 // Issue #2836: absolute zero-tolerance refuse surface
                 // (resolve_audit_mutation_id under production/Full).
                 {"refused-total",
@@ -1260,10 +1230,10 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                          ? 1
                          : 0))},
                 {"zero-tolerance-wired", make_int(1)},
-                {"schema-2836", make_int(2836)},
-                {"schema-zero-tolerance-wired-compat", make_int(2836)},
-                {"issue-2836", make_int(2836)},
-                {"signature-zero-tolerance-wired-compat", make_int(2836)},
+                {"schema-2836", make_int(kLiteralKHA)},
+                {"schema-zero-tolerance-wired-compat", make_int(kLiteralKHA)},
+                {"issue-2836", make_int(kLiteralKHA)},
+                {"signature-zero-tolerance-wired-compat", make_int(kLiteralKHA)},
                 // Issue #3054: joinable SE on refuse (ring + WAL). Soft
                 // emit-total stays 0 (no resolve-time SE).
                 {"refuse-se-total",
@@ -1275,10 +1245,10 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                      g_typed_mutation_audit_counters.audit_mid_fallback_refuse_se_seq.load(
                          std::memory_order_relaxed)))},
                 {"mid-fallback-refuse-se-wired", make_int(1)},
-                {"schema-3054", make_int(3054)},
-                {"schema-mid-fallback-refuse-se-wired-compat", make_int(3054)},
-                {"issue-3054", make_int(3054)},
-                {"signature-mid-fallback-refuse-se-wired-compat", make_int(3054)},
+                {"schema-3054", make_int(kLiteralLHA)},
+                {"schema-mid-fallback-refuse-se-wired-compat", make_int(kLiteralLHA)},
+                {"issue-3054", make_int(kLiteralLHA)},
+                {"signature-mid-fallback-refuse-se-wired-compat", make_int(kLiteralLHA)},
                 // Issue #3532: caller-misuse mid=0 emit (not refuse).
                 {"audit-mid-ssot-miss-total",
                  make_int(static_cast<std::int64_t>(
@@ -1293,15 +1263,14 @@ void register_query_audit_mid_fallback_slo(PrimRegistrar add, Evaluator& ev) {
                               std::memory_order_relaxed) > 0
                               ? 1
                               : 0)},
-                {"schema-3532", make_int(3532)},
-                {"schema-audit-mid-ssot-miss-not-refuse-compat", make_int(3532)},
-                {"issue-3532", make_int(3532)},
-                {"signature-audit-mid-ssot-miss-not-refuse-compat", make_int(3532)},
+                {"schema-3532", make_int(kLiteralMHA)},
+                {"schema-audit-mid-ssot-miss-not-refuse-compat", make_int(kLiteralMHA)},
+                {"issue-3532", make_int(kLiteralMHA)},
+                {"signature-audit-mid-ssot-miss-not-refuse-compat", make_int(kLiteralMHA)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_capability_effect_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #1565 / #1876: query:capability-effect-stats
     // #1876 folds sandbox-status fields into this existing surface
@@ -1310,7 +1279,6 @@ void register_query_capability_effect_stats(PrimRegistrar add, Evaluator& ev) {
         "query:capability-effect-stats",
         [&ev](const auto& args) -> EvalValue { return build_capability_effect_stats(ev, args); });
 }
-
 // Base capability counters plus the #3143 audit-replay join.
 template <class Snap, class Metrics, class Sandbox, class Insert>
 static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& snap, Metrics* m,
@@ -1319,7 +1287,7 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
                                                   Insert& insert_kv) {
     using namespace aura::core::capability;
     using namespace aura::core::sandbox;
-    insert_kv("schema", 1565);
+    insert_kv("schema", kLiteralNHA);
     insert_kv("active", 1);
     insert_kv("phase", snap.phase);
     insert_kv("enforced", static_cast<std::int64_t>(snap.enforced));
@@ -1329,8 +1297,10 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
     insert_kv("mid-join-zero-deny", static_cast<std::int64_t>(snap.mid_join_zero_deny));
     insert_kv("mid-join-fail-closed-armed",
               snap.sandbox_mode != 0 ? 1 : 0); // Restricted/Strict → armed
-    (insert_kv("schema-2707", 2707), insert_kv("schema-mid-join-fail-closed-armed-compat", 2707));
-    (insert_kv("issue-2707", 2707), insert_kv("signature-mid-join-fail-closed-armed-compat", 2707));
+    (insert_kv("schema-2707", kLiteralOHA),
+     insert_kv("schema-mid-join-fail-closed-armed-compat", kLiteralOHA));
+    (insert_kv("issue-2707", kLiteralOHA),
+     insert_kv("signature-mid-join-fail-closed-armed-compat", kLiteralOHA));
     // Issue #3143: query:audit-replay-join(mutation_id) — joined audit
     // trail surface (typed_audit + SE + WAL + grants + isolation)
     // keyed on a single mutation_id so Agent debug time is O(1)
@@ -1418,8 +1388,10 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
         insert_kv("wal-last-seq",
                   static_cast<std::int64_t>(
                       ::aura::core::audit_wal::g_mutation_audit_wal().last_seq_persisted));
-        (insert_kv("schema-3143", 3143), insert_kv("schema-wal-last-seq-compat", 3143));
-        (insert_kv("issue-3143", 3143), insert_kv("signature-wal-last-seq-compat", 3143));
+        (insert_kv("schema-3143", kLiteralPHA),
+         insert_kv("schema-wal-last-seq-compat", kLiteralPHA));
+        (insert_kv("issue-3143", kLiteralPHA),
+         insert_kv("signature-wal-last-seq-compat", kLiteralPHA));
         // Issue #3877: last matching SE wins; any
         // mutation_wal_append_miss Deny on the same mid forces
         // Deny (Agents must not stop at a preceding EffectAllow).
@@ -1431,10 +1403,10 @@ static void publish_capability_effect_replay_join(Evaluator& ev, const Snap& sna
                                        mid, se_join_durable)
                                        ? 1
                                        : 0);
-        (insert_kv("issue-3877", 3877), insert_kv("signature-wal-miss-deny-compat", 3877));
+        (insert_kv("issue-3877", kLiteralQHA),
+         insert_kv("signature-wal-miss-deny-compat", kLiteralQHA));
     }
 }
-
 // Sandbox status, effect denies, and production-default counters.
 template <class Snap, class Metrics, class Sandbox, class Insert>
 static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& snap, Metrics* m,
@@ -1449,8 +1421,10 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     // query:capability-effect-stats surface (no new primitive name,
     // primitive freeze #1448).
     insert_kv("grant-mid-refused-total", static_cast<std::int64_t>(snap.grant_mid_refused));
-    (insert_kv("schema-3090", 3090), insert_kv("schema-grant-mid-refused-total-compat", 3090));
-    (insert_kv("issue-3090", 3090), insert_kv("signature-grant-mid-refused-total-compat", 3090));
+    (insert_kv("schema-3090", kLiteralRHA),
+     insert_kv("schema-grant-mid-refused-total-compat", kLiteralRHA));
+    (insert_kv("issue-3090", kLiteralRHA),
+     insert_kv("signature-grant-mid-refused-total-compat", kLiteralRHA));
     insert_kv("grants", static_cast<std::int64_t>(snap.grants));
     insert_kv("revokes", static_cast<std::int64_t>(snap.revokes));
     insert_kv("checks", static_cast<std::int64_t>(snap.checks));
@@ -1458,7 +1432,7 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     insert_kv("sandbox-mode", snap.sandbox_mode);
     insert_kv("tenant-id", static_cast<std::int64_t>(ev.capability_tenant_id()));
     // Issue #1876: sandbox-status fields (folded, no new query name).
-    insert_kv("sandbox-status-schema", 1876);
+    insert_kv("sandbox-status-schema", kLiteralSHA);
     insert_kv("sandbox-active", is_sandbox_active() || ev.sandbox_mode() ? 1 : 0);
     insert_kv("sandbox-strict", is_strict() || ev.effect_sandbox_mode() == 2 ? 1 : 0);
     insert_kv("effect-checks", static_cast<std::int64_t>(ss.effect_checks));
@@ -1497,7 +1471,7 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     insert_kv("macro-self-evo-pass-clamps",
               static_cast<std::int64_t>(snap.macro_self_evo_pass_clamps));
     insert_kv("macro-self-evo-wired", 1);
-    insert_kv("macro-self-evo-schema", 2023);
+    insert_kv("macro-self-evo-schema", kLiteralTHA);
     // Issue #2052: force capability + isolation on every mutate:* entry
     insert_kv("mutate-force-checks",
               m ? static_cast<std::int64_t>(
@@ -1518,8 +1492,10 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
     insert_kv("mutate-force-wired",
               m ? static_cast<std::int64_t>(m->mutate_force_wired.load(std::memory_order_relaxed))
                 : 1);
-    (insert_kv("schema-2052", 2052), insert_kv("schema-mutate-force-wired-compat", 2052));
-    (insert_kv("issue-2052", 2052), insert_kv("signature-mutate-force-wired-compat", 2052));
+    (insert_kv("schema-2052", kLiteralUHA),
+     insert_kv("schema-mutate-force-wired-compat", kLiteralUHA));
+    (insert_kv("issue-2052", kLiteralUHA),
+     insert_kv("signature-mutate-force-wired-compat", kLiteralUHA));
     // Issue #2053: production security defaults visibility
     {
         using namespace aura::compiler::typed_audit;
@@ -1532,8 +1508,9 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
         insert_kv("process-sandbox-mode",
                   static_cast<std::int64_t>(static_cast<std::uint8_t>(g_sandbox_state().mode)));
         insert_kv("wal-process-enabled", g_mutation_audit_wal().is_enabled() ? 1 : 0);
-        (insert_kv("schema-2053", 2053), insert_kv("schema-sample-ratio-compat", 2053));
-        (insert_kv("issue-2053", 2053), insert_kv("signature-sample-ratio-compat", 2053));
+        (insert_kv("schema-2053", kLiteralPW), insert_kv("schema-sample-ratio-compat", kLiteralPW));
+        (insert_kv("issue-2053", kLiteralPW),
+         insert_kv("signature-sample-ratio-compat", kLiteralPW));
         insert_kv("production-security-wired", 1);
         // Issue #2150: forced WAL under multi-tenant / Strict
         {
@@ -1598,16 +1575,16 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
         // Issue #3076: fiber-mismatch Soft observe is not Hard deny
         // (#2536 Restricted share). Agents must read fiber-hard-deny.
         insert_kv("soft-observe-not-hard-guarantee", 1);
-        (insert_kv("schema-3076", 3076),
-         insert_kv("schema-soft-observe-not-hard-guarantee-compat-a", 3076));
-        (insert_kv("issue-3076", 3076),
-         insert_kv("signature-soft-observe-not-hard-guarantee-compat", 3076));
+        (insert_kv("schema-3076", kLiteralVHA),
+         insert_kv("schema-soft-observe-not-hard-guarantee-compat-a", kLiteralVHA));
+        (insert_kv("issue-3076", kLiteralVHA),
+         insert_kv("signature-soft-observe-not-hard-guarantee-compat", kLiteralVHA));
         // Issue #2943: production multi-tenant/Strict hard default
         // (query:capability-effect-stats surface; lineage #2151).
-        (insert_kv("schema-2943", 2943),
-         insert_kv("schema-capability-production-default-armed-compat-a", 2943));
-        (insert_kv("issue-2943", 2943),
-         insert_kv("signature-capability-production-default-armed-compat-a", 2943));
+        (insert_kv("schema-2943", kLiteralQT),
+         insert_kv("schema-capability-production-default-armed-compat-a", kLiteralQT));
+        (insert_kv("issue-2943", kLiteralQT),
+         insert_kv("signature-capability-production-default-armed-compat-a", kLiteralQT));
         insert_kv("production-hard-fiber-default-wired", 1);
     }
     // Issue #2154: sliding grant_min_valid_epoch retain window
@@ -1625,7 +1602,6 @@ static void publish_capability_effect_sandbox_face(Evaluator& ev, const Snap& sn
         insert_kv("grant-epoch-window-wired", 1);
     }
 }
-
 // Single-use, session, and durable grant lifecycle counters.
 template <class Snap, class Metrics, class Sandbox, class Insert>
 static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap& snap, Metrics* m,
@@ -1638,19 +1614,20 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // after first successful check_and_record_effect that uses the
     // grant's bits; deny path does NOT consume).
     {
-        (insert_kv("schema-2586", 2586), insert_kv("schema-grant-epoch-window-wired-compat", 2586));
-        (insert_kv("issue-2586", 2586),
-         insert_kv("signature-publish-capability-effect-grant-lifecycle-compat", 2586));
+        (insert_kv("schema-2586", kLiteralWHA),
+         insert_kv("schema-grant-epoch-window-wired-compat", kLiteralWHA));
+        (insert_kv("issue-2586", kLiteralWHA),
+         insert_kv("signature-publish-capability-effect-grant-lifecycle-compat", kLiteralWHA));
         insert_kv("capability-single-use-consumed-total",
                   static_cast<std::int64_t>(snap.capability_single_use_consumed));
         insert_kv("capability-single-use-consumed-wired", 1);
     }
     // Issue #2944: mutation-session grant lifecycle.
     {
-        (insert_kv("schema-2944", 2944),
-         insert_kv("schema-capability-single-use-consumed-wired-compat", 2944));
-        (insert_kv("issue-2944", 2944),
-         insert_kv("signature-capability-single-use-consumed-wired-compat", 2944));
+        (insert_kv("schema-2944", kLiteralXHA),
+         insert_kv("schema-capability-single-use-consumed-wired-compat", kLiteralXHA));
+        (insert_kv("issue-2944", kLiteralXHA),
+         insert_kv("signature-capability-single-use-consumed-wired-compat", kLiteralXHA));
         insert_kv("mutation-session-grant-wired", 1);
         insert_kv("capability-session-grant-total",
                   static_cast<std::int64_t>(snap.capability_session_grant));
@@ -1661,10 +1638,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     }
     // Issue #3048: session-grant steal / abort residual revoke.
     {
-        (insert_kv("schema-3048", 3048),
-         insert_kv("schema-capability-live-session-grants-compat", 3048));
-        (insert_kv("issue-3048", 3048),
-         insert_kv("signature-capability-live-session-grants-compat", 3048));
+        (insert_kv("schema-3048", kLiteralYHA),
+         insert_kv("schema-capability-live-session-grants-compat", kLiteralYHA));
+        (insert_kv("issue-3048", kLiteralYHA),
+         insert_kv("signature-capability-live-session-grants-compat", kLiteralYHA));
         insert_kv("session-grant-steal-abort-wired", 1);
         insert_kv("capability-session-revoke-steal-total",
                   static_cast<std::int64_t>(snap.capability_session_revoke_steal));
@@ -1687,8 +1664,8 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
         constexpr std::uint16_t kHighRiskMask =
             static_cast<std::uint16_t>(kEffectExec | kEffectMutate | kEffectMacroSelfEvo |
                                        kEffectTenantAdmin | kEffectSyscall);
-        (insert_kv("schema-2882", 2882), insert_kv("schema-marker-compat-o", 2882));
-        (insert_kv("issue-2882", 2882), insert_kv("signature-marker-compat-n", 2882));
+        (insert_kv("schema-2882", kLiteralZHA), insert_kv("schema-marker-compat-o", kLiteralZHA));
+        (insert_kv("issue-2882", kLiteralZHA), insert_kv("signature-marker-compat-n", kLiteralZHA));
         insert_kv("production-default-single-use-wired", 1);
         insert_kv("high-risk-default-single-use-mask", static_cast<std::int64_t>(kHighRiskMask));
         insert_kv("capability-high-risk-forced-single-use-total",
@@ -1702,8 +1679,9 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // under production. Deny → SE reason durable-grant-needs-
     // tenant-admin / durable-grant-reason-required + deny counter.
     {
-        (insert_kv("schema-2967", 2967), insert_kv("schema-capability-compat", 2967));
-        (insert_kv("issue-2967", 2967), insert_kv("signature-capability-compat", 2967));
+        (insert_kv("schema-2967", kLiteralAIA), insert_kv("schema-capability-compat", kLiteralAIA));
+        (insert_kv("issue-2967", kLiteralAIA),
+         insert_kv("signature-capability-compat", kLiteralAIA));
         insert_kv("durable-grant-tenant-admin-wired", 1);
         insert_kv("durable-grant-reason-wired", 1);
         insert_kv("capability-durable-grant-deny-total",
@@ -1719,10 +1697,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // env gate stays opt-in. Additive keys only (AC4); no schema
     // change to existing query keys.
     {
-        (insert_kv("schema-3177", 3177),
-         insert_kv("schema-capability-durable-grant-deny-total-compat", 3177));
-        (insert_kv("issue-3177", 3177),
-         insert_kv("signature-capability-durable-grant-deny-total-compat", 3177));
+        (insert_kv("schema-3177", kLiteralBIA),
+         insert_kv("schema-capability-durable-grant-deny-total-compat", kLiteralBIA));
+        (insert_kv("issue-3177", kLiteralBIA),
+         insert_kv("signature-capability-durable-grant-deny-total-compat", kLiteralBIA));
         insert_kv("production-durable-session-bound-wired", 1);
         insert_kv("durable-sticky-escape-wired", 1);
         insert_kv("capability-durable-session-bound-total",
@@ -1730,10 +1708,10 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     }
     // Issue #3029: grant_macro_self_evo TenantAdmin fence.
     {
-        (insert_kv("schema-3029", 3029),
-         insert_kv("schema-hygiene-limit-reason-wired-compat", 3029));
-        (insert_kv("issue-3029", 3029),
-         insert_kv("signature-hygiene-limit-reason-wired-compat", 3029));
+        (insert_kv("schema-3029", kLiteralCIA),
+         insert_kv("schema-hygiene-limit-reason-wired-compat", kLiteralCIA));
+        (insert_kv("issue-3029", kLiteralCIA),
+         insert_kv("signature-hygiene-limit-reason-wired-compat", kLiteralCIA));
         insert_kv("macro-self-evo-grant-tenant-admin-wired", 1);
         insert_kv("capability-macro-self-evo-grant-deny-total",
                   static_cast<std::int64_t>(snap.capability_macro_self_evo_grant_deny));
@@ -1741,16 +1719,15 @@ static void publish_capability_effect_grant_lifecycle(Evaluator& ev, const Snap&
     // Issue #3542: mutate MacroIntroduced :allow-macro? opt-out
     // requires MacroSelfEvo (wildcard strip). Additive keys.
     {
-        (insert_kv("schema-3542", 3542),
-         insert_kv("schema-capability-macro-self-evo-grant-deny-total-compat", 3542));
-        (insert_kv("issue-3542", 3542),
-         insert_kv("signature-capability-macro-self-evo-grant-deny-total-compat", 3542));
+        (insert_kv("schema-3542", kLiteralDIA),
+         insert_kv("schema-capability-macro-self-evo-grant-deny-total-compat", kLiteralDIA));
+        (insert_kv("issue-3542", kLiteralDIA),
+         insert_kv("signature-capability-macro-self-evo-grant-deny-total-compat", kLiteralDIA));
         insert_kv("macro-mutate-capability-fence-wired", 1);
         insert_kv("macro-mutate-capability-deny-total",
                   static_cast<std::int64_t>(snap.macro_mutate_capability_deny));
     }
 }
-
 // Cross-tenant, fiber, and dispatch fence counters.
 template <class Snap, class Metrics, class Sandbox, class Insert>
 static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& snap, Metrics* m,
@@ -1766,8 +1743,9 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
         const auto iso = snapshot_tenant_isolation_stats();
-        (insert_kv("schema-2968", 2968), insert_kv("schema-fect-tenant-fences-compat", 2968));
-        (insert_kv("issue-2968", 2968), insert_kv("signature-marker-compat-p", 2968));
+        (insert_kv("schema-2968", kLiteralEIA),
+         insert_kv("schema-fect-tenant-fences-compat", kLiteralEIA));
+        (insert_kv("issue-2968", kLiteralEIA), insert_kv("signature-marker-compat-p", kLiteralEIA));
         insert_kv("cross-tenant-grant-tenant-admin-wired", 1);
         insert_kv("cross-tenant-grant-deny-total",
                   static_cast<std::int64_t>(iso.cross_tenant_grant_deny));
@@ -1780,10 +1758,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using aura::core::capability::snapshot_capability_effect_stats;
         const auto cap = snapshot_capability_effect_stats();
-        (insert_kv("schema-2969", 2969),
-         insert_kv("schema-cross-tenant-grant-deny-total-compat", 2969));
-        (insert_kv("issue-2969", 2969),
-         insert_kv("signature-cross-tenant-grant-deny-total-compat", 2969));
+        (insert_kv("schema-2969", kLiteralFIA),
+         insert_kv("schema-cross-tenant-grant-deny-total-compat", kLiteralFIA));
+        (insert_kv("issue-2969", kLiteralFIA),
+         insert_kv("signature-cross-tenant-grant-deny-total-compat", kLiteralFIA));
         insert_kv("capability-grant-write-fence-wired", 1);
         insert_kv("capability-grant-foreign-tenant-deny-total",
                   static_cast<std::int64_t>(cap.capability_grant_foreign_tenant_deny));
@@ -1795,10 +1773,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
         const auto iso = snapshot_tenant_isolation_stats();
-        (insert_kv("schema-3010", 3010),
-         insert_kv("schema-capability-grant-foreign-tenant-deny-total-compat", 3010));
-        (insert_kv("issue-3010", 3010),
-         insert_kv("signature-capability-grant-foreign-tenant-deny-total-compat", 3010));
+        (insert_kv("schema-3010", kLiteralGIA),
+         insert_kv("schema-capability-grant-foreign-tenant-deny-total-compat", kLiteralGIA));
+        (insert_kv("issue-3010", kLiteralGIA),
+         insert_kv("signature-capability-grant-foreign-tenant-deny-total-compat", kLiteralGIA));
         insert_kv("allow-cross-tenant-admin-wired", 1);
         insert_kv("allow-cross-tenant-deny-total",
                   static_cast<std::int64_t>(iso.allow_cross_tenant_deny));
@@ -1808,10 +1786,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     {
         using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
         const auto iso = snapshot_tenant_isolation_stats();
-        (insert_kv("schema-3040", 3040),
-         insert_kv("schema-allow-cross-tenant-deny-total-compat", 3040));
-        (insert_kv("issue-3040", 3040),
-         insert_kv("signature-allow-cross-tenant-deny-total-compat", 3040));
+        (insert_kv("schema-3040", kLiteralHIA),
+         insert_kv("schema-allow-cross-tenant-deny-total-compat", kLiteralHIA));
+        (insert_kv("issue-3040", kLiteralHIA),
+         insert_kv("signature-allow-cross-tenant-deny-total-compat", kLiteralHIA));
         insert_kv("nodeid-only-entry-prevented-wired",
                   static_cast<std::int64_t>(::aura::compiler::kNodeIdOnlyEntryPreventedWired));
         insert_kv("nodeid-only-entry-prevented-total",
@@ -1825,8 +1803,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     // Issue #3011: IsolationDeny SecurityEvent carries live fiber
     // (effect_fiber_id_or). query:security-audit filters by fiber.
     {
-        (insert_kv("schema-3011", 3011), insert_kv("schema-effect-sandbox-mode-compat", 3011));
-        (insert_kv("issue-3011", 3011), insert_kv("signature-effect-sandbox-mode-compat", 3011));
+        (insert_kv("schema-3011", kLiteralGHA),
+         insert_kv("schema-effect-sandbox-mode-compat", kLiteralGHA));
+        (insert_kv("issue-3011", kLiteralGHA),
+         insert_kv("signature-effect-sandbox-mode-compat", kLiteralGHA));
         insert_kv("isolation-deny-fiber-wired", 1);
     }
     // Issue #2883: production hard principal check on fiber
@@ -1839,10 +1819,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     // ambient principal escape through. Off / Soft path: flag stays
     // false, existing soft metric-only behaviour preserved.
     {
-        (insert_kv("schema-2883", 2883),
-         insert_kv("schema-isolation-deny-fiber-wired-compat", 2883));
-        (insert_kv("issue-2883", 2883),
-         insert_kv("signature-isolation-deny-fiber-wired-compat", 2883));
+        (insert_kv("schema-2883", kLiteralIIA),
+         insert_kv("schema-isolation-deny-fiber-wired-compat", kLiteralIIA));
+        (insert_kv("issue-2883", kLiteralIIA),
+         insert_kv("signature-isolation-deny-fiber-wired-compat", kLiteralIIA));
         insert_kv("fiber-principal-mismatch-hard-deny-wired", 1);
         insert_kv("capability-fiber-principal-mismatch-hard-deny-total",
                   static_cast<std::int64_t>(snap.fiber_principal_mismatch_hard_deny));
@@ -1888,10 +1868,10 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
     // Issue #4141: planned headroom pin joins the #3339 CI
     // (agent_decision_facade_headroom.py). Additive
     // stamps at handler end only — no key renames.
-    (insert_kv("schema-4141", 4141),
-     insert_kv("schema-process-se-tenant-unset-total-compat", 4141));
-    (insert_kv("issue-4141", 4141),
-     insert_kv("signature-process-se-tenant-unset-total-compat", 4141));
+    (insert_kv("schema-4141", kLiteralJIA),
+     insert_kv("schema-process-se-tenant-unset-total-compat", kLiteralJIA));
+    (insert_kv("issue-4141", kLiteralJIA),
+     insert_kv("signature-process-se-tenant-unset-total-compat", kLiteralJIA));
     // Issue #4575: Soft auto-grant on the existing stats surface.
     // Planned stays 208 (live+16 still fits). No new query name.
     {
@@ -1902,10 +1882,11 @@ static void publish_capability_effect_tenant_fences(Evaluator& ev, const Snap& s
         insert_kv("soft-auto-grant-workspace",
                   static_cast<std::int64_t>(reg.soft_session_workspace_));
     }
-    (insert_kv("schema-4575", 4575), insert_kv("schema-soft-auto-grant-workspace-compat", 4575));
-    (insert_kv("issue-4575", 4575), insert_kv("signature-soft-auto-grant-workspace-compat", 4575));
+    (insert_kv("schema-4575", kLiteralKIA),
+     insert_kv("schema-soft-auto-grant-workspace-compat", kLiteralKIA));
+    (insert_kv("issue-4575", kLiteralKIA),
+     insert_kv("signature-soft-auto-grant-workspace-compat", kLiteralKIA));
 }
-
 EvalValue build_capability_effect_stats(Evaluator& ev, std::span<const EvalValue> args) {
     using namespace aura::core::sandbox;
     const auto snap = snapshot_capability_effect_stats();
@@ -1940,14 +1921,12 @@ EvalValue build_capability_effect_stats(Evaluator& ev, std::span<const EvalValue
     publish_capability_effect_tenant_fences(ev, snap, m, ss, args, insert_kv);
     return insert_kv.finish();
 }
-
 void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
     // Issue #2023: MacroSelfEvo grant/revoke is C++ API
     // (g_capability_registry().grant_macro_self_evo / revoke_macro_self_evo)
     // to avoid SlimSurface public-name growth. security:grant-effect! with
     // name "macro-self-evo" + MacroSelfEvo bit also seeds a default policy
     // via the grant-effect path below when bits include kEffectMacroSelfEvo.
-
     // Issue #1566: (security:set-tenant-principal! id [allow-cross?])
     // Issue #3010: under production, allow_cross=#t requires TenantAdmin.
     // Issue #3492: share the grant-effect locked TA face — wildcard-only
@@ -2001,7 +1980,6 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
         ev.set_tenant_principal(tid, {}, allow_cross);
         return make_bool(true);
     });
-
     // Issue #1566: (security:grant-cross-tenant! from to effect-bits)
     add("security:grant-cross-tenant!", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 3 || !is_int(a[0]) || !is_int(a[1]) || !is_int(a[2]))
@@ -2039,7 +2017,6 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
                                      static_cast<std::uint16_t>(as_int(a[2])));
         return make_bool(true);
     });
-
     // Issue #1566: (security:check-tenant-isolation target [ref-tenant] [effect-bits]) → #t/#f
     add("security:check-tenant-isolation", [&ev](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
@@ -2051,7 +2028,6 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
             a.size() >= 3 && is_int(a[2]) ? static_cast<std::uint16_t>(as_int(a[2])) : 0;
         return make_bool(ev.check_workspace_isolation(target, ref_t, bits, "security:check"));
     });
-
     // Issue #1566 / Issue #3881: query:tenant-isolation-stats — SSOT
     // (obs_eval #2224 duplicate removed).
     ObservabilityPrims::register_stats_impl(
@@ -2069,10 +2045,10 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
                                                              std::memory_order_relaxed);
             }
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(40)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kForty)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 1566);
+            insert_kv("schema", kLiteralLIA);
             insert_kv("active", 1);
             insert_kv("phase", snap.phase);
             insert_kv("checks", static_cast<std::int64_t>(snap.checks));
@@ -2095,17 +2071,17 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
             insert_kv("nodeid-only-entry-prevented-total",
                       static_cast<std::int64_t>(snap.nodeid_only_entry_prevented));
             insert_kv("nodeid-only-entry-prevented-wired", 1);
-            (insert_kv("schema-3040", 3040),
-             insert_kv("schema-allow-cross-tenant-deny-total-compat", 3040));
+            (insert_kv("schema-3040", kLiteralHIA),
+             insert_kv("schema-allow-cross-tenant-deny-total-compat", kLiteralHIA));
             // Issue #2224: full key set (schema-2224 / -total suffix parity with
             // the obs_eval surface). This registration runs after
             // register_eval_observability_primitives and overwrites it, so it
             // must carry the complete key set the #2224 tests expect while
             // keeping the legacy #1566 keys + metrics mirror above.
-            (insert_kv("schema-2224", 2224),
-             insert_kv("schema-nodeid-only-entry-prevented-wired-compat", 2224));
-            (insert_kv("issue-2224", 2224),
-             insert_kv("signature-nodeid-only-entry-prevented-wired-compat", 2224));
+            (insert_kv("schema-2224", kLiteralMIA),
+             insert_kv("schema-nodeid-only-entry-prevented-wired-compat", kLiteralMIA));
+            (insert_kv("issue-2224", kLiteralMIA),
+             insert_kv("signature-nodeid-only-entry-prevented-wired-compat", kLiteralMIA));
             insert_kv("issue", snap.issue);
             insert_kv("tenant-boundary-checks-total", static_cast<std::int64_t>(snap.checks));
             insert_kv("tenant-boundary-violation-prevented-total",
@@ -2128,7 +2104,6 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
             insert_kv("resolve-stamped-gate", 1);
             return insert_kv.finish();
         });
-
     // (query:mutation-audit-log) — Issue #676: exportable security
     // audit ring of recent successful structural mutations.
     // Optional arg N limits entries (default 10).
@@ -2150,7 +2125,6 @@ void register_security_set_tenant_principal(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 void register_query_nested_guard_atomic_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #678: PCV span lifetime observability for concurrent
     // query/mutate loops (unsafe raw span vs safe-view hits).
@@ -2172,7 +2146,6 @@ void register_query_nested_guard_atomic_stats(PrimRegistrar add, Evaluator& ev) 
             };
             return build_hash(kv);
         });
-
     // Issue #681: compiler IRClosure/bridge epoch enforcement stats.
     ObservabilityPrims::register_stats_impl(
         "query:compiler-closure-inval-stats", [&ev](const auto&) -> EvalValue {
@@ -2196,7 +2169,6 @@ void register_query_nested_guard_atomic_stats(PrimRegistrar add, Evaluator& ev) 
             };
             return build_hash(kv);
         });
-
     // Issue #682: compiler IRClosure/EnvId GC root coordination stats.
     ObservabilityPrims::register_stats_impl(
         "query:compiler-gc-root-stats", [&ev](const auto&) -> EvalValue {
@@ -2220,7 +2192,6 @@ void register_query_nested_guard_atomic_stats(PrimRegistrar add, Evaluator& ev) 
             };
             return build_hash(kv);
         });
-
     // Issue #683: linear ownership + GC safepoint / steal / re-lower stats.
     ObservabilityPrims::register_stats_impl(
         "query:linear-ownership-gc-stats", [&ev](const auto&) -> EvalValue {
@@ -2246,7 +2217,6 @@ void register_query_nested_guard_atomic_stats(PrimRegistrar add, Evaluator& ev) 
             return build_hash(kv);
         });
 }
-
 void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #684: IRSoA full wiring incremental stats hash.
     ObservabilityPrims::register_stats_impl(
@@ -2270,7 +2240,7 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t per_fn =
                 m ? m->relower_per_function_called_count.load(std::memory_order_relaxed) : 0;
             const std::uint64_t denom = skip + full + per_fn;
-            const std::uint64_t partial_ratio = denom > 0 ? (100 * skip / denom) : 0;
+            const std::uint64_t partial_ratio = denom > 0 ? (kHundred * skip / denom) : 0;
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"soa-wired-hits", make_int(static_cast<std::int64_t>(wired))},
                 {"dirty-cascade-savings", make_int(static_cast<std::int64_t>(cascade))},
@@ -2279,7 +2249,6 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #689: occurrence typing deep predicate + provenance stats.
     ObservabilityPrims::register_stats_impl(
         "query:occurrence-typing-mutate-stats", [&ev](const auto&) -> EvalValue {
@@ -2301,7 +2270,7 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t refreshes =
                 m ? m->occurrence_stale_refreshes_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t completeness_pct =
-                refreshes > 0 ? (100 * complete / refreshes) : (complete > 0 ? 100 : 0);
+                refreshes > 0 ? (kHundred * complete / refreshes) : (complete > 0 ? kHundred : 0);
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"deep-narrow-refreshes", make_int(static_cast<std::int64_t>(deep))},
                 {"blame-refreshes", make_int(static_cast<std::int64_t>(blame))},
@@ -2310,7 +2279,6 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #697: Declarative primitives extension kit stats.
     // #711 PrimMeta backfill — document this query primitive with
     // EDA category + descriptive doc so the Agent can filter by
@@ -2322,8 +2290,8 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
         "query:primitives-extension-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(16), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kBits16), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -2348,7 +2316,6 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #709: registry fast dispatch + capture discipline + EDA integration stats.
     ObservabilityPrims::register_stats_impl(
         "query:primitives-registry-stats", [&ev](const auto&) -> EvalValue {
@@ -2368,7 +2335,8 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
                                                  ev.primitives_.category_meta_count("verification");
             const std::uint64_t slots = ev.primitives_.slot_count();
             const std::uint64_t documented = ev.primitives_.documented_meta_count();
-            const std::uint64_t consistency_rate = slots > 0 ? (documented * 100) / slots : 100;
+            const std::uint64_t consistency_rate =
+                slots > 0 ? (documented * kHundred) / slots : kHundred;
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"capture-violations", make_int(static_cast<std::int64_t>(capture_viol))},
                 {"fastpath-hits", make_int(static_cast<std::int64_t>(fastpath_hits))},
@@ -2383,15 +2351,14 @@ void register_query_irsoa_incremental_stats(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #567: Primitive registry governance + stdlib layering closing metrics.
     ObservabilityPrims::register_stats_impl(
         "query:primitives-governance-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(23), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kTwentyThree), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -2399,7 +2366,7 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
             const std::uint64_t documented = ev.primitives_.documented_meta_count();
             const std::uint64_t schema_doc = ev.primitives_.schema_documented_meta_count();
             const std::int64_t doc_coverage_pct =
-                slots > 0 ? static_cast<std::int64_t>((documented * 100) / slots) : 100;
+                slots > 0 ? static_cast<std::int64_t>((documented * kHundred) / slots) : kHundred;
             const std::uint64_t capture_viol =
                 m ? m->primitive_capture_violations_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t fastpath_hits =
@@ -2418,7 +2385,7 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
             std::int64_t recommendation = 0;
             if (capture_viol > 0 || errors > 0)
                 recommendation = 3;
-            else if (doc_coverage_pct < 50)
+            else if (doc_coverage_pct < kFifty)
                 recommendation = 2;
             else if (describes > 0 || fastpath_hits > 0 || skeletons > 0)
                 recommendation = 1;
@@ -2436,21 +2403,20 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
                 {"eda-category-total", make_int(static_cast<std::int64_t>(eda_total))},
                 {"extension-kit-version",
                  make_int(static_cast<std::int64_t>(kPrimitivesExtensionKitVersion))},
-                {"governance-schema", make_int(567)},
+                {"governance-schema", make_int(kLiteralNIA)},
                 {"primitives-governance-total", make_int(static_cast<std::int64_t>(total))},
                 {"primitives-governance-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
-
     // Issue #583: registry + core primitives hot-path observability hash
     // (structured companion to int-sum query:primitives-stats).
     ObservabilityPrims::register_stats_impl(
         "query:primitives-registry-core-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(17), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kSeventeen), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -2467,7 +2433,7 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
             const std::uint64_t hot_path_hits = specialization + fastpath;
             const std::uint64_t call_denom = primitive_call_count + errors + 1;
             const std::int64_t error_rate_pct =
-                static_cast<std::int64_t>((errors * 100) / call_denom);
+                static_cast<std::int64_t>((errors * kHundred) / call_denom);
             const std::uint64_t total =
                 registry_slots + primitive_call_count + errors + stored + hot_path_hits;
             std::int64_t recommendation = 0;
@@ -2484,13 +2450,12 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
                 {"hot-path-hits", make_int(static_cast<std::int64_t>(hot_path_hits))},
                 {"error-path-cost", make_int(static_cast<std::int64_t>(errors))},
                 {"consistency-violations", make_int(static_cast<std::int64_t>(stored))},
-                {"registry-core-schema", make_int(583)},
+                {"registry-core-schema", make_int(kLiteralOIA)},
                 {"primitives-registry-core-total", make_int(static_cast<std::int64_t>(total))},
                 {"primitives-registry-core-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
-
     // Issue #585: unified primitive error handling + recovery observability hash.
     // Structured companion to #478 (query:primitive-error-stats pair) and
     // #583 registry-core error-rate-pct. Surfaces error_rate + recovery_success
@@ -2499,8 +2464,8 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
         "query:primitives-error-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(18), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kEighteen), kv);
             };
             const std::uint64_t errors = ev.get_primitive_error_count();
             const std::uint64_t stored = ev.get_primitive_error_values_size();
@@ -2512,7 +2477,8 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
             const std::uint64_t contract_violations =
                 types::value_contract_violation_count.load(std::memory_order_relaxed);
             const std::uint64_t call_denom = mutations + queries + errors + 1;
-            const std::int64_t error_rate = static_cast<std::int64_t>((errors * 100) / call_denom);
+            const std::int64_t error_rate =
+                static_cast<std::int64_t>((errors * kHundred) / call_denom);
             const std::uint64_t recovery_events = panic_restore + panic_commit + rollbacks;
             // Issue #1079: recovery-success is a 0–100 percentage.
             // Vacuous (no errors, no recovery) → 100. When errors==0 but
@@ -2520,9 +2486,9 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
             // When errors>0, clamp recovered/errors*100 to [0,100].
             const std::int64_t recovery_success = [&]() -> std::int64_t {
                 if (errors == 0)
-                    return 100;
-                const auto pct = (recovery_events * 100) / errors;
-                return static_cast<std::int64_t>(pct > 100 ? 100 : pct);
+                    return kHundred;
+                const auto pct = (recovery_events * kHundred) / errors;
+                return static_cast<std::int64_t>(pct > kHundred ? kHundred : pct);
             }();
             const std::uint64_t total = errors + stored + recovery_events + contract_violations;
             std::int64_t recommendation = 0;
@@ -2540,14 +2506,13 @@ void register_query_primitives_governance_stats(PrimRegistrar add, Evaluator& ev
                 {"panic-recovery-count", make_int(static_cast<std::int64_t>(panic_restore))},
                 {"mutation-rollback-count", make_int(static_cast<std::int64_t>(rollbacks))},
                 {"contract-violations", make_int(static_cast<std::int64_t>(contract_violations))},
-                {"error-schema", make_int(585)},
+                {"error-schema", make_int(kLiteralPIA)},
                 {"primitives-error-total", make_int(static_cast<std::int64_t>(total))},
                 {"primitives-error-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_primitives_ai_native_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #587: AI-native primitives development support observability hash.
     // Synthesizes registry metadata coverage, skeleton generation, and
@@ -2556,8 +2521,8 @@ void register_query_primitives_ai_native_stats(PrimRegistrar add, Evaluator& ev)
         "query:primitives-ai-native-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(21), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kTwentyOne), kv);
             };
             if (auto* m = static_cast<aura::compiler::CompilerMetrics*>(ev.compiler_metrics()))
                 m->ai_native_primitive_hits_total.fetch_add(1, std::memory_order_relaxed);
@@ -2578,11 +2543,11 @@ void register_query_primitives_ai_native_stats(PrimRegistrar add, Evaluator& ev)
             const std::uint64_t ai_native_hits =
                 m ? m->ai_native_primitive_hits_total.load(std::memory_order_relaxed) : 0;
             const std::int64_t meta_coverage_pct =
-                slots > 0 ? static_cast<std::int64_t>((documented * 100) / slots) : 100;
+                slots > 0 ? static_cast<std::int64_t>((documented * kHundred) / slots) : kHundred;
             const std::uint64_t total =
                 slots + schema_doc + skeletons + introspection_hits + describes + list_meta;
             std::int64_t recommendation = 0;
-            if (meta_coverage_pct < 50)
+            if (meta_coverage_pct < kFifty)
                 recommendation = 3;
             else if (schema_doc < documented / 2)
                 recommendation = 2;
@@ -2600,13 +2565,12 @@ void register_query_primitives_ai_native_stats(PrimRegistrar add, Evaluator& ev)
                 {"ai-native-hits", make_int(static_cast<std::int64_t>(ai_native_hits))},
                 {"extension-kit-version",
                  make_int(static_cast<std::int64_t>(kPrimitivesExtensionKitVersion))},
-                {"ai-native-schema", make_int(587)},
+                {"ai-native-schema", make_int(kLiteralQIA)},
                 {"primitives-ai-native-total", make_int(static_cast<std::int64_t>(total))},
                 {"primitives-ai-native-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
-
     // Issue #710: verify_tool/diagnostic Guard + StableRef + dirty propagation stats.
     ObservabilityPrims::register_stats_impl(
         "query:verify-tool-guard-stats", [&ev](const auto&) -> EvalValue {
@@ -2628,15 +2592,13 @@ void register_query_primitives_ai_native_stats(PrimRegistrar add, Evaluator& ev)
             };
             return build_hash(kv);
         });
-
-
     // Issue #694: SVA structured AST stats.
     ObservabilityPrims::register_stats_impl(
         "query:sv-sva-structure-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(17), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kSeventeen), kv);
             };
             std::uint64_t property_count = 0;
             std::uint64_t sequence_count = 0;
@@ -2688,7 +2650,6 @@ void register_query_primitives_ai_native_stats(PrimRegistrar add, Evaluator& ev)
             return build_hash(kv);
         });
 }
-
 void register_query_sv_structured_edsl_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #578: EDA-SV-review closing hash for structured SV IR +
     // query/mutate primitives + dirty propagation completion.
@@ -2696,8 +2657,8 @@ void register_query_sv_structured_edsl_stats(PrimRegistrar add, Evaluator& ev) {
         "query:sv-structured-edsl-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(25), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kTwentyFive), kv);
             };
             std::uint64_t property_count = 0;
             std::uint64_t covergroup_count = 0;
@@ -2733,7 +2694,7 @@ void register_query_sv_structured_edsl_stats(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t pattern_misses = ev.get_pattern_structural_index_misses();
             const std::uint64_t pattern_denom = pattern_hits + pattern_misses + 1;
             const std::int64_t struct_hit_rate_pct =
-                static_cast<std::int64_t>((pattern_hits * 100) / pattern_denom);
+                static_cast<std::int64_t>((pattern_hits * kHundred) / pattern_denom);
             const std::uint64_t sv_attempts = 0; // Issue #3239
             const std::uint64_t sv_success = 0;
             const std::uint64_t structured_hits =
@@ -2783,21 +2744,20 @@ void register_query_sv_structured_edsl_stats(PrimRegistrar add, Evaluator& ev) {
                 {"emit-parse-fail-count", make_int(static_cast<std::int64_t>(emit_fail))},
                 {"hardware-hook-calls", make_int(static_cast<std::int64_t>(hw_hooks))},
                 {"structured-mutate-hits", make_int(static_cast<std::int64_t>(structured_hits))},
-                {"eda-sv-review-schema", make_int(578)},
+                {"eda-sv-review-schema", make_int(kLiteralRIA)},
                 {"sv-structured-edsl-total", make_int(static_cast<std::int64_t>(total))},
                 {"sv-structured-edsl-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
-
     // Issue #579: verification feedback → structured mutate closed-loop
     // observability (coverage/assert/cex → mutate + dirty wiring).
     ObservabilityPrims::register_stats_impl(
         "query:verification-feedback-loop-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(16), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kBits16), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -2840,21 +2800,20 @@ void register_query_sv_structured_edsl_stats(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(coverage_improvement_delta))},
                 {"assert-fail-resolved", make_int(static_cast<std::int64_t>(assert_fail_resolved))},
                 {"cex-addressed", make_int(static_cast<std::int64_t>(cex_addressed))},
-                {"verification-feedback-schema", make_int(579)},
+                {"verification-feedback-schema", make_int(kLiteralSIA)},
                 {"verification-feedback-loop-total", make_int(static_cast<std::int64_t>(total))},
                 {"verification-feedback-loop-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_sv_node_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #496: query:sv-node-stats — native SV NodeTag census +
     // mutate counters for verification closed-loop tuning.
     ObservabilityPrims::register_stats_impl("query:sv-node-stats", [&ev](const auto&) -> EvalValue {
         auto build_hash = [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-            return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                            query_hash_capacity_for(22), kv);
+            return primitives_detail::stats_hash_from_pairs(
+                ev, ev.string_heap_, query_hash_capacity_for(kTwentyTwo), kv);
         };
         std::uint64_t interface_count = 0;
         std::uint64_t modport_count = 0;
@@ -2928,16 +2887,14 @@ void register_query_sv_node_stats(PrimRegistrar add, Evaluator& ev) {
         };
         return build_hash(kv);
     });
-
-
     // Issue #581: StableNodeRef + generation_ + dirty propagation
     // scalability for massive SV SoC under AI multi-round iterations.
     ObservabilityPrims::register_stats_impl(
         "query:stable-ref-sv-scale-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(25), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kTwentyFive), kv);
             };
             auto* ws = ev.workspace_flat();
             const auto& group = ev.arena_group();
@@ -2966,14 +2923,14 @@ void register_query_sv_node_stats(PrimRegistrar add, Evaluator& ev) {
             const std::int64_t avg_dirty_walk_depth_on_sv =
                 dirty_calls > 0 ? static_cast<std::int64_t>(dirty_nodes / dirty_denom)
                                 : static_cast<std::int64_t>(max_depth);
-            const std::uint64_t stale_ref_on_large_ast = ast_size >= 100 ? stale_ref : 0;
+            const std::uint64_t stale_ref_on_large_ast = ast_size >= kHundred ? stale_ref : 0;
             const std::uint64_t total = wrap_events + dirty_calls + dirty_nodes + max_depth +
                                         stale_ref + invalidations + sv_nodes +
                                         compact_trigger_count;
             std::int64_t recommendation = 0;
             if (wrap_events > 0 && stale_ref > invalidations)
                 recommendation = 3;
-            else if (ast_size >= 1000 && avg_dirty_walk_depth_on_sv > 32)
+            else if (ast_size >= kThousand && avg_dirty_walk_depth_on_sv > kBits32)
                 recommendation = 2;
             else if (sv_nodes > 0 || dirty_calls > 0 || compact_trigger_count > 0)
                 recommendation = 1;
@@ -2984,7 +2941,7 @@ void register_query_sv_node_stats(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(compact_trigger_count))},
                 {"stale-ref-on-large-ast",
                  make_int(static_cast<std::int64_t>(stale_ref_on_large_ast))},
-                {"stable-ref-sv-scale-schema", make_int(581)},
+                {"stable-ref-sv-scale-schema", make_int(kLiteralTIA)},
                 {"sv-node-count", make_int(static_cast<std::int64_t>(sv_nodes))},
                 {"stable-ref-sv-scale-total", make_int(static_cast<std::int64_t>(total))},
                 {"stable-ref-sv-scale-recommendation", make_int(recommendation)},
@@ -3010,12 +2967,11 @@ void register_query_sv_node_stats(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(ws ? ws->restamp_slo_breach_total() : 0))},
                 {"restamp-slo-us-budget",
                  make_int(static_cast<std::int64_t>(ws ? ws->restamp_slo_us_budget() : 0))},
-                {"stable-ref-sv-scale-schema-2528", make_int(2528)},
+                {"stable-ref-sv-scale-schema-2528", make_int(kLiteralUIA)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_hardware_backend_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #580: Hardware backend emit maturity + commercial interop
     // observability (compatibility pass rate, PPA refresh, incremental
@@ -3047,10 +3003,10 @@ void register_query_hardware_backend_stats(PrimRegistrar add, Evaluator& ev) {
                 m ? m->ppa_savings_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t parse_denom = parse_ok + parse_fail + 1;
             const std::int64_t emit_compatibility_pass_rate =
-                static_cast<std::int64_t>((parse_ok * 100) / parse_denom);
+                static_cast<std::int64_t>((parse_ok * kHundred) / parse_denom);
             const std::uint64_t incremental_denom = reemits + diff_emits + 1;
             const std::int64_t incremental_emit_win =
-                static_cast<std::int64_t>((diff_emits * 100) / incremental_denom);
+                static_cast<std::int64_t>((diff_emits * kHundred) / incremental_denom);
             const std::uint64_t total = parse_ok + parse_fail + ppa_refresh + diff_emits +
                                         sim_success + hook_calls + ppa_savings;
             std::int64_t recommendation = 0;
@@ -3058,27 +3014,26 @@ void register_query_hardware_backend_stats(PrimRegistrar add, Evaluator& ev) {
                 recommendation = 3;
             else if (ppa_refresh > 0 && ppa_savings == 0)
                 recommendation = 2;
-            else if (emit_compatibility_pass_rate >= 90 || sim_success > 0)
+            else if (emit_compatibility_pass_rate >= kLiteralVIA || sim_success > 0)
                 recommendation = 1;
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"emit-compatibility-pass-rate", make_int(emit_compatibility_pass_rate)},
                 {"ppa-refresh-count", make_int(static_cast<std::int64_t>(ppa_refresh))},
                 {"incremental-emit-win", make_int(incremental_emit_win)},
                 {"simulator-parse-success", make_int(static_cast<std::int64_t>(sim_success))},
-                {"hardware-backend-schema", make_int(580)},
+                {"hardware-backend-schema", make_int(kLiteralWIA)},
                 {"hardware-backend-total", make_int(static_cast<std::int64_t>(total))},
                 {"hardware-backend-recommendation", make_int(recommendation)},
             };
             return build_hash(kv);
         });
-
     // Issue #698: Hardware backend commercial interop stats.
     ObservabilityPrims::register_stats_impl(
         "query:hardware-backend-commercial-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(17), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kSeventeen), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -3101,8 +3056,9 @@ void register_query_hardware_backend_stats(PrimRegistrar add, Evaluator& ev) {
             const std::uint64_t diff_emits =
                 m ? m->sv_diff_emits_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t convergence_pct =
-                (loop_success + parse_fail) > 0 ? (100 * loop_success / (loop_success + parse_fail))
-                                                : (loop_success > 0 ? 100 : 0);
+                (loop_success + parse_fail) > 0
+                    ? (kHundred * loop_success / (loop_success + parse_fail))
+                    : (loop_success > 0 ? kHundred : 0);
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"hook-calls", make_int(static_cast<std::int64_t>(hook_calls))},
                 {"commercial-reemits", make_int(static_cast<std::int64_t>(reemits))},
@@ -3117,7 +3073,6 @@ void register_query_hardware_backend_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #663: query:hardware-backend-sv-stats — Hardware backend
     // SV-specific observability primitive (P1 hardware_backend).
     //
@@ -3174,12 +3129,11 @@ void register_query_hardware_backend_stats(PrimRegistrar add, Evaluator& ev) {
                 {"ppa-reemits", make_int(ppa_reemits)},
                 {"verification-triggers", make_int(verification_triggers)},
                 {"backend-events-total", make_int(events_total)},
-                {"schema", make_int(663)},
+                {"schema", make_int(kLiteralXIA)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_sv_defuse_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #664: query:sv-defuse-stats — SV DefUse incremental
     // observability (P1 EDA-SV).
@@ -3225,11 +3179,10 @@ void register_query_sv_defuse_stats(PrimRegistrar add, Evaluator& ev) {
                 {"cross-refs", make_int(cross)},
                 {"incremental-updates", make_int(incr)},
                 {"defuse-events-total", make_int(events_total)},
-                {"schema", make_int(664)},
+                {"schema", make_int(kLiteralYIA)},
             };
             return build_hash(kv);
         });
-
     // Issue #665: query:sv-stability-stats — SV stability observability
     // (P1 EDA-SV scalability).
     //
@@ -3276,10 +3229,9 @@ void register_query_sv_defuse_stats(PrimRegistrar add, Evaluator& ev) {
             insert_kv("generation-wrap-sv", wrap);
             insert_kv("stable-ref-invalidation-sv", inval);
             insert_kv("stability-events-total", events_total);
-            insert_kv("schema", 665);
+            insert_kv("schema", kLiteralZIA);
             return insert_kv.finish();
         });
-
     // Issue #667: query:primitives-apply-stats — list/map/filter
     // apply hot-path observability (P1 stdlib-impl performance).
     //
@@ -3324,10 +3276,9 @@ void register_query_sv_defuse_stats(PrimRegistrar add, Evaluator& ev) {
             insert_kv("closure-calls", closure_calls);
             insert_kv("fastpath-wins", fastpath_wins);
             insert_kv("apply-events-total", events_total);
-            insert_kv("schema", 667);
+            insert_kv("schema", kLiteralAJA);
             return insert_kv.finish();
         });
-
     // Issue #706: Scheduler StealBudget adaptive bias + LLM tail stats.
     ObservabilityPrims::register_stats_impl(
         "query:scheduler-stealbudget-adaptive-stats", [&ev](const auto&) -> EvalValue {
@@ -3351,7 +3302,6 @@ void register_query_sv_defuse_stats(PrimRegistrar add, Evaluator& ev) {
             return build_hash(kv);
         });
 }
-
 void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #500: query:work-steal-stats — consolidated work-stealing +
     // MutationBoundary outermost-depth observability for Agent loops.
@@ -3359,8 +3309,8 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
         "query:work-steal-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(19), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kLiteralSR), kv);
             };
             const std::uint64_t steal_attempts = aura_work_steal_attempts_total();
             const std::uint64_t steal_successes = aura_work_steal_successes_total();
@@ -3396,7 +3346,6 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #652 / #707: Per-fiber MutationStack / YieldCheckpoint pool stats.
     // Fields: pool-hits, lazy-allocs, max-depth, churn-reductions,
     // size-mismatches-caught, growth-warnings, restamps, schema == 652.
@@ -3404,8 +3353,8 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
         "query:per-fiber-stack-pool-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(16), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kBits16), kv);
             };
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"pool-hits",
@@ -3424,11 +3373,10 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
                  make_int(static_cast<std::int64_t>(aura_per_fiber_stack_pool_restamps()))},
                 // Issue #4890: stacks held by fibers right now (gauge).
                 {"live-stacks", make_int(aura_per_fiber_stack_pool_live_stacks())},
-                {"schema", make_int(652)},
+                {"schema", make_int(kLiteralBJA)},
             };
             return build_hash(kv);
         });
-
     // Issue #708: AOT hot-reload refcount swap + region isolation stats.
     ObservabilityPrims::register_stats_impl(
         "query:aot-reload-stats", [&ev](const auto&) -> EvalValue {
@@ -3464,7 +3412,6 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #653 / #708: AOT checkpoint / bridge_epoch version drift stats.
     // Fields: checkpoint-version-drifts, bridge-epoch-mismatches,
     // deopt-on-steal, func-table-epoch-swaps, schema == 653.
@@ -3490,12 +3437,11 @@ void register_query_work_steal_stats(PrimRegistrar add, Evaluator& ev) {
                 {"bridge-epoch-mismatches", make_int(static_cast<std::int64_t>(bridge_mismatch))},
                 {"deopt-on-steal", make_int(static_cast<std::int64_t>(deopt))},
                 {"func-table-epoch-swaps", make_int(static_cast<std::int64_t>(swaps))},
-                {"schema", make_int(653)},
+                {"schema", make_int(kLiteralCJA)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #693: Hardware backend SV commercial closed-loop stats.
     ObservabilityPrims::register_stats_impl(
@@ -3526,7 +3472,6 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
             };
             return build_hash(kv);
         });
-
     // Issue #692: ADT exhaustiveness + pattern provenance typed-mutation stats.
     ObservabilityPrims::register_stats_impl(
         "query:adt-exhaustiveness-typed-mutate-stats", [&ev](const auto&) -> EvalValue {
@@ -3546,8 +3491,8 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
             const std::uint64_t complete =
                 m ? m->adt_pattern_provenance_complete_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t completeness_pct = pattern_refreshes > 0
-                                                       ? (100 * complete / pattern_refreshes)
-                                                       : (complete > 0 ? 100 : 0);
+                                                       ? (kHundred * complete / pattern_refreshes)
+                                                       : (complete > 0 ? kHundred : 0);
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"post-mutate-rechecks", make_int(static_cast<std::int64_t>(rechecks))},
                 {"non-exhaustive-caught", make_int(static_cast<std::int64_t>(non_exhaust))},
@@ -3557,7 +3502,6 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
             };
             return build_hash(kv);
         });
-
     // Issue #691: CoercionMap + NarrowingRecord provenance stats.
     ObservabilityPrims::register_stats_impl(
         "query:coercion-narrowing-stats", [&ev](const auto&) -> EvalValue {
@@ -3578,7 +3522,7 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
             const std::uint64_t narrow_hits =
                 m ? m->coercion_narrow_evidence_hits_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t completeness_pct =
-                opportunities > 0 ? (100 * blame / opportunities) : (blame > 0 ? 100 : 0);
+                opportunities > 0 ? (kHundred * blame / opportunities) : (blame > 0 ? kHundred : 0);
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"post-narrow-elim-opportunities",
                  make_int(static_cast<std::int64_t>(opportunities))},
@@ -3588,7 +3532,6 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
             };
             return build_hash(kv);
         });
-
     // Issue #690: constraint typed-mutation reverify + blame stats.
     ObservabilityPrims::register_stats_impl(
         "query:constraint-typed-mutate-stats", [&ev](const auto&) -> EvalValue {
@@ -3608,8 +3551,9 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
                 m ? m->reverify_truncated_total.load(std::memory_order_relaxed) : 0;
             const std::uint64_t detected =
                 m ? m->delta_conflict_detected_total.load(std::memory_order_relaxed) : 0;
-            const std::uint64_t completeness_pct =
-                detected > 0 ? (100 * blame_complete / detected) : (blame_complete > 0 ? 100 : 0);
+            const std::uint64_t completeness_pct = detected > 0
+                                                       ? (kHundred * blame_complete / detected)
+                                                       : (blame_complete > 0 ? kHundred : 0);
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"reverify-scans", make_int(static_cast<std::int64_t>(reverify_scans))},
                 {"cross-delta-conflicts-caught", make_int(static_cast<std::int64_t>(conflicts))},
@@ -3619,7 +3563,6 @@ void register_query_hardware_backend_sv_closedloop_stats(PrimRegistrar add, Eval
             return build_hash(kv);
         });
 }
-
 void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #688: linear OwnershipEnv post-mutate typed-mutation stats.
     ObservabilityPrims::register_stats_impl(
@@ -3627,8 +3570,8 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // Capacity 64: #688 base + #2357/#2460/#2514/#2545/#2563 keys.
-                return primitives_detail::stats_hash_from_pairs(ev, ev.string_heap_,
-                                                                query_hash_capacity_for(51), kv);
+                return primitives_detail::stats_hash_from_pairs(
+                    ev, ev.string_heap_, query_hash_capacity_for(kLiteralFL), kv);
             };
             const auto* m =
                 static_cast<const aura::compiler::CompilerMetrics*>(ev.compiler_metrics());
@@ -3666,10 +3609,10 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                 {"linear-synth-violation-total", make_int(static_cast<std::int64_t>(synth_viol))},
                 {"linear-synth-hard-fail-total", make_int(static_cast<std::int64_t>(synth_hard))},
                 {"linear-synth-wired", make_int(1)},
-                {"schema-2357", make_int(2357)},
-                {"schema-linear-synth-wired-compat", make_int(2357)},
-                {"issue-2357", make_int(2357)},
-                {"signature-linear-synth-wired-compat", make_int(2357)},
+                {"schema-2357", make_int(kLiteralDJA)},
+                {"schema-linear-synth-wired-compat", make_int(kLiteralDJA)},
+                {"issue-2357", make_int(kLiteralDJA)},
+                {"signature-linear-synth-wired-compat", make_int(kLiteralDJA)},
                 {"linear-partial-revalidate-total",
                  make_int(static_cast<std::int64_t>(partial_reval))},
                 {"linear-partial-revalidate-fail-total",
@@ -3677,10 +3620,10 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                 {"linear-partial-revalidate-hard-fail-total",
                  make_int(static_cast<std::int64_t>(partial_hard))},
                 {"linear-partial-revalidate-wired", make_int(1)},
-                {"schema-2460", make_int(2460)},
-                {"schema-linear-partial-revalidate-wired-compat", make_int(2460)},
-                {"issue-2460", make_int(2460)},
-                {"signature-linear-partial-revalidate-wired-compat", make_int(2460)},
+                {"schema-2460", make_int(kLiteralEJA)},
+                {"schema-linear-partial-revalidate-wired-compat", make_int(kLiteralEJA)},
+                {"issue-2460", make_int(kLiteralEJA)},
+                {"signature-linear-partial-revalidate-wired-compat", make_int(kLiteralEJA)},
                 // Issue #2514: synth hard-fail ↔ boundary single rollback authority.
                 // Counter ownership: linear_synth_* = synthesize; linear_invariant_fail
                 // = post-mutate audit only; boundary-force-rollback = #2514 early exit.
@@ -3698,20 +3641,20 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_synth_authority_unified.load(std::memory_order_relaxed)))},
-                {"schema-2514", make_int(2514)},
-                {"schema-linear-synth-authority-unified-compat", make_int(2514)},
-                {"issue-2514", make_int(2514)},
-                {"signature-linear-synth-authority-unified-compat", make_int(2514)},
+                {"schema-2514", make_int(kLiteralWD)},
+                {"schema-linear-synth-authority-unified-compat", make_int(kLiteralWD)},
+                {"issue-2514", make_int(kLiteralWD)},
+                {"signature-linear-synth-authority-unified-compat", make_int(kLiteralWD)},
                 // Issue #2545: unified force_linear_rollback (synth+post-mutate+escape).
                 {"linear-force-unified",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_force_unified_a.load(std::memory_order_relaxed)))},
                 {"linear-force-rollback-wired", make_int(1)},
-                {"schema-2545", make_int(2545)},
-                {"schema-linear-force-rollback-wired-compat", make_int(2545)},
-                {"issue-2545", make_int(2545)},
-                {"signature-linear-force-rollback-wired-compat", make_int(2545)},
+                {"schema-2545", make_int(kLiteralXD)},
+                {"schema-linear-force-rollback-wired-compat", make_int(kLiteralXD)},
+                {"issue-2545", make_int(kLiteralXD)},
+                {"signature-linear-force-rollback-wired-compat", make_int(kLiteralXD)},
                 // Issue #2563: cross-closure free-capture discovery + force authority.
                 {"linear-cross-closure-escape-total",
                  make_int(static_cast<std::int64_t>(
@@ -3736,10 +3679,10 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_cross_closure_wired.load(std::memory_order_relaxed)))},
-                {"schema-2563", make_int(2563)},
-                {"schema-linear-cross-closure-wired-compat", make_int(2563)},
-                {"issue-2563", make_int(2563)},
-                {"signature-linear-cross-closure-wired-compat", make_int(2563)},
+                {"schema-2563", make_int(kLiteralCBA)},
+                {"schema-linear-cross-closure-wired-compat", make_int(kLiteralCBA)},
+                {"issue-2563", make_int(kLiteralCBA)},
+                {"signature-linear-cross-closure-wired-compat", make_int(kLiteralCBA)},
                 // Issue #2612: optional depth-2 nested free-capture (still cone-capped).
                 {"linear-cross-closure-depth-cap",
                  make_int(static_cast<std::int64_t>(
@@ -3758,10 +3701,10 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_cross_closure_depth_wired.load(std::memory_order_relaxed)))},
-                {"schema-2612", make_int(2612)},
-                {"schema-linear-cross-closure-depth-wired-compat", make_int(2612)},
-                {"issue-2612", make_int(2612)},
-                {"signature-linear-cross-closure-depth-wired-compat", make_int(2612)},
+                {"schema-2612", make_int(kLiteralFJA)},
+                {"schema-linear-cross-closure-depth-wired-compat", make_int(kLiteralFJA)},
+                {"issue-2612", make_int(kLiteralFJA)},
+                {"signature-linear-cross-closure-depth-wired-compat", make_int(kLiteralFJA)},
                 // Issue #2623: production depth default + trunc fail-closed + depth 0 disable.
                 {"linear-cross-closure-trunc-force-total",
                  make_int(static_cast<std::int64_t>(
@@ -3776,15 +3719,14 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
                          .linear_cross_closure_prod_depth_default.load(
                              std::memory_order_relaxed)))},
-                {"schema-2623", make_int(2623)},
-                {"schema-linear-cross-closure-prod-depth-default-compat", make_int(2623)},
-                {"issue-2623", make_int(2623)},
-                {"signature-linear-cross-closure-prod-depth-default-compat", make_int(2623)},
+                {"schema-2623", make_int(kLiteralGJA)},
+                {"schema-linear-cross-closure-prod-depth-default-compat", make_int(kLiteralGJA)},
+                {"issue-2623", make_int(kLiteralGJA)},
+                {"signature-linear-cross-closure-prod-depth-default-compat", make_int(kLiteralGJA)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #672: query:linear-ownership-enforcement-stats
     // — P0 runtime invariant enforcement observability for
@@ -3839,8 +3781,8 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
         "query:linear-ownership-enforcement-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
-                auto* ht =
-                    FlatHashTable::create(query_hash_capacity_for(43)); // #2129 + #2182 mode keys
+                auto* ht = FlatHashTable::create(
+                    query_hash_capacity_for(kLiteralHJA)); // #2129 + #2182 mode keys
                 if (!ht)
                     return make_void();
                 bool overflowed = false;
@@ -3907,7 +3849,7 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                 {"check-passes", make_int(static_cast<std::int64_t>(passes))},
                 {"leak-prevented", make_int(static_cast<std::int64_t>(leaks))},
                 {"recommended-action", make_int(recommended_action)},
-                {"schema", make_int(672)},
+                {"schema", make_int(kLiteralIJA)},
                 // Issue #2129: Closure/JIT linear_state stamp + apply dual-check
                 {"linear-runtime-violation-total", make_int(static_cast<std::int64_t>(lin_viol))},
                 {"linear_runtime_violation_total", make_int(static_cast<std::int64_t>(lin_viol))},
@@ -3916,10 +3858,10 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                 {"linear-apply-dual-check-reject-total",
                  make_int(static_cast<std::int64_t>(dual_rej))},
                 {"linear-state-stamp-wired", make_int(1)},
-                {"schema-2129", make_int(2129)},
-                {"schema-linear-state-stamp-wired-compat", make_int(2129)},
-                {"issue-2129", make_int(2129)},
-                {"signature-linear-state-stamp-wired-compat", make_int(2129)},
+                {"schema-2129", make_int(kLiteralJJA)},
+                {"schema-linear-state-stamp-wired-compat", make_int(kLiteralJJA)},
+                {"issue-2129", make_int(kLiteralJJA)},
+                {"signature-linear-state-stamp-wired-compat", make_int(kLiteralJJA)},
                 // Issue #2182 / #2207: Soft/Strict mode + hard-fail totals on
                 // the linear-ownership enforcement dashboard (process default
                 // Strict; see query:post-steal-closed-loop-stats too).
@@ -3952,14 +3894,14 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                          std::memory_order_relaxed)))},
                 {"linear-enforce-mode-wired", make_int(1)},
                 {"linear-enforce-strict-default", make_int(1)},
-                {"schema-2182", make_int(2182)},
-                {"schema-linear-enforce-strict-default-compat", make_int(2182)},
-                {"issue-2182", make_int(2182)},
-                {"signature-linear-enforce-strict-default-compat", make_int(2182)},
-                {"schema-2207", make_int(2207)},
-                {"schema-linear-enforce-strict-default-compat-a", make_int(2207)},
-                {"issue-2207", make_int(2207)},
-                {"signature-linear-enforce-strict-default-compat-a", make_int(2207)},
+                {"schema-2182", make_int(kLiteralDN)},
+                {"schema-linear-enforce-strict-default-compat", make_int(kLiteralDN)},
+                {"issue-2182", make_int(kLiteralDN)},
+                {"signature-linear-enforce-strict-default-compat", make_int(kLiteralDN)},
+                {"schema-2207", make_int(kLiteralEN)},
+                {"schema-linear-enforce-strict-default-compat-a", make_int(kLiteralEN)},
+                {"issue-2207", make_int(kLiteralEN)},
+                {"signature-linear-enforce-strict-default-compat-a", make_int(kLiteralEN)},
                 // Issue #2222: boundary Strict hold alignment
                 {"linear-enforce-effective-mode",
                  make_int(static_cast<std::int64_t>(static_cast<std::uint8_t>(
@@ -3973,14 +3915,13 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                      aura::core::provenance::g_linear_enforce_mode_forced_boundary_total.load(
                          std::memory_order_relaxed)))},
                 {"linear-enforce-boundary-align-wired", make_int(1)},
-                {"schema-2222", make_int(2222)},
-                {"schema-linear-enforce-boundary-align-wired-compat", make_int(2222)},
-                {"issue-2222", make_int(2222)},
-                {"signature-linear-enforce-boundary-align-wired-compat", make_int(2222)},
+                {"schema-2222", make_int(kLiteralFN)},
+                {"schema-linear-enforce-boundary-align-wired-compat", make_int(kLiteralFN)},
+                {"issue-2222", make_int(kLiteralFN)},
+                {"signature-linear-enforce-boundary-align-wired-compat", make_int(kLiteralFN)},
             };
             return build_hash(kv);
         });
-
     // Issue #740: query:linear-jit-safety-stats — JIT L2 linear
     // ownership + Arena/DropOp/GC root re-sync after invalidate.
     // Fields (3 + sentinel):
@@ -4008,12 +3949,11 @@ void register_query_linear_ownership_enforcement_stats(PrimRegistrar add, Evalua
                 {"arena-forced-post-mutate", make_int(static_cast<std::int64_t>(arena_forced))},
                 {"drop-op-emitted", make_int(static_cast<std::int64_t>(drop_emitted))},
                 {"gc-root-resync", make_int(static_cast<std::int64_t>(gc_resync))},
-                {"schema", make_int(740)},
+                {"schema", make_int(kLiteralKJA)},
             };
             return build_hash(kv);
         });
 }
-
 void register_query_shape_value_pass_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #686: ShapeProfiler ring history + Value v2 dispatch +
     // DirtyAware pass short-circuit synergy stats.
@@ -4048,7 +3988,6 @@ void register_query_shape_value_pass_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #680: Define mutate IR/JIT/bridge invalidation observability.
     ObservabilityPrims::register_stats_impl(
         "query:define-mutate-ir-invalidation-stats", [&ev](const auto&) -> EvalValue {
@@ -4071,7 +4010,6 @@ void register_query_shape_value_pass_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     ObservabilityPrims::register_stats_impl(
         "query:span-lifetime-stats", [&ev](const auto&) -> EvalValue {
             auto build_hash =
@@ -4094,7 +4032,6 @@ void register_query_shape_value_pass_stats(PrimRegistrar add, Evaluator& ev) {
             };
             return build_hash(kv);
         });
-
     // Issue #1567: (security:set-audit-persist-dir! path-or-empty)
     // Empty string disables WAL. Non-empty enables + replays.
     //
@@ -4208,7 +4145,6 @@ void register_query_shape_value_pass_stats(PrimRegistrar add, Evaluator& ev) {
         return make_bool(ev.enable_mutation_audit_wal(path));
     });
 }
-
 void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #1567 / #2150: query:audit-wal-stats
     ObservabilityPrims::register_stats_impl(
@@ -4226,10 +4162,10 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
             // Issue #3338: +6 mid-lookup / retention keys → planned 48.
             // Issue #4005: +4 enable-fail keys → planned 64 (live + 8).
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(64)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kBits64)));
             if (!insert_kv.ok())
                 return make_void();
-            insert_kv("schema", 1567);
+            insert_kv("schema", kLiteralLJA);
             insert_kv("active", 1);
             insert_kv("phase", snap.phase);
             insert_kv("persisted", static_cast<std::int64_t>(snap.persisted));
@@ -4284,10 +4220,10 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                 // existing key renamed. Soft / WAL-off reads 0.
                 insert_kv("se-replay-window-truncated",
                           static_cast<std::int64_t>(se.replay_truncated));
-                (insert_kv("schema-4660", 4660),
-                 insert_kv("schema-se-replay-window-truncated-compat", 4660));
-                (insert_kv("issue-4660", 4660),
-                 insert_kv("signature-se-replay-window-truncated-compat", 4660));
+                (insert_kv("schema-4660", kLiteralMJA),
+                 insert_kv("schema-se-replay-window-truncated-compat", kLiteralMJA));
+                (insert_kv("issue-4660", kLiteralMJA),
+                 insert_kv("signature-se-replay-window-truncated-compat", kLiteralMJA));
                 // Issue #3109: production WAL append fail-closed option. Additive
                 // query keys (don't change existing key semantics). Soft/Off /
                 // no-env: wal-fail-closed-active=0, wal-overflow-ring-depth=0.
@@ -4328,9 +4264,10 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
                            ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
                  insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
                            ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
-                (insert_kv("schema-3109", 3109),
-                 insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat", 3109));
-                (insert_kv("issue-3109", 3109), insert_kv("signature-marker-compat-r", 3109));
+                (insert_kv("schema-3109", kLiteralNJA),
+                 insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat", kLiteralNJA));
+                (insert_kv("issue-3109", kLiteralNJA),
+                 insert_kv("signature-marker-compat-r", kLiteralNJA));
                 // Issue #3302: force_wal default-arms fail-closed. Additive.
                 insert_kv("wal-fail-closed-defaulted-by-force-wal",
                           static_cast<std::int64_t>(
@@ -4384,7 +4321,6 @@ void register_query_audit_wal_stats(PrimRegistrar add, Evaluator& ev) {
             return insert_kv.finish();
         });
 }
-
 void register_query_mutation_audit_log(PrimRegistrar add, Evaluator& ev) {
     // Issue #676/#1567: (query:mutation-audit-log [limit] [tenant] [effect] [mutation-id])
     // Filters: tenant>=0, effect!=0, mutation-id!=0 match when provided.
@@ -4400,11 +4336,9 @@ void register_query_mutation_audit_log(PrimRegistrar add, Evaluator& ev) {
             const auto want_effect = filt_effect ? static_cast<std::uint16_t>(as_int(a[2])) : 0;
             const bool filt_prov = a.size() >= 4 && is_int(a[3]) && as_int(a[3]) != 0;
             const auto want_prov = filt_prov ? static_cast<std::uint64_t>(as_int(a[3])) : 0;
-
             // Issue #4018: tenant auth before ring scan.
             if (!audit_query_authorize_tenant(ev, filt_tenant, want_tenant))
                 return make_void();
-
             const auto seq = ev.mutation_audit_seq();
             EvalValue result = make_void();
             std::size_t emitted = 0;
@@ -4495,7 +4429,6 @@ void register_query_mutation_audit_log(PrimRegistrar add, Evaluator& ev) {
             }
             return result;
         });
-
     // Issue #2075 / #2054: (query:security-audit-trail [limit])
     // Unified surface over g_security_event_ring() — covers EffectAllow
     // + EffectDeny + IsolationDeny + InvariantFail + MacroHygiene.
@@ -4563,7 +4496,6 @@ void register_query_mutation_audit_log(PrimRegistrar add, Evaluator& ev) {
             return result;
         });
 }
-
 static const char* security_audit_kind_name(SecurityEventKind k) {
     switch (k) {
         case SecurityEventKind::EffectDeny:
@@ -4583,7 +4515,6 @@ static const char* security_audit_kind_name(SecurityEventKind k) {
     }
     return "Unknown";
 }
-
 static const char* security_audit_typed_kind_name(MutationKind k) {
     switch (k) {
         case MutationKind::Unknown:
@@ -4607,7 +4538,6 @@ static const char* security_audit_typed_kind_name(MutationKind k) {
     }
     return "Unknown";
 }
-
 static const char* security_audit_typed_outcome_name(AuditOutcome o) {
     switch (o) {
         case AuditOutcome::Success:
@@ -4619,7 +4549,6 @@ static const char* security_audit_typed_outcome_name(AuditOutcome o) {
     }
     return "Unknown";
 }
-
 template <class Heap, class Pairs>
 static void security_audit_append_durable_miss(Evaluator& ev, Heap& heap, Pairs& pairs,
                                                EvalValue& result, std::size_t& emitted,
@@ -4796,13 +4725,11 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
             using aura::core::security_event::SecurityEventKind;
             using aura::core::security_event_wal::g_security_event_wal;
             auto& ring = g_security_event_ring();
-
             std::size_t limit = 10;
             if (!a.empty() && is_int(a[0]) && as_int(a[0]) > 0)
                 limit = static_cast<std::size_t>(as_int(a[0]));
             if (limit > kSecurityEventRingSize)
                 limit = kSecurityEventRingSize;
-
             bool filt_tenant = a.size() >= 2 && is_int(a[1]);
             auto want_tenant = filt_tenant ? static_cast<std::uint64_t>(as_int(a[1])) : 0;
             const bool filt_fiber = a.size() >= 3 && is_int(a[2]);
@@ -4826,8 +4753,6 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
             // Issue #4018: tenant auth before ring / WAL scan.
             if (!audit_query_authorize_tenant(ev, filt_tenant, want_tenant))
                 return make_void();
-
-
             const auto head = ring.seq.load(std::memory_order_relaxed);
             EvalValue result = make_void();
             std::size_t emitted = 0;
@@ -4850,7 +4775,6 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
                 if (filt_reason &&
                     std::string_view(e.reason).find(want_reason) == std::string_view::npos)
                     continue;
-
                 const char* typed_kind = "-";
                 const char* typed_outcome = "-";
                 std::uint64_t typed_seq = 0;
@@ -4909,7 +4833,6 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
                         }
                     }
                 }
-
                 auto line = std::format(
                     "seq={} kind={} tenant={} fiber={} mutation_id={} epoch={} effect={} "
                     "op=\"{}\" reason=\"{}\" denied={} typed_seq={} typed_kind={} "
@@ -4937,7 +4860,6 @@ void register_query_security_audit(PrimRegistrar add, Evaluator& ev) {
             return result;
         });
 }
-
 void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
     // Issue #2054: query:security-audit-stats — SlimSurface counters for
     // the unified trail (schema-2054 + ring head/total + typed trail size).
@@ -4959,7 +4881,7 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             // Capacity 32: schema-2054 + schema-2156 + schema-3113 wrap keys
             // + #3806 overflow wrap/depth/full + #3838 refuse (27 live; planned 32).
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(32)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kBits32)));
             if (!insert_kv.ok())
                 return make_void();
             using aura::core::security_event::kIsolationAuditMidIssue;
@@ -4976,9 +4898,10 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             insert_kv("isolation-audit-mid-wired", 1);
             // Issue #3011: IsolationDeny fiber stamp; filter via
             // query:security-audit [limit] [tenant] [fiber].
-            (insert_kv("schema-3011", 3011), insert_kv("schema-effect-sandbox-mode-compat", 3011));
-            (insert_kv("issue-3011", 3011),
-             insert_kv("signature-effect-sandbox-mode-compat", 3011));
+            (insert_kv("schema-3011", kLiteralGHA),
+             insert_kv("schema-effect-sandbox-mode-compat", kLiteralGHA));
+            (insert_kv("issue-3011", kLiteralGHA),
+             insert_kv("signature-effect-sandbox-mode-compat", kLiteralGHA));
             insert_kv("isolation-deny-fiber-wired", 1);
             insert_kv("ring-size", static_cast<std::int64_t>(kSecurityEventRingSize));
             insert_kv("seq", static_cast<std::int64_t>(ring.seq.load(std::memory_order_relaxed)));
@@ -5038,7 +4961,6 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             insert_kv("unified", 1);
             return insert_kv.finish();
         });
-
     // Issue #2389: query:security-health — single Agent score (basis points)
     // aggregating effect deny rate, isolation deny rate, epoch-fence health,
     // WAL posture under Restricted/Strict/multi-tenant, and ring wrap
@@ -5056,11 +4978,9 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             using ::aura::core::security_event::g_security_event_ring;
             using ::aura::core::security_event_wal::g_security_event_wal;
             using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
-
             const auto cap = snapshot_capability_effect_stats();
             const auto iso = snapshot_tenant_isolation_stats();
             const auto& ring = g_security_event_ring();
-
             SecurityHealthSnapshot snap;
             snap.effect_checks = cap.checks;
             snap.effect_denied = cap.denied;
@@ -5075,11 +4995,9 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             snap.ring_wrap_total = ring.ring_wrap_total.load(std::memory_order_relaxed);
             snap.security_event_wal_enabled = g_security_event_wal().is_enabled() ? 1 : 0;
             snap.mutation_wal_enabled = g_mutation_audit_wal().is_enabled() ? 1 : 0;
-
             const auto scored = compute_security_health(snap);
-
             // Capacity 64: health keys + component mirrors + schema sentinels.
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(22));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(kTwentyTwo));
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -5103,7 +5021,6 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
                         return;
                     }
                 }
-
                 overflowed = true;
             };
             auto insert_kv_str = [&](const char* k_str, std::string_view v_str) {
@@ -5124,7 +5041,6 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
                     }
                 }
             };
-
             insert_kv("health-bp", static_cast<std::int64_t>(scored.health_bp));
             insert_kv("health-budget-bp", static_cast<std::int64_t>(scored.health_budget_bp));
             insert_kv_str("force-reason", scored.force_reason);
@@ -5145,15 +5061,15 @@ void register_query_security_audit_stats(PrimRegistrar add, Evaluator& ev) {
             (insert_kv("issue-2389", kSecurityHealthIssue),
              insert_kv("signature-security-health", kSecurityHealthIssue));
             // Lineage: related security surfaces remain independently queryable.
-            (insert_kv("schema-2054", 2054), insert_kv("schema-security-audit-unify", 2054));
-            (insert_kv("schema-2225", 2225),
-             insert_kv("schema-security-health-wired-compat-a", 2225));
-            (insert_kv("schema-2075", 2075),
-             insert_kv("schema-security-health-wired-compat", 2075));
+            (insert_kv("schema-2054", kLiteralOJA),
+             insert_kv("schema-security-audit-unify", kLiteralOJA));
+            (insert_kv("schema-2225", kLiteralPJA),
+             insert_kv("schema-security-health-wired-compat-a", kLiteralPJA));
+            (insert_kv("schema-2075", kLiteralQJA),
+             insert_kv("schema-security-health-wired-compat", kLiteralQJA));
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 void register_query_security_posture(PrimRegistrar add, Evaluator& ev) {
     // Issue #2534 / Issue #3881: query:security-posture — single Agent posture
     // snapshot (mode / wal / ring fill / retain window / hard fiber /
@@ -5164,7 +5080,6 @@ void register_query_security_posture(PrimRegistrar add, Evaluator& ev) {
         "query:security-posture",
         [&ev](const auto&) -> EvalValue { return build_security_posture(ev); });
 }
-
 // Posture mode, ring fill, and fiber-principal face.
 template <class Cap, class Iso, class Reg, class Ring, class Insert>
 static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, const Iso& iso,
@@ -5175,8 +5090,9 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
     insert_kv("mutation-wal-on", g_mutation_audit_wal().is_enabled() ? 1 : 0);
     // Ring fill %: min(100, total % capacity * 100 / capacity) approx.
     se_total = se_ring.total.load(std::memory_order_relaxed);
-    const auto se_cap = static_cast<std::uint64_t>(1024);
-    const auto se_fill = se_cap == 0 ? 0 : (se_total >= se_cap ? 100 : (se_total * 100) / se_cap);
+    const auto se_cap = static_cast<std::uint64_t>(kOneK);
+    const auto se_fill =
+        se_cap == 0 ? 0 : (se_total >= se_cap ? kHundred : (se_total * kHundred) / se_cap);
     insert_kv("se-ring-fill-pct", static_cast<std::int64_t>(se_fill));
     insert_kv("cap-audit-ring-size", static_cast<std::int64_t>(CapabilityRegistry::kAuditRing));
     insert_kv("iso-audit-ring-size",
@@ -5196,22 +5112,24 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
     insert_kv("fiber-hard-deny-total", static_cast<std::int64_t>(cap.fiber_hard_deny));
     const auto fiber_grant_denom = (cap.checks == 0 ? 1 : cap.checks);
     insert_kv("fiber-mismatch-rate-bp",
-              static_cast<std::int64_t>((cap.fiber_mismatch * 10000) / fiber_grant_denom));
-    (insert_kv("schema-2536", 2536), insert_kv("schema-fiber-mismatch-rate-bp-compat", 2536));
-    (insert_kv("issue-2536", 2536), insert_kv("signature-fiber-mismatch-rate-bp-compat", 2536));
+              static_cast<std::int64_t>((cap.fiber_mismatch * kTenThousand) / fiber_grant_denom));
+    (insert_kv("schema-2536", kLiteralRJA),
+     insert_kv("schema-fiber-mismatch-rate-bp-compat", kLiteralRJA));
+    (insert_kv("issue-2536", kLiteralRJA),
+     insert_kv("signature-fiber-mismatch-rate-bp-compat", kLiteralRJA));
     insert_kv("hard-fiber-restricted-policy-wired", 1);
     // Issue #2835: Restricted multi-tenant hard-fiber escalate.
-    (insert_kv("schema-2835", 2835),
-     insert_kv("schema-capability-production-default-armed-compat", 2835));
-    (insert_kv("issue-2835", 2835),
-     insert_kv("signature-capability-production-default-armed-compat", 2835));
+    (insert_kv("schema-2835", kLiteralPT),
+     insert_kv("schema-capability-production-default-armed-compat", kLiteralPT));
+    (insert_kv("issue-2835", kLiteralPT),
+     insert_kv("signature-capability-production-default-armed-compat", kLiteralPT));
     insert_kv("restricted-multi-tenant-hard-fiber-wired", 1);
     // Issue #2943: multi-tenant OR Strict → hard_fiber_isolation
     // production default (closes pure-Strict residual soft share).
-    (insert_kv("schema-2943", 2943),
-     insert_kv("schema-capability-production-default-armed-compat-a", 2943));
-    (insert_kv("issue-2943", 2943),
-     insert_kv("signature-capability-production-default-armed-compat-a", 2943));
+    (insert_kv("schema-2943", kLiteralQT),
+     insert_kv("schema-capability-production-default-armed-compat-a", kLiteralQT));
+    (insert_kv("issue-2943", kLiteralQT),
+     insert_kv("signature-capability-production-default-armed-compat-a", kLiteralQT));
     insert_kv("production-hard-fiber-default-wired", 1);
     // Issue #2839: residual fiber-principal mismatch hard face +
     // NodeId-stamped require_effect_for_node_id surface.
@@ -5221,10 +5139,10 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
               static_cast<std::int64_t>(aura::serve::Fiber::tenant_scope_mismatch_hard_total()));
     insert_kv("fiber-principal-mismatch-hard-wired", 1);
     insert_kv("require-effect-for-node-id-wired", 1);
-    (insert_kv("schema-2839", 2839),
-     insert_kv("schema-require-effect-for-node-id-wired-compat", 2839));
-    (insert_kv("issue-2839", 2839),
-     insert_kv("signature-require-effect-for-node-id-wired-compat", 2839));
+    (insert_kv("schema-2839", kLiteralSJA),
+     insert_kv("schema-require-effect-for-node-id-wired-compat", kLiteralSJA));
+    (insert_kv("issue-2839", kLiteralSJA),
+     insert_kv("signature-require-effect-for-node-id-wired-compat", kLiteralSJA));
     // Issue #2881: force require_effect_for_node_id coverage on all
     // remaining NodeId-only workspace side-effect prims. Surface the
     // residual inventory count + exempt-ops count + scope-file count
@@ -5240,10 +5158,10 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
               static_cast<std::int64_t>(::aura::compiler::kResidualNodeIdScopeFilesCount));
     insert_kv("residual-node-id-inventory-count",
               static_cast<std::int64_t>(::aura::compiler::kResidualNodeIdInventoryCount));
-    (insert_kv("schema-2881", 2881),
-     insert_kv("schema-residual-node-id-inventory-count-compat", 2881));
-    (insert_kv("issue-2881", 2881),
-     insert_kv("signature-residual-node-id-inventory-count-compat", 2881));
+    (insert_kv("schema-2881", kLiteralTJA),
+     insert_kv("schema-residual-node-id-inventory-count-compat", kLiteralTJA));
+    (insert_kv("issue-2881", kLiteralTJA),
+     insert_kv("signature-residual-node-id-inventory-count-compat", kLiteralTJA));
     // Issue #2942: mandate require_effect_for_node_id / on_ref on all
     // workspace NodeId side-effect prims (closes residual late-
     // isolation window after #2881). Agent surface for dashboards.
@@ -5251,32 +5169,34 @@ static void publish_security_posture_mode_fiber(Evaluator& ev, const Cap& cap, c
               static_cast<std::int64_t>(::aura::compiler::kNodeIdMandateWired));
     insert_kv("node-id-mandate-exempt-ops-count",
               static_cast<std::int64_t>(::aura::compiler::kNodeIdMandateExemptOpsCount));
-    (insert_kv("schema-2942", 2942),
-     insert_kv("schema-node-id-mandate-exempt-ops-count-compat", 2942));
-    (insert_kv("issue-2942", 2942),
-     insert_kv("signature-node-id-mandate-exempt-ops-count-compat", 2942));
+    (insert_kv("schema-2942", kLiteralUJA),
+     insert_kv("schema-node-id-mandate-exempt-ops-count-compat", kLiteralUJA));
+    (insert_kv("issue-2942", kLiteralUJA),
+     insert_kv("signature-node-id-mandate-exempt-ops-count-compat", kLiteralUJA));
     // Issue #3040: residual compile NodeId-only entry gate.
     insert_kv("nodeid-only-entry-prevented-wired",
               static_cast<std::int64_t>(::aura::compiler::kNodeIdOnlyEntryPreventedWired));
     insert_kv("nodeid-only-entry-prevented-total",
               static_cast<std::int64_t>(iso.nodeid_only_entry_prevented));
-    (insert_kv("schema-3040", 3040),
-     insert_kv("schema-allow-cross-tenant-deny-total-compat", 3040));
-    (insert_kv("issue-3040", 3040),
-     insert_kv("signature-allow-cross-tenant-deny-total-compat", 3040));
+    (insert_kv("schema-3040", kLiteralHIA),
+     insert_kv("schema-allow-cross-tenant-deny-total-compat", kLiteralHIA));
+    (insert_kv("issue-3040", kLiteralHIA),
+     insert_kv("signature-allow-cross-tenant-deny-total-compat", kLiteralHIA));
 }
-
 // Posture WAL overflow, fail-closed, and hash-overflow face.
 template <class Cap, class Iso, class Reg, class Ring, class Insert>
 static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, const Iso& iso,
                                               const Reg& reg, const Ring& se_ring,
                                               std::uint64_t& se_total, Insert& insert_kv) {
     const auto checks = cap.checks == 0 ? 1 : cap.checks;
-    insert_kv("effect-deny-rate-bp", static_cast<std::int64_t>((cap.denied * 10000) / checks));
+    insert_kv("effect-deny-rate-bp",
+              static_cast<std::int64_t>((cap.denied * kTenThousand) / checks));
     insert_kv("provenance-mismatch-total", static_cast<std::int64_t>(cap.provenance_mismatch));
     insert_kv("epoch-fence-hits", static_cast<std::int64_t>(cap.epoch_fence_hits));
-    (insert_kv("schema-2534", 2534), insert_kv("schema-epoch-fence-hits-compat", 2534));
-    (insert_kv("issue-2534", 2534), insert_kv("signature-epoch-fence-hits-compat", 2534));
+    (insert_kv("schema-2534", kLiteralVJA),
+     insert_kv("schema-epoch-fence-hits-compat", kLiteralVJA));
+    (insert_kv("issue-2534", kLiteralVJA),
+     insert_kv("signature-epoch-fence-hits-compat", kLiteralVJA));
     insert_kv("security-posture-wired", 1);
     // Issue #3056: production WAL append_fail → posture degraded.
     // Additive. append-fail counters stay on audit-wal-stats /
@@ -5341,9 +5261,9 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
         (insert_kv("issue-3838", ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue),
          insert_kv("signature-aura-core-security-event-wal-k-wal-overflow-wrap-refuse",
                    ::aura::core::security_event_wal::kWalOverflowWrapRefuseIssue));
-        (insert_kv("schema-3109", 3109),
-         insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat", 3109));
-        (insert_kv("issue-3109", 3109), insert_kv("signature-marker-compat-r", 3109));
+        (insert_kv("schema-3109", kLiteralNJA),
+         insert_kv("schema-wal-overflow-ring-wrap-refuse-total-compat", kLiteralNJA));
+        (insert_kv("issue-3109", kLiteralNJA), insert_kv("signature-marker-compat-r", kLiteralNJA));
         // Issue #3302: force_wal default-arms fail-closed. Additive.
         insert_kv("wal-fail-closed-defaulted-by-force-wal",
                   static_cast<std::int64_t>(
@@ -5416,7 +5336,6 @@ static void publish_security_posture_wal_gate(Evaluator& ev, const Cap& cap, con
                    kSecurityScheduleMetricsHashOverflowIssue));
     }
 }
-
 // Posture WAL durability, production defaults, and soft grant.
 template <class Cap, class Iso, class Reg, class Ring, class Insert>
 static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, const Iso& iso,
@@ -5434,8 +5353,9 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
         using ::aura::core::security_event::kSecurityEventRingSize;
         using ::aura::core::security_event_wal::snapshot_security_event_wal_stats;
         const auto wal_snap = snapshot_security_event_wal_stats();
-        (insert_kv("schema-2225", 2225), insert_kv("schema-security-health-wired-compat-a", 2225));
-        (insert_kv("issue-2225", 2225), insert_kv("signature-marker-compat-g", 2225));
+        (insert_kv("schema-2225", kLiteralPJA),
+         insert_kv("schema-security-health-wired-compat-a", kLiteralPJA));
+        (insert_kv("issue-2225", kLiteralPJA), insert_kv("signature-marker-compat-g", kLiteralPJA));
         insert_kv("ring-size", static_cast<std::int64_t>(kSecurityEventRingSize));
         insert_kv("ring-seq",
                   static_cast<std::int64_t>(se_ring.seq.load(std::memory_order_relaxed)));
@@ -5458,10 +5378,10 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
         // existing key keep their meaning). 0/1; Soft / WAL-off 0.
         insert_kv("wal-replay-window-truncated",
                   static_cast<std::int64_t>(wal_snap.replay_truncated));
-        (insert_kv("schema-4660", 4660),
-         insert_kv("schema-se-replay-window-truncated-compat", 4660));
-        (insert_kv("issue-4660", 4660),
-         insert_kv("signature-se-replay-window-truncated-compat", 4660));
+        (insert_kv("schema-4660", kLiteralMJA),
+         insert_kv("schema-se-replay-window-truncated-compat", kLiteralMJA));
+        (insert_kv("issue-4660", kLiteralMJA),
+         insert_kv("signature-se-replay-window-truncated-compat", kLiteralMJA));
         const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
         const bool sandbox_off = sb && sb[0] && (sb[0] == 'o' || sb[0] == 'O') &&
                                  (sb[1] == 'f' || sb[1] == 'F' || sb[1] == '\0');
@@ -5472,10 +5392,14 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
                                              !g_mutation_audit_wal().is_enabled())
                                                 ? 1
                                                 : 0));
-        (insert_kv("schema-3375", 3375), insert_kv("schema-audit-durable-gap-compat", 3375));
-        (insert_kv("issue-3375", 3375), insert_kv("signature-audit-durable-gap-compat", 3375));
-        (insert_kv("schema-3499", 3499), insert_kv("schema-audit-durable-gap-compat-a", 3499));
-        (insert_kv("issue-3499", 3499), insert_kv("signature-audit-durable-gap-compat-a", 3499));
+        (insert_kv("schema-3375", kLiteralWJA),
+         insert_kv("schema-audit-durable-gap-compat", kLiteralWJA));
+        (insert_kv("issue-3375", kLiteralWJA),
+         insert_kv("signature-audit-durable-gap-compat", kLiteralWJA));
+        (insert_kv("schema-3499", kLiteralXJA),
+         insert_kv("schema-audit-durable-gap-compat-a", kLiteralXJA));
+        (insert_kv("issue-3499", kLiteralXJA),
+         insert_kv("signature-audit-durable-gap-compat-a", kLiteralXJA));
         // Issue #4005: force_wal pair enable-miss. Additive at hash
         // END. Distinct from wal-append-fail-breach / audit-durable-gap.
         insert_kv("wal-enable-failed",
@@ -5512,10 +5436,11 @@ static void publish_security_posture_durability(Evaluator& ev, const Cap& cap, c
         insert_kv("soft-auto-grant-workspace",
                   static_cast<std::int64_t>(reg.soft_session_workspace_));
     }
-    (insert_kv("schema-4575", 4575), insert_kv("schema-soft-auto-grant-workspace-compat", 4575));
-    (insert_kv("issue-4575", 4575), insert_kv("signature-soft-auto-grant-workspace-compat", 4575));
+    (insert_kv("schema-4575", kLiteralKIA),
+     insert_kv("schema-soft-auto-grant-workspace-compat", kLiteralKIA));
+    (insert_kv("issue-4575", kLiteralKIA),
+     insert_kv("signature-soft-auto-grant-workspace-compat", kLiteralKIA));
 }
-
 EvalValue build_security_posture(Evaluator& ev) {
     using ::aura::core::audit_wal::g_mutation_audit_wal;
     using ::aura::core::capability::CapabilityRegistry;
@@ -5525,12 +5450,10 @@ EvalValue build_security_posture(Evaluator& ev) {
     using ::aura::core::security_event_wal::g_security_event_wal;
     using ::aura::core::workspace_isolation::g_workspace_isolation;
     using ::aura::core::workspace_isolation::snapshot_tenant_isolation_stats;
-
     const auto cap = snapshot_capability_effect_stats();
     const auto iso = snapshot_tenant_isolation_stats();
     const auto reg = g_capability_registry().snapshot_registry_state();
     const auto& se_ring = g_security_event_ring();
-
     // Issue #3020: ~44 live keys; next_pow2(planned*2) ≥64.
     // Issue #3040: +4 keys (schema/issue/wired/total).
     // Issue #3056: +4 keys (breach/wired/schema/issue).
@@ -5562,7 +5485,6 @@ EvalValue build_security_posture(Evaluator& ev) {
     publish_security_posture_durability(ev, cap, iso, reg, se_ring, se_total, insert_kv);
     return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
 }
-
 void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) {
     // Issue #2534: query:security-correlated-trail — join SE + TypedMutation +
     // capability audit by mutation_id (isolation mid when present).
@@ -5574,21 +5496,17 @@ void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) 
             using ::aura::core::security_event::g_security_event_ring;
             using ::aura::core::workspace_isolation::IsolationAuditEntry;
             using ::aura::core::workspace_isolation::g_workspace_isolation;
-
             std::uint64_t mid = 0;
             if (!args.empty() && is_int(args[0]))
                 mid = static_cast<std::uint64_t>(as_int(args[0]));
-
             primitives_detail::StatsKvTable insert_kv(
-                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, ev.string_heap_, FlatHashTable::create(query_hash_capacity_for(kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
-
             std::int64_t se_hits = 0;
             std::int64_t typed_hits = 0;
             std::int64_t cap_hits = 0;
             std::int64_t iso_hits = 0;
-
             if (mid != 0) {
                 using ::aura::compiler::typed_audit::TypedMutationAuditEvent;
                 using ::aura::core::security_event::kSecurityEventRingSize;
@@ -5607,7 +5525,7 @@ void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) 
                     typed_hits = 1;
                 // Capability audit: scan recent window via try_load_audit_seq.
                 const auto cseq = g_capability_registry().load_audit_seq();
-                const auto cstart = cseq > 1024 ? cseq - 1024 : 0;
+                const auto cstart = cseq > kOneK ? cseq - kOneK : 0;
                 for (std::uint64_t s = cstart; s < cseq; ++s) {
                     EffectAuditEntry e{};
                     if (g_capability_registry().try_load_audit_seq(s, e) &&
@@ -5617,26 +5535,26 @@ void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) 
                 // Isolation audit (publish_seq path).
                 auto& iso = g_workspace_isolation();
                 const auto iseq = iso.load_audit_seq();
-                const auto istart = iseq > 1024 ? iseq - 1024 : 0;
+                const auto istart = iseq > kOneK ? iseq - kOneK : 0;
                 for (std::uint64_t s = istart; s < iseq; ++s) {
                     IsolationAuditEntry e{};
                     if (iso.try_load_audit_seq(s, e) && e.mutation_id == mid)
                         ++iso_hits;
                 }
             }
-
             insert_kv("mid", static_cast<std::int64_t>(mid));
             insert_kv("se-hits", se_hits);
             insert_kv("typed-hits", typed_hits);
             insert_kv("capability-hits", cap_hits);
             insert_kv("isolation-hits", iso_hits);
             insert_kv("match-count", se_hits + typed_hits + cap_hits + iso_hits);
-            (insert_kv("schema-2534", 2534), insert_kv("schema-epoch-fence-hits-compat", 2534));
-            (insert_kv("issue-2534", 2534), insert_kv("signature-epoch-fence-hits-compat", 2534));
+            (insert_kv("schema-2534", kLiteralVJA),
+             insert_kv("schema-epoch-fence-hits-compat", kLiteralVJA));
+            (insert_kv("issue-2534", kLiteralVJA),
+             insert_kv("signature-epoch-fence-hits-compat", kLiteralVJA));
             insert_kv("security-correlated-trail-wired", 1);
             return insert_kv.finish();
         });
-
     // Issue #668: query:primitives-regex-error-stats — math regex
     // primitive error observability (P1 stdlib-impl error
     // consistency).
@@ -5672,12 +5590,12 @@ void register_query_security_correlated_trail(PrimRegistrar add, Evaluator& ev) 
                 return make_void();
             insert_kv("regex-errors", regex_errors);
             insert_kv("regex-timeouts", regex_timeouts);
-            insert_kv("schema", 668);
-            (insert_kv("schema-2479", 2479), insert_kv("schema-schema-compat-v", 2479));
+            insert_kv("schema", kLiteralYJA);
+            (insert_kv("schema-2479", kLiteralZJA),
+             insert_kv("schema-schema-compat-v", kLiteralZJA));
             return insert_kv.finish();
         });
 }
-
 void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
     // Issue #3114: query:evolution-audit-decision — observe-only fold of
     // last mid + SE reason + typed outcome + commit readiness + playbook +
@@ -5708,7 +5626,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             using aura::compiler::typed_audit::TypedMutationAuditEvent;
             using aura::core::security_event::g_security_event_ring;
             using aura::core::security_event::kSecurityEventRingSize;
-
             // 26 live keys + 1 additive key (last-se-reason, #3149)
             // + 4 additive keys (forensic-source + 3 enum sentinels, #3152)
             // + 3 additive keys (durable-hit + schema-3205 + issue-3205)
@@ -5749,7 +5666,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
                 if (!insert_kv_checked_str(ht, ev.string_heap_, k_str, v_str))
                     overflowed = true;
             };
-
             auto face = load_evolution_audit_memory_face(ev, args);
             load_evolution_audit_durable_face(ev, args, face, ev.string_heap_);
             const auto proof_mid = face.proof_mid;
@@ -5776,8 +5692,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             const auto wal_segments_scanned = face.wal_segments_scanned;
             const auto typed_summary_from_wal = face.typed_summary_from_wal;
             const auto typed_kind = face.typed_kind;
-
-
             insert_kv("last-audit-mid", static_cast<std::int64_t>(join_mid));
             insert_kv("proof-audit-mid",
                       static_cast<std::int64_t>(filt_mid && proof_mid != join_mid ? 0 : proof_mid));
@@ -5870,20 +5784,25 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             // Issue #3149: additive schema/issue sentinels for the
             // residual key (last-se-reason). Existing schema-3113 /
             // issue-3113 preserved (typed-trail-miss lineage).
-            (insert_kv("schema-3149", 3149), insert_kv("schema-typed-outcome-error-compat", 3149));
-            (insert_kv("issue-3149", 3149),
-             insert_kv("signature-typed-outcome-error-compat", 3149));
+            (insert_kv("schema-3149", kLiteralAKA),
+             insert_kv("schema-typed-outcome-error-compat", kLiteralAKA));
+            (insert_kv("issue-3149", kLiteralAKA),
+             insert_kv("signature-typed-outcome-error-compat", kLiteralAKA));
             // Issue #3152: additive schema/issue sentinels for the
             // forensic-source enum + 3 enum sentinels (parallel
             // additive to #3149 last-se-reason — both inside the
             // same evolution-audit-decision handler, single PR).
-            (insert_kv("schema-3152", 3152), insert_kv("schema-marker-compat-r", 3152));
-            (insert_kv("issue-3152", 3152), insert_kv("signature-marker-compat-s", 3152));
+            (insert_kv("schema-3152", kLiteralBKA),
+             insert_kv("schema-marker-compat-r", kLiteralBKA));
+            (insert_kv("issue-3152", kLiteralBKA),
+             insert_kv("signature-marker-compat-s", kLiteralBKA));
             // Issue #3284: additive schema/issue sentinels for the
             // se-mid-miss discipline flag (typed Error with no same-mid
             // SE row → explicit miss, never cross-mid SE bleed).
-            (insert_kv("schema-3284", 3284), insert_kv("schema-marker-compat-u", 3284));
-            (insert_kv("issue-3284", 3284), insert_kv("signature-marker-compat-w", 3284));
+            (insert_kv("schema-3284", kLiteralCKA),
+             insert_kv("schema-marker-compat-u", kLiteralCKA));
+            (insert_kv("issue-3284", kLiteralCKA),
+             insert_kv("signature-marker-compat-w", kLiteralCKA));
             // Issue #3205: additive durable-hit + schema/issue sentinels.
             // Default path durable-hit=0 (no scan). overflow still 0.
             insert_kv("durable-hit", durable_hit);
@@ -5929,9 +5848,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
                     last_se_reason_str.find("mid-fallback-refused") != std::string::npos;
                 // Issue #4142: refuse + append-miss faces feed the fold.
                 // Production/Full only — the leading (A || B) && guard
-                // short-circuits so Soft / WAL-off never reaches the
-                // forensic join (zero-cost ring-only contract kept).
-                // Sources, in order: (a) the newest same-mid row is the
                 // #3838 compensating overflow-refuse PostureObserve
                 // (denied=false — the #4064 deny arm never sees it) or a
                 // #3879 mutation_wal_append_miss row reached through the
@@ -5939,10 +5855,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
                 // #4118/#3877 durable join helper; (c) post-wrap all-miss
                 // (typed + se + window) while #3838 refuse counters are
                 // live; (d) #4240 segment-prune-evicted all-miss —
-                // AURA_WAL_MAX_SEGMENTS retention unlinked the only
-                // durable segment holding the mid (or the exhaustive scan
-                // still missed), the same forensic-thinning shape. No new
-                // query key: suggested-next stays the single observable.
                 nin.wal_miss_refuse_evidence =
                     (production_defaults_active() || get_strategy() == AuditStrategy::Full) &&
                     (last_se_reason_str == "mutation_wal_append_miss" ||
@@ -5952,12 +5864,7 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
                       ::aura::core::security_event_wal::wal_overflow_ring_wrap_refuse_total().load(
                           std::memory_order_relaxed) > 0) ||
                      // Issue #4240: prune-evicted all-miss — segment
-                     // retention unlinked the only durable copy after both
-                     // rings wrapped, so every face misses with no refuse
-                     // row to speak for it. Production-only (Soft /
                      // WAL-off / retention=0 keep the #4142 fold
-                     // unchanged, zero-cost); observe-only InspectDeny —
-                     // never auto-recover.
                      (production_defaults_active() && join_mid != 0 && se_mid_miss != 0 &&
                       typed_miss != 0 && wal_lookup_window_miss != 0 &&
                       (::aura::core::audit_wal::g_audit_wal_metrics()
@@ -5978,8 +5885,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
                            kEvolutionAuditSuggestedNextIssue));
             }
             // Issue #3970: additive full-scan face (END only). Cheap-path
-            // hit / Soft / no durable scan stay 0. Do not rewrite
-            // typed_kind / typed_outcome.
             insert_kv("wal-full-scan-hit", wal_full_scan_hit);
             insert_kv("wal-segments-scanned", wal_segments_scanned);
             (insert_kv("schema-3970", ::aura::core::wal_slo::kWalFullScanMidIssue),
@@ -5991,7 +5896,6 @@ void register_query_evolution_audit_decision(PrimRegistrar add, Evaluator& ev) {
             return query_hash_finish(ht, ev.string_heap_, overflowed, ev);
         });
 }
-
 void register_security_primitives(PrimRegistrar add, Evaluator& ev) {
     register_security_set_sandbox_mode(add, ev);
     register_security_grant_capability(add, ev);
@@ -6019,5 +5923,4 @@ void register_security_primitives(PrimRegistrar add, Evaluator& ev) {
     register_query_security_correlated_trail(add, ev);
     register_query_evolution_audit_decision(add, ev);
 }
-
 } // namespace aura::compiler::primitives_detail

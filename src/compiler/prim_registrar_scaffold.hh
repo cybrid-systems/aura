@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // prim_registrar_scaffold.hh — Issue #2915: official PrimRegistrar + PrimMeta
 // scaffolding for human and AI-Agent primitive authors.
 //
@@ -77,7 +78,7 @@ inline std::atomic<std::uint64_t>& g_register_prim_scaffold_total() noexcept {
 // Lightweight PrimMeta authoring view. Converted to PrimMeta at register_prim.
 // Leave required_effects == 0 so #2152 auto-stamps from the primitive name.
 struct PrimSpec {
-    std::uint8_t arity = 255; // 255 = variadic
+    std::uint8_t arity = ::aura::scale::kMaskFF; // 255 = variadic
     bool pure = true;
     std::uint8_t safety_flags = 0;
     std::uint8_t perf_tier = kPrimPerfNormal;

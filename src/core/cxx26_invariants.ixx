@@ -30,6 +30,7 @@
 //     every time an invariant is added
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstddef>
 #include <cstdint>
@@ -54,12 +55,15 @@ constexpr std::size_t kExpectedTierCount = 3;
 constexpr std::array<std::size_t, 3> kExpectedTierSizes = {16, 32, 64};
 static_assert(kExpectedTierCount == 3, "Issue #431: SmallObjectPool tier count must be 3 "
                                        "(update kExpectedTierCount if a tier is added)");
-static_assert(kExpectedTierSizes[0] == 16, "Issue #431: SmallObjectPool tier 0 must be 16 bytes "
-                                           "(matches LiteralInt/Variable class size)");
-static_assert(kExpectedTierSizes[1] == 32, "Issue #431: SmallObjectPool tier 1 must be 32 bytes "
-                                           "(matches small Closure env size)");
-static_assert(kExpectedTierSizes[2] == 64, "Issue #431: SmallObjectPool tier 2 must be 64 bytes "
-                                           "(matches small BoxedCons cell)");
+static_assert(kExpectedTierSizes[0] == ::aura::scale::kBits16,
+              "Issue #431: SmallObjectPool tier 0 must be 16 bytes "
+              "(matches LiteralInt/Variable class size)");
+static_assert(kExpectedTierSizes[1] == ::aura::scale::kBits32,
+              "Issue #431: SmallObjectPool tier 1 must be 32 bytes "
+              "(matches small Closure env size)");
+static_assert(kExpectedTierSizes[2] == ::aura::scale::kBits64,
+              "Issue #431: SmallObjectPool tier 2 must be 64 bytes "
+              "(matches small BoxedCons cell)");
 static_assert(kExpectedTierSizes[0] < kExpectedTierSizes[1],
               "Issue #431: SmallObjectPool tier sizes must be ascending");
 static_assert(kExpectedTierSizes[1] < kExpectedTierSizes[2],
@@ -156,7 +160,7 @@ static_assert(kTagArityIndexPack == 0x103u,
 // EvalValue fixnum bias encoding: low 2 bits of fixnum tag class.
 static_assert(kFixnumTagLow2 == 0, "Issue #1321: fixnum low2 must remain 0 for hot as_int path");
 // Arena tier max is 64 — allocate pre(size <= kMax) relies on this.
-static_assert(kExpectedTierSizes[2] == 64,
+static_assert(kExpectedTierSizes[2] == ::aura::scale::kBits64,
               "Issue #1321: max SmallObjectPool tier must stay 64 for allocate contracts");
 
 // ── Issue #1466 Phase 1: hot-path consteval invariants ───────
@@ -240,8 +244,9 @@ static_assert(kFixnumTagLow2 != kRefTagLow2 && kFixnumTagLow2 != kStringV2TagLow
 // Cache line + SIMD alignment (hot SoA column packing).
 inline constexpr std::size_t kCacheLineBytes = 64;
 inline constexpr std::size_t kSimdAlignBytes = 16;
-static_assert(kCacheLineBytes == 64, "Issue #1519: cache line must stay 64B for SoA packing");
-static_assert(kSimdAlignBytes == 16, "Issue #1519: SIMD align must stay 16B");
+static_assert(kCacheLineBytes == ::aura::scale::kBits64,
+              "Issue #1519: cache line must stay 64B for SoA packing");
+static_assert(kSimdAlignBytes == ::aura::scale::kBits16, "Issue #1519: SIMD align must stay 16B");
 static_assert((kCacheLineBytes % kSimdAlignBytes) == 0,
               "Issue #1519: cache line must be a multiple of SIMD align");
 static_assert((kExpectedTierSizes[0] % kSimdAlignBytes) == 0,
@@ -253,7 +258,7 @@ static_assert((kExpectedTierSizes[2] % kSimdAlignBytes) == 0,
 inline constexpr std::size_t kFreelistNextPtrBytes = sizeof(void*);
 static_assert(kExpectedTierSizes[0] >= kFreelistNextPtrBytes,
               "Issue #1519: SmallObjectPool freelist needs tier0 >= sizeof(void*)");
-static_assert(kExpectedTierSizes[0] >= 16,
+static_assert(kExpectedTierSizes[0] >= ::aura::scale::kBits16,
               "Issue #1519: min tier must remain 16 for freelist + payload");
 
 // Dirty bitmask constants (structural low 8 + higher feature bits).
@@ -272,12 +277,13 @@ static_assert(kShapeInlineIntId < kShapeInlineMaxId,
               "Issue #1519: inline Int ShapeID must be below max table");
 static_assert(kShapeInlinePairId < kShapeInlineMaxId,
               "Issue #1519: inline Pair ShapeID must be below max table");
-static_assert(kShapeInlineMaxId <= 255, "Issue #1519: ShapeID table must fit in uint8 fast path");
+static_assert(kShapeInlineMaxId <= ::aura::scale::kMaskFF,
+              "Issue #1519: ShapeID table must fit in uint8 fast path");
 
 // Per-tier size total must equal SmallObjectPool layout (3MB / 3).
 inline constexpr std::size_t kSmallPoolTotalBytes = 3uz * 1024 * 1024;
 inline constexpr std::size_t kPerTierExpected = kSmallPoolTotalBytes / kExpectedTierCount;
-static_assert(kPerTierExpected == 1024uz * 1024,
+static_assert(kPerTierExpected == 1024uz * ::aura::scale::kOneK,
               "Issue #1519: per-tier region must stay 1MB (3MB pool / 3 tiers)");
 
 // ── Issue #1620: Arena / Value / Shape / FlatAST / SoAView deepen ──
@@ -290,15 +296,15 @@ static_assert(kPerTierExpected == 1024uz * 1024,
 inline constexpr std::size_t kArenaMaxSmallObjectBytes = 64;
 static_assert(kArenaMaxSmallObjectBytes == kExpectedTierSizes[2],
               "Issue #1620: Arena max small object must equal tier2 size");
-static_assert(kArenaMaxSmallObjectBytes == 64,
+static_assert(kArenaMaxSmallObjectBytes == ::aura::scale::kBits64,
               "Issue #1620: Arena kMaxSmallSize must stay 64 for allocate contracts");
 
 // FlatAST mark_dirty_upward production bounds (ast.ixx constants).
 inline constexpr std::uint64_t kMarkDirtyMaxDepthConsteval = 64;
 inline constexpr std::uint64_t kMarkDirtyCountThresholdConsteval = 4096;
-static_assert(kMarkDirtyMaxDepthConsteval == 64,
+static_assert(kMarkDirtyMaxDepthConsteval == ::aura::scale::kBits64,
               "Issue #1620: mark_dirty max depth must stay 64 (stack safety)");
-static_assert(kMarkDirtyCountThresholdConsteval == 4096,
+static_assert(kMarkDirtyCountThresholdConsteval == ::aura::scale::kFourK,
               "Issue #1620: mark_dirty count threshold must stay 4096");
 static_assert((kMarkDirtyCountThresholdConsteval & (kMarkDirtyCountThresholdConsteval - 1)) == 0,
               "Issue #1620: mark_dirty count threshold should be power-of-2");

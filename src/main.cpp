@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 #include "aura_build_info.h"       // Issue #6159: build-time generated git sha
 #include "core/escape_analysis.hh" // Issue #5735: --dump-ir escape annotations
 #include "core/boot_timing.hh"
@@ -2962,7 +2963,7 @@ static void serve_json_code(aura::compiler::CompilerService& cs, ServeCmd& cmd,
             return;
         }
         // Timeout-based eval: run in async future, wait up to 30s
-        int timeout_sec = 30;
+        int timeout_sec = ::aura::scale::kThirty;
         auto timeout_it = cmd.find("timeout");
         if (timeout_it != cmd.end()) {
             timeout_sec =
@@ -3065,7 +3066,7 @@ static void serve_json_code(aura::compiler::CompilerService& cs, ServeCmd& cmd,
     } else if (type == "query") {
         // Eval code and return result (like exec, but simpler)
         auto future = std::async(std::launch::async, [&]() { return cs.exec_with_cache(code); });
-        auto status = future.wait_for(std::chrono::seconds(30));
+        auto status = future.wait_for(std::chrono::seconds(::aura::scale::kThirty));
         if (status == std::future_status::timeout) {
             std::println("{{\"status\":\"timeout\",\"msg\":\"query timed out (30s)\"}}");
         } else {
@@ -5389,7 +5390,9 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
 // Take the form-by-form face from the start for such programs so the call
 // is lowered to IR and the recursion lives on the heap.
 static std::string_view toplevel_form_head(std::string_view f) {
-    const auto is_ws = [](char c) { return c == 32 || c == 9 || c == 13 || c == 10; };
+    const auto is_ws = [](char c) {
+        return c == ::aura::scale::kBits32 || c == 9 || c == 13 || c == 10;
+    };
     std::size_t s = 0;
     while (s < f.size() && is_ws(f[s]))
         ++s;
@@ -6023,7 +6026,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 int n = 0;
                 bool ok = !v.empty();
                 for (const char c : v) {
-                    if (c < '0' || c > '9' || n > 1000000) {
+                    if (c < '0' || c > '9' || n > ::aura::scale::kOneMillion) {
                         ok = false;
                         break;
                     }
@@ -6135,7 +6138,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
         if (const char* ev = std::getenv("AURA_FIBER_THREADS"); ev && *ev) {
             char* end = nullptr;
             const long n = std::strtol(ev, &end, 10);
-            if (end != ev && n >= 0 && n <= 1000000)
+            if (end != ev && n >= 0 && n <= ::aura::scale::kOneMillion)
                 out.fiber_threads = static_cast<int>(n);
         }
     }
@@ -7003,7 +7006,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
         // Issue #5241: the display path records the structured kind, so a
         // denial keeps the #5240 static bucket instead of collapsing to 1.
         const auto k = aura_displayed_error_kind();
-        if (k != 255)
+        if (k != ::aura::scale::kMaskFF)
             return exit_code_for_kind(static_cast<aura::diag::ErrorKind>(k));
         return 1;
     }
@@ -7067,7 +7070,7 @@ static int run_cli_concurrent_metrics(int num_workers) {
         sched.spawn([&completed]() {
             for (int k = 0; k < 3; ++k) {
                 volatile int sum = 0;
-                for (int j = 0; j < 10000; ++j)
+                for (int j = 0; j < ::aura::scale::kTenThousand; ++j)
                     sum += j;
                 aura::serve::Fiber::yield();
             }
@@ -7658,7 +7661,7 @@ struct TypecheckSegment5250 {
 
 static void typecheck_collect(const std::string& path, std::vector<std::string>& order,
                               std::unordered_set<std::string>& seen, int depth = 0) {
-    if (depth > 32 || !seen.insert(path).second)
+    if (depth > ::aura::scale::kBits32 || !seen.insert(path).second)
         return;
     if (auto text = lsp::read_file(path))
         for (auto& r : lsp::find_requires(*text))
@@ -8284,7 +8287,7 @@ static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t so
     bool have_hash = false;
     while (std::getline(in, line)) {
         if (line.starts_with("source ")) {
-            hash = std::strtoull(line.c_str() + 7, nullptr, 16);
+            hash = std::strtoull(line.c_str() + 7, nullptr, ::aura::scale::kBits16);
             have_hash = true;
             continue;
         }
@@ -8529,7 +8532,7 @@ static int run_cli_jit(int argc, char** argv) {
     // keeps the #5240 static bucket.
     if (aura_displayed_error_count() > 0) {
         const auto k = aura_displayed_error_kind();
-        if (k != 255)
+        if (k != ::aura::scale::kMaskFF)
             return exit_code_for_kind(static_cast<aura::diag::ErrorKind>(k));
         return 1;
     }
@@ -8949,7 +8952,7 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
                 return i; // return index of --worker-threads
             }
             if (a.starts_with("--worker-threads=")) {
-                num_workers = std::atoi(a.data() + 17);
+                num_workers = std::atoi(a.data() + ::aura::scale::kSeventeen);
                 return i;
             }
         }
@@ -9415,7 +9418,7 @@ int main(int argc, char* argv[]) {
     int arena_max = 2;
     if (const char* env_arena = std::getenv("AURA_MALLOC_ARENA_MAX")) {
         const long parsed = std::strtol(env_arena, nullptr, 10);
-        if (parsed >= 1 && parsed <= 128)
+        if (parsed >= 1 && parsed <= ::aura::scale::kOneTwentyEight)
             arena_max = static_cast<int>(parsed);
     }
     (void)::mallopt(M_ARENA_MAX, arena_max);

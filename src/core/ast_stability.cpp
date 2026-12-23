@@ -49,6 +49,7 @@
 //     state machine in FlatAST. Could move with friend access.
 
 module;
+#include "core/scale_constants.hh"
 
 #include <cstdint>
 #include <cstring>
@@ -65,18 +66,20 @@ namespace aura::ast {
 // Always emit/consume LE via explicit byte lanes (no std::endian branch needed).
 namespace stable_ref_wire_le {
     inline void write_u16_le(std::uint8_t* p, std::uint16_t v) noexcept {
-        p[0] = static_cast<std::uint8_t>(v & 0xFF);
-        p[1] = static_cast<std::uint8_t>((v >> 8) & 0xFF);
+        p[0] = static_cast<std::uint8_t>(v & ::aura::scale::kMaskFF);
+        p[1] = static_cast<std::uint8_t>((v >> 8) & ::aura::scale::kMaskFF);
     }
     inline void write_u32_le(std::uint8_t* p, std::uint32_t v) noexcept {
-        p[0] = static_cast<std::uint8_t>(v & 0xFF);
-        p[1] = static_cast<std::uint8_t>((v >> 8) & 0xFF);
-        p[2] = static_cast<std::uint8_t>((v >> 16) & 0xFF);
-        p[3] = static_cast<std::uint8_t>((v >> 24) & 0xFF);
+        p[0] = static_cast<std::uint8_t>(v & ::aura::scale::kMaskFF);
+        p[1] = static_cast<std::uint8_t>((v >> 8) & ::aura::scale::kMaskFF);
+        p[2] = static_cast<std::uint8_t>((v >> ::aura::scale::kBits16) & ::aura::scale::kMaskFF);
+        p[3] =
+            static_cast<std::uint8_t>((v >> ::aura::scale::kTwentyFour) & ::aura::scale::kMaskFF);
     }
     inline void write_u64_le(std::uint8_t* p, std::uint64_t v) noexcept {
         write_u32_le(p, static_cast<std::uint32_t>(v & 0xFFFFFFFFu));
-        write_u32_le(p + 4, static_cast<std::uint32_t>((v >> 32) & 0xFFFFFFFFu));
+        write_u32_le(p + 4,
+                     static_cast<std::uint32_t>((v >> ::aura::scale::kBits32) & 0xFFFFFFFFu));
     }
     [[nodiscard]] inline std::uint16_t read_u16_le(const std::uint8_t* p) noexcept {
         return static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[0]) |
@@ -84,11 +87,12 @@ namespace stable_ref_wire_le {
     }
     [[nodiscard]] inline std::uint32_t read_u32_le(const std::uint8_t* p) noexcept {
         return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) |
-               (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+               (static_cast<std::uint32_t>(p[2]) << ::aura::scale::kBits16) |
+               (static_cast<std::uint32_t>(p[3]) << ::aura::scale::kTwentyFour);
     }
     [[nodiscard]] inline std::uint64_t read_u64_le(const std::uint8_t* p) noexcept {
         return static_cast<std::uint64_t>(read_u32_le(p)) |
-               (static_cast<std::uint64_t>(read_u32_le(p + 4)) << 32);
+               (static_cast<std::uint64_t>(read_u32_le(p + 4)) << ::aura::scale::kBits32);
     }
 } // namespace stable_ref_wire_le
 
@@ -326,25 +330,25 @@ std::size_t FlatAST::serialize_stable_ref(const StableNodeRef& ref,
         static_cast<std::uint32_t>(ref.mutation_id_at_capture & 0xFFFFFFFFu);
     write_u32_le(out + 12, mid_lo);
     // [16..17] subtree_gen_at_capture
-    write_u16_le(out + 16, ref.subtree_gen_at_capture);
+    write_u16_le(out + ::aura::scale::kBits16, ref.subtree_gen_at_capture);
     // [18..19] last_validated_generation (v2 header; v1 had reserved zeros)
     // Issue #2394: atomic — load to POD before LE write.
     const std::uint16_t lvg = ref.last_validated_generation.load(std::memory_order_relaxed);
-    write_u16_le(out + 18, lvg);
+    write_u16_le(out + ::aura::scale::kEighteen, lvg);
     // [20..23] workspace_id
-    write_u32_le(out + 20, ref.workspace_id);
+    write_u32_le(out + ::aura::scale::kTwenty, ref.workspace_id);
 
     // ── v2 extension ───────────────────────────────────────
     // [24..27] mutation_id high 32 — full mid without silent truncation
-    const std::uint32_t mid_hi =
-        static_cast<std::uint32_t>((ref.mutation_id_at_capture >> 32) & 0xFFFFFFFFu);
-    write_u32_le(out + 24, mid_hi);
+    const std::uint32_t mid_hi = static_cast<std::uint32_t>(
+        (ref.mutation_id_at_capture >> ::aura::scale::kBits32) & 0xFFFFFFFFu);
+    write_u32_le(out + ::aura::scale::kTwentyFour, mid_hi);
     // [28..31] fiber_id
-    write_u32_le(out + 28, ref.fiber_id);
+    write_u32_le(out + ::aura::scale::kTwentyEight, ref.fiber_id);
     // [32..39] tenant_id — never silently dropped (AC1 / #2056)
-    write_u64_le(out + 32, ref.tenant_id);
+    write_u64_le(out + ::aura::scale::kBits32, ref.tenant_id);
     // [40..43] wrap_epoch
-    write_u32_le(out + 40, ref.wrap_epoch);
+    write_u32_le(out + ::aura::scale::kForty, ref.wrap_epoch);
     // [44..51] cow_epoch_at_capture
     write_u64_le(out + 44, ref.cow_epoch_at_capture);
     // [52..55] reserved (already zeroed)
@@ -380,22 +384,23 @@ bool FlatAST::deserialize_stable_ref(std::span<const std::uint8_t> buf,
     const std::uint32_t mid_lo = read_u32_le(buf.data() + 12);
     r.mutation_id_at_capture = static_cast<std::uint64_t>(mid_lo);
 
-    r.subtree_gen_at_capture = read_u16_le(buf.data() + 16);
+    r.subtree_gen_at_capture = read_u16_le(buf.data() + ::aura::scale::kBits16);
     // v1: bytes 18..19 were reserved (0). v2: last_validated_generation.
     // Issue #2394: atomic store after LE read.
-    r.last_validated_generation.store(read_u16_le(buf.data() + 18), std::memory_order_relaxed);
-    r.workspace_id = read_u32_le(buf.data() + 20);
+    r.last_validated_generation.store(read_u16_le(buf.data() + ::aura::scale::kEighteen),
+                                      std::memory_order_relaxed);
+    r.workspace_id = read_u32_le(buf.data() + ::aura::scale::kTwenty);
 
     const bool is_v2 =
         (version == kStableRefWireVersionV2) && (buf.size() >= kStableRefSerializedSizeV2);
     if (is_v2) {
         // Flags: boundary_pinned
         r.boundary_pinned = (flags & kStableRefFlagBoundaryPinned) != 0;
-        const std::uint32_t mid_hi = read_u32_le(buf.data() + 24);
-        r.mutation_id_at_capture |= (static_cast<std::uint64_t>(mid_hi) << 32);
-        r.fiber_id = read_u32_le(buf.data() + 28);
-        r.tenant_id = read_u64_le(buf.data() + 32);
-        r.wrap_epoch = read_u32_le(buf.data() + 40);
+        const std::uint32_t mid_hi = read_u32_le(buf.data() + ::aura::scale::kTwentyFour);
+        r.mutation_id_at_capture |= (static_cast<std::uint64_t>(mid_hi) << ::aura::scale::kBits32);
+        r.fiber_id = read_u32_le(buf.data() + ::aura::scale::kTwentyEight);
+        r.tenant_id = read_u64_le(buf.data() + ::aura::scale::kBits32);
+        r.wrap_epoch = read_u32_le(buf.data() + ::aura::scale::kForty);
         r.cow_epoch_at_capture = read_u64_le(buf.data() + 44);
     } else {
         // v1 path: safe defaults for fields not on the wire.

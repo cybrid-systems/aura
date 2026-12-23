@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // multi_fiber_mailbox.h — Issue #1585 / #1211 / #1595 / #2312 / #2316:
 // MultiFiberMailbox with
 // multi-attach, broadcast, blocking recv, priority, and backpressure.
@@ -467,7 +468,7 @@ inline constexpr int kMailboxDeferSloHoldCancelIssue = 2958;
 [[nodiscard]] inline std::uint64_t mailbox_defer_starvation_ms() noexcept {
     const char* e = ::aura::config::raw(::aura::config::Key::AURA_MAILBOX_DEFER_STARVATION_MS);
     if (e == nullptr || e[0] == '\0')
-        return 100;
+        return ::aura::scale::kHundred;
     std::uint64_t v = 0;
     for (const char* p = e; *p >= '0' && *p <= '9'; ++p)
         v = v * 10 + static_cast<std::uint64_t>(*p - '0');
@@ -624,7 +625,7 @@ inline std::unordered_map<std::uint64_t, bool> g_mailbox_defer_pending;
         return false;
     const auto fid = static_cast<std::uint64_t>(g_current_fiber->id());
     std::scoped_lock<std::mutex> lk(g_mailbox_defer_pending_mtx);
-    if (g_mailbox_defer_pending.size() > 65536)
+    if (g_mailbox_defer_pending.size() > ::aura::scale::kSixtyFourK)
         g_mailbox_defer_pending.clear(); // bound: degrade to per-event count
     return !g_mailbox_defer_pending.emplace(fid, true).second;
 }
@@ -790,13 +791,13 @@ inline void note_mailbox_under_boundary_wait_sample(std::uint64_t us, bool dropp
                           mx, us, std::memory_order_relaxed)) {
     }
     std::size_t b = MultiFiberMailboxStats::kUnderBoundaryWaitHistBuckets - 1;
-    if (us < 100)
+    if (us < ::aura::scale::kHundred)
         b = 0;
     else if (us < 1'000)
         b = 1;
     else if (us < 10'000)
         b = 2;
-    else if (us < 100'000)
+    else if (us < ::aura::scale::kLiteralAV)
         b = 3;
     g_mf_mailbox_stats.mailbox_under_boundary_wait_hist[b].fetch_add(1, std::memory_order_relaxed);
     if (dropped)
@@ -814,8 +815,9 @@ inline void note_mailbox_under_boundary_wait_sample(std::uint64_t us, bool dropp
     }
     if (total == 0)
         return;
-    const auto target50 = (total + 1) / 2;         // ceil
-    const auto target99 = (total * 99 + 99) / 100; // ceil 99%
+    const auto target50 = (total + 1) / 2; // ceil
+    const auto target99 = (total * ::aura::scale::kNinetyNine + ::aura::scale::kNinetyNine) /
+                          ::aura::scale::kHundred; // ceil 99%
     std::uint64_t cum = 0;
     std::uint64_t p50 = 0;
     std::uint64_t p99 = 0;
@@ -881,7 +883,8 @@ under_boundary_wait_p99_since(const UnderBoundaryWaitSnap& snap) noexcept {
     const auto open_edge = counts[4] == 0
                                ? std::uint64_t{0}
                                : (now_max > snap.max_us ? now_max : std::uint64_t{100'000});
-    const auto target99 = (total * 99 + 99) / 100;
+    const auto target99 =
+        (total * ::aura::scale::kNinetyNine + ::aura::scale::kNinetyNine) / ::aura::scale::kHundred;
     std::uint64_t cum = 0;
     for (std::size_t i = 0; i < 4; ++i) {
         cum += counts[i];
@@ -1560,7 +1563,7 @@ inline void note_inflight_hwm(std::uint64_t v, MultiFiberMailboxStats* local = n
 // high-water backpressure.
 class MultiFiberMailbox {
 public:
-    explicit MultiFiberMailbox(std::size_t high_water = 1024,
+    explicit MultiFiberMailbox(std::size_t high_water = ::aura::scale::kOneK,
                                std::uint32_t credit_limit = 0) noexcept
         : high_water_(high_water == 0 ? 1 : high_water)
         , credit_limit_(credit_limit) {}
@@ -2452,7 +2455,7 @@ private:
     std::vector<Fiber*> attachers_;
     std::size_t wake_cursor_ = 0;     // #5538: rotate the single push wake
     bool directed_wake_only_ = false; // #4506/#4722: per-ask reply wake mode
-    std::size_t high_water_ = 1024;
+    std::size_t high_water_ = ::aura::scale::kOneK;
     std::string bp_scope_id_;        // Issue #3566: empty / "-" = process bucket
     std::uint32_t credit_limit_ = 0; // 0 → high_water (#2972)
     std::atomic<std::uint64_t> inflight_{0};
@@ -2485,7 +2488,7 @@ inline void register_caller_scope(std::uint64_t fiber_id,
     if (fiber_id == 0 || !mb)
         return;
     std::scoped_lock<std::mutex> lock(g_caller_scope_mtx);
-    if (g_caller_scope_map.size() >= 4096) {
+    if (g_caller_scope_map.size() >= ::aura::scale::kFourK) {
         for (auto it = g_caller_scope_map.begin(); it != g_caller_scope_map.end();) {
             if (it->second.expired())
                 it = g_caller_scope_map.erase(it);

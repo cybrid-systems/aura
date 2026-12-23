@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Issue #5909: evaluator cell slots a subsystem keeps by id but no Env or
 // fiber segment names (the #5491 tier self cells).
 //
@@ -60,23 +61,23 @@ public:
             return false;
         const std::uint64_t word =
             block->words[(slot & kBlockMask) >> 6].load(std::memory_order_acquire);
-        return (word >> (slot & 63)) & 1U;
+        return (word >> (slot & ::aura::scale::kSixtyThree)) & 1U;
     }
 
     void set(std::size_t slot) {
         Block* block = ensure_block(slot);
         if (block == nullptr)
             return;
-        block->words[(slot & kBlockMask) >> 6].fetch_or(std::uint64_t{1} << (slot & 63),
-                                                        std::memory_order_acq_rel);
+        block->words[(slot & kBlockMask) >> 6].fetch_or(
+            std::uint64_t{1} << (slot & ::aura::scale::kSixtyThree), std::memory_order_acq_rel);
     }
 
     void clear(std::size_t slot) noexcept {
         Block* block = block_at(slot);
         if (block == nullptr)
             return;
-        block->words[(slot & kBlockMask) >> 6].fetch_and(~(std::uint64_t{1} << (slot & 63)),
-                                                         std::memory_order_acq_rel);
+        block->words[(slot & kBlockMask) >> 6].fetch_and(
+            ~(std::uint64_t{1} << (slot & ::aura::scale::kSixtyThree)), std::memory_order_acq_rel);
     }
 
 private:

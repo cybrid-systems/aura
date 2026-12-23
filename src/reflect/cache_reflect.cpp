@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // cache_reflect.cpp — Non-module, -freflection (aura-reflect).
 // Phase 4 (#2291) + Wave A2: CacheHeader via auto_serialize /
 // auto_deserialize / auto_validate. C array magic[8] is MemberKind::Array
@@ -19,7 +20,7 @@ void cache_serialize_header(const void* h, unsigned char* buf, std::size_t* out_
     const CacheHeader* ch = static_cast<const CacheHeader*>(h);
     auto vec = aura::reflect::auto_serialize(*ch);
     *out_size = vec.size();
-    for (std::size_t i = 0; i < vec.size() && i < 128; ++i)
+    for (std::size_t i = 0; i < vec.size() && i < ::aura::scale::kOneTwentyEight; ++i)
         buf[i] = static_cast<unsigned char>(vec[i]);
 }
 
@@ -100,19 +101,19 @@ int cache_validate_header(const void* h, std::uint64_t file_size) {
         return -2;
     if (ch->num_nodes == 0 || ch->num_nodes > 10000000)
         return -3;
-    if (ch->node_offset < 64 || ch->node_offset > 100000000ULL)
+    if (ch->node_offset < ::aura::scale::kBits64 || ch->node_offset > 100000000ULL)
         return -4;
     if (ch->num_strings > 10000000)
         return -5;
-    if (ch->num_functions > 1000000)
+    if (ch->num_functions > ::aura::scale::kOneMillion)
         return -6;
-    if (ch->string_offset > 0 && ch->string_offset < 64)
+    if (ch->string_offset > 0 && ch->string_offset < ::aura::scale::kBits64)
         return -7;
     if (ch->string_offset > 100000000ULL)
         return -7;
     if (ch->ir_offset > 100000000ULL)
         return -8;
-    if (ch->sig_offset != 0 && ch->sig_offset < 64)
+    if (ch->sig_offset != 0 && ch->sig_offset < ::aura::scale::kBits64)
         return -9;
     if (ch->sig_size > 100000000U)
         return -10;

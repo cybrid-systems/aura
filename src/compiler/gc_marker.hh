@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // gc_marker.hh — Issue #6138: GC marking module interface + hot mark helpers.
 //
 // The marking engine (FileModeMarkContext, bit-tag dispatch helpers, closure
@@ -305,7 +306,8 @@ static inline void gc_verify_owned_child(const EvalValue v, FileModeMarkContext&
     const char* child_kind = nullptr;
     bool owned = false;
     if ((raw & 3) == 3) {
-        if ((raw & 0xFF) != static_cast<std::int64_t>(aura::compiler::types::kStringLow8))
+        if ((raw & ::aura::scale::kMaskFF) !=
+            static_cast<std::int64_t>(aura::compiler::types::kStringLow8))
             return;
         const auto idx = static_cast<std::size_t>(u >> 8);
         owned = ctx.string_owner != nullptr && idx < ctx.string_owner->size() &&
@@ -348,7 +350,7 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
         return;
     }
     if ((raw & 3) == 3) {
-        const auto low8 = raw & 0xFF;
+        const auto low8 = raw & ::aura::scale::kMaskFF;
         if (low8 == aura::compiler::types::kStringLow8) {
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
             if (ctx.seen_string_v.in_bounds(idx) && !ctx.seen_string_v.is_live(idx))
@@ -396,7 +398,7 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
 static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& ctx) {
     const std::int64_t raw = v.val;
     if ((raw & 3) == 3) {
-        if ((raw & 0xFF) == aura::compiler::types::kStringLow8) {
+        if ((raw & ::aura::scale::kMaskFF) == aura::compiler::types::kStringLow8) {
             if (ctx.seen_jit_string_v.data() != nullptr) {
                 const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
                 if (ctx.seen_jit_string_v.in_bounds(idx) && !ctx.seen_jit_string_v.is_live(idx))
@@ -420,7 +422,7 @@ static void file_reclaim_mark_jit_child(const EvalValue v, FileModeMarkContext& 
                 jit_work.pop_back();
                 const auto cur_raw = cur.val;
                 if ((cur_raw & 3) == 3) {
-                    if ((cur_raw & 0xFF) == aura::compiler::types::kStringLow8) {
+                    if ((cur_raw & ::aura::scale::kMaskFF) == aura::compiler::types::kStringLow8) {
                         if (ctx.seen_jit_string_v.data() != nullptr) {
                             const auto idx =
                                 static_cast<std::size_t>(static_cast<std::uint64_t>(cur_raw) >> 8);
@@ -475,7 +477,7 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
         return;
     }
     if ((raw & 3) == 3) {
-        const auto low8 = raw & 0xFF;
+        const auto low8 = raw & ::aura::scale::kMaskFF;
         if (low8 == aura::compiler::types::kStringLow8) {
             const auto idx = static_cast<std::size_t>(static_cast<std::uint64_t>(raw) >> 8);
             if (ctx.seen_string_v.in_bounds(idx) && !ctx.seen_string_v.is_live(idx))
@@ -523,13 +525,13 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
                 file_reclaim_mark_child(p.car, ctx);
                 const std::int64_t cdr_raw = p.cdr.val;
                 // (cdr_raw & 0x3F) == 1 iff low2==01 (Ref) && RefType==0 (RefPair).
-                if ((cdr_raw & 0x3F) ==
+                if ((cdr_raw & ::aura::scale::kMask3F) ==
                     static_cast<std::int64_t>(aura::compiler::types::kRefLowTag)) {
                     const std::size_t next_id =
                         static_cast<std::size_t>(static_cast<std::uint64_t>(cdr_raw) >> 6);
                     if (next_id < jit_base && ctx.seen_pair_v.in_bounds(next_id) &&
                         !ctx.seen_pair_v.is_live(next_id)) {
-                        if (++chain >= 256) {
+                        if (++chain >= ::aura::scale::kTwoHundredFiftySix) {
                             ctx.work.push_back(p.cdr);
                             ctx.pair_chain_fast_marked += chain;
                             return;

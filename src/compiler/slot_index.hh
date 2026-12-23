@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // slot_index.hh — typed heap slot ids and the single mutable-access surface
 // (2026-12-09 design round, follow-up to the fail-closed heap guards).
 //
@@ -155,7 +156,7 @@ namespace heap_slot_reject {
         static std::atomic<bool> reported{false};
         if (count != 1 || reported.exchange(true, std::memory_order_relaxed))
             return;
-        std::array<char, 32> digits{};
+        std::array<char, ::aura::scale::kBits32> digits{};
         // 32 bytes hold any 64-bit decimal id (20 digits max), so the full
         // range is safe and no pointer arithmetic is needed.
         const auto converted = std::to_chars(digits.begin(), digits.end(), slot);

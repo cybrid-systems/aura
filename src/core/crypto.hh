@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // crypto.hh — Issue #5701: minimal cryptography for std/crypto, pure C++26.
 //
 // SHA-1 / SHA-256 / SHA-512 (one-shot and streaming), HMAC-SHA256/512,
@@ -26,7 +27,7 @@ struct Sha1 {
     static constexpr std::size_t kDigest = 20;
     static constexpr std::size_t kBlock = 64;
     std::array<std::uint32_t, 5> h{};
-    std::array<std::uint8_t, 64> buf{};
+    std::array<std::uint8_t, ::aura::scale::kBits64> buf{};
     std::uint64_t len = 0; // bytes absorbed
     Sha1() noexcept;
     void update(Bytes data) noexcept;
@@ -37,7 +38,7 @@ struct Sha256 {
     static constexpr std::size_t kDigest = 32;
     static constexpr std::size_t kBlock = 64;
     std::array<std::uint32_t, 8> h{};
-    std::array<std::uint8_t, 64> buf{};
+    std::array<std::uint8_t, ::aura::scale::kBits64> buf{};
     std::uint64_t len = 0;
     Sha256() noexcept;
     void update(Bytes data) noexcept;
@@ -48,7 +49,7 @@ struct Sha512 {
     static constexpr std::size_t kDigest = 64;
     static constexpr std::size_t kBlock = 128;
     std::array<std::uint64_t, 8> h{};
-    std::array<std::uint8_t, 128> buf{};
+    std::array<std::uint8_t, ::aura::scale::kOneTwentyEight> buf{};
     std::uint64_t len = 0; // < 2^64 bytes is enough for one process
     Sha512() noexcept;
     void update(Bytes data) noexcept;

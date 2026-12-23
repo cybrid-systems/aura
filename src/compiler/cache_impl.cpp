@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -44,7 +45,7 @@ namespace {
         std::uint64_t interface_hash = 0;
         std::uint64_t body_hash = 0;
     };
-    static_assert(sizeof(V7AstExtHeader) == 64);
+    static_assert(sizeof(V7AstExtHeader) == ::aura::scale::kBits64);
 
     struct V7IrHeader {
         std::uint32_t ir_magic = kV7IrMagic;
@@ -56,7 +57,7 @@ namespace {
         std::uint32_t index_offset = 0;
         std::uint32_t strings_offset = 0;
     };
-    static_assert(sizeof(V7IrHeader) == 32);
+    static_assert(sizeof(V7IrHeader) == ::aura::scale::kBits32);
 
     struct V7IrFuncHeader {
         std::uint32_t id = 0;
@@ -77,7 +78,7 @@ namespace {
         std::uint8_t marker = 0;
         std::uint8_t pad = 0;
     };
-    static_assert(sizeof(V7IrFuncHeader) == 56);
+    static_assert(sizeof(V7IrFuncHeader) == ::aura::scale::kFiftySix);
 
     struct V7IrBlockHeader {
         std::uint32_t id = 0;
@@ -139,10 +140,10 @@ namespace {
                     tail_len_ = 0;
                 }
             }
-            while (len >= 32) {
+            while (len >= ::aura::scale::kBits32) {
                 process_block(data);
-                data += 32;
-                len -= 32;
+                data += ::aura::scale::kBits32;
+                len -= ::aura::scale::kBits32;
             }
             while (len != 0) {
                 tail_[tail_len_++] = *data++;
@@ -176,8 +177,8 @@ namespace {
             std::uint64_t w3 = 0;
             std::memcpy(&w0, block, 8);
             std::memcpy(&w1, block + 8, 8);
-            std::memcpy(&w2, block + 16, 8);
-            std::memcpy(&w3, block + 24, 8);
+            std::memcpy(&w2, block + ::aura::scale::kBits16, 8);
+            std::memcpy(&w3, block + ::aura::scale::kTwentyFour, 8);
             lane0_ = (lane0_ ^ w0) * kPrime0;
             lane1_ = (lane1_ ^ w1) * kPrime1;
             lane2_ = (lane2_ ^ w2) * kPrime2;
@@ -188,7 +189,7 @@ namespace {
         std::uint64_t lane1_ = 0x13198A2E03707344ull;
         std::uint64_t lane2_ = 0xA4093822299F31D0ull;
         std::uint64_t lane3_ = 0x082EFA98EC4E6C89ull;
-        std::array<std::uint8_t, 32> tail_{};
+        std::array<std::uint8_t, ::aura::scale::kBits32> tail_{};
         std::size_t tail_len_ = 0;
     };
 
@@ -206,7 +207,7 @@ namespace {
 
     bool write_abfc_checksum(int fd, std::uint64_t content_size) {
         AbFcHasher hasher;
-        std::array<std::uint8_t, std::size_t{64} * 1024> buf{};
+        std::array<std::uint8_t, std::size_t{::aura::scale::kBits64} * ::aura::scale::kOneK> buf{};
         std::uint64_t off = 0;
         while (off < content_size) {
             const auto want =
@@ -310,7 +311,7 @@ namespace {
 
     bool serialize_ir_v7(const aura::ir::IRModule& mod, std::vector<std::uint8_t>& out) {
         out.clear();
-        out.reserve(4096);
+        out.reserve(::aura::scale::kFourK);
 
         // Group functions by bare define name (prefix before last '#') so
         // warm startup can read only the bundle index and decode on demand.
@@ -554,7 +555,7 @@ static StringTable build_string_table(const FlatAST& flat, const StringPool& poo
     const auto n = flat.size();
     tbl.node_syms.assign(n, INVALID_SYM);
     std::unordered_map<SymId, SymId> sym_to_idx;
-    sym_to_idx.reserve(n / 2 + 16);
+    sym_to_idx.reserve(n / 2 + ::aura::scale::kBits16);
 
     const auto remap_sym = [&](SymId sid) -> SymId {
         if (sid == INVALID_SYM)
@@ -1378,7 +1379,7 @@ bool MappedCache::restore_to_flat_ast(FlatAST& flat, StringPool& pool,
             return p;
         };
         for (std::uint32_t i = 0; i < match_info_count_; ++i) {
-            const auto* hdr_p = take_mi(16);
+            const auto* hdr_p = take_mi(::aura::scale::kBits16);
             if (!hdr_p)
                 return false;
             FlatAST::CacheBulkMatchEntry entry;

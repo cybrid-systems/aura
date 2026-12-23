@@ -4,6 +4,7 @@
 // module's purview, so the std includes in
 // persistent_child_vector.hh don't conflict with `import std;`.
 module;
+#include "core/scale_constants.hh"
 
 #include <algorithm>
 #include <array>
@@ -205,7 +206,7 @@ export enum class NodeTag : std::uint32_t {
     Property = 0x1D,
     Sequence = 0x1E,
     Assert = 0x1F,
-    Covergroup = 0x20,
+    Covergroup = ::aura::scale::kMask20,
     Coverpoint = 0x21,
     // Issue #496: SV constraint + class tags for verification-driven
     // randomization and OOP containers (native FlatAST SoA).
@@ -299,7 +300,7 @@ public:
         // length so a string literal may contain a NUL byte.
         push_entry(std::string_view{});
         // Initialize hash table (power of 2, start small)
-        rehash(64);
+        rehash(::aura::scale::kBits64);
     }
 
     // Intern a string — returns a stable SymId.
@@ -371,7 +372,8 @@ public:
         if (!ro_span_.empty())
             materialize_ro_buf_unlocked_();
         const std::uint64_t need_entries = static_cast<std::uint64_t>(entry_count_) + count;
-        std::uint32_t target_cap = hash_capacity_ > 64 ? hash_capacity_ : 64;
+        std::uint32_t target_cap =
+            hash_capacity_ > ::aura::scale::kBits64 ? hash_capacity_ : ::aura::scale::kBits64;
         while (static_cast<std::uint64_t>(target_cap) < need_entries * 2 &&
                target_cap <= (1u << 29u)) {
             target_cap *= 2;
@@ -654,10 +656,10 @@ public:
         std::size_t before = hash_table_bytes();
         if (entry_count_ == 0) {
             // Nothing to keep — reset to minimum.
-            rehash(64);
+            rehash(::aura::scale::kBits64);
         } else {
             // Pick smallest power-of-2 capacity with load <= 0.5.
-            std::uint32_t target = 64;
+            std::uint32_t target = ::aura::scale::kBits64;
             while (target / 2 < entry_count_)
                 target *= 2;
             if (target < hash_capacity_) {
@@ -680,7 +682,7 @@ public:
         hash_capacity_ = 0;
         entry_count_ = 0;
         intern_epoch_ = next_intern_epoch();
-        rehash(64);
+        rehash(::aura::scale::kBits64);
     }
 
     // Issue #3457: pool-local SymId intern cache identity. Recycled
@@ -804,7 +806,7 @@ private:
             ++cnt;
             pos += kEntryHeader + len + 1;
         }
-        std::uint32_t target_cap = 64;
+        std::uint32_t target_cap = ::aura::scale::kBits64;
         while (static_cast<std::uint64_t>(target_cap) < static_cast<std::uint64_t>(cnt) * 2 &&
                target_cap <= (1u << 29u)) {
             target_cap *= 2;
@@ -894,7 +896,7 @@ private:
         const std::size_t need = buf_.size();
         if (need == 0)
             return;
-        std::size_t new_cap = 256;
+        std::size_t new_cap = ::aura::scale::kTwoHundredFiftySix;
         while (new_cap < need)
             new_cap *= 2;
         auto next = std::make_unique<char[]>(new_cap);
@@ -1082,14 +1084,15 @@ consteval bool validate_node_meta() {
     // Issue #2410 AC1/AC2: OOB tags return sentinel (no UB).
     if (meta(static_cast<NodeTag>(0)).name != "LiteralInt")
         return false;
-    if (meta(static_cast<NodeTag>(0xFF)).name != "LiteralInt")
+    if (meta(static_cast<NodeTag>(::aura::scale::kMaskFF)).name != "LiteralInt")
         return false;
     // Issue #2410 AC3: last tag still correct.
     if (meta(NodeTag::Class).tag != NodeTag::Class || meta(NodeTag::Class).name != "Class")
         return false;
     if (!is_valid_node_tag(NodeTag::LiteralInt) || !is_valid_node_tag(NodeTag::Class))
         return false;
-    if (is_valid_node_tag(static_cast<NodeTag>(0)) || is_valid_node_tag(static_cast<NodeTag>(0xFF)))
+    if (is_valid_node_tag(static_cast<NodeTag>(0)) ||
+        is_valid_node_tag(static_cast<NodeTag>(::aura::scale::kMaskFF)))
         return false;
     // Issue #2411 AC1: gap meta via meta(0x0C).
     if (!meta(static_cast<NodeTag>(0x0C)).is_gap ||
@@ -2682,15 +2685,15 @@ public:
     // wasted entropy). tag in high 32, arity_min/max as full uint16 each.
     struct TagArityKeyHash {
         std::size_t operator()(const TagArityKey& k) const noexcept {
-            std::uint64_t packed =
-                (static_cast<std::uint64_t>(k.tag) << 32) ^ static_cast<std::uint64_t>(k.arity_min);
+            std::uint64_t packed = (static_cast<std::uint64_t>(k.tag) << ::aura::scale::kBits32) ^
+                                   static_cast<std::uint64_t>(k.arity_min);
             packed ^= static_cast<std::uint64_t>(k.arity_max) * 0x9e3779b97f4a7c15ull;
             // splitmix64 finalizer (Stafford / Steele et al.)
-            packed ^= packed >> 30;
+            packed ^= packed >> ::aura::scale::kThirty;
             packed *= 0xbf58476d1ce4e5b9ull;
-            packed ^= packed >> 27;
+            packed ^= packed >> ::aura::scale::kTwentySeven;
             packed *= 0x94d049bb133111ebull;
-            packed ^= packed >> 31;
+            packed ^= packed >> ::aura::scale::kThirtyOne;
             return static_cast<std::size_t>(packed);
         }
     };
@@ -2728,7 +2731,7 @@ public:
         if (!dirty_node_list_valid_)
             return;
         dirty_node_list_.push_back(id);
-        const std::size_t cap = std::max<std::size_t>(4096, dirty_.size() / 4);
+        const std::size_t cap = std::max<std::size_t>(::aura::scale::kFourK, dirty_.size() / 4);
         if (dirty_node_list_.size() > cap) {
             std::size_t w = 0;
             for (const NodeId nid : dirty_node_list_) {
@@ -2768,7 +2771,7 @@ public:
         const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
         tag_arity_stale_log_.push_back(id);
         ++tag_arity_stale_seq_;
-        const std::size_t cap = std::max<std::size_t>(4096, tag_.size() / 4);
+        const std::size_t cap = std::max<std::size_t>(::aura::scale::kFourK, tag_.size() / 4);
         if (tag_arity_stale_log_.size() > cap) {
             tag_arity_stale_base_seq_ = tag_arity_stale_seq_;
             tag_arity_stale_log_.clear();
@@ -2778,7 +2781,7 @@ public:
         if (ids.empty())
             return;
         const std::unique_lock<std::shared_mutex> wlock(dirty_column_mtx_.mutable_get());
-        const std::size_t cap = std::max<std::size_t>(4096, tag_.size() / 4);
+        const std::size_t cap = std::max<std::size_t>(::aura::scale::kFourK, tag_.size() / 4);
         if (tag_arity_stale_log_.size() + ids.size() > cap) {
             tag_arity_stale_seq_ += ids.size();
             tag_arity_stale_base_seq_ = tag_arity_stale_seq_;
@@ -2835,7 +2838,7 @@ public:
     }
     // Issue #1503: when dirty_count * 100 > size * pct, prefer full
     // rebuild over per-dirty patch (default 25%). Agent-tunable.
-    std::uint8_t tag_arity_index_full_rebuild_threshold_pct_ = 25;
+    std::uint8_t tag_arity_index_full_rebuild_threshold_pct_ = ::aura::scale::kTwentyFive;
     // Issue #447: index hit/miss counters (stats-only,
     // relaxed-ordering). Exposed via (query:query-stats)
     // primitive.
@@ -3180,7 +3183,7 @@ public:
     // runtime override + env resolution at first restamp).
     mutable std::atomic<std::uint64_t> restamp_slo_breach_total_{0};
     mutable std::atomic<std::uint64_t> restamp_us_p99_{0};
-    mutable std::uint32_t restamp_slo_us_budget_{500};
+    mutable std::uint32_t restamp_slo_us_budget_{::aura::scale::kFiveHundred};
     // Touched set for wrap-window restamp (mark_dirty / structural).
     // Parallel to live slots; resized lazily with size().
     std::vector<std::uint8_t> restamp_touched_;
@@ -3311,7 +3314,7 @@ public:
 
     mutable std::atomic<std::uint64_t> live_nodes_threshold_warn_count_{0};
     // Configurable soft-compact policy (#1348).
-    std::size_t compaction_free_list_threshold_ = 1024;
+    std::size_t compaction_free_list_threshold_ = ::aura::scale::kOneK;
     std::size_t max_live_nodes_warn_ = 1'000'000;
     // Issue #1251: rollback_to_size triggered soft compaction.
     mutable std::atomic<std::uint64_t> rollback_compaction_triggered_{0};
@@ -3469,7 +3472,7 @@ public:
     };
     [[nodiscard]] VerifyDirtyTotalsSnapshot snapshot_verify_dirty_totals() const noexcept {
         VerifyDirtyTotalsSnapshot s;
-        for (int attempt = 0; attempt < 16; ++attempt) {
+        for (int attempt = 0; attempt < ::aura::scale::kBits16; ++attempt) {
             s.assertion = verify_assertion_dirty_total_.load(std::memory_order_acquire);
             s.coverage = verify_coverage_dirty_total_.load(std::memory_order_acquire);
             s.formal_cex = verify_formal_cex_dirty_total_.load(std::memory_order_acquire);
@@ -3530,11 +3533,13 @@ public:
     [[nodiscard]] static std::uint64_t pack_tag_arity_node_key(std::uint32_t tag,
                                                                std::size_t arity) noexcept {
         contract_assert(arity <= std::numeric_limits<std::uint32_t>::max());
-        return (static_cast<std::uint64_t>(tag) << 32) | static_cast<std::uint64_t>(arity);
+        return (static_cast<std::uint64_t>(tag) << ::aura::scale::kBits32) |
+               static_cast<std::uint64_t>(arity);
     }
     [[nodiscard]] TagArityKey unpack_tag_arity_node_key(std::uint64_t packed) const noexcept {
         const auto arity = static_cast<std::uint32_t>(packed & 0xFFFFFFFFu);
-        return TagArityKey{static_cast<std::uint32_t>(packed >> 32), arity, arity};
+        return TagArityKey{static_cast<std::uint32_t>(packed >> ::aura::scale::kBits32), arity,
+                           arity};
     }
     // Issue #6121: O(dirty) collection of dirty NodeIds in [0, scan_n).
     void collect_dirty_ids_below(std::size_t scan_n, std::vector<NodeId>& out) const {
@@ -3825,8 +3830,8 @@ public:
             return;
         }
         const std::uint8_t pct = tag_arity_index_full_rebuild_threshold_pct_;
-        const bool prefer_full =
-            scan_n > 0 && dirty_n * 100 > scan_n * static_cast<std::size_t>(pct);
+        const bool prefer_full = scan_n > 0 && dirty_n * ::aura::scale::kHundred >
+                                                   scan_n * static_cast<std::size_t>(pct);
         if (prefer_full) {
             tag_arity_index_threshold_full_rebuilds_.fetch_add(1, std::memory_order_relaxed);
             rebuild_tag_arity_index_unlocked();
@@ -3870,7 +3875,8 @@ public:
     void mark_dirty_upward_with_index_update(NodeId id);
 
     void set_tag_arity_index_full_rebuild_threshold_pct(std::uint8_t pct) noexcept {
-        tag_arity_index_full_rebuild_threshold_pct_ = pct == 0 ? 1 : (pct > 100 ? 100 : pct);
+        tag_arity_index_full_rebuild_threshold_pct_ =
+            pct == 0 ? 1 : (pct > ::aura::scale::kHundred ? ::aura::scale::kHundred : pct);
     }
     [[nodiscard]] std::uint8_t tag_arity_index_full_rebuild_threshold_pct() const noexcept {
         return tag_arity_index_full_rebuild_threshold_pct_;
@@ -6380,10 +6386,10 @@ public:
         std::unordered_map<SymId, std::vector<std::uint32_t>> by_sym;
         std::vector<std::pair<NodeId, std::uint8_t>> results;
         std::vector<Event> events;
-        pending.reserve(64);
-        binders.reserve(64);
-        events.reserve(256);
-        results.reserve(64);
+        pending.reserve(::aura::scale::kBits64);
+        binders.reserve(::aura::scale::kBits64);
+        events.reserve(::aura::scale::kTwoHundredFiftySix);
+        results.reserve(::aura::scale::kBits64);
 
         const auto push_children = [&](const NodeView& view) {
             for (std::size_t child_index = view.children.size(); child_index > 0; --child_index)
@@ -7137,7 +7143,7 @@ public:
         const auto den = col + raw;
         if (den == 0)
             return 0;
-        return (col * 10000) / den;
+        return (col * ::aura::scale::kTenThousand) / den;
     }
     [[nodiscard]] std::uint64_t region_dense_hits() const noexcept {
         return region_dense_hits_.load(std::memory_order_relaxed);
@@ -9191,7 +9197,8 @@ public:
     // the current eval's fallback decision; only the
     // reachable-from-root subgraph does.
     template <std::invocable<NodeId&> Visitor>
-    std::size_t walk_subtree(NodeId root, Visitor&& visit, std::size_t max_nodes = 1024) const {
+    std::size_t walk_subtree(NodeId root, Visitor&& visit,
+                             std::size_t max_nodes = ::aura::scale::kOneK) const {
         if (root == NULL_NODE || root >= tag_.size())
             return 0;
         std::size_t visited = 0;
@@ -9984,9 +9991,9 @@ public:
         kOwnershipDirty = 0x08,  // Linear/Move/Borrow state changed
         kCoercionDirty = 0x10,   // deferred coercion needs re-apply
         // Issue #262: infra dirty bits for precise incremental paths.
-        kStructDirty = 0x20,  // structural shape changed (children/parent)
-        kDefUseDirty = 0x40,  // def-use / caller graph may be stale
-        kPpaHintDirty = 0x80, // PPA-hint metadata needs refresh
+        kStructDirty = ::aura::scale::kMask20,     // structural shape changed (children/parent)
+        kDefUseDirty = 0x40,                       // def-use / caller graph may be stale
+        kPpaHintDirty = ::aura::scale::kHighBit80, // PPA-hint metadata needs refresh
     };
 
     // Issue #277: PPA-specific dirty bits stored in the orthogonal
@@ -11790,7 +11797,8 @@ public:
             force_align_subtree_gen(c);
     }
     void set_restamp_incremental_density_threshold_bp(std::uint32_t bp) noexcept {
-        restamp_incremental_density_threshold_bp_ = bp > 10000 ? 10000 : bp;
+        restamp_incremental_density_threshold_bp_ =
+            bp > ::aura::scale::kTenThousand ? ::aura::scale::kTenThousand : bp;
     }
     [[nodiscard]] std::uint32_t restamp_incremental_density_threshold_bp() const noexcept {
         return restamp_incremental_density_threshold_bp_;
@@ -12298,7 +12306,7 @@ public:
             if (parent == NULL_NODE)
                 return NULL_NODE;
             cur = parent;
-            if (++safety > 1000000) // cycle guard
+            if (++safety > ::aura::scale::kOneMillion) // cycle guard
                 return NULL_NODE;
         }
         return NULL_NODE;
@@ -13139,10 +13147,11 @@ public:
             retained.insert(rec.mutation_id);
         std::pmr::vector<InvalidationRecord> kept{invalidation_trace_.get_allocator()};
         if (!retained.empty()) {
-            const std::size_t reserve_n = retained.size() <= invalidation_trace_.size() / 16
-                                              ? retained.size() * 16
-                                              : invalidation_trace_.size();
-            kept.reserve(std::min(invalidation_trace_.size(), reserve_n + 64));
+            const std::size_t reserve_n =
+                retained.size() <= invalidation_trace_.size() / ::aura::scale::kBits16
+                    ? retained.size() * ::aura::scale::kBits16
+                    : invalidation_trace_.size();
+            kept.reserve(std::min(invalidation_trace_.size(), reserve_n + ::aura::scale::kBits64));
         }
         for (const auto& rec : invalidation_trace_) {
             if (retained.contains(rec.mutation_id))

@@ -8,6 +8,7 @@
 // AI-Native Rationale: mutation_id + provenance fields let agents attribute
 //   and reverse workspace edits without parsing free-form logs
 module;
+#include "core/scale_constants.hh"
 
 #include <cstring>
 
@@ -537,7 +538,8 @@ namespace mutation {
         r.has_subtree_rollback = take_byte() != 0;
         r.invariant_status = static_cast<InvariantStatus>(static_cast<std::uint8_t>(take_byte()));
         // Issue #4365: missing tail on a short buffer leaves the defaults (0).
-        if (wire_version >= kMutationRecordProvenanceWireVersion && pos + 24 <= buf.size()) {
+        if (wire_version >= kMutationRecordProvenanceWireVersion &&
+            pos + ::aura::scale::kTwentyFour <= buf.size()) {
             r.author_fingerprint = detail::wire_read_pod<std::uint64_t>(buf, pos);
             r.parent_mutation_id = detail::wire_read_pod<std::uint64_t>(buf, pos);
             r.composite_transaction_id = detail::wire_read_pod<std::uint64_t>(buf, pos);

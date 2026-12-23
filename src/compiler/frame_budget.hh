@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // frame_budget.hh — Issue #2137 cascade isolation + #2218 present guardian.
 //
 // #2137: While present / render hotpath is active, non-render dirty cascade
@@ -76,7 +77,7 @@ struct FrameBudgetMetrics {
     std::atomic<std::uint64_t> frame_budget_soft_warn_total{0};
     std::atomic<std::uint64_t> frame_budget_last_p99_us{0};
     std::atomic<std::uint64_t> frame_budget_skip_full_total{0};
-    std::atomic<std::int64_t> cached_agent_health{100};
+    std::atomic<std::int64_t> cached_agent_health{::aura::scale::kHundred};
     std::atomic<std::int64_t> cached_agent_action{kActionOptimizeOk};
     // -1 = no force; else override agent-action for next mutate window
     std::atomic<std::int64_t> forced_agent_action{-1};
@@ -176,7 +177,7 @@ struct PresentGuardianDecision {
     bool skip_full_rebuild = false; // dirty clean or tiny → keep last good frame
     std::uint64_t p99_us = 0;
     std::uint64_t budget_us = 0;
-    std::int64_t health = 100;
+    std::int64_t health = ::aura::scale::kHundred;
     std::int64_t action = kActionOptimizeOk;
     std::int64_t forced_action = -1; // set when degrade engages
 };
@@ -223,8 +224,9 @@ check_present_guardian(std::uint64_t p99_us, std::uint64_t dirty_cells = 0,
 
     m.frame_budget_degrade_total.fetch_add(1, std::memory_order_relaxed);
     // Force next mutate window: stop if critically unhealthy, else hold.
-    d.forced_action =
-        (d.health < 40 || d.action == kActionStop || over_budget) ? kActionStop : kActionHold;
+    d.forced_action = (d.health < ::aura::scale::kForty || d.action == kActionStop || over_budget)
+                          ? kActionStop
+                          : kActionHold;
     m.forced_agent_action.store(d.forced_action, std::memory_order_relaxed);
 
     // Prefer skip full rebuild when dirty is clean or tiny (keep last good frame).
@@ -377,7 +379,7 @@ inline void note_render_allowed_cascade() noexcept {
         }
         buf[j] = key;
     }
-    const auto idx = (buf.size() * 99) / 100;
+    const auto idx = (buf.size() * ::aura::scale::kNinetyNine) / ::aura::scale::kHundred;
     return buf[idx < buf.size() ? idx : buf.size() - 1];
 }
 
@@ -410,7 +412,7 @@ struct Snapshot {
     std::uint64_t frame_budget_soft_warn_total = 0;
     std::uint64_t frame_budget_last_p99_us = 0;
     std::uint64_t frame_budget_skip_full_total = 0;
-    std::int64_t cached_agent_health = 100;
+    std::int64_t cached_agent_health = ::aura::scale::kHundred;
     std::int64_t cached_agent_action = kActionOptimizeOk;
     std::int64_t forced_agent_action = -1;
     int schema_h = kPresentGuardianIssue;
@@ -466,7 +468,7 @@ inline void reset_for_test() noexcept {
     m.frame_budget_soft_warn_total.store(0, std::memory_order_relaxed);
     m.frame_budget_last_p99_us.store(0, std::memory_order_relaxed);
     m.frame_budget_skip_full_total.store(0, std::memory_order_relaxed);
-    m.cached_agent_health.store(100, std::memory_order_relaxed);
+    m.cached_agent_health.store(::aura::scale::kHundred, std::memory_order_relaxed);
     m.cached_agent_action.store(kActionOptimizeOk, std::memory_order_relaxed);
     m.forced_agent_action.store(-1, std::memory_order_relaxed);
     // Keep env_budget_applied so tests don't re-read env mid-suite unless cleared.

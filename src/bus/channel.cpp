@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  channel.cpp — incremental channel commit/read (#5125)
 // ──────────────────────────────────────────────────────────────
@@ -17,7 +18,7 @@ namespace {
     // otherwise a peer could repoint a channel outside the mapping.
     std::uint64_t find_entry_offset(std::span<const std::byte> image, SectionKind kind) {
         const ImageHeader h = load_header(image);
-        if (h.section_count > 64 || h.section_dir_off < kImageHeaderSize ||
+        if (h.section_count > ::aura::scale::kBits64 || h.section_dir_off < kImageHeaderSize ||
             h.section_dir_off % 8 != 0 || h.section_dir_off > image.size())
             return kNoEntry;
         const std::uint64_t dir_bytes =
@@ -97,15 +98,16 @@ namespace {
             switch (channel) {
                 case Channel::Metrics: {
                     const MetricRecord m = load_at<MetricRecord>(image, at);
-                    if ((m.value >> 63) != 0)
+                    if ((m.value >> ::aura::scale::kSixtyThree) != 0)
                         return fail("metric value carries bit 63");
-                    if (m.key_sym != kImageNoIndex && (m.key_sym >> 63) != 0)
+                    if (m.key_sym != kImageNoIndex &&
+                        (m.key_sym >> ::aura::scale::kSixtyThree) != 0)
                         return fail("metric key carries bit 63");
                     break;
                 }
                 case Channel::Cct: {
                     const CctRecord c = load_at<CctRecord>(image, at);
-                    if ((c.mid_lo >> 62) != 0)
+                    if ((c.mid_lo >> ::aura::scale::kSixtyTwo) != 0)
                         return fail("CCT mid carries bits above the low 62");
                     if (c.parent != kImageNoParent && c.parent >= prior_count + i)
                         return fail("CCT parent does not point backwards");
@@ -113,7 +115,7 @@ namespace {
                 }
                 case Channel::Patches: {
                     const PatchRecord p = load_at<PatchRecord>(image, at);
-                    if ((p.new_value >> 63) != 0)
+                    if ((p.new_value >> ::aura::scale::kSixtyThree) != 0)
                         return fail("patch value carries bit 63");
                     // The index invariant validate_image enforces on attach:
                     // reject at publish, never commit a record that would

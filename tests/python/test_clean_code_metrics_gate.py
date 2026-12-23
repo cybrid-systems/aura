@@ -114,6 +114,19 @@ class TestMetricsGate(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn("refusing to raise", proc.stderr)
 
+    def test_scale_constants_and_strong_units_exist(self) -> None:
+        header = (ROOT / "src" / "core" / "scale_constants.hh").read_text(encoding="utf-8")
+        for needle in (
+            "namespace aura::scale",
+            "class ByteCount",
+            "class PageCount",
+            "kOneSecond",
+            "kPollInterval",
+            "checked_capacity",
+            "template <std::integral T>",
+        ):
+            self.assertIn(needle, header)
+
     def test_soft_mode_does_not_block(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), "--soft"],

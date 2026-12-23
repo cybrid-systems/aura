@@ -2,6 +2,7 @@
 // Issue #2914 peel of query primitives.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include "runtime_shared.h"
@@ -231,7 +232,7 @@ void register_query_lifecycle_macro_provenance_parts(
             if (nid == aura::ast::NULL_NODE || nid >= ws->size() || !ws->is_live_node(nid))
                 return make_void();
 
-            std::int64_t depth_budget = 16;
+            std::int64_t depth_budget = ::aura::scale::kBits16;
             const auto& kt = ev.keyword_table();
             for (std::size_t i = 1; i < a.size(); ++i) {
                 if (!is_keyword(a[i]))
@@ -247,8 +248,8 @@ void register_query_lifecycle_macro_provenance_parts(
             }
             if (depth_budget < 1)
                 depth_budget = 1;
-            if (depth_budget > 64)
-                depth_budget = 64;
+            if (depth_budget > ::aura::scale::kBits64)
+                depth_budget = ::aura::scale::kBits64;
 
             std::vector<std::int64_t> chain;
             chain.reserve(static_cast<std::size_t>(depth_budget) + 1);
@@ -283,7 +284,7 @@ void register_query_lifecycle_macro_provenance_parts(
                 cur_prov = next;
             }
 
-            auto* ht = FlatHashTable::create(48);
+            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -361,7 +362,7 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pair
         if (!ev)
             return make_void();
         // 40+ keys (2022 native side-table + 1891 lineage) — 128 slots.
-        auto* ht = FlatHashTable::create(128);
+        auto* ht = FlatHashTable::create(::aura::scale::kOneTwentyEight);
         if (!ht)
             return make_void();
         auto meta = ht->metadata();
@@ -577,7 +578,7 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pair
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
                 return make_void();
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1113,7 +1114,7 @@ void register_query_lifecycle_self_evo_loop_parts(PrimRegistrar add, PairHeap& p
                 static_cast<std::int64_t>(Evaluator::mutation_boundary_depth());
 
             auto& string_heap = ev->string_heap_mut();
-            auto* ht = FlatHashTable::create(48);
+            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1156,8 +1157,9 @@ void register_query_lifecycle_self_evo_loop_parts(PrimRegistrar add, PairHeap& p
             insert_kv("stack-depth-live", stack_live);
             // avg ≈ current-max when hist sparse; basis points of live/current
             insert_kv("avg-stack-depth-x100",
-                      stack_cur > 0 ? (stack_live * 100) / (stack_cur > 0 ? stack_cur : 1)
-                                    : stack_live * 100);
+                      stack_cur > 0
+                          ? (stack_live * ::aura::scale::kHundred) / (stack_cur > 0 ? stack_cur : 1)
+                          : stack_live * ::aura::scale::kHundred);
             insert_kv("aot-hotupdate-attempts", static_cast<std::int64_t>(aot_att));
             insert_kv("aot-hotupdate-ok", static_cast<std::int64_t>(aot_ok));
             insert_kv("aot-hotupdate-fail", static_cast<std::int64_t>(aot_fail));
@@ -1302,7 +1304,8 @@ void SelfEvoStats::collect() {
     // ── Boundary depth ──
     depth_live = static_cast<std::int64_t>(Evaluator::mutation_boundary_depth());
     depth_max = static_cast<std::int64_t>(ev->get_per_fiber_mutation_stack_depth_current_max());
-    avg_depth_x100 = depth_max > 0 ? (depth_live * 100) / depth_max : depth_live * 100;
+    avg_depth_x100 = depth_max > 0 ? (depth_live * ::aura::scale::kHundred) / depth_max
+                                   : depth_live * ::aura::scale::kHundred;
 
     // ── Rollback success ──
     rollback_ok = load_m(&CompilerMetrics::closed_loop_rollback_success_total);
@@ -1400,8 +1403,10 @@ void SelfEvoStats::collect() {
     recommendation = 0;
     if (hygiene_viol > 0 || pattern_leak > 0 || hygiene_leakage > 0 || inv_fail > 0)
         recommendation = 2;
-    else if (hygiene_violation_rate_bp > 500 || hold_avg_us > 10000 ||
-             macro_introduced_ratio_bp > 5000 || blame_completeness_ratio_bp < 5000)
+    else if (hygiene_violation_rate_bp > ::aura::scale::kFiveHundred ||
+             hold_avg_us > ::aura::scale::kTenThousand ||
+             macro_introduced_ratio_bp > ::aura::scale::kFiveThousand ||
+             blame_completeness_ratio_bp < ::aura::scale::kFiveThousand)
         recommendation = 1;
     // health-score: average of inverted risk signals (higher better)
     const std::int64_t hygiene_health =
@@ -1412,8 +1417,9 @@ void SelfEvoStats::collect() {
     const std::int64_t ir_health =
         hygiene_leakage == 0
             ? ::aura::compiler::kBasisPointScale
-            : std::max<std::int64_t>(0, ::aura::compiler::kBasisPointScale -
-                                            static_cast<std::int64_t>(hygiene_leakage * 1000));
+            : std::max<std::int64_t>(
+                  0, ::aura::compiler::kBasisPointScale -
+                         static_cast<std::int64_t>(hygiene_leakage * ::aura::scale::kThousand));
     // Issue #2030: fold blame + occurrence hit rate into health.
     health_score_bp = (hygiene_health + inv_health + rb_health + ir_health +
                        blame_completeness_ratio_bp + occurrence_narrowing_post_mutate_hit_rate_bp) /
@@ -1426,7 +1432,7 @@ void SelfEvoStats::collect() {
 EvalValue SelfEvoStats::emit() {
     auto& string_heap = ev->string_heap_mut();
     // #1909 + #2030 agent ratio keys → 128 slots.
-    auto* ht = FlatHashTable::create(128);
+    auto* ht = FlatHashTable::create(::aura::scale::kOneTwentyEight);
     if (!ht)
         return make_void();
     auto meta = ht->metadata();
@@ -1607,7 +1613,7 @@ void register_query_lifecycle_stable_ref_batch_parts(
                 m->stable_refs_batch_health_queries_total.fetch_add(1, std::memory_order_relaxed);
 
             auto& string_heap = ev->string_heap_mut();
-            auto* ht = FlatHashTable::create(48);
+            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1854,7 +1860,7 @@ void register_query_lifecycle_prompt6_memory_parts(PrimRegistrar add, PairHeap& 
             if (!ev)
                 return make_void();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1978,7 +1984,7 @@ void register_query_lifecycle_edsl_eda_sv_parts(PrimRegistrar add, PairHeap& pai
                 return make_void();
             auto* ws = ev->workspace_flat();
             const auto* m = static_cast<const CompilerMetrics*>(ev->compiler_metrics());
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2106,7 +2112,7 @@ void register_query_lifecycle_multi_fiber_orchestration_parts(
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
                 return make_void();
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -2575,7 +2581,7 @@ void register_query_lifecycle_evolution_snapshot_parts(
                 m ? m->layout_stamp_last_arena_gen.load(std::memory_order_relaxed) : 0;
             const std::uint64_t gen_flat =
                 m ? m->layout_stamp_last_flat_gen.load(std::memory_order_relaxed) : 0;
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3138,7 +3144,7 @@ void register_query_lifecycle_shape_stability_parts(PrimRegistrar add, PairHeap&
             constexpr std::int64_t k_ratio_bp = static_cast<std::int64_t>(
                 shape::ShapeProfiler::kDefaultStabilityRatio * ::aura::compiler::kBasisPointScaleF);
             // Issue #2433: capacity 32 (≥24 keys incl. schema-2257 + schema-2433).
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3251,14 +3257,15 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pai
             std::int64_t health_bp = ::aura::compiler::kBasisPointScale;
             if (storm_active)
                 health_bp -= 2500;
-            const auto iso_pen =
-                static_cast<std::int64_t>(std::min<std::uint64_t>(isolations, 40) * 100);
+            const auto iso_pen = static_cast<std::int64_t>(
+                std::min<std::uint64_t>(isolations, ::aura::scale::kForty) *
+                ::aura::scale::kHundred);
             health_bp -= iso_pen;
             if (health_bp < 0)
                 health_bp = 0;
             // Issue #2526 / #2617 / #2908: capacity 48 for adaptive + compact-
             // isolation + PerEval no-global-bump keys.
-            auto* ht = FlatHashTable::create(48);
+            auto* ht = FlatHashTable::create(::aura::scale::kFortyEight);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3432,11 +3439,14 @@ void register_query_lifecycle_shape_storm_parts(PrimRegistrar add, PairHeap& pai
                     : 0;
             const std::uint64_t churn_total = shape_churn + shape_changes_observed;
             const std::int64_t post_mutate_ratio =
-                churn_total == 0 ? 0 : static_cast<std::int64_t>((shape_churn * 100) / churn_total);
+                churn_total == 0 ? 0
+                                 : static_cast<std::int64_t>(
+                                       (shape_churn * ::aura::scale::kHundred) / churn_total);
             const std::uint64_t deopt_denom = jit_shape_miss + version_bumps;
             const std::int64_t deopt_on_instability =
                 deopt_denom == 0 ? 0
-                                 : static_cast<std::int64_t>((jit_shape_miss * 100) / deopt_denom);
+                                 : static_cast<std::int64_t>(
+                                       (jit_shape_miss * ::aura::scale::kHundred) / deopt_denom);
             auto* ht = FlatHashTable::create(8);
             if (!ht)
                 return make_void();
@@ -3539,7 +3549,7 @@ void register_query_lifecycle_task4_contracts_parts(PrimRegistrar add, PairHeap&
             auto* ev = Evaluator::get_query_evaluator();
             if (!ev)
                 return make_void();
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -3654,7 +3664,7 @@ void register_query_lifecycle_task4_contracts_parts(PrimRegistrar add, PairHeap&
                 types::value_dispatch_miss_count.load(std::memory_order_relaxed);
             const std::uint64_t contracts_denom = zero_wins + dispatch_miss + 1;
             const std::int64_t contracts_checked =
-                static_cast<std::int64_t>((zero_wins * 100) / contracts_denom);
+                static_cast<std::int64_t>((zero_wins * ::aura::scale::kHundred) / contracts_denom);
             const std::uint64_t violations =
                 types::value_contract_violation_count.load(std::memory_order_relaxed);
             const std::uint64_t consteval_hits = shape::k_shape_value_consteval_hits;
@@ -4063,7 +4073,7 @@ void register_query_lifecycle_mutation_log_parts(PrimRegistrar add, PairHeap& pa
                 rec = &log.back(); // most recent
             }
 
-            auto* ht = FlatHashTable::create(16);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits16);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -4223,7 +4233,7 @@ EvalValue mutation_memory_impl(std::span<const EvalValue> a) {
             rec = first;
     }
 
-    auto* ht = FlatHashTable::create(64);
+    auto* ht = FlatHashTable::create(::aura::scale::kBits64);
     if (!ht)
         return make_void();
     auto meta = ht->metadata();

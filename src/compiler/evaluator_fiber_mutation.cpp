@@ -8,6 +8,7 @@
 // MutationBoundaryGuard enforcement work that remains open.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "compiler/lock_order_audit.h"
 #include "messaging_bridge.h"
@@ -5287,7 +5288,7 @@ std::size_t Evaluator::refresh_stale_frames_after_steal(std::uint64_t hint_env_i
         // require an outer vector to outlive the lock scope; deferring
         // to the caller keeps the lock window tight.
         std::vector<EnvId> refreshed_ids;
-        refreshed_ids.reserve(16);
+        refreshed_ids.reserve(::aura::scale::kBits16);
 
         auto consider_frame = [&](EnvId id) {
             if (id == NULL_ENV_ID)

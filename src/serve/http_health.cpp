@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // http_health.cpp — Issue #677 minimal HTTP health/metrics server.
 
 #include "core/runtime_config.hh"
@@ -28,7 +29,8 @@ namespace {
         const std::string code_text = std::to_string(code);
         const std::string len_text = std::to_string(body.size());
         std::string out;
-        out.reserve(48 + code_text.size() + std::char_traits<char>::length(status) +
+        out.reserve(::aura::scale::kFortyEight + code_text.size() +
+                    std::char_traits<char>::length(status) +
                     std::char_traits<char>::length(content_type) + len_text.size() + body.size());
         out.append("HTTP/1.1 ");
         out.append(code_text);
@@ -66,8 +68,9 @@ namespace {
 
     void handle_client(int fd) {
         timeval io_tv{};
-        io_tv.tv_sec = kClientIoTimeoutMs / 1000;
-        io_tv.tv_usec = static_cast<suseconds_t>(kClientIoTimeoutMs % 1000) * 1000;
+        io_tv.tv_sec = kClientIoTimeoutMs / ::aura::scale::kThousand;
+        io_tv.tv_usec = static_cast<suseconds_t>(kClientIoTimeoutMs % ::aura::scale::kThousand) *
+                        ::aura::scale::kThousand;
         ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &io_tv, sizeof(io_tv));
         ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &io_tv, sizeof(io_tv));
         std::array<char, 2048> buf{};
@@ -92,13 +95,13 @@ namespace {
 
         std::string resp;
         if (path == "/healthz") {
-            resp = http_response(200, "OK", "ok\n", "text/plain");
+            resp = http_response(::aura::scale::kTwoHundred, "OK", "ok\n", "text/plain");
         } else if (path == "/readyz") {
             const bool ready_flag = g_cfg.ready ? g_cfg.ready->load(std::memory_order_acquire)
                                                 : g_default_ready.load(std::memory_order_acquire);
             const bool runtime_ok = g_cfg.runtime_resolved ? g_cfg.runtime_resolved() : true;
             if (ready_flag && runtime_ok)
-                resp = http_response(200, "OK", "ready\n", "text/plain");
+                resp = http_response(::aura::scale::kTwoHundred, "OK", "ready\n", "text/plain");
             else
                 resp = http_response(503, "Service Unavailable", "not ready\n", "text/plain");
         } else if (path == "/metrics") {
@@ -106,7 +109,8 @@ namespace {
                 "# HELP aura_up Aura process is running.\n# TYPE aura_up gauge\naura_up 1\n";
             if (g_cfg.metrics_prometheus)
                 body += g_cfg.metrics_prometheus();
-            resp = http_response(200, "OK", body, "text/plain; version=0.0.4");
+            resp =
+                http_response(::aura::scale::kTwoHundred, "OK", body, "text/plain; version=0.0.4");
         } else {
             resp = http_response(404, "Not Found", "not found\n", "text/plain");
         }
@@ -128,7 +132,7 @@ namespace {
             ::close(srv);
             return;
         }
-        if (::listen(srv, 16) != 0) {
+        if (::listen(srv, ::aura::scale::kBits16) != 0) {
             ::close(srv);
             return;
         }
@@ -159,7 +163,7 @@ int port_from_env() {
     if (const char* raw = ::aura::config::raw(::aura::config::Key::AURA_HTTP_PORT)) {
         char* end = nullptr;
         const long v = std::strtol(raw, &end, 10);
-        if (end != raw && *end == '\0' && v > 0 && v < 65536)
+        if (end != raw && *end == '\0' && v > 0 && v < ::aura::scale::kSixtyFourK)
             return static_cast<int>(v);
     }
     return 0;

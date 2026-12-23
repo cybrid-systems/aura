@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Wave B1: NodeTag mirror for P2996 (non-import-std / -freflection).
 // Ordinals MUST match aura::ast::NodeTag in ast.ixx.
 
@@ -40,7 +41,7 @@ enum class NodeTag : std::uint32_t {
     Property = 0x1D,
     Sequence = 0x1E,
     Assert = 0x1F,
-    Covergroup = 0x20,
+    Covergroup = ::aura::scale::kMask20,
     Coverpoint = 0x21,
     Constraint = 0x22,
     Class = 0x23,

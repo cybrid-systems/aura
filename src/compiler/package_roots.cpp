@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // package_roots.cpp — materialize aura.lock packages into the cache or vendor.
 //
 // git sources are a shallow clone of the locked tag (then the commit, if the
@@ -281,7 +282,8 @@ namespace {
 
     bool hash_prefix(const Pin& pin, std::string& prefix, std::string& error) {
         constexpr std::string_view kPrefix = "sha256:";
-        if (!pin.tree_hash.starts_with(kPrefix) || pin.tree_hash.size() != kPrefix.size() + 64) {
+        if (!pin.tree_hash.starts_with(kPrefix) ||
+            pin.tree_hash.size() != kPrefix.size() + ::aura::scale::kBits64) {
             error = std::format("error: tree-hash of \"{}\" is not sha256:<64 hex>", pin.name);
             return false;
         }
@@ -356,7 +358,7 @@ namespace {
             return false;
         head = trim_view(output);
         lower_ascii(head);
-        if (head.size() != 40) {
+        if (head.size() != ::aura::scale::kForty) {
             error = "error: git rev-parse did not return a commit";
             return false;
         }
@@ -382,7 +384,7 @@ namespace {
         std::error_code ec;
         if (!guard::remote_allowed(remote, error))
             return false;
-        if (!pin.commit.empty() && !hex_digits(pin.commit, 40)) {
+        if (!pin.commit.empty() && !hex_digits(pin.commit, ::aura::scale::kForty)) {
             error =
                 std::format("error: lockfile commit for \"{}\" is not a 40-digit hex id", pin.name);
             return false;

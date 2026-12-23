@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // serve/metrics.h — Scheduler performance counters and instrumentation
 //
 // Phase 3: Tuning metrics for the M:N work-stealing fiber scheduler.
@@ -126,8 +127,8 @@ struct WorkerMetrics {
                    steal_attempts.load(std::memory_order_acquire), steal_success_rate(),
                    local_pushes.load(std::memory_order_acquire),
                    local_pops.load(std::memory_order_acquire), utilization(),
-                   busy_ns.load(std::memory_order_acquire) / 1000000,
-                   idle_ns.load(std::memory_order_acquire) / 1000000,
+                   busy_ns.load(std::memory_order_acquire) / ::aura::scale::kOneMillion,
+                   idle_ns.load(std::memory_order_acquire) / ::aura::scale::kOneMillion,
                    wake_events.load(std::memory_order_acquire), avg_qdepth(),
                    qdepth_max.load(std::memory_order_acquire));
     }
@@ -440,8 +441,9 @@ struct AdaptiveStealStats {
     std::atomic<std::uint64_t> steal_score_bucket_100_149{0};
     std::atomic<std::uint64_t> steal_score_bucket{0};
     std::atomic<std::uint64_t> steal_score_bucket_200p{0};
-    std::atomic<int> adaptive_boundary_policy_enabled{0};                     // 0=off (default AC3)
-    std::atomic<std::uint64_t> adaptive_boundary_pressure_threshold_bp{5000}; // 50%
+    std::atomic<int> adaptive_boundary_policy_enabled{0}; // 0=off (default AC3)
+    std::atomic<std::uint64_t> adaptive_boundary_pressure_threshold_bp{
+        ::aura::scale::kFiveThousand}; // 50%
     // Issue #2200: production hard-block Fiber::yield while MutationBoundary
     // held / depth>0 (no swapcontext). Process-wide reject counter + last
     // reject reason (1=held, 2=depth) for Agent dashboards.

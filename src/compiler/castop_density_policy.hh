@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // castop_density_policy.hh — Issue #2287 / #2319 / #2358 / #2459 CastOp density.
 //
 // Soft path (default / AURA_SANDBOX=off): dens > budget → over_budget
@@ -120,7 +121,7 @@ inline void reset_density_gate_reject_pending_for_test() noexcept {
 [[nodiscard]] inline bool unannotated_dynamic_residual(const CompilerMetrics& m) noexcept {
     const auto dead_elim = m.dead_coercion_elim_total.load(std::memory_order_relaxed);
     const auto castop_em = m.coercion_castop_emitted_total.load(std::memory_order_relaxed);
-    return castop_em > dead_elim + 16;
+    return castop_em > dead_elim + ::aura::scale::kBits16;
 }
 
 struct ClosedLoopResult {

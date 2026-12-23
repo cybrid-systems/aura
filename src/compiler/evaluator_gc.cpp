@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "runtime_shared.h"
 #include "hash_meta.h"        // Issue #4612: kTombstoneSlot (deleted hash slot)
@@ -120,7 +121,7 @@ namespace {
     public:
         EnvPtrSet(std::vector<const Env*>& table, std::size_t min_cap)
             : table_(table) {
-            std::size_t cap = 64;
+            std::size_t cap = ::aura::scale::kBits64;
             while (cap < min_cap)
                 cap <<= 1;
             table_.assign(cap, nullptr);
@@ -288,9 +289,10 @@ void Evaluator::trim_pair_tail_after_reclaim(std::span<const Mark> seen_pair,
     pairs_.clear_owners_from(keep);
     std::erase_if(pair_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
     (void)pair_workspace_reachable_.release_unused_tail_blocks(keep);
-    if (pair_slot_tenants_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+    if (pair_slot_tenants_.capacity() > std::max<std::size_t>(keep * 4, ::aura::scale::kSixtyFourK))
         pair_slot_tenants_.shrink_to_fit();
-    if (pair_reuse_freelist_.capacity() > std::max<std::size_t>(keep * 4, 65536))
+    if (pair_reuse_freelist_.capacity() >
+        std::max<std::size_t>(keep * 4, ::aura::scale::kSixtyFourK))
         pair_reuse_freelist_.shrink_to_fit();
 }
 
@@ -317,7 +319,7 @@ void Evaluator::trim_vector_tail_after_reclaim(std::span<const Mark> seen_vec,
     if (vector_arena_owner_.size() > keep)
         vector_arena_owner_.resize(keep);
     std::erase_if(vector_reuse_freelist_, [keep](std::size_t id) { return id >= keep; });
-    if (vector_heap_.capacity() >= 4096 && keep * 4 <= vector_heap_.capacity()) {
+    if (vector_heap_.capacity() >= ::aura::scale::kFourK && keep * 4 <= vector_heap_.capacity()) {
         vector_heap_.shrink_to_fit();
         vector_layout_.shrink_to_fit();
         vector_on_freelist_.shrink_to_fit();
@@ -1478,8 +1480,9 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
     // Issue #6080: judge closure churn by actual closure pressure rather than
     // vetoing burst doubling on any single closure allocation.
     const auto cl_allocs = tw_closure_allocs_.load(std::memory_order_relaxed);
-    const bool closure_churn = cl_allocs >= 256 || (file_heap_allocs_trigger_ > 0 &&
-                                                    cl_allocs * 4 >= file_heap_allocs_trigger_);
+    const bool closure_churn =
+        cl_allocs >= ::aura::scale::kTwoHundredFiftySix ||
+        (file_heap_allocs_trigger_ > 0 && cl_allocs * 4 >= file_heap_allocs_trigger_);
     if (!closure_churn && mints_since_mark >= file_heap_allocs_trigger_ &&
         static_cast<std::uint64_t>(live_objects) * 2 < mints_since_mark)
         next = std::max(next, static_cast<std::uint64_t>(file_heap_allocs_trigger_) * 2);
@@ -1539,8 +1542,8 @@ void Evaluator::note_live_set_for_reclaim_trigger(const std::size_t live_objects
             gc_defer_backpressure_.load(std::memory_order_relaxed) || hb.pressure || hb.exceeded;
         const auto slo_out =
             aura::gc_slo::global_pacer().step_with_clock(slo_in, aura::gc_trace::now_steady_us());
-        next =
-            std::max<std::uint64_t>(kReclaimTriggerFloor, (next * slo_out.window_mult_pct) / 100);
+        next = std::max<std::uint64_t>(kReclaimTriggerFloor,
+                                       (next * slo_out.window_mult_pct) / ::aura::scale::kHundred);
     }
     const auto ceiling = reclaim_trigger_ceiling_for(live_objects);
     if (!high_survival_expanded)
@@ -1600,7 +1603,7 @@ namespace {
             }
             if (std::chrono::steady_clock::now() >= deadline)
                 break;
-            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwoHundred));
         }
         // One line per process: a deferral is a real signal (the sweep could
         // not take a shard at the stop) and would otherwise be invisible.
@@ -2099,22 +2102,22 @@ void Evaluator::note_inc_gc_pair_sweep_deferred() noexcept {
 void Evaluator::trim_inc_gc_scratch_after_full_reclaim() noexcept {
     if (IncGcState* st = inc_gc_.get(); st != nullptr && st->phase == IncGcState::Phase::Idle) {
         const std::size_t live_pairs_cur = pairs_.size();
-        if (st->marks.marks<HeapKind::Pair>().capacity() >= 512uz * 1024 &&
+        if (st->marks.marks<HeapKind::Pair>().capacity() >= 512uz * ::aura::scale::kOneK &&
             st->marks.marks<HeapKind::Pair>().capacity() >
-                std::max<std::size_t>(live_pairs_cur * 4, 65536)) {
+                std::max<std::size_t>(live_pairs_cur * 4, ::aura::scale::kSixtyFourK)) {
             st->marks.marks<HeapKind::Pair>().release_memory();
             st->pair_free_at_mark.clear();
             st->pair_free_at_mark.shrink_to_fit();
         }
         const std::size_t live_str_cur = string_heap_.size();
-        if (st->marks.marks<HeapKind::String>().capacity() >= 512uz * 1024 &&
+        if (st->marks.marks<HeapKind::String>().capacity() >= 512uz * ::aura::scale::kOneK &&
             st->marks.marks<HeapKind::String>().capacity() >
-                std::max<std::size_t>(live_str_cur * 4, 65536)) {
+                std::max<std::size_t>(live_str_cur * 4, ::aura::scale::kSixtyFourK)) {
             st->marks.marks<HeapKind::String>().release_memory();
             st->free_at_mark.clear();
             st->free_at_mark.shrink_to_fit();
         }
-        if (st->work.capacity() >= 64uz * 1024) {
+        if (st->work.capacity() >= 64uz * ::aura::scale::kOneK) {
             st->work.clear();
             st->work.shrink_to_fit();
         }
@@ -2289,7 +2292,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     auto visit_env_chain = [&](const Env* root) {
         const Env* cur = root;
         int hops = 0;
-        while (cur && hops < 64) {
+        while (cur && hops < ::aura::scale::kBits64) {
             if (!visited_envs.insert(cur).second)
                 break;
             ++hops;
@@ -2297,7 +2300,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
             note_frame(cur->parent_id());
             if (const auto& snap = cur->cap_snapshot()) {
                 int sh = 0;
-                for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                for (auto sp = snap; sp && sh < ::aura::scale::kBits32; sp = sp->parent, ++sh) {
                     if (sp->bindings_.size() == sp->bindings_symid_.size()) {
                         for (const auto& b : sp->bindings_symid_)
                             work.push_back(b.second);
@@ -2446,7 +2449,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
         &ref_ctx);
     absorb_ref_frames(pending_frames);
     std::size_t traced = 0;
-    for (int guard = 0; guard < 1000000; ++guard) {
+    for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
         {
             std::scoped_lock hash_lock(hash_tables_mtx_);
             GcHeapTraits<HeapKind::Hash>::grow(ref_hash, g_hash_tables.size());
@@ -2987,7 +2990,7 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
     if (types::is_bool(value) || types::is_void(value) || types::is_unspecified(value) ||
         types::is_primitive(value) || types::is_symbol(value))
         return;
-    if (types::is_int(value) && types::as_int(value) < (std::int64_t{1} << 40))
+    if (types::is_int(value) && types::as_int(value) < (std::int64_t{1} << ::aura::scale::kForty))
         return;
     IncGcState* st = inc_gc_.get();
     if (st == nullptr || st->phase == IncGcState::Phase::Idle)
@@ -3051,7 +3054,8 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
         if (types::is_bool(value) || types::is_void(value) || types::is_unspecified(value) ||
             types::is_primitive(value) || types::is_symbol(value))
             return false;
-        return !(types::is_int(value) && types::as_int(value) < (std::int64_t{1} << 40));
+        return !(types::is_int(value) &&
+                 types::as_int(value) < (std::int64_t{1} << ::aura::scale::kForty));
     };
     try {
         std::scoped_lock lock(st->satb_mtx);
@@ -3169,7 +3173,7 @@ bool Evaluator::inc_gc_should_skip_clean_roots_for_minor() const noexcept {
     if (sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
         sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed())
         return false;
-    if (pairs_.size() >= 65536) {
+    if (pairs_.size() >= ::aura::scale::kSixtyFourK) {
         const std::size_t total_pair_cards = std::max<std::size_t>(1, pairs_.size() >> 6);
         if (sticky_pair_cards_.count_dirty_cards() * 4 > total_pair_cards)
             return false;
@@ -3406,7 +3410,8 @@ bool Evaluator::reclaim_tw_incremental_step(
         std::vector<EnvId> pending;
         // Open-addressed power-of-2 pointer set reusing st.visited_env_table
         // (zero per-node malloc/free when scanning 10k+ parked fibers, #5739).
-        EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + modules_.size() + 32) * 2);
+        EnvPtrSet visited(st.visited_env_table,
+                          (stack_envs.size() + modules_.size() + ::aura::scale::kBits32) * 2);
 
         struct VisitorCtx {
             IncGcState* st;
@@ -3427,7 +3432,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             auto* c = static_cast<VisitorCtx*>(raw_ctx);
             const Env* cur = static_cast<const Env*>(raw_env);
             int hops = 0;
-            while (cur != nullptr && hops < 64) {
+            while (cur != nullptr && hops < ::aura::scale::kBits64) {
                 if (!c->visited->insert(cur))
                     break;
                 ++hops;
@@ -3436,7 +3441,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                     c->pending->push_back(pid);
                 if (const auto& snap = cur->cap_snapshot()) {
                     int sh = 0;
-                    for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                    for (auto sp = snap; sp && sh < ::aura::scale::kBits32; sp = sp->parent, ++sh) {
                         if (sp->bindings_.size() == sp->bindings_symid_.size()) {
                             for (const auto& b : sp->bindings_symid_)
                                 c->st->work.push_back(b.second);
@@ -3687,7 +3692,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 sticky_pair_cards_.overflowed() || sticky_vec_cards_.overflowed() ||
                 sticky_cell_cards_.overflowed() || sticky_hash_cards_.overflowed();
             bool dirty_saturated = false;
-            if (!card_overflow && pairs_.size() >= 65536) {
+            if (!card_overflow && pairs_.size() >= ::aura::scale::kSixtyFourK) {
                 const std::size_t total_pair_cards = std::max<std::size_t>(1, pairs_.size() >> 6);
                 if (sticky_pair_cards_.count_dirty_cards() * 4 > total_pair_cards)
                     dirty_saturated = true;
@@ -3914,7 +3919,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (id != NULL_ENV_ID)
                 pending.push_back(id);
         };
-        EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + 32) * 2);
+        EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + ::aura::scale::kBits32) * 2);
         auto mark_visited_env = [&](const Env* p) -> bool {
             // Skip top_env() — already scanned in Phase 1 (Idle).
             if (p == &top_env() || p == require_inject_env_)
@@ -3924,7 +3929,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         for (const Env* root : stack_envs) {
             const Env* cur = root;
             int hops = 0;
-            while (cur && hops < 64) {
+            while (cur && hops < ::aura::scale::kBits64) {
                 if (!mark_visited_env(cur))
                     break;
                 ++hops;
@@ -3932,7 +3937,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                 note_frame(cur->parent_id());
                 if (const auto& snap = cur->cap_snapshot()) {
                     int sh = 0;
-                    for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                    for (auto sp = snap; sp && sh < ::aura::scale::kBits32; sp = sp->parent, ++sh) {
                         if (sp->bindings_.size() == sp->bindings_symid_.size()) {
                             for (const auto& b : sp->bindings_symid_)
                                 st.work.push_back(b.second);
@@ -3968,8 +3973,8 @@ bool Evaluator::reclaim_tw_incremental_step(
     // Issue #6081: cap remark extension to max(2*slice, 16ms) instead of 100ms
     // so remark still finishes without livelock while bounding tail STW pause.
     if (st.phase == IncGcState::Phase::Remark && have_roots)
-        deadline_us =
-            aura::gc_trace::now_steady_us() + std::max<std::uint64_t>(slice_budget_us * 2, 16'000);
+        deadline_us = aura::gc_trace::now_steady_us() +
+                      std::max<std::uint64_t>(slice_budget_us * 2, ::aura::scale::kSixteenThousand);
     // ── Phase 2: Incremental Mark Slice ────────────────────────────────────
     if (st.phase == IncGcState::Phase::Marking &&
         (!have_roots || aura::gc_trace::now_steady_us() < deadline_us)) {
@@ -4207,7 +4212,7 @@ bool Evaluator::reclaim_tw_incremental_step(
 
         constexpr std::size_t kRemarkCheckBatch = 1024;
         bool remark_budget_exhausted = false;
-        for (int guard = 0; guard < 1000000; ++guard) {
+        for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
             {
                 std::scoped_lock hash_lock(hash_tables_mtx_);
                 GcHeapTraits<HeapKind::Hash>::grow(st.marks.marks<HeapKind::Hash>(),
@@ -4358,12 +4363,13 @@ bool Evaluator::reclaim_tw_incremental_step(
             };
             // Issue #6081: reuse flat open-addressed visited_env_table instead of
             // allocating a fresh std::unordered_set on every sweep slice.
-            EnvPtrSet visited(st.visited_env_table, (stack_envs.size() + 32) * 2);
+            EnvPtrSet visited(st.visited_env_table,
+                              (stack_envs.size() + ::aura::scale::kBits32) * 2);
             auto mark_visited_env = [&](const Env* p) -> bool { return visited.insert(p); };
             for (const Env* root : stack_envs) {
                 const Env* cur = root;
                 int hops = 0;
-                while (cur && hops < 64) {
+                while (cur && hops < ::aura::scale::kBits64) {
                     if (!mark_visited_env(cur))
                         break;
                     ++hops;
@@ -4371,7 +4377,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                     note_frame(cur->parent_id());
                     if (const auto& snap = cur->cap_snapshot()) {
                         int sh = 0;
-                        for (auto sp = snap; sp && sh < 32; sp = sp->parent, ++sh) {
+                        for (auto sp = snap; sp && sh < ::aura::scale::kBits32;
+                             sp = sp->parent, ++sh) {
                             if (sp->bindings_.size() == sp->bindings_symid_.size()) {
                                 for (const auto& b : sp->bindings_symid_)
                                     st.work.push_back(b.second);
@@ -4447,7 +4454,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             // mutator here would miss a write into an already-shaded object.
             // Remark has marked the previous live set, so this walk stops at
             // the first seen pair and only traces what the mutator added.
-            for (int guard = 0; guard < 1000000; ++guard) {
+            for (int guard = 0; guard < ::aura::scale::kOneMillion; ++guard) {
                 {
                     std::scoped_lock hash_lock(hash_tables_mtx_);
                     GcHeapTraits<HeapKind::Hash>::grow(st.marks.marks<HeapKind::Hash>(),
@@ -4779,7 +4786,8 @@ bool Evaluator::reclaim_tw_incremental_step(
                         if ((i < st.vec_free_at_mark.size() && st.vec_free_at_mark[i]) ||
                             vector_on_freelist_[i])
                             continue;
-                        if (vector_slot(VectorSlotId::from_size(i)).capacity() > 64)
+                        if (vector_slot(VectorSlotId::from_size(i)).capacity() >
+                            ::aura::scale::kBits64)
                             vector_slot(VectorSlotId::from_size(i)).clear_and_release();
                         else
                             vector_slot(VectorSlotId::from_size(i)).clear();
@@ -4979,7 +4987,8 @@ bool Evaluator::reclaim_tw_incremental_step(
             } else if (did_sweep_work && !sweep_started_overdue &&
                        (sweep_deadline_passed() ||
                         deadline_us - aura::gc_trace::now_steady_us() <
-                            std::min<std::uint64_t>(2000, slice_budget_us / 2))) {
+                            std::min<std::uint64_t>(::aura::scale::kTwoThousand,
+                                                    slice_budget_us / 2))) {
                 // Issue #5920: both finalize branches do unbounded closure /
                 // env-frame / trim work. Defer them to a fresh slice only
                 // when the current budget is nearly spent; tiny-heap cycles
@@ -5132,7 +5141,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         env_frame_on_freelist_.resize(env_frames_.size(), 0);
                     std::size_t newly = 0;
                     std::vector<EnvId> rebuilt;
-                    rebuilt.reserve(env_frame_reuse_.size() + 16);
+                    rebuilt.reserve(env_frame_reuse_.size() + ::aura::scale::kBits16);
                     for (std::size_t i = 0; i < ef_n; ++i) {
                         const bool live = i < st.live_frame.size() && st.live_frame[i] != 0;
                         if (live) {
@@ -5317,7 +5326,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         pair_marks.trim_to(live_pairs_cur);
                         str_marks.trim_to(live_str_cur);
                     } else {
-                        if (pair_marks.capacity() >= 1024uz * 1024 &&
+                        if (pair_marks.capacity() >= 1024uz * ::aura::scale::kOneK &&
                             pair_marks.capacity() >
                                 std::max<std::size_t>(live_pairs_cur * 4,
                                                       4 * kIncrementalPairSeenHeadroom)) {
@@ -5325,23 +5334,26 @@ bool Evaluator::reclaim_tw_incremental_step(
                             st.pair_free_at_mark.clear();
                             st.pair_free_at_mark.shrink_to_fit();
                         }
-                        if (str_marks.capacity() >= 1024uz * 1024 &&
-                            str_marks.capacity() > std::max<std::size_t>(live_str_cur * 4, 65536)) {
+                        if (str_marks.capacity() >= 1024uz * ::aura::scale::kOneK &&
+                            str_marks.capacity() >
+                                std::max<std::size_t>(live_str_cur * 4,
+                                                      ::aura::scale::kSixtyFourK)) {
                             str_marks.release_memory();
                             st.free_at_mark.clear();
                             st.free_at_mark.shrink_to_fit();
                         }
                     }
-                    if (st.work.capacity() >= 256uz * 1024) {
+                    if (st.work.capacity() >= 256uz * ::aura::scale::kOneK) {
                         st.work.clear();
                         st.work.shrink_to_fit();
                     }
                 }
                 {
                     const auto rsnap = aura::region_heap::global_heap().snapshot();
-                    if (rsnap.fragmentation_pct > 25 && rsnap.occ_hist[0] > 0) {
+                    if (rsnap.fragmentation_pct > ::aura::scale::kTwentyFive &&
+                        rsnap.occ_hist[0] > 0) {
                         std::scoped_lock hlock(hash_tables_mtx_);
-                        (void)aura_gc_evacuate_sparse_hash_tables(128);
+                        (void)aura_gc_evacuate_sparse_hash_tables(::aura::scale::kOneTwentyEight);
                     }
                     (void)aura::region_heap::global_heap().scavenge_free_regions(
                         /*force_all=*/false);
@@ -6790,7 +6802,7 @@ void Evaluator::arena_promote_value(const types::EvalValue& root, const char* si
     std::uint64_t promoted_bytes = 0;
 
     auto push_env_frame = [&](auto&& self, EnvId eid, int hops) -> void {
-        if (hops > 64 || eid == NULL_ENV_ID || !is_valid_env_id(eid))
+        if (hops > ::aura::scale::kBits64 || eid == NULL_ENV_ID || !is_valid_env_id(eid))
             return;
         if (!seen_frame.insert(static_cast<std::uint32_t>(eid)).second)
             return;

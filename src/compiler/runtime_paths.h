@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // runtime_paths.h — Issue #906: resolve runtime.c / stdlib with AURA_* env.
 #ifndef AURA_COMPILER_RUNTIME_PATHS_H
 #define AURA_COMPILER_RUNTIME_PATHS_H
@@ -123,7 +124,7 @@ inline constexpr const char* kInstallRuntime = "/usr/local/share/aura/runtime.c"
         return std::string(self);
 #if defined(__linux__)
     {
-        std::array<char, 4096> buf{};
+        std::array<char, ::aura::scale::kFourK> buf{};
         const ssize_t length = ::readlink("/proc/self/exe", buf.data(), buf.size() - 1);
         if (length > 0) {
             buf[static_cast<std::size_t>(length)] = '\0';

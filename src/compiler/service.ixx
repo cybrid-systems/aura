@@ -1,4 +1,5 @@
 module;
+#include "core/scale_constants.hh"
 #include "core/escape_analysis.hh"          // Issue #5735: 3-tier escape analysis & feedback
 #include "core/ownership.hh"                // Issue #4936: immortal<T>
 #include "core/request_arena.hh"            // Issue #5714: request-level arena JIT bridge
@@ -427,7 +428,7 @@ struct ExecUnderGate4765 {
                     return;
                 }
             }
-            std::this_thread::sleep_for(std::chrono::microseconds(20));
+            std::this_thread::sleep_for(std::chrono::microseconds(::aura::scale::kTwenty));
         }
     }
     ExecUnderGate4765(const ExecUnderGate4765&) = delete;
@@ -618,7 +619,8 @@ static std::int64_t jit_arg_to_eval(std::int64_t val, const aura::compiler::Prim
                                     aura::compiler::Evaluator& ev, int depth = 0) {
     if (prims && is_str_val(val))
         return convert_str_for_eval(val, prims);
-    if (depth < 32 && aura::compiler::types::is_pair(aura::compiler::types::EvalValue{val})) {
+    if (depth < ::aura::scale::kBits32 &&
+        aura::compiler::types::is_pair(aura::compiler::types::EvalValue{val})) {
         const auto idx = static_cast<std::uint64_t>(
             aura::compiler::types::as_pair_idx(aura::compiler::types::EvalValue{val}));
         if (idx >= aura_pair_jit_base()) {
@@ -808,7 +810,7 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
     // Issue #5146: lookup, not a walk of the high-water mark. npos is
     // size_t(-1); this module does not name LockedStringHeap.
     if (const auto hit = eval_heap.find_content(content_sv); hit != static_cast<std::size_t>(-1)) {
-        if (cache.size() >= 4096)
+        if (cache.size() >= ::aura::scale::kFourK)
             cache.clear();
         cache[idx] = hit;
         return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(hit));
@@ -818,7 +820,7 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
     // to a transient RequestArena frame).
     aura::req_arena::GlobalAllocGuard global_jit_str_guard;
     auto new_idx = eval_heap.mint(content_sv);
-    if (cache.size() >= 4096)
+    if (cache.size() >= ::aura::scale::kFourK)
         cache.clear();
     cache[idx] = new_idx;
     return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(new_idx));
@@ -2946,7 +2948,8 @@ public:
 
     // Get or create a per-module arena.
     ast::ASTArena& module_arena(const std::string& name,
-                                std::size_t initial_size = 8uz * 1024 * 1024) {
+                                std::size_t initial_size = 8uz * ::aura::scale::kOneK *
+                                                           ::aura::scale::kOneK) {
         return arena_group_.module_arena(name, initial_size);
     }
 
@@ -4154,7 +4157,8 @@ public:
         ack_peer_ir_stale_on_restamp_(entry, name);
         // Issue #3136: residual-force bitmap. Soft / Off skips this probe.
         if (aura_production_defaults_active_probe() != 0) {
-            hot_update_registry().note_relower_success_coverage(1ULL << (fnv1a_64(name) & 63));
+            hot_update_registry().note_relower_success_coverage(
+                1ULL << (fnv1a_64(name) & ::aura::scale::kSixtyThree));
             // Issue #3229: define-id side set (6-bit collision).
             hot_update_registry().note_relower_success_define(relower_success_define_id(name));
             // Issue #3513: clear the native-untrusted latch before reemit.
@@ -4819,7 +4823,7 @@ public:
             if (ok) {
                 auto cur = id;
                 ok = false;
-                for (int hop = 0; hop < 64; ++hop) {
+                for (int hop = 0; hop < ::aura::scale::kBits64; ++hop) {
                     if (cur == flat.root) {
                         ok = true;
                         break;
@@ -4893,7 +4897,7 @@ public:
     }
     static bool define_root_reachable_(const aura::ast::FlatAST& flat, aura::ast::NodeId id) {
         auto cur = id;
-        for (int hop = 0; hop < 64; ++hop) {
+        for (int hop = 0; hop < ::aura::scale::kBits64; ++hop) {
             if (cur == flat.root)
                 return true;
             const auto par = flat.parent_of(cur);
@@ -6559,7 +6563,8 @@ public:
         ack_peer_ir_stale_on_restamp_(it->second, name);
         // Issue #3136: success-path bitmap coherence (see store_ir_cache_v2).
         if (aura_production_defaults_active_probe() != 0) {
-            hot_update_registry().note_relower_success_coverage(1ULL << (fnv1a_64(name) & 63));
+            hot_update_registry().note_relower_success_coverage(
+                1ULL << (fnv1a_64(name) & ::aura::scale::kSixtyThree));
             // Issue #3229: define-id side set so a 6-bit collision does
             // not cover a peer. Soft skipped by the probe above.
             hot_update_registry().note_relower_success_define(relower_success_define_id(name));
@@ -6660,7 +6665,7 @@ public:
         }
         // Corrupt first map entry to an out-of-range block index.
         auto mit = entry.source_to_ir_map.begin();
-        mit->second = SourceIrLoc{/*fi*/ 0, /*bi*/ 99, /*ii*/ 0};
+        mit->second = SourceIrLoc{/*fi*/ 0, /*bi*/ ::aura::scale::kNinetyNine, /*ii*/ 0};
         // Keep a small dirty surface so partial stays eligible after recover.
         if (entry.block_dirty_per_func_.empty())
             entry.block_dirty_per_func_.resize(entry.irs.size());
@@ -7405,7 +7410,7 @@ public:
                     raw_ok = p != nullptr;
                     lowered_n = lowered;
                     if (p) {
-                        if (code_cache.size() >= 256)
+                        if (code_cache.size() >= ::aura::scale::kTwoHundredFiftySix)
                             code_cache.clear();
                         code_cache.emplace(std::move(key), CachedCode_{p, lowered});
                     }
@@ -7426,15 +7431,15 @@ public:
                 spec.deps = job->adaptive_deps;
                 spec.profile_hash = job->adaptive_profile_hash;
                 spec.ast_hash = job->adaptive_ast_hash;
-                spec.code_bytes = 4096;
+                spec.code_bytes = ::aura::scale::kFourK;
                 const bool pub = adaptive::units().publish(spec);
                 adaptive::units().note_compile_attempt(pub);
                 if (!pub) {
                     p = nullptr;
-                } else if (!adaptive::code_budget_admit(4096)) {
+                } else if (!adaptive::code_budget_admit(::aura::scale::kFourK)) {
                     std::uint64_t freed_bytes = 0;
                     (void)adaptive::code_budget_evict_one(&freed_bytes);
-                    if (!adaptive::code_budget_admit(4096)) {
+                    if (!adaptive::code_budget_admit(::aura::scale::kFourK)) {
                         p = nullptr;
                         adaptive::units().set_state(uid, adaptive::UnitState::Retired);
                     }
@@ -7479,7 +7484,7 @@ public:
         static std::string code_key_(const aura::jit::FlatFunction& fn,
                                      const std::vector<std::string>& string_pool) {
             std::vector<std::uint32_t> k;
-            k.reserve(32);
+            k.reserve(::aura::scale::kBits32);
             k.insert(k.end(), {fn.entry_block,
                                fn.local_count,
                                fn.arg_count,
@@ -7506,7 +7511,9 @@ public:
             for (std::uint32_t i = 0; i < fn.local_count; ++i) {
                 k.push_back((fn.const_tags ? fn.const_tags[i] : 0u) |
                             (fn.shape_map ? std::uint32_t{fn.shape_map[i]} << 8 : 0u) |
-                            (fn.escape_map ? std::uint32_t{fn.escape_map[i]} << 16 : 0u));
+                            (fn.escape_map
+                                 ? std::uint32_t{fn.escape_map[i]} << ::aura::scale::kBits16
+                                 : 0u));
             }
             for (std::uint32_t b = 0; b < fn.num_blocks; ++b) {
                 const auto& blk = fn.blocks[b];
@@ -7514,11 +7521,12 @@ public:
                 k.push_back(blk.num_instructions);
                 for (std::uint32_t i = 0; i < blk.num_instructions; ++i) {
                     const auto& in = blk.instructions[i];
-                    k.insert(k.end(), {in.opcode, in.ops[0], in.ops[1], in.ops[2], in.ops[3],
-                                       in.shape_id, in.narrow_evidence, in.type_id,
-                                       std::uint32_t{in.linear_ownership_state} |
-                                           (std::uint32_t{in.dirty} << 8) |
-                                           (std::uint32_t{in.source_marker} << 16)});
+                    k.insert(k.end(),
+                             {in.opcode, in.ops[0], in.ops[1], in.ops[2], in.ops[3], in.shape_id,
+                              in.narrow_evidence, in.type_id,
+                              std::uint32_t{in.linear_ownership_state} |
+                                  (std::uint32_t{in.dirty} << 8) |
+                                  (std::uint32_t{in.source_marker} << ::aura::scale::kBits16)});
                 }
             }
             k.push_back(static_cast<std::uint32_t>(string_pool.size()));
@@ -7566,7 +7574,7 @@ public:
                 // first load burst and cost ~8-10% CPU in LLVM InstCombine.
                 // 16 still promotes every hot request path while skipping
                 // one-shot setup bodies.
-                return std::uint64_t{16};
+                return std::uint64_t{::aura::scale::kBits16};
             const long long v = std::atoll(e);
             return v < 1 ? std::uint64_t{1} : static_cast<std::uint64_t>(v);
         }();
@@ -8140,7 +8148,7 @@ public:
     static std::size_t workspace_specialize_cap() noexcept {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_WORKSPACE_SPECIALIZE_CAP);
         if (raw == nullptr || *raw == '\0')
-            return 512;
+            return ::aura::scale::kFiveTwelve;
         return ::aura::config::size(::aura::config::Key::AURA_WORKSPACE_SPECIALIZE_CAP);
     }
     void specialize_workspace_lambdas_via_ir(const std::string& focus) {
@@ -8428,7 +8436,7 @@ public:
         std::unordered_map<std::int64_t, TwTierEntry4682> entries;
         // Issue #5760: size at which the next insert prunes entries whose
         // closure is no longer the top binding of its name.
-        std::size_t prune_at = 64;
+        std::size_t prune_at = ::aura::scale::kBits64;
         // call-head name -> closure word currently stored in entries.
         std::unordered_map<std::string, std::int64_t> live_name;
         // name -> (self cell index, closure word last stored there)
@@ -8636,7 +8644,8 @@ public:
                     closure_f->node_slot_publish_mutex());
                 auto structural_guard = closure_f->try_acquire_reader_lock();
                 auto cur = closure_body_id;
-                for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
+                for (int hop = 0; hop < ::aura::scale::kBits64 && cur != aura::ast::NULL_NODE;
+                     ++hop) {
                     if (closure_f->tag(cur) == aura::ast::NodeTag::Define) {
                         if (closure_p->resolve(closure_f->sym_id(cur)) == name) {
                             source_storage =
@@ -8757,7 +8766,9 @@ public:
         std::shared_lock<std::shared_mutex> publish_guard(cf->node_slot_publish_mutex());
         auto structural_guard = cf->try_acquire_reader_lock();
         auto cur = static_cast<aura::ast::NodeId>(body_id);
-        for (int hop = 0; hop < 128 && cur != aura::ast::NULL_NODE && cur < cf->size(); ++hop) {
+        for (int hop = 0; hop < ::aura::scale::kOneTwentyEight && cur != aura::ast::NULL_NODE &&
+                          cur < cf->size();
+             ++hop) {
             if (cf->tag(cur) == aura::ast::NodeTag::Define &&
                 cf->sym_id(cur) != aura::ast::INVALID_SYM) {
                 const auto nm = cp->resolve(cf->sym_id(cur));
@@ -8948,7 +8959,7 @@ public:
                 return std::nullopt;
             }
             auto cur = loop_lambda;
-            for (int hop = 0; hop < 64 && cur != aura::ast::NULL_NODE; ++hop) {
+            for (int hop = 0; hop < ::aura::scale::kBits64 && cur != aura::ast::NULL_NODE; ++hop) {
                 if (cur >= cf->size())
                     return std::nullopt;
                 if (cf->tag(cur) == aura::ast::NodeTag::Define) {
@@ -8980,7 +8991,7 @@ public:
             return std::nullopt;
         }
         TwLoopKey4682 key{flat, def, lv, std::string(name)};
-        if (tw_state().loops.size() >= 256)
+        if (tw_state().loops.size() >= ::aura::scale::kTwoHundredFiftySix)
             tw_state().loops.clear(); // bounded: one entry per hot loop body
         auto [it, inserted] = tw_state().loops.try_emplace(key);
         auto& e = it->second;
@@ -9119,7 +9130,7 @@ public:
             std::uint64_t gen = 0;
             std::shared_ptr<TierSlot4682> slot;
         };
-        static thread_local std::array<TwFast4682, 64> tw_fast;
+        static thread_local std::array<TwFast4682, ::aura::scale::kBits64> tw_fast;
         const std::uint64_t bind_gen = evaluator_.top_bind_generation();
         auto& fast = tw_fast[fnv.val & 63u];
         auto maybe_upgrade_tier2 = [&](TierSlot4682& s, const std::shared_ptr<TierSlot4682>& sp) {
@@ -9128,17 +9139,18 @@ public:
                 return;
             if (!adaptive::storm_check(s.adaptive_key, adaptive::adaptive_now_ms()).allow)
                 return;
-            if (s.native_calls.load(std::memory_order_relaxed) < 128)
+            if (s.native_calls.load(std::memory_order_relaxed) < ::aura::scale::kOneTwentyEight)
                 return;
             const double cpu_ms =
                 static_cast<double>(std::clock()) * 1000.0 /
-                static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC : 1000000);
+                static_cast<double>(CLOCKS_PER_SEC > 0 ? CLOCKS_PER_SEC
+                                                       : ::aura::scale::kOneMillion);
             if (cpu_ms < 50.0)
                 return;
             if (s.upgrading.exchange(true, std::memory_order_acq_rel))
                 return;
             const auto row = feedback::find_row(name);
-            if (!row || row->entries.load(std::memory_order_relaxed) < 16) {
+            if (!row || row->entries.load(std::memory_order_relaxed) < ::aura::scale::kBits16) {
                 s.upgrading.store(false, std::memory_order_release);
                 return;
             }
@@ -9189,7 +9201,7 @@ public:
                 canonical = tw_canonical_define_name(flat, pool, body_id);
                 if (canonical.empty())
                     canonical = std::string(name);
-                if (tw_canon.size() >= 4096)
+                if (tw_canon.size() >= ::aura::scale::kFourK)
                     tw_canon.clear();
                 tw_canon.emplace(fnv.val, canonical);
             } else {
@@ -9552,9 +9564,9 @@ public:
                         std::size_t count = 0;
                         static std::uint64_t hash_key(std::uint64_t k) noexcept {
                             k += 0x9e3779b97f4a7c15ull;
-                            k = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9ull;
-                            k = (k ^ (k >> 27)) * 0x94d049bb133111ebull;
-                            return k ^ (k >> 31);
+                            k = (k ^ (k >> ::aura::scale::kThirty)) * 0xbf58476d1ce4e5b9ull;
+                            k = (k ^ (k >> ::aura::scale::kTwentySeven)) * 0x94d049bb133111ebull;
+                            return k ^ (k >> ::aura::scale::kThirtyOne);
                         }
                         [[nodiscard]] std::optional<std::uint32_t> find(std::uint64_t key) const {
                             if (slots.empty())
@@ -9569,7 +9581,8 @@ public:
                         }
                         void insert(std::uint64_t key, std::uint32_t val) {
                             if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
-                                std::vector<Entry> grown(slots.empty() ? 64 : slots.size() * 2);
+                                std::vector<Entry> grown(slots.empty() ? ::aura::scale::kBits64
+                                                                       : slots.size() * 2);
                                 for (const auto& e : slots) {
                                     if (e.key == 0)
                                         continue;
@@ -9625,7 +9638,7 @@ public:
                                     // Nested list/state value (e.g. W4's acc
                                     // chain): convert it with the same fast
                                     // path; bound recursion for exotic trees.
-                                    if (conv_depth >= 16) {
+                                    if (conv_depth >= ::aura::scale::kBits16) {
                                         shallow_ok = false;
                                         break;
                                     }
@@ -9681,9 +9694,9 @@ public:
                     std::size_t count = 0;
                     static std::uint64_t hash_key(std::uint64_t k) noexcept {
                         k += 0x9e3779b97f4a7c15ull;
-                        k = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9ull;
-                        k = (k ^ (k >> 27)) * 0x94d049bb133111ebull;
-                        return k ^ (k >> 31);
+                        k = (k ^ (k >> ::aura::scale::kThirty)) * 0xbf58476d1ce4e5b9ull;
+                        k = (k ^ (k >> ::aura::scale::kTwentySeven)) * 0x94d049bb133111ebull;
+                        return k ^ (k >> ::aura::scale::kThirtyOne);
                     }
                     [[nodiscard]] std::optional<types::EvalValue> find(std::uint64_t key) const {
                         if (slots.empty())
@@ -9698,7 +9711,8 @@ public:
                     }
                     void insert(std::uint64_t key, types::EvalValue val) {
                         if (slots.empty() || (count + 1) * 10 >= slots.size() * 7) {
-                            std::vector<Entry> grown(slots.empty() ? 64 : slots.size() * 2);
+                            std::vector<Entry> grown(slots.empty() ? ::aura::scale::kBits64
+                                                                   : slots.size() * 2);
                             for (const auto& e : slots) {
                                 if (e.key == 0)
                                     continue;
@@ -9730,7 +9744,7 @@ public:
                             convert_str_for_eval(v.val, &evaluator_.primitives()));
                     if (!is_jit_pair(v))
                         return v;
-                    if (depth > 16)
+                    if (depth > ::aura::scale::kBits16)
                         return std::nullopt;
                     const auto id = static_cast<std::uint64_t>(types::as_pair_idx(v));
                     if (auto hit = memo.find(id))
@@ -9981,7 +9995,7 @@ public:
         std::int64_t stack_locals[32];
         std::vector<std::int64_t> heap_locals;
         std::int64_t* locals = stack_locals;
-        if (root_count > 32) {
+        if (root_count > ::aura::scale::kBits32) {
             heap_locals.assign(root_count, 0);
             locals = heap_locals.data();
         } else {
@@ -10014,7 +10028,7 @@ public:
         // elimination across that bridge, so a cycle (a closure already active
         // on this thread) must retire this body and let the interpreter/IR
         // path (which replaces its frame on a tail call) run the program.
-        static thread_local std::array<std::int64_t, 64> active_native{};
+        static thread_local std::array<std::int64_t, ::aura::scale::kBits64> active_native{};
         static thread_local std::uint32_t active_native_n = 0;
         for (std::uint32_t ai = 0; ai < active_native_n; ++ai) {
             if (active_native[ai] == self_word.val) {
@@ -10101,7 +10115,7 @@ public:
             return std::nullopt;
         if (func_id == b.module.entry_function_id || func_id >= b.module.functions.size())
             return std::nullopt;
-        if (env.size() + args.size() > 16)
+        if (env.size() + args.size() > ::aura::scale::kBits16)
             return std::nullopt;
         auto& slotp = b.ir_func_tiers[func_id];
         if (!slotp)
@@ -11503,7 +11517,7 @@ public:
             std::memory_order_relaxed);
         (void)touched;
 
-        if (aura::core::arena_policy::try_render_deopt_throttle(500)) {
+        if (aura::core::arena_policy::try_render_deopt_throttle(::aura::scale::kFiveHundred)) {
             metrics_.arena_compact_deopt_triggered_total.fetch_add(1, std::memory_order_relaxed);
             aura::core::arena_policy::record_compact_deopt_triggered();
             aura::core::arena_policy::signal_jit_deopt_pressure();
@@ -13387,7 +13401,7 @@ private:
         }
     };
     CountingMR arena_upstream_mr_{};
-    ast::ASTArena arena_{8uz * 1024 * 1024, &arena_upstream_mr_};
+    ast::ASTArena arena_{8uz * ::aura::scale::kOneK * ::aura::scale::kOneK, &arena_upstream_mr_};
     ast::ASTArena temp_arena_;
     ast::ArenaGroup arena_group_;
     Evaluator evaluator_;
@@ -13833,9 +13847,12 @@ public:
                 }
             }
         }
-        s.dirty_block_pct = s.total_blocks > 0 ? (s.dirty_blocks * 100) / s.total_blocks : 0;
+        s.dirty_block_pct =
+            s.total_blocks > 0 ? (s.dirty_blocks * ::aura::scale::kHundred) / s.total_blocks : 0;
         s.dirty_instruction_pct =
-            s.total_instructions > 0 ? (s.dirty_instructions * 100) / s.total_instructions : 0;
+            s.total_instructions > 0
+                ? (s.dirty_instructions * ::aura::scale::kHundred) / s.total_instructions
+                : 0;
         return s;
     }
     // Issue #1523: public bridge invalidate takes mutate FIRST then stamps.

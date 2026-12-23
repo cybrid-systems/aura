@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // mutation_audit_wal.hh — Issue #1567: append-only mutation audit WAL
 // + crash recovery replay into the in-memory ring.
 // Header form for evaluator TUs + tests. Does not change ring layout.
@@ -47,9 +48,9 @@ inline constexpr std::size_t kSegmentBufferBytes = 64uz * 1024;
 // kAuditWalReasonTailMarker so mixed-size files never happen (open
 // rotates off a v1 body before appending the tail-bearing layout).
 inline constexpr std::size_t kAuditWalRecordV1Size =
-    8 + 8 + 8 + 4 + 4 + 4 + 48 + 2 + 2 + 8 + 8 + 8 + 1 + 7;
+    8 + 8 + 8 + 4 + 4 + 4 + ::aura::scale::kFortyEight + 2 + 2 + 8 + 8 + 8 + 1 + 7;
 inline constexpr std::size_t kAuditWalReserved0Offset =
-    8 + 8 + 8 + 4 + 4 + 4 + 48 + 2; // seq..op + effect_bits
+    8 + 8 + 8 + 4 + 4 + 4 + ::aura::scale::kFortyEight + 2; // seq..op + effect_bits
 inline constexpr std::uint16_t kAuditWalReasonTailMarker = 0x3465;
 inline constexpr std::size_t kAuditWalReasonSize = 64;
 
@@ -76,7 +77,8 @@ struct AuditWalRecord {
 };
 #pragma pack(pop)
 
-static_assert(kAuditWalRecordV1Size == 8 + 8 + 8 + 4 + 4 + 4 + 48 + 2 + 2 + 8 + 8 + 8 + 1 + 7,
+static_assert(kAuditWalRecordV1Size ==
+                  8 + 8 + 8 + 4 + 4 + 4 + ::aura::scale::kFortyEight + 2 + 2 + 8 + 8 + 8 + 1 + 7,
               "v1 prefix size stable for old-segment replay");
 static_assert(sizeof(AuditWalRecord) == kAuditWalRecordV1Size + kAuditWalReasonSize,
               "AuditWalRecord v1 prefix + reason[64] tail (#3465)");
@@ -360,7 +362,7 @@ struct MutationAuditWal : ::aura::core::NoCopy {
         }
         if (!typed_fp)
             return false;
-        static char tbuf[16 * 1024];
+        static char tbuf[::aura::scale::kBits16 * ::aura::scale::kOneK];
         std::setvbuf(typed_fp.get(), tbuf, _IOFBF, sizeof(tbuf));
         if (std::fseek(typed_fp.get(), 0, SEEK_END) != 0) {
             close_typed_unlocked();
@@ -452,7 +454,7 @@ struct MutationAuditWal : ::aura::core::NoCopy {
     // Enable persist under `persist_dir`. Replays existing WAL into `out_records`
     // (last `max_replay` records, oldest→newest). Returns true if enabled.
     bool enable(std::string_view persist_dir, std::vector<AuditWalRecord>* out_replay = nullptr,
-                std::size_t max_replay = 64, int anchor_fd = -1) noexcept {
+                std::size_t max_replay = ::aura::scale::kBits64, int anchor_fd = -1) noexcept {
         std::scoped_lock<std::mutex> lock(mtx);
         // Issue #4641: the live segment survives a failed enable. The new
         // segment is opened FIRST and only a successful open closes the live

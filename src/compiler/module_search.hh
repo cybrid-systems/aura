@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // Shared (require "…") search path — one rule for the runtime and the LSP.
 //
 // #5258: the language server resolved a required module only next to the
@@ -76,7 +77,7 @@ inline std::vector<std::string> split_path_list(const char* value) {
 // first.
 inline const std::string& executable_dir() {
     static const std::string dir = [] {
-        std::array<char, 4096> buffer{};
+        std::array<char, ::aura::scale::kFourK> buffer{};
         const auto length = ::readlink("/proc/self/exe", buffer.data(), buffer.size() - 1);
         if (length <= 0)
             return std::string{};

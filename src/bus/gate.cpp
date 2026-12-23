@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // ──────────────────────────────────────────────────────────────
 //  gate.cpp — the statistical admission contract (#5391)
 //
@@ -90,7 +91,7 @@ std::uint64_t gate_fingerprint(const GateEvidenceBody& evidence) {
     // that domain at the source: truncating only on one read path would
     // make gate-evidence, repro and audit-replay disagree on the same
     // verdict.
-    return h & ((1ull << 62) - 1);
+    return h & ((1ull << ::aura::scale::kSixtyTwo) - 1);
 }
 
 bool gate_window_stats(const std::uint64_t* windows, std::size_t count, std::int64_t* observed_ppm,
@@ -146,8 +147,8 @@ GateVerdictRecord gate_admit(const GateEvidenceBody& evidence, std::uint64_t fam
     std::int64_t haircut_ppm = static_cast<std::int64_t>(std::llround(haircut));
     if (haircut_ppm < 0)
         haircut_ppm = 0;
-    if (haircut_ppm > kGateMaxWindowPpm * 64)
-        haircut_ppm = kGateMaxWindowPpm * 64;
+    if (haircut_ppm > kGateMaxWindowPpm * ::aura::scale::kBits64)
+        haircut_ppm = kGateMaxWindowPpm * ::aura::scale::kBits64;
     rec.haircut_ppm = static_cast<std::uint64_t>(haircut_ppm);
     rec.adjusted_ppm = observed - haircut_ppm;
     const bool keep = rec.adjusted_ppm > static_cast<std::int64_t>(policy.threshold_ppm);

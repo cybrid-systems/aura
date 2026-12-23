@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 #include "compiler/chunk_io.hh"           // #4936 std::array file chunks
 
@@ -559,7 +560,7 @@ struct ClosedloopReadiness {
     Evaluator& ev;
     ::aura::compiler::LockedStringHeap& string_heap;
     // Issue #1470 / #1499: process-wide trend / SLO sampling state.
-    inline static std::atomic<std::int64_t> s_prev_health{100};
+    inline static std::atomic<std::int64_t> s_prev_health{::aura::scale::kHundred};
     inline static std::atomic<std::uint64_t> s_samples{0};
     inline static std::atomic<std::uint64_t> s_slo_breach_total{0};
     inline static std::atomic<std::uint64_t> s_adaptive_soft_triggers{0};
@@ -684,9 +685,9 @@ void ClosedloopReadiness::collect() {
         rec_int = 1;
     else if (invalidations >= 10)
         rec_int = 2;
-    else if (hygiene_skips >= 100)
+    else if (hygiene_skips >= ::aura::scale::kHundred)
         rec_int = 3;
-    else if (dirty_prunes >= 50)
+    else if (dirty_prunes >= ::aura::scale::kFifty)
         rec_int = 4;
 
     // Issue #1499: production counters from CompilerMetrics.
@@ -734,7 +735,7 @@ void ClosedloopReadiness::collect() {
         cascade_avg_x100 = static_cast<std::int64_t>((cascade_total * 100u) / protocol);
 
     // Relower partial ratio in basis points (partial / (partial+full)).
-    relower_partial_bp = 10000;
+    relower_partial_bp = ::aura::scale::kTenThousand;
     {
         const auto sum = per_fn_relower + full_relower;
         if (sum > 0)
@@ -745,22 +746,24 @@ void ClosedloopReadiness::collect() {
 void ClosedloopReadiness::score_health() {
     // Health score 0..100 (higher is better). Start at 100 and
     // apply capped penalties so agents get a single ordinal signal.
-    health = 100;
+    health = ::aura::scale::kHundred;
     if (wraps > 0)
-        penalize(20);
+        penalize(::aura::scale::kTwenty);
     if (invalidations >= 10)
-        penalize(std::min<std::int64_t>(20, static_cast<std::int64_t>(invalidations / 5)));
+        penalize(std::min<std::int64_t>(::aura::scale::kTwenty,
+                                        static_cast<std::int64_t>(invalidations / 5)));
     if (rollbacks >= 5)
-        penalize(std::min<std::int64_t>(20, static_cast<std::int64_t>(rollbacks / 5)));
+        penalize(std::min<std::int64_t>(::aura::scale::kTwenty,
+                                        static_cast<std::int64_t>(rollbacks / 5)));
     if (cascade_max >= 8)
         penalize(std::min<std::int64_t>(15, static_cast<std::int64_t>(cascade_max)));
     if (quota_rejects >= 5)
         penalize(std::min<std::int64_t>(15, static_cast<std::int64_t>(quota_rejects / 5)));
-    if (relower_partial_bp < 5000 && (full_relower + per_fn_relower) >= 10)
+    if (relower_partial_bp < ::aura::scale::kFiveThousand && (full_relower + per_fn_relower) >= 10)
         penalize(10); // mostly full re-lower under load
-    if (hygiene_skips >= 100)
+    if (hygiene_skips >= ::aura::scale::kHundred)
         penalize(10);
-    if (dirty_prunes >= 50)
+    if (dirty_prunes >= ::aura::scale::kFifty)
         penalize(5);
     // #1613: macro hygiene submodule pressure on overall health.
     macro_viol = static_cast<std::uint64_t>(ev.get_hygiene_violation_count());
@@ -772,28 +775,30 @@ void ClosedloopReadiness::score_health() {
     macro_audit_blocked = typed_audit::g_typed_mutation_audit_counters.macro_hygiene_blocked.load(
         std::memory_order_relaxed);
     // Macro health subscore 0..100 (mirrored on macro-hygiene-stats).
-    macro_health = 100;
+    macro_health = ::aura::scale::kHundred;
     auto macro_pen = [&](std::int64_t pts) {
         macro_health -= pts;
         if (macro_health < 0)
             macro_health = 0;
     };
     if (macro_viol > 0)
-        macro_pen(std::min<std::int64_t>(40, static_cast<std::int64_t>(macro_viol) * 5));
+        macro_pen(std::min<std::int64_t>(::aura::scale::kForty,
+                                         static_cast<std::int64_t>(macro_viol) * 5));
     if (naked_macro > 0)
-        macro_pen(std::min<std::int64_t>(25, static_cast<std::int64_t>(naked_macro) * 3));
+        macro_pen(std::min<std::int64_t>(::aura::scale::kTwentyFive,
+                                         static_cast<std::int64_t>(naked_macro) * 3));
     if (reflect_macro_rej > 0)
         macro_pen(std::min<std::int64_t>(15, static_cast<std::int64_t>(reflect_macro_rej) * 2));
-    if (macro_stale_refs > 20)
+    if (macro_stale_refs > ::aura::scale::kTwenty)
         macro_pen(std::min<std::int64_t>(10, static_cast<std::int64_t>(macro_stale_refs) / 10));
-    if (macro_health < 80)
-        penalize(std::min<std::int64_t>(15, (80 - macro_health) / 2));
+    if (macro_health < ::aura::scale::kEighty)
+        penalize(std::min<std::int64_t>(15, (::aura::scale::kEighty - macro_health) / 2));
     // #1593: long holds / safepoint wait under mutation pressure.
-    if (avg_hold_us >= 5000)
-        penalize(std::min<std::int64_t>(10, avg_hold_us / 5000));
+    if (avg_hold_us >= ::aura::scale::kFiveThousand)
+        penalize(std::min<std::int64_t>(10, avg_hold_us / ::aura::scale::kFiveThousand));
     if (safepoint_wait_us >= 100000)
         penalize(5);
-    if (safe_yield_skip >= 50)
+    if (safe_yield_skip >= ::aura::scale::kFifty)
         penalize(5);
 }
 
@@ -825,8 +830,9 @@ void ClosedloopReadiness::orchestration() {
     if (mb_bp > 0) {
         const auto denom = mb_pushes + mb_bp;
         const auto rate_bp = ::aura::compiler::basis_points(mb_bp, denom);
-        mailbox_backpressure_p99 =
-            std::min<std::int64_t>(10000, 50 + rate_bp + static_cast<std::int64_t>(mb_bp));
+        mailbox_backpressure_p99 = std::min<std::int64_t>(::aura::scale::kTenThousand,
+                                                          ::aura::scale::kFifty + rate_bp +
+                                                              static_cast<std::int64_t>(mb_bp));
     }
 
     po_joined = g_parallel_orch_stats.tasks_joined.load(std::memory_order_relaxed);
@@ -842,18 +848,20 @@ void ClosedloopReadiness::orchestration() {
             static_cast<std::int64_t>((po_ok * 1000000ull) / po_elapsed); // tasks/s
 
     // Orchestration subscore 0..100 (higher better).
-    orch_health = 100;
+    orch_health = ::aura::scale::kHundred;
     auto orch_pen = [&](std::int64_t pts) {
         orch_health -= pts;
         if (orch_health < 0)
             orch_health = 0;
     };
-    if (avg_join_us >= 1000)
-        orch_pen(std::min<std::int64_t>(20, avg_join_us / 1000));
+    if (avg_join_us >= ::aura::scale::kThousand)
+        orch_pen(
+            std::min<std::int64_t>(::aura::scale::kTwenty, avg_join_us / ::aura::scale::kThousand));
     if (join_timeouts >= 3)
         orch_pen(std::min<std::int64_t>(15, static_cast<std::int64_t>(join_timeouts) * 3));
     if (mb_bp >= 5)
-        orch_pen(std::min<std::int64_t>(20, static_cast<std::int64_t>(mb_bp) / 2));
+        orch_pen(
+            std::min<std::int64_t>(::aura::scale::kTwenty, static_cast<std::int64_t>(mb_bp) / 2));
     if (po_joined > 0 && po_err * 5 >= po_joined)
         orch_pen(15); // ≥20% error rate
     if (po_ff >= 2)
@@ -865,11 +873,11 @@ void ClosedloopReadiness::orchestration() {
 void ClosedloopReadiness::score_slo() {
     using aura::serve::Fiber;
     // Fold orch into main health (capped soft penalty).
-    if (orch_health < 80)
-        penalize(std::min<std::int64_t>(15, (80 - orch_health) / 2));
-    if (avg_join_us >= 10000)
+    if (orch_health < ::aura::scale::kEighty)
+        penalize(std::min<std::int64_t>(15, (::aura::scale::kEighty - orch_health) / 2));
+    if (avg_join_us >= ::aura::scale::kTenThousand)
         penalize(5);
-    if (mailbox_backpressure_p99 >= 500)
+    if (mailbox_backpressure_p99 >= ::aura::scale::kFiveHundred)
         penalize(5);
 
     // Starvation mitigated = steal fairness + join-path linear enforce
@@ -882,10 +890,12 @@ void ClosedloopReadiness::score_slo() {
         action = 3; // raise-quota
     else if (cascade_max >= 8)
         action = 4; // check-cascade
-    else if (rollbacks >= 5 || invalidations >= 20 || orch_health < 50)
+    else if (rollbacks >= 5 || invalidations >= ::aura::scale::kTwenty ||
+             orch_health < ::aura::scale::kFifty)
         action = 2; // throttle-mutate (incl. orch pressure)
-    else if (wraps > 0 || invalidations >= 10 || boundary_refresh + steal_refresh >= 50 ||
-             mb_bp >= 10 || avg_join_us >= 5000)
+    else if (wraps > 0 || invalidations >= 10 ||
+             boundary_refresh + steal_refresh >= ::aura::scale::kFifty || mb_bp >= 10 ||
+             avg_join_us >= ::aura::scale::kFiveThousand)
         action = 1; // investigate-refs / orch latency
 
     // #1593 SLO: health < threshold OR severe action.
@@ -902,15 +912,15 @@ void ClosedloopReadiness::score_slo() {
     // Adaptive safepoint soft linkage: on hard breach, nudge threshold
     // (orchestrators also read adaptive-safepoint-recommended).
     adaptive_recommended = 0;
-    if (slo_breach || live_depth > 0 || avg_hold_us >= 2000 || safe_yield_skip >= 20 ||
-        orch_health < 60)
+    if (slo_breach || live_depth > 0 || avg_hold_us >= ::aura::scale::kTwoThousand ||
+        safe_yield_skip >= ::aura::scale::kTwenty || orch_health < 60)
         adaptive_recommended = 1;
     // #1597: recommend lowering parallel concurrency under orch pressure.
     adaptive_concurrency_recommended = 0;
-    if (orch_health < 70 || mailbox_backpressure_p99 >= 200 || avg_join_us >= 5000 || po_ff >= 1 ||
-        po_to >= 1)
+    if (orch_health < 70 || mailbox_backpressure_p99 >= ::aura::scale::kTwoHundred ||
+        avg_join_us >= ::aura::scale::kFiveThousand || po_ff >= 1 || po_to >= 1)
         adaptive_concurrency_recommended = 1;
-    if (slo_breach && health < 50) {
+    if (slo_breach && health < ::aura::scale::kFifty) {
         s_adaptive_soft_triggers.fetch_add(1, std::memory_order_relaxed);
         // Soft adapt: one exponential backoff step (capped in helper).
         ev.bump_safepoint_adaptive_threshold();
@@ -1106,7 +1116,8 @@ void register_query_module_export_parts(PrimRegistrar add, PairHeap& pairs,
                 size = module_export_cache::g_by_path.size();
             }
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(16)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("schema", 1680);
@@ -1251,7 +1262,7 @@ void register_query_ir_marker_parts(PrimRegistrar add, PairHeap& pairs,
                 ir_macro_introduced_inlined_skipped = hook_skipped;
             // Compat scalar: sum of IR marker buckets for pre-#1644 callers.
             const std::int64_t marker_total = ir_user + ir_macro_intro + ir_bool_lit;
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(17));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen));
             if (!ht)
                 return make_int(marker_total);
             bool overflowed = false;
@@ -1410,7 +1421,8 @@ void register_query_hygiene_parts(PrimRegistrar add, PairHeap& pairs,
         [&string_heap, &ev](std::span<const EvalValue> a) -> EvalValue {
             (void)a;
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(16)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kBits16)));
             if (!insert_kv.ok())
                 return make_void();
             // #2098: existing clone_macro_body per-node stamp counter.
@@ -1474,8 +1486,8 @@ void register_query_hygiene_parts(PrimRegistrar add, PairHeap& pairs,
             if (!ev)
                 return make_void();
 
-            auto* ht = FlatHashTable::create(
-                query_hash_capacity_for(30)); // #2099 + #3095 + #3252 (~25 keys)
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(
+                ::aura::scale::kThirty)); // #2099 + #3095 + #3252 (~25 keys)
             if (!ht)
                 return make_void();
             bool overflowed = false;
@@ -1590,9 +1602,10 @@ void register_query_dirty_parts(PrimRegistrar add, PairHeap& pairs,
             if (!ws)
                 return make_int(0);
             auto root = static_cast<aura::ast::NodeId>(as_int(a[0]));
-            const std::uint8_t reason_mask = (a.size() >= 2 && is_int(a[1]))
-                                                 ? static_cast<std::uint8_t>(as_int(a[1]) & 0xFF)
-                                                 : 0xFF; // 0xFF = all reasons
+            const std::uint8_t reason_mask =
+                (a.size() >= 2 && is_int(a[1]))
+                    ? static_cast<std::uint8_t>(as_int(a[1]) & ::aura::scale::kMaskFF)
+                    : ::aura::scale::kMaskFF; // 0xFF = all reasons
             if (root == aura::ast::NULL_NODE || root >= ws->size())
                 return make_int(0);
             // Issue #1036: BFS descendants (include root), not ancestor walk.
@@ -1643,7 +1656,8 @@ void register_query_dirty_parts(PrimRegistrar add, PairHeap& pairs,
                 return make_void();
             const auto entry = ev->get_latest_mutation_impact_entry();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(17)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kSeventeen)));
             if (!insert_kv.ok())
                 return make_void();
             insert_kv("epoch-after", static_cast<std::int64_t>(entry.epoch_after));
@@ -1677,7 +1691,8 @@ void register_query_dirty_parts(PrimRegistrar add, PairHeap& pairs,
                 return make_void();
             const auto entry = ev->get_latest_mutation_impact_entry();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(23)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyThree)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t snapshots = ev->get_impact_snapshot_count();
@@ -1690,7 +1705,7 @@ void register_query_dirty_parts(PrimRegistrar add, PairHeap& pairs,
             std::int64_t recommendation = 0;
             if (!ev->get_last_schema_validation_ok())
                 recommendation = 3;
-            else if (entry.nodes_changed > 20)
+            else if (entry.nodes_changed > ::aura::scale::kTwenty)
                 recommendation = 2;
             else if (dirty > 10)
                 recommendation = 1;
@@ -2127,7 +2142,8 @@ void register_query_pin_provenance_parts(PrimRegistrar add, PairHeap& pairs,
         "query:stable-ref-boundary-stats-hash", [&ev, &string_heap](const auto&) -> EvalValue {
             // Capacity 32: #738 keys + #2189 pin-lifecycle fields.
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(23)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwentyThree)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t cross_cow = ev.get_cross_cow_invalidations();
@@ -2281,7 +2297,7 @@ void register_query_pin_provenance_parts(PrimRegistrar add, PairHeap& pairs,
             // Issue #2056: mandate tenant + fiber stamp on provenance query capture.
             auto ref = ev.make_stamped_safe_ref(nid, /*workspace_id=*/0, cur_fiber);
             const bool is_live = ref.is_valid_in(*ws);
-            auto* ht = FlatHashTable::create(query_hash_capacity_for(20));
+            auto* ht = FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwenty));
             if (!ht)
                 return make_bool(false);
             bool overflowed = false;
@@ -2716,7 +2732,8 @@ void register_query_scheduler_parts(PrimRegistrar add, PairHeap& pairs,
                 return make_void();
             auto& string_heap = ev->string_heap_mut();
             primitives_detail::StatsKvTable insert_kv(
-                ev, string_heap, FlatHashTable::create(query_hash_capacity_for(20)));
+                ev, string_heap,
+                FlatHashTable::create(query_hash_capacity_for(::aura::scale::kTwenty)));
             if (!insert_kv.ok())
                 return make_void();
             const std::uint64_t gc_pauses = aura_fiber_static_gc_pause_attributed_to_mutation();
@@ -2732,7 +2749,7 @@ void register_query_scheduler_parts(PrimRegistrar add, PairHeap& pairs,
             const std::uint64_t ring_successes = aura_adaptive_steal_ring_successes();
             const std::uint64_t steal_successes = aura_work_steal_successes_total();
             const std::int64_t safepoint_wait_on_boundary_us =
-                static_cast<std::int64_t>((wait_ns / 1000) + gc_pauses * 10);
+                static_cast<std::int64_t>((wait_ns / ::aura::scale::kThousand) + gc_pauses * 10);
             const std::int64_t wakeup_after_defer_success =
                 steal_deferred > 0 ? static_cast<std::int64_t>(ring_successes + steal_successes)
                                    : static_cast<std::int64_t>(ring_successes);
@@ -2796,8 +2813,8 @@ void register_query_gc_tune_parts(PrimRegistrar add, PairHeap& pairs,
                                    std::uint32_t clamped = 0;
                                    if (requested < 0)
                                        clamped = 0;
-                                   else if (requested > 100)
-                                       clamped = 100;
+                                   else if (requested > ::aura::scale::kHundred)
+                                       clamped = ::aura::scale::kHundred;
                                    else
                                        clamped = static_cast<std::uint32_t>(requested);
                                    ratio.store(clamped, std::memory_order_relaxed);

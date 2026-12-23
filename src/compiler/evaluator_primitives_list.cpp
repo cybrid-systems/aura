@@ -4,6 +4,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_primitives_registry.cpp.
 
 module;
+#include "core/scale_constants.hh"
 #include "compiler/locked_string_heap.hh" // Issue #4543
 
 #include <string_view> // Issue #4628: values_equal takes a string_view op
@@ -488,7 +489,8 @@ void RegSplitParts::register_list_basics(PrimRegistrar add, Evaluator& ev, PairH
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
         },
-        pure_general(255, "(...vals) -> list", "Construct a proper list from arguments."));
+        pure_general(::aura::scale::kMaskFF, "(...vals) -> list",
+                     "Construct a proper list from arguments."));
     register_prim(
         add, ev, "list?",
         [&pairs, &ev](std::span<const EvalValue> a) {
@@ -829,7 +831,7 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
                 return a[0];
             // Issue #2997: snapshot prefix cars, one allow + reserve, cons onto last.
             std::vector<EvalValue> cars;
-            cars.reserve(16);
+            cars.reserve(::aura::scale::kBits16);
             {
                 Evaluator::ListCtorLockHold hold(ev);
                 for (std::size_t i = 0; i + 1 < a.size(); ++i) {
@@ -879,7 +881,8 @@ void RegSplitParts::register_list_higher_order(PrimRegistrar add, Evaluator& ev,
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
         },
-        pure_general(255, "(...lists) -> list", "Concatenate lists into one proper list."));
+        pure_general(::aura::scale::kMaskFF, "(...lists) -> list",
+                     "Concatenate lists into one proper list."));
 }
 
 void RegSplitParts::register_list_extra(PrimRegistrar add, Evaluator& ev, PairHeap& pairs,
@@ -979,7 +982,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
         [&ev, &pairs, &string_heap, &error_values](std::span<const EvalValue> a) {
             return walk_lists(ev, pairs, string_heap, error_values, a, "map", /*collect=*/true);
         },
-        pure_general(255, "(fn list ...) -> list",
+        pure_general(::aura::scale::kMaskFF, "(fn list ...) -> list",
                      "Apply fn to the k-th element of every list; stop at the shortest."));
     register_prim(
         add, ev, "for-each",
@@ -989,7 +992,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
         },
         // Issue #4616: for-each invokes fn for its effects; impure_general keeps
         // the pure_general discovery defaults minus purity (no IO/mutation flags).
-        impure_general(255, "(fn list ...) -> unspecified",
+        impure_general(::aura::scale::kMaskFF, "(fn list ...) -> unspecified",
                        "Apply fn to the k-th element of every list for effect; "
                        "stop at the shortest."));
     register_prim(
@@ -1326,7 +1329,7 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
 
             // Collect the elements (same reader gates as length / car).
             std::vector<EvalValue> buf;
-            buf.reserve(64);
+            buf.reserve(::aura::scale::kBits64);
             auto v = lst;
             while (!is_end_of_list(v)) {
                 if (!is_pair(v))
@@ -1470,7 +1473,7 @@ void RegSplitParts::register_list_sort(PrimRegistrar add, Evaluator& ev, PairHea
             ev.bump_pair_alloc_count_n(static_cast<std::uint64_t>(n));
             return result;
         },
-        pure_general(255, "(list [less?]) -> list",
+        pure_general(::aura::scale::kMaskFF, "(list [less?]) -> list",
                      "Sort a list: numbers numerically, strings lexicographically, or by a "
                      "(less? a b) comparator (stable)."));
 }

@@ -2,6 +2,7 @@
 // aura.compiler.evaluator module partition; registered via evaluator_ctor.cpp.
 
 module;
+#include "core/scale_constants.hh"
 #include <atomic> // Issue #4717: atomic_ref coverage counters
 
 #include "runtime_shared.h"
@@ -122,7 +123,7 @@ static std::atomic<std::uint64_t> g_gc_heap_resets{0};
 // evaluator_primitives_stdlib_review.cpp build_kv_hash).
 static types::EvalValue
 build_kv_hash_a(Evaluator& ev, std::span<const std::pair<std::string, types::EvalValue>> kv) {
-    std::size_t ncap = 64;
+    std::size_t ncap = ::aura::scale::kBits64;
     while (ncap < kv.size() * 2 + 8)
         ncap *= 2;
     auto* ht = FlatHashTable::create(ncap);
@@ -218,7 +219,7 @@ void RegSplitParts::register_memory_coverage_gc_primitives(
     ObservabilityPrims::register_stats_impl(
         "coverage-report", [&ev, destroy_defuse_index](const auto&) -> EvalValue {
             std::string result = "#(coverage";
-            for (int i = 0; i < 16; i++) {
+            for (int i = 0; i < ::aura::scale::kBits16; i++) {
                 if (std::atomic_ref<std::uint64_t>(ev.coverage_counters_[i])
                         .load(std::memory_order_relaxed) > 0) {
                     std::string name;
@@ -776,7 +777,7 @@ void RegSplitParts::register_memory_type_registry_primitives(
             kv.push_back(
                 {"reclaim-epoch", make_int(static_cast<std::int64_t>(treg.reclaim_epoch()))});
             // Build a hash with the 10 keys.
-            auto* ht = FlatHashTable::create(32);
+            auto* ht = FlatHashTable::create(::aura::scale::kBits32);
             if (!ht)
                 return make_void();
             auto meta = ht->metadata();
@@ -1006,7 +1007,7 @@ void RegSplitParts::register_memory_densify_mutation_primitives(PrimRegistrar ad
         if (!a.empty() && is_bool(a[0]))
             retry = as_bool(a[0]);
         const auto r = ev.recover_moving_sticky_densify_off(retry);
-        auto* ht = FlatHashTable::create(16);
+        auto* ht = FlatHashTable::create(::aura::scale::kBits16);
         if (!ht)
             return make_void();
         auto meta = ht->metadata();
@@ -1520,9 +1521,9 @@ namespace {
             while (std::fgets(buf, sizeof buf, f) != nullptr) {
                 unsigned long kb = 0;
                 if (std::sscanf(buf, "Rss: %lu", &kb) == 1)
-                    out.rss = static_cast<std::uint64_t>(kb) * 1024;
+                    out.rss = static_cast<std::uint64_t>(kb) * ::aura::scale::kOneK;
                 else if (std::sscanf(buf, "Anonymous: %lu", &kb) == 1)
-                    out.anon = static_cast<std::uint64_t>(kb) * 1024;
+                    out.anon = static_cast<std::uint64_t>(kb) * ::aura::scale::kOneK;
             }
             std::fclose(f);
         }
@@ -1596,11 +1597,11 @@ namespace {
         const std::uint64_t string_live = static_cast<std::uint64_t>(ev.string_heap_size());
 
         const auto flat_n = aura::core::alloc_account::flat_nodes().load();
-        const std::uint64_t flat_bytes = flat_n * 128;
+        const std::uint64_t flat_bytes = flat_n * ::aura::scale::kOneTwentyEight;
 
         const auto pcv = aura::core::alloc_account::pcv_bytes().load();
         const auto ir_n = aura::core::alloc_account::ir_insns().load();
-        const std::uint64_t ir_bytes = ir_n * 48;
+        const std::uint64_t ir_bytes = ir_n * ::aura::scale::kFortyEight;
 
         const auto fiber_b = aura::core::alloc_account::fiber_bytes().load();
         const auto fiber_live = static_cast<std::uint64_t>(std::max<std::int64_t>(
@@ -1849,7 +1850,7 @@ void RegSplitParts::register_memory_dirty_primitives(PrimRegistrar add, Evaluato
                     ++own;
                 if (b & 0x10)
                     ++coe;
-                if (b & 0x20)
+                if (b & ::aura::scale::kMask20)
                     ++str;
                 if (b & 0x40)
                     ++def;
@@ -1876,7 +1877,7 @@ void RegSplitParts::register_memory_dirty_primitives(PrimRegistrar add, Evaluato
             auto build_hash =
                 [&](std::span<const std::pair<std::string, EvalValue>> kv) -> EvalValue {
                 // Issue #277: 13 fields — need capacity > 13 (power of 2).
-                auto* ht = FlatHashTable::create(16);
+                auto* ht = FlatHashTable::create(::aura::scale::kBits16);
                 if (!ht)
                     return make_void();
                 auto meta = ht->metadata();
@@ -1998,16 +1999,16 @@ void RegSplitParts::register_memory_dirty_summary_primitives(
                     present_bits |= 0x10;
                     ++coe;
                 }
-                if (b & 0x20) {
-                    present_bits |= 0x20;
+                if (b & ::aura::scale::kMask20) {
+                    present_bits |= ::aura::scale::kMask20;
                     ++str;
                 }
                 if (b & 0x40) {
                     present_bits |= 0x40;
                     ++def;
                 }
-                if (b & 0x80) {
-                    present_bits |= 0x80;
+                if (b & ::aura::scale::kHighBit80) {
+                    present_bits |= ::aura::scale::kHighBit80;
                     ++ppa;
                 }
             }
@@ -2032,11 +2033,11 @@ void RegSplitParts::register_memory_dirty_summary_primitives(
                 kv.push_back({"ownership", make_int(static_cast<std::int64_t>(own))});
             if ((mask & 0x10) && (present_bits & 0x10))
                 kv.push_back({"coercion", make_int(static_cast<std::int64_t>(coe))});
-            if ((mask & 0x20) && (present_bits & 0x20))
+            if ((mask & ::aura::scale::kMask20) && (present_bits & ::aura::scale::kMask20))
                 kv.push_back({"struct", make_int(static_cast<std::int64_t>(str))});
             if ((mask & 0x40) && (present_bits & 0x40))
                 kv.push_back({"defuse", make_int(static_cast<std::int64_t>(def))});
-            if ((mask & 0x80) && (present_bits & 0x80))
+            if ((mask & ::aura::scale::kHighBit80) && (present_bits & ::aura::scale::kHighBit80))
                 kv.push_back({"ppa-hint", make_int(static_cast<std::int64_t>(ppa))});
             auto meta = ht->metadata();
             auto keys = ht->keys();
@@ -2143,7 +2144,7 @@ void RegSplitParts::register_memory_pressure_primitives(
         const char* level = "low";
         if (overall >= 95)
             level = "critical";
-        else if (overall >= 80)
+        else if (overall >= ::aura::scale::kEighty)
             level = "high";
         else if (overall >= 60)
             level = "medium";
@@ -2173,7 +2174,7 @@ void RegSplitParts::register_memory_pressure_primitives(
         // last 100 evaluations), also add "gc-temp".
         std::vector<EvalValue> suggestions;
         for (auto& s : snaps) {
-            if (s.pct >= 80) {
+            if (s.pct >= ::aura::scale::kEighty) {
                 auto sidx = ev.string_heap_.mint("gc-module " + s.name);
                 suggestions.push_back(make_string(sidx));
             }
@@ -2348,7 +2349,7 @@ void RegSplitParts::register_memory_closure_free_primitives(PrimRegistrar add, E
 
     // Issue #1361 probes: (closure:free-stats) → hash of free/reuse/live/slots
     ObservabilityPrims::register_stats_impl("closure:free-stats", [&ev](const auto&) -> EvalValue {
-        auto* ht = FlatHashTable::create(16);
+        auto* ht = FlatHashTable::create(::aura::scale::kBits16);
         if (!ht)
             return make_void();
         auto put = [&](const char* k, std::int64_t v) {

@@ -1,3 +1,4 @@
+#include "core/scale_constants.hh"
 // evo_log.hh — Issue #4910: user-visible evolution log (worldline).
 //
 // One JSON object per line, appended to the file named by AURA_EVO_LOG
@@ -236,7 +237,8 @@ inline std::string log_append(const Entry& e)
                         std::chrono::system_clock::now().time_since_epoch())
                         .count();
     std::string line;
-    line.reserve(256 + e.old_src.size() + e.new_src.size() + e.evidence_json.size());
+    line.reserve(::aura::scale::kTwoHundredFiftySix + e.old_src.size() + e.new_src.size() +
+                 e.evidence_json.size());
     line += "{\"v\":";
     line += std::to_string(e.version);
     line += ",\"id\":";

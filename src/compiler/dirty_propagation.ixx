@@ -2,6 +2,7 @@
 // automatic BFS cascade, IR dirty bridges, DirtyAwarePass integration hooks.
 
 module;
+#include "core/scale_constants.hh"
 
 #include "core/fiber_context.hh"           // Issue #4716: fiber-local execution context
 #include "core/transparent_string_hash.hh" // #2247 dual-graph string maps
@@ -261,7 +262,7 @@ struct DirtySet {
     // O(|dense dirty| + |sparse|) — never O(max NodeId).
     [[nodiscard]] std::vector<NodeId> dirty_nodes() const {
         std::vector<NodeId> out;
-        out.reserve(sparse.size() + 16);
+        out.reserve(sparse.size() + ::aura::scale::kBits16);
         for (std::size_t i = 0; i < bits.size(); ++i)
             if (bits[i])
                 out.push_back(static_cast<NodeId>(i));
@@ -497,11 +498,13 @@ inline void pull_from_global(DirtySet& dest) {
     // bit31 is reserved for function nodes; a 16-bit func_idx >= 0x8000 used
     // to flip bit31 and alias is_fn_node (#6133).
     contract_assert((func_idx & 0x8000u) == 0);
-    return (static_cast<NodeId>(func_idx) << 16) | static_cast<NodeId>(block_idx);
+    return (static_cast<NodeId>(func_idx) << ::aura::scale::kBits16) |
+           static_cast<NodeId>(block_idx);
 }
 
 [[nodiscard]] inline std::pair<std::uint16_t, std::uint16_t> decode_block_node(NodeId id) noexcept {
-    return {static_cast<std::uint16_t>(id >> 16), static_cast<std::uint16_t>(id & 0xFFFFu)};
+    return {static_cast<std::uint16_t>(id >> ::aura::scale::kBits16),
+            static_cast<std::uint16_t>(id & 0xFFFFu)};
 }
 
 // Issue #2110: function-level NodeId for hybrid cascade with string dep_graph_.
