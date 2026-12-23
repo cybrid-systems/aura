@@ -252,14 +252,14 @@ static void ac4422_unknown_impact_skips_per_fn_commit() {
     CHECK(svc.find("commit_per_fn_partial && allow_partial_peel") != std::string::npos,
           "4422: per-fn arm is gated after impact refused");
     // Issue #4653 made the full arm's argument refusal-aware: the sweep now
-    // passes commit_per_fn_partial_4653, defined as
-    // !production_face_4653 && !impact_refused_partial. The #4422 contract
+    // passes commit_per_fn_partial_a, defined as
+    // !production_face_a && !impact_refused_partial. The #4422 contract
     // (no per-fn commit after the impact helper refuses) holds inside the
     // gate, so assert the gate and its #4422 term instead of the pre-#4653
     // literal argument.
-    CHECK(svc.find("commit_per_fn_partial=*/commit_per_fn_partial_4653") != std::string::npos,
+    CHECK(svc.find("commit_per_fn_partial=*/commit_per_fn_partial_a") != std::string::npos,
           "4422: sweep else passes the refusal-aware gate");
-    const auto gate_def = svc.find("const bool commit_per_fn_partial_4653");
+    const auto gate_def = svc.find("const bool commit_per_fn_partial_a");
     CHECK(gate_def != std::string::npos &&
               svc.find("!impact_refused_partial", gate_def) != std::string::npos &&
               svc.find("!impact_refused_partial", gate_def) < gate_def + 256,

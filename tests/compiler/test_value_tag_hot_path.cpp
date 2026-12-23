@@ -61,7 +61,7 @@ using aura::compiler::types::note_value_tag_hot_path;
 using aura::compiler::types::note_value_tag_stability;
 using aura::compiler::types::tag_low2_hot;
 using aura::compiler::types::value_tag_hot_path_total;
-using aura::compiler::types::value_tag_hotpath_2259_wired;
+using aura::compiler::types::value_tag_hotpath_wired;
 using aura::compiler::types::value_tag_hotpath_zero_overhead_wired;
 using aura::compiler::types::value_tag_stability_fixnum_total;
 using aura::compiler::types::value_tag_stability_run_total;
@@ -132,7 +132,7 @@ static void ac3_contracts_present() {
     CHECK((v.val & 1) == 0, "fixnum low bit clear");
     CHECK((s.val & 3) == 3, "string low2 == 3 (#4482)");
     // Wired flags prove contracts surface is present in production build.
-    CHECK(value_tag_hotpath_2259_wired.load() == 1, "2259 wired");
+    CHECK(value_tag_hotpath_wired.load() == 1, "2259 wired");
     CHECK(value_tag_hotpath_zero_overhead_wired.load() == 1, "zero-overhead wired");
 }
 

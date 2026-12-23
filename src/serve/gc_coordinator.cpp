@@ -136,7 +136,7 @@ bool GCCollector::collect() {
     // check_gc_safepoint (it is blocked here), so all_quiescent() always
     // failed and every serve-mode collect returned #f after ~100 ms. Record
     // the caller as arrived for the duration of the collect.
-    const int caller_wid_5510 = scheduler_->caller_worker_index();
+    const int caller_wid = scheduler_->caller_worker_index();
     struct CallerArrival5510 {
         Scheduler* sched = nullptr;
         int wid = -1;
@@ -147,9 +147,9 @@ bool GCCollector::collect() {
             if (auto* w = sched->worker(wid))
                 w->gc_state().fibers_at_safepoint.fetch_sub(1, std::memory_order_acq_rel);
         }
-    } caller_arrival_5510{scheduler_, caller_wid_5510, caller_wid_5510 >= 0};
-    if (caller_arrival_5510.on) {
-        if (auto* w = scheduler_->worker(caller_wid_5510))
+    } caller_arrival{scheduler_, caller_wid, caller_wid >= 0};
+    if (caller_arrival.on) {
+        if (auto* w = scheduler_->worker(caller_wid))
             w->gc_state().fibers_at_safepoint.fetch_add(1, std::memory_order_acq_rel);
     }
 

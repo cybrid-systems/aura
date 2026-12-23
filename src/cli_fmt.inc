@@ -14,7 +14,7 @@
 // It is a copy of the reader's literal rules, not a second parser: string
 // escapes, |symbol| quoting, character literals (#\ ) and nested block
 // comments all pass through untouched.
-namespace cli_fmt_5263 {
+namespace cli_fmt {
 
 // Byte-level type tests. Source is UTF-8; every byte >= 0x80 is an ordinary
 // token byte, so no decoding happens here.
@@ -448,4 +448,4 @@ namespace detail {
     return false;
 }
 
-} // namespace cli_fmt_5263
+} // namespace cli_fmt

@@ -27,9 +27,9 @@ from tools.build.core import (
 )
 
 GEN_DOCS = TOOLS / "gen_docs.py"
-GEN_CLI_TEMPLATES = TOOLS / "gen_cli_templates_4913.py"
+GEN_CLI_TEMPLATES = TOOLS / "gen_cli_templates.py"
 CLI_TEMPLATES_DIR = ROOT / "templates" / "new"
-CLI_TEMPLATES_INC = ROOT / "src" / "cli_templates_4913.inc"
+CLI_TEMPLATES_INC = ROOT / "src" / "cli_templates.inc"
 
 
 def cmd_docs(*, check: bool | None = None):
@@ -59,7 +59,7 @@ def cmd_docs(*, check: bool | None = None):
 
 
 def cmd_cli_templates(*, check: bool | None = None):
-    """Generate or verify src/cli_templates_4913.inc from templates/new.
+    """Generate or verify src/cli_templates.inc from templates/new.
 
     The .inc is what the binary actually serves for 'aura new'. A stale copy
     means 'aura new' writes the old template, so this belongs in the fast

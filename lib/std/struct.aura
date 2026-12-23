@@ -24,7 +24,7 @@
 ;
 ; Earlier history: `defmacro` (#182 Cycle 1) and
 ; `define-hygienic-macro` (#121) both shipped and made
-; test_issue_137/120/121/139/140/165/166 all green, but neither
+; test_a/120/121/139/140/165/166 all green, but neither
 ; fixed define-struct (the macro that produces code referencing
 ; the user's struct name + field list as data). Issue #334 tracks
 ; the env-binding path that finally makes define-struct work.

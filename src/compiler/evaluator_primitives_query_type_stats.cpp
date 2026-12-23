@@ -80,8 +80,8 @@ extern "C" std::uint8_t aura_jit_fn_source_marker(std::int64_t func_id);
 extern "C" std::uint32_t aura_jit_fn_provenance(std::int64_t func_id);
 extern "C" std::uint64_t aura_jit_macro_introduced_preserved_total();
 extern "C" std::uint64_t aura_jit_macro_introduced_lost_total();
-extern "C" std::uint64_t aura_2177_aot_macro_marker_propagated_total(void);
-extern "C" std::uint64_t aura_2177_aot_macro_marker_stripped_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_propagated_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_stripped_total(void);
 extern "C" std::uint64_t aura_macro_rest_param_hygiene_total_v_read() noexcept;
 extern "C" std::uint64_t aura_macro_rest_param_hygiene_incomplete_total_v_read() noexcept;
 extern "C" std::uint64_t aura_macro_rest_gensym_serial_v_read() noexcept;
@@ -235,7 +235,7 @@ struct QueryTypeIncrementalFidelityStats {
     std::int64_t reinfer_nodes = 0;
     std::int64_t reverify_expand = 0;
     std::int64_t reverify_limit_used = 0;
-    std::int64_t reverify_trunc_2146 = 0;
+    std::int64_t reverify_trunc = 0;
     std::int64_t reverify_trunc_all = 0;
     std::int64_t reverify_truncated = 0;
     std::int64_t sdo_stable = 0;
@@ -2396,10 +2396,9 @@ void QueryTypeIncrementalFidelityStats::emit_guard_exit() {
     reverify_limit_used = m ? static_cast<std::int64_t>(m->solve_delta_reverify_limit_used.load(
                                   std::memory_order_relaxed))
                             : 0;
-    reverify_trunc_2146 =
-        m ? static_cast<std::int64_t>(
-                m->solve_delta_reverify_truncated_total.load(std::memory_order_relaxed))
-          : 0;
+    reverify_trunc = m ? static_cast<std::int64_t>(m->solve_delta_reverify_truncated_total.load(
+                             std::memory_order_relaxed))
+                       : 0;
     pending_full = m ? static_cast<std::int64_t>(m->solve_delta_pending_full_solve_roots_last.load(
                            std::memory_order_relaxed))
                      : 0;
@@ -2418,8 +2417,8 @@ void QueryTypeIncrementalFidelityStats::emit_guard_exit() {
                      : 0;
     insert_kv("solve-delta-reverify-limit-used", reverify_limit_used);
     insert_kv("solve_delta_reverify_limit_used", reverify_limit_used);
-    insert_kv("solve-delta-reverify-truncated-total", reverify_trunc_2146);
-    insert_kv("solve_delta_reverify_truncated_total", reverify_trunc_2146);
+    insert_kv("solve-delta-reverify-truncated-total", reverify_trunc);
+    insert_kv("solve_delta_reverify_truncated_total", reverify_trunc);
     // Issue #2356: truncated reverify one-shot expand
     // for occurrence/let-poly.
     reverify_expand = m ? static_cast<std::int64_t>(

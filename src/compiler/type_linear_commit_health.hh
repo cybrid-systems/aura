@@ -170,7 +170,7 @@ compute_type_linear_commit_health(const TypeLinearCommitHealthSnapshot& s) noexc
     // Clean face defaults (vacuous healthy when no pending commit — AC3).
     // Caller may overwrite readiness_in.linear_ok / blame_ok / etc.
     s.linear_force_unified =
-        typed_audit::g_typed_mutation_audit_counters.linear_force_unified_2545.load(
+        typed_audit::g_typed_mutation_audit_counters.linear_force_unified_a.load(
             std::memory_order_relaxed) != 0;
     s.linear_cross_closure_escape_total =
         typed_audit::g_typed_mutation_audit_counters.linear_cross_closure_escape_total.load(

@@ -100,8 +100,7 @@ void ac2253_score_based_steal_ranking() {
     CHECK(met.find("steal_score_bucket_50_99{0}") != std::string::npos, "AC3: bucket 50-99 field");
     CHECK(met.find("steal_score_bucket_100_149{0}") != std::string::npos,
           "AC3: bucket 100-149 field");
-    CHECK(met.find("steal_score_bucket_150_199{0}") != std::string::npos,
-          "AC3: bucket 150-199 field");
+    CHECK(met.find("steal_score_bucket{0}") != std::string::npos, "AC3: bucket 150-199 field");
     CHECK(met.find("steal_score_bucket_200p{0}") != std::string::npos, "AC3: bucket 200p field");
     // AC4: source-cite only — actual mixed-MB-load steal distribution is
     // exercised by the existing #1445/#1492/#2115/#2200 integration

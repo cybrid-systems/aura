@@ -95,7 +95,7 @@ def main() -> int:
     must("schema-2927", "AC4", mut)
     must("last_force_jit_mapped_bit", "AC4", snap)
     must("force_jit_reason_bit_map_wired", "AC4", snap)
-    must("schema_2927", "AC4 snapshot", snap)
+    must("schema_o", "AC4 snapshot", snap)
 
     # AC5 — tests + wire + no invent/design
     must("ac2927_1_env_only_bit", "AC5", test)

@@ -5475,7 +5475,7 @@ static_assert(PureWrapPass<MonomorphizePass>, "MonomorphizePass PureWrapPass (#2
 // Incremental dirty suite: ComputeKind → ConstFold → TypeProp → Shape
 // Classic opt stages: DCE / LinearOwnership / Inline / TCO / Monomorphize
 // Issue #2907: packs below never include SoAtoAoSBridgePass.
-consteval void check_production_pipeline_packs_2434() {
+consteval void check_production_pipeline_packs() {
     check_pipeline_dod_compliance<TypeSpecializationWrap, TypePropagationPass, ComputeKindWrap,
                                   ArityWrap, ConstantFoldingWrap, DeadCoercionEliminationPass>();
     check_pipeline_dod_compliance<ComputeKindWrap, ConstantFoldingWrap, TypePropagationPass,
@@ -5483,12 +5483,12 @@ consteval void check_production_pipeline_packs_2434() {
     check_pipeline_dod_compliance<DCEPass, LinearOwnershipPass, InlinePass, TCOPass,
                                   MonomorphizePass>();
 }
-static_assert((check_production_pipeline_packs_2434(), true),
+static_assert((check_production_pipeline_packs(), true),
               "production pipeline packs HotPassDodCompliant (#2434)");
 
 // Issue #3329: production packs also satisfy ProductionPipelinePass
 // (AnalysisPass + SoAView + DirtyPropagatorAware, no Legacy).
-consteval void check_production_pipeline_purity_3329() {
+consteval void check_production_pipeline_purity_a() {
     check_production_pipeline_purity<TypeSpecializationWrap, TypePropagationPass, ComputeKindWrap,
                                      ArityWrap, ConstantFoldingWrap, DeadCoercionEliminationPass>();
     check_production_pipeline_purity<ComputeKindWrap, ConstantFoldingWrap, TypePropagationPass,
@@ -5496,13 +5496,13 @@ consteval void check_production_pipeline_purity_3329() {
     check_production_pipeline_purity<DCEPass, LinearOwnershipPass, InlinePass, TCOPass,
                                      MonomorphizePass>();
 }
-static_assert((check_production_pipeline_purity_3329(), true),
+static_assert((check_production_pipeline_purity_a(), true),
               "production pipeline packs ProductionPipelinePass (#3329)");
 
 // Issue #2907: production SoA dirty hot pack — CF + TP + DCE must provide
 // run_dirty(IRModuleV2&); remaining hot DirtyAware stages provide DirtySoAEntry.
 // SoAtoAoSBridgePass is deliberately absent (test-only kTestOnlyAosBridge).
-consteval void check_production_soa_dirty_pack_2907() {
+consteval void check_production_soa_dirty_pack() {
     static_assert(SoaDirtyAwarePass<ConstantFoldingWrap>, "#2907 ConstantFoldingWrap run_dirty");
     static_assert(SoaDirtyAwarePass<TypePropagationPass>, "#2907 TypePropagationPass run_dirty");
     static_assert(SoaDirtyAwarePass<DeadCoercionEliminationPass>,
@@ -5516,8 +5516,7 @@ consteval void check_production_soa_dirty_pack_2907() {
     check_pipeline_dod_compliance<ConstantFoldingWrap, TypePropagationPass,
                                   DeadCoercionEliminationPass>();
 }
-static_assert((check_production_soa_dirty_pack_2907(), true),
-              "production SoA dirty hot pack #2907");
+static_assert((check_production_soa_dirty_pack(), true), "production SoA dirty hot pack #2907");
 // Issue #3488: production DirtyAware PureWrap pack members satisfy
 // ProductionPureWrapPass via run_on_dirty_blocks_only(IRModuleV2&).
 // AoS run_on_dirty_blocks_only(IRFunction&) stays DirtySoAEntryPass

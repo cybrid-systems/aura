@@ -363,7 +363,7 @@ struct RegSplitParts {
     // WorkspaceTopForm / WorkspaceMergeReport are defined in that TU; only
     // incomplete types are needed here.
     using ImplTable = std::unordered_map<std::string, PrimFn>;
-    static EvalValue workspace_worldline_driver_error_4778(Evaluator& ev, std::string_view op,
+    static EvalValue workspace_worldline_driver_error(Evaluator& ev, std::string_view op,
                                                            std::uint64_t holder);
     static std::string workspace_ws_source(Evaluator& ev, std::uint32_t ws_id);
     static void workspace_detach_frames_from_pool(Evaluator& ev,
@@ -375,7 +375,7 @@ struct RegSplitParts {
         bool parent_parsed, const std::string& parent_source, const aura::ast::FlatAST& parent_flat,
         const aura::ast::StringPool& parent_pool, const std::vector<std::string>& child_order,
         std::unordered_map<std::string, std::string>& child_text,
-        const std::shared_ptr<const std::unordered_map<std::string, std::string>>& merge_base_4776,
+        const std::shared_ptr<const std::unordered_map<std::string, std::string>>& merge_base_a,
         std::vector<WorkspaceMergeReport>& reports, std::string& merged);
     static void register_workspace_snapshot_primitives(PrimRegistrar add, Evaluator& ev);
     static void register_workspace_layering_primitives(PrimRegistrar add, Evaluator& ev,

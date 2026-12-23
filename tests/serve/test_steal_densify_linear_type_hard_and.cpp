@@ -1001,7 +1001,7 @@ static void ac2854_2_production_mismatch_stamps_reject_proof() {
     // scenarios); source-cite the caller wiring so the same-transaction
     // order (#2854) stays verified at this helper layer.
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-    CHECK(efm.find("steal_rebind_fail_2854") != std::string::npos,
+    CHECK(efm.find("steal_rebind_fail") != std::string::npos,
           "AC2: steal-complete reads the rebind report (fail detection)");
     CHECK(efm.find("g_type_linear_proof_reject_after_rebind_fail_total") != std::string::npos,
           "AC2: caller bumps reject counter when rebind_ok=false (Reject stamp)");

@@ -18,7 +18,7 @@
 #ifndef AURA_LSP_SEMANTICS_INC
 #define AURA_LSP_SEMANTICS_INC
 
-namespace lsp_4911 {
+namespace lsp {
 
 // A markdown code fence, spelled without a literal backtick run in the source.
 inline const std::string kFence = "\x60\x60\x60";
@@ -559,6 +559,6 @@ struct Semantics {
     }
 };
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_SEMANTICS_INC

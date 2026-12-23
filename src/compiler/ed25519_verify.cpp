@@ -383,7 +383,7 @@ namespace {
         }
     }
 
-    void exponent_252_minus_2(std::uint8_t out[32]) {
+    void exponent_minus_2(std::uint8_t out[32]) {
         std::memset(out, 0, 32);
         store_bit(out, 252);
         sub_small(out, 2);
@@ -474,7 +474,7 @@ namespace {
         Fe x2;
         fe_mul(x2, u, vinv);
         std::uint8_t root_exp[32];
-        exponent_252_minus_2(root_exp);
+        exponent_minus_2(root_exp);
         Fe x;
         fe_pow(x, x2, root_exp);
         Fe check;

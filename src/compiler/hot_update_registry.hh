@@ -773,8 +773,8 @@ public:
         std::int64_t hard_storm_detected_total = 0;
         std::int64_t hard_deopt_storm_threshold = 0; // 0 → auto 4× soft
         std::int64_t critical_region_mask = 0;
-        std::int64_t schema_2132 = 2132;
-        std::int64_t issue_2132 = 2132;
+        std::int64_t schema_e = 2132;
+        std::int64_t case_c = 2132;
         std::int64_t storm_listeners = 0;
         // Issue #2016: adaptive region mask.
         std::int64_t region_mask_adapt_clears_total = 0;
@@ -784,8 +784,8 @@ public:
         std::int64_t region_mask_from_dirty_total = 0;
         std::int64_t cascade_reemit_trigger_total = 0;
         std::int64_t last_region_mask_from_dirty = 0;
-        std::int64_t schema_2035 = 2035;
-        std::int64_t issue_2035 = 2035;
+        std::int64_t schema_c = 2035;
+        std::int64_t case_a = 2035;
         // Issue #2094: unified StormLevel facade result (uint8_t enum).
         // Agents read this as a single recovery-policy signal rather
         // than ORing two independent detectors.
@@ -798,12 +798,12 @@ public:
             1; // 0 SoftEnter, 1 Defer (prod #2205/#2208), 2 RequireReal
         std::int64_t reemit_deferred_pending = 0;
         std::int64_t reemit_rejected_require_real_total = 0; // #2205
-        std::int64_t schema_2114 = 2114;
-        std::int64_t issue_2114 = 2114;
-        std::int64_t schema_2205 = 2205;
-        std::int64_t issue_2205 = 2205;
-        std::int64_t schema_2208 = 2208; // #2208 refine Defer default (no SoftEnter prod)
-        std::int64_t issue_2208 = 2208;
+        std::int64_t schema_d = 2114;
+        std::int64_t case_b = 2114;
+        std::int64_t schema_f = 2205;
+        std::int64_t case_d = 2205;
+        std::int64_t schema_g = 2208; // #2208 refine Defer default (no SoftEnter prod)
+        std::int64_t case_e = 2208;
         // Issue #2236: StormIsolation mode + per-region trip counters.
         // storm_isolation_mode: 0=Global (default, process-wide window),
         // 1=PerRegion (per-region sliding windows with bounded 64 cap),
@@ -815,8 +815,8 @@ public:
         std::int64_t deopt_storm_region_overflow_total = 0;
         std::int64_t deopt_storm_region_detected_total = 0;
         std::int64_t deopt_storm_region_last_id = 0;
-        std::int64_t schema_2236 = 2236;
-        std::int64_t issue_2236 = 2236;
+        std::int64_t schema_i = 2236;
+        std::int64_t case_f = 2236;
         // Issue #2273: steal-path observability fields.
         std::int64_t reemit_deferred_seen_on_steal_total = 0;
         std::int64_t reemit_deferred_seen_on_steal_last_fiber_id = 0;
@@ -831,35 +831,35 @@ public:
         std::int64_t exhausted_min_dirty_retry_last_at_ms = 0;
         std::int64_t exhausted_min_dirty_retry_last_reason = 0;
         std::int64_t force_jit_repromote_allow_pending_idle_when_force_jit_covered = 0;
-        std::int64_t schema_2601 = 2601;
-        std::int64_t issue_2601 = 2601;
+        std::int64_t schema_k = 2601;
+        std::int64_t case_g = 2601;
         // Issue #2639: storm-clear health pass counters (lazy hook fired on
         // non-None → None storm level transition with pending state).
         std::int64_t reemit_storm_clear_health_pass_total = 0;
         std::int64_t reemit_storm_clear_health_pass_success_total = 0;
         std::int64_t reemit_storm_clear_health_pass_skipped_reentered_storm_total = 0;
-        std::int64_t schema_2639 = 2639;
-        std::int64_t issue_2639 = 2639;
+        std::int64_t schema_l = 2639;
+        std::int64_t case_h = 2639;
         // Issue #2669: storm-clear health pass drives recovery body (refine #2639
         // counter-only → drive deferred reemit / #2601 min-dirty retry / #2502
         // cascade trigger). Additive counters; #2604/#2601/#2502/#2639 unchanged.
         std::int64_t reemit_storm_clear_health_pass_reemit_driven_total = 0;
-        std::int64_t schema_2669 = 2669;
-        std::int64_t issue_2669 = 2669;
+        std::int64_t schema_m = 2669;
+        std::int64_t case_i = 2669;
         // Issue #2952: coverage-verify min-dirty on storm clear / drain.
         std::int64_t coverage_verify_scheduled_total = 0;
         std::int64_t coverage_verify_success_total = 0;
         std::int64_t coverage_verify_residual_uncovered_total = 0;
         std::int64_t coverage_verify_storm_skip_total = 0;
         std::int64_t coverage_verify_min_dirty_wired = 1;
-        std::int64_t schema_2952 = 2952;
-        std::int64_t issue_2952 = 2952;
+        std::int64_t schema_r = 2952;
+        std::int64_t case_m = 2952;
         // Issue #3636: per-region force watermark + storm attribution.
         std::int64_t region_force_max_age_ms = 0;
         std::int64_t reemit_throttle_cause_mask = 0;
         std::int64_t reemit_soft_storm_region_skips_total = 0;
-        std::int64_t schema_3636 = 3636;
-        std::int64_t issue_3636 = 3636;
+        std::int64_t schema_x = 3636;
+        std::int64_t case_s = 3636;
     };
     [[nodiscard]] Snapshot snapshot() const noexcept;
 
@@ -1555,13 +1555,13 @@ struct ReloadRecoveryPlaybookResult {
     std::int64_t cross_ws_reject = 0;
     std::int64_t recovery_active = 0;
     std::int64_t playbook_wired = 1;
-    std::int64_t schema_2953 = 2953;
-    std::int64_t issue_2953 = 2953;
+    std::int64_t schema_s = 2953;
+    std::int64_t case_n = 2953;
     // Issue #3026: observe-only agent hint (appended). 1 when residual != 0
     // meaning min-dirty residual bits → reemit → coverage. Never auto-heals.
     std::int64_t playbook_hint_min_dirty_reemit = 0;
-    std::int64_t schema_3026 = 3026;
-    std::int64_t issue_3026 = 3026;
+    std::int64_t schema_u = 3026;
+    std::int64_t case_p = 3026;
 };
 // Pure: no atomics, no mutation. Soft empty input → Idle.
 // C++ linkage OK for unit tests (not called from module partitions).

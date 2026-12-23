@@ -800,11 +800,11 @@ PairTenantTable g_pair_slot_tenants;
 // are not recycled until process reset) without colliding with JIT ids.
 // The base is derived from the configured cap so a small test cap still
 // leaves a usable JIT range: 1<<24 normally, else a quarter of the cap.
-static std::uint64_t pair_jit_base_5518();
-static std::atomic<std::uint64_t> g_pair_jit_water{pair_jit_base_5518()};
+static std::uint64_t pair_jit_base();
+static std::atomic<std::uint64_t> g_pair_jit_water{pair_jit_base()};
 
 extern "C" std::uint64_t aura_pair_jit_base() {
-    return pair_jit_base_5518();
+    return pair_jit_base();
 }
 
 extern "C" std::uint64_t aura_pair_jit_high_water() {
@@ -825,7 +825,7 @@ PairSlot* PairSlotTable::operator[](std::size_t id) {
     // (the evaluator's pairs_ index is the id; a cell may simply be empty).
     // Above it, only ids actually claimed.
     const std::uint64_t jw = g_pair_jit_water.load(std::memory_order_acquire);
-    if (id >= pair_jit_base_5518() && id >= jw)
+    if (id >= pair_jit_base() && id >= jw)
         return nullptr;
     PairSegment* seg = pair_segment(id, /*create=*/false);
     if (!seg)
@@ -843,13 +843,13 @@ std::size_t PairSlotTable::size() const {
     return static_cast<std::size_t>(std::max(low, jw));
 }
 
-std::atomic<std::uint64_t> g_pair_capacity_exhausted_5518{0};
+std::atomic<std::uint64_t> g_pair_capacity_exhausted{0};
 
 // Issue #5518: the pair id space is a fixed 2^26 directory and nothing frees
 // an id, so a long-running JIT/AOT process eventually hits the cap. The old
 // path returned fixnum 0 from cons (a silent data corruption). Fail loudly
 // instead, and let AURA_PAIR_MAX_IDS shrink the cap for tests.
-static std::uint64_t pair_id_limit_5518() {
+static std::uint64_t pair_id_limit() {
     static const std::uint64_t limit = [] {
         std::uint64_t cap = static_cast<std::uint64_t>(kPairMaxSegs) * kPairSegSlots;
         if (const char* e = std::getenv("AURA_PAIR_MAX_IDS")) {
@@ -862,13 +862,13 @@ static std::uint64_t pair_id_limit_5518() {
     return limit;
 }
 
-static std::uint64_t pair_jit_base_5518() {
+static std::uint64_t pair_jit_base() {
     static const std::uint64_t base = [] {
         // Issue #6133: PairHeap's evaluator id space is 2^25 slots; the JIT
         // range must start above it so a large evaluator pair heap can never
         // collide with JIT ids. Small capped test tables still split 3/4 - 1/4.
         constexpr std::uint64_t kEvaluatorPairMax = 1ull << 25;
-        const std::uint64_t limit = pair_id_limit_5518();
+        const std::uint64_t limit = pair_id_limit();
         if (limit >= 2 * kEvaluatorPairMax)
             return kEvaluatorPairMax;
         return limit / 4;
@@ -876,9 +876,8 @@ static std::uint64_t pair_jit_base_5518() {
     return base;
 }
 
-static void note_pair_capacity_exhausted_5518() noexcept {
-    const std::uint64_t n =
-        g_pair_capacity_exhausted_5518.fetch_add(1, std::memory_order_relaxed) + 1;
+static void note_pair_capacity_exhausted() noexcept {
+    const std::uint64_t n = g_pair_capacity_exhausted.fetch_add(1, std::memory_order_relaxed) + 1;
     if (n == 1) {
         std::fprintf(stderr, "aura: resource exhausted: pair heap capacity exhausted; "
                              "cons returns an explicit error value (#5518/#6133)\n");
@@ -1284,22 +1283,22 @@ extern "C" std::uint32_t aura_pair_gc_armed() {
 // in its slot allocas. The JIT emits enter at the body entry and leave in
 // every return; an unwind that skips the leave leaks the count upward, which
 // keeps the sweep off (safe direction).
-static std::atomic<std::uint64_t> g_jit_frames_active_5518{0};
+static std::atomic<std::uint64_t> g_jit_frames_active{0};
 
 extern "C" void aura_jit_frame_enter() {
-    g_jit_frames_active_5518.fetch_add(1, std::memory_order_relaxed);
+    g_jit_frames_active.fetch_add(1, std::memory_order_relaxed);
 }
 
 extern "C" void aura_jit_frame_leave() {
-    std::uint64_t cur = g_jit_frames_active_5518.load(std::memory_order_relaxed);
+    std::uint64_t cur = g_jit_frames_active.load(std::memory_order_relaxed);
     while (cur != 0) {
-        if (g_jit_frames_active_5518.compare_exchange_weak(cur, cur - 1, std::memory_order_relaxed))
+        if (g_jit_frames_active.compare_exchange_weak(cur, cur - 1, std::memory_order_relaxed))
             return;
     }
 }
 
 std::uint64_t aura_jit_frames_active() {
-    return g_jit_frames_active_5518.load(std::memory_order_relaxed);
+    return g_jit_frames_active.load(std::memory_order_relaxed);
 }
 
 // ── Issue #5518: pair id recycling ────────────────────────────────────
@@ -1386,7 +1385,7 @@ extern "C" void aura_note_arena_pair(std::int64_t id, PairSlot* slot) {
 }
 
 std::int64_t PairSlotTable::push_back(PairSlot* slot) {
-    const auto limit = pair_id_limit_5518();
+    const auto limit = pair_id_limit();
     for (;;) {
         // Issue #5518: a scoped pop returned ids to this thread's free
         // batch; reuse one before claiming fresh directory space. The
@@ -1421,7 +1420,7 @@ std::int64_t PairSlotTable::push_back(PairSlot* slot) {
                 const std::uint64_t base =
                     g_pair_jit_water.fetch_add(kPairIdBatch, std::memory_order_acq_rel);
                 if (base >= limit) {
-                    note_pair_capacity_exhausted_5518();
+                    note_pair_capacity_exhausted();
                     return -1;
                 }
                 tls_jit_pair_ids.next = base;
@@ -1430,7 +1429,7 @@ std::int64_t PairSlotTable::push_back(PairSlot* slot) {
             }
             id = tls_jit_pair_ids.next++;
             if (id >= limit) {
-                note_pair_capacity_exhausted_5518();
+                note_pair_capacity_exhausted();
                 return -1;
             }
         } else {
@@ -1441,27 +1440,27 @@ std::int64_t PairSlotTable::push_back(PairSlot* slot) {
             }
             if (tls_pair_ids.next >= tls_pair_ids.end) {
                 const std::uint64_t hw = high_water_.load(std::memory_order_relaxed);
-                if (hw >= limit || hw >= pair_jit_base_5518()) {
-                    note_pair_capacity_exhausted_5518();
+                if (hw >= limit || hw >= pair_jit_base()) {
+                    note_pair_capacity_exhausted();
                     return -1;
                 }
                 const std::uint64_t base =
                     high_water_.fetch_add(kPairIdBatch, std::memory_order_acq_rel);
-                if (base >= limit || base >= pair_jit_base_5518()) {
-                    note_pair_capacity_exhausted_5518();
+                if (base >= limit || base >= pair_jit_base()) {
+                    note_pair_capacity_exhausted();
                     return -1;
                 }
                 std::uint64_t end = base + kPairIdBatch;
                 if (end > limit)
                     end = limit;
-                if (end > pair_jit_base_5518())
-                    end = pair_jit_base_5518();
+                if (end > pair_jit_base())
+                    end = pair_jit_base();
                 tls_pair_ids.next = base;
                 tls_pair_ids.end = end;
                 tls_pair_ids.epoch = ep;
             }
             id = tls_pair_ids.next++;
-            if (id >= limit || id >= pair_jit_base_5518())
+            if (id >= limit || id >= pair_jit_base())
                 return -1;
         }
         PairSegment* seg = pair_segment(static_cast<std::size_t>(id), /*create=*/true);
@@ -1487,7 +1486,7 @@ std::int64_t PairSlotTable::push_back(PairSlot* slot) {
 
 bool PairSlotTable::release(std::size_t id, PairSlot* expect) {
     const std::uint64_t jw = g_pair_jit_water.load(std::memory_order_acquire);
-    if (id >= pair_jit_base_5518() && id >= jw)
+    if (id >= pair_jit_base() && id >= jw)
         return false;
     PairSegment* seg = pair_segment(id, /*create=*/false);
     if (!seg)
@@ -1515,13 +1514,12 @@ void PairSlotTable::store(std::size_t id, PairSlot* slot) {
 
 void PairSlotTable::clear() {
     const std::uint64_t n = high_water_.exchange(0, std::memory_order_acq_rel);
-    const std::uint64_t jw =
-        g_pair_jit_water.exchange(pair_jit_base_5518(), std::memory_order_acq_rel);
+    const std::uint64_t jw = g_pair_jit_water.exchange(pair_jit_base(), std::memory_order_acq_rel);
     g_pair_claim_epoch.fetch_add(1, std::memory_order_release);
     // Quiescent reset (aura_reset_runtime). Zero the cells the next claim
     // will reuse so publish can CAS from nullptr, and drop any stamp that
     // would otherwise reattach to the recycled index (#4057).
-    if (n == 0 && jw <= pair_jit_base_5518())
+    if (n == 0 && jw <= pair_jit_base())
         return;
     const auto limit = static_cast<std::uint64_t>(kPairMaxSegs) * kPairSegSlots;
     const std::uint64_t upto = n < limit ? n : limit;
@@ -1541,10 +1539,10 @@ void PairSlotTable::clear() {
     }
     // Issue #5631: the JIT range reset too, so a recycled process cannot see
     // a stale published cell above the base.
-    if (jw > pair_jit_base_5518()) {
-        const std::uint64_t jsegs = (jw - pair_jit_base_5518() + kPairSegSlots - 1) / kPairSegSlots;
+    if (jw > pair_jit_base()) {
+        const std::uint64_t jsegs = (jw - pair_jit_base() + kPairSegSlots - 1) / kPairSegSlots;
         for (std::uint64_t s = 0; s < jsegs; ++s) {
-            const std::uint64_t begin = pair_jit_base_5518() + s * kPairSegSlots;
+            const std::uint64_t begin = pair_jit_base() + s * kPairSegSlots;
             PairSegment* seg = dir[begin / kPairSegSlots].load(std::memory_order_acquire);
             if (!seg)
                 continue;
@@ -1567,7 +1565,7 @@ void PairSlotTable::stamp_tenant(std::size_t id, std::uint64_t tenant) {
 
 std::uint64_t PairSlotTable::load_tenant(std::size_t id) const {
     const std::uint64_t jw = g_pair_jit_water.load(std::memory_order_acquire);
-    if (id >= pair_jit_base_5518() && id >= jw)
+    if (id >= pair_jit_base() && id >= jw)
         return 0;
     PairSegment* seg = pair_segment(id, /*create=*/false);
     if (!seg)
@@ -1712,7 +1710,7 @@ extern "C" std::size_t aura_pair_slab_scavenge_slots(PairSlot** slots, std::size
 }
 
 extern "C" void aura_pair_scavenge_jit_segments(std::uint64_t highest_live_jit_id) {
-    const std::uint64_t jit_base = pair_jit_base_5518();
+    const std::uint64_t jit_base = pair_jit_base();
     const std::uint64_t old_jw = g_pair_jit_water.load(std::memory_order_acquire);
     if (old_jw <= jit_base)
         return;
@@ -2049,14 +2047,13 @@ static constexpr std::uint8_t kHashEmptySlot = 0xFF; // hash_meta.h kEmptySlot
 // cleanup_aot_state (which call FlatHashTable::destroy / RegionMemoryResource
 // during process teardown). Reachable via static pointer so LSan ignores it.
 extern "C" void* aura_region_heap_global_ptr() noexcept {
-    static aura::region_heap::RegionHeap* g_region_heap_5738 = new aura::region_heap::RegionHeap();
-    return g_region_heap_5738;
+    static aura::region_heap::RegionHeap* g_region_heap = new aura::region_heap::RegionHeap();
+    return g_region_heap;
 }
 
 extern "C" void* aura_escape_state_global_ptr() noexcept {
-    static aura::escape::GlobalEscapeState* g_escape_state_5735 =
-        new aura::escape::GlobalEscapeState();
-    return g_escape_state_5735;
+    static aura::escape::GlobalEscapeState* g_escape_state = new aura::escape::GlobalEscapeState();
+    return g_escape_state;
 }
 
 FlatHashTable* FlatHashTable::create(uint64_t cap) {
@@ -2160,7 +2157,7 @@ extern "C" std::size_t aura_retired_hash_table_count() {
 }
 
 extern "C" std::uint64_t aura_pair_capacity_exhausted_total() {
-    return g_pair_capacity_exhausted_5518.load(std::memory_order_relaxed);
+    return g_pair_capacity_exhausted.load(std::memory_order_relaxed);
 }
 
 // ── Live AOT env / linear / table-epoch C ABI ──

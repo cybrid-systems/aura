@@ -694,7 +694,7 @@ struct TypedMutationAuditCounters {
     std::atomic<std::uint64_t> linear_synth_boundary_skip_recovery_total{0};
     std::atomic<std::uint32_t> linear_synth_authority_unified{1};
     // Issue #2545: force_linear_rollback is the single hard-fail decision entry.
-    std::atomic<std::uint32_t> linear_force_unified_2545{1};
+    std::atomic<std::uint32_t> linear_force_unified_a{1};
     // Issue #2563: cross-closure / free-capture linear escape discovery.
     std::atomic<std::uint64_t> linear_cross_closure_escape_total{0};
     std::atomic<std::uint64_t> linear_cross_closure_force_total{0};
@@ -2285,24 +2285,23 @@ inline void note_occurrence_provisional_discard(std::uint64_t goals_dropped) noe
 // truncates live occurrence_goals_ back to the boundary-entry baseline.
 // Production path bumps restore_total + restore_goals_total (structural
 // write); Soft path bumps observe_total only (no structural write).
-inline std::atomic<std::uint64_t> g_3158_occurrence_abort_restore_total{0};
-inline std::atomic<std::uint64_t> g_3158_occurrence_abort_restore_goals_total{0};
-inline std::atomic<std::uint64_t> g_3158_occurrence_abort_observe_total{0};
-inline std::atomic<std::uint32_t> g_3158_occurrence_abort_restore_wired{1};
-[[nodiscard]] inline std::uint64_t occurrence_3158_abort_restore_total_v_read() noexcept {
-    return g_3158_occurrence_abort_restore_total.load(std::memory_order_relaxed);
+inline std::atomic<std::uint64_t> g_occurrence_abort_restore_total{0};
+inline std::atomic<std::uint64_t> g_occurrence_abort_restore_goals_total{0};
+inline std::atomic<std::uint64_t> g_occurrence_abort_observe_total{0};
+inline std::atomic<std::uint32_t> g_occurrence_abort_restore_wired{1};
+[[nodiscard]] inline std::uint64_t occurrence_abort_restore_total_v_read() noexcept {
+    return g_occurrence_abort_restore_total.load(std::memory_order_relaxed);
 }
-[[nodiscard]] inline std::uint64_t occurrence_3158_abort_observe_total_v_read() noexcept {
-    return g_3158_occurrence_abort_observe_total.load(std::memory_order_relaxed);
+[[nodiscard]] inline std::uint64_t occurrence_abort_observe_total_v_read() noexcept {
+    return g_occurrence_abort_observe_total.load(std::memory_order_relaxed);
 }
-inline void note_3158_occurrence_abort_restore(std::uint64_t goals_dropped) noexcept {
-    g_3158_occurrence_abort_restore_total.fetch_add(1, std::memory_order_relaxed);
+inline void note_occurrence_abort_restore(std::uint64_t goals_dropped) noexcept {
+    g_occurrence_abort_restore_total.fetch_add(1, std::memory_order_relaxed);
     if (goals_dropped > 0)
-        g_3158_occurrence_abort_restore_goals_total.fetch_add(goals_dropped,
-                                                              std::memory_order_relaxed);
+        g_occurrence_abort_restore_goals_total.fetch_add(goals_dropped, std::memory_order_relaxed);
 }
-inline void note_3158_occurrence_abort_observe() noexcept {
-    g_3158_occurrence_abort_observe_total.fetch_add(1, std::memory_order_relaxed);
+inline void note_occurrence_abort_observe() noexcept {
+    g_occurrence_abort_observe_total.fetch_add(1, std::memory_order_relaxed);
 }
 
 // Issue #3440: persist-reject under outermost && success must flip
@@ -2311,7 +2310,7 @@ inline void note_3158_occurrence_abort_observe() noexcept {
 // SSOT. TLS flag, not a new metric key / query schema. Production/Full
 // only; Soft/Off note is a no-op (quiet SOLVED: one TLS load).
 // Issue #3687: the persist helper also runs abort_restore_dual_topology
-// in the same note_3440_restore transaction as CoercionMap undo (before
+// in the same note_restore transaction as CoercionMap undo (before
 // return / any observer). exit_mutation_boundary then no-ops dual-topology
 // if the checkpoint is already restored. No second restore helper / no
 // new query key.
@@ -4567,8 +4566,7 @@ inline void clear_occurrence_empty_after_fence_for_test() noexcept;
 // const-reference parameter gated real recover on the stale pre-recover
 // snapshot — false reject). By-value parameter: callers' input is never
 // mutated; #2728's pinned commit_readiness signature stays intact below.
-[[nodiscard]] inline CommitReadiness
-commit_readiness_mutable_4170(CommitReadinessInput in) noexcept {
+[[nodiscard]] inline CommitReadiness commit_readiness_mutable(CommitReadinessInput in) noexcept {
     CommitReadiness r;
     auto set = [&](std::string_view reason, bool allow, std::uint32_t bp) {
         r.force_reason = reason;
@@ -4844,9 +4842,9 @@ commit_readiness_mutable_4170(CommitReadinessInput in) noexcept {
 // Issue #4170: thin by-value delegate — the pinned #2728/#3108/#3623 contract
 // surface keeps the original commit_readiness signature and call sites while
 // the recover re-sample mutates its own by-value copy (see
-// commit_readiness_mutable_4170 above).
+// commit_readiness_mutable above).
 [[nodiscard]] inline CommitReadiness commit_readiness(const CommitReadinessInput& in) noexcept {
-    return commit_readiness_mutable_4170(in);
+    return commit_readiness_mutable(in);
 }
 
 // Fill hard flags from live audit process state (still pure w.r.t. inputs
@@ -6398,7 +6396,7 @@ inline void reset_for_test() noexcept {
         0, std::memory_order_relaxed);
     g_typed_mutation_audit_counters.linear_synth_authority_unified.store(1,
                                                                          std::memory_order_relaxed);
-    g_typed_mutation_audit_counters.linear_force_unified_2545.store(1, std::memory_order_relaxed);
+    g_typed_mutation_audit_counters.linear_force_unified_a.store(1, std::memory_order_relaxed);
     // Issue #2563
     g_typed_mutation_audit_counters.linear_cross_closure_escape_total.store(
         0, std::memory_order_relaxed);

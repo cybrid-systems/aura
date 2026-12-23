@@ -3,7 +3,7 @@
 
 Part of v0.3.14 W0 (#6143). Unlike check_new_test_files.py (path names only),
 this gate inspects added/modified lines and blocks new identifiers carrying a
-standalone 3-4 digit issue token (`foo_6122`, `g_2310_force`, `AURA_4772_CAP`,
+standalone 3-4 digit issue token (`foo_6122`, `g_2310_force`, `AURA_CAP`,
 `test_4855_case`). Coverage:
 
   * C/C++ identifiers (functions, variables, members, macros, namespaces) in
@@ -43,6 +43,20 @@ GIT = ["git", "-c", "safe.directory=*"]
 IDENTIFIER_WHITELIST: dict[str, str] = {
     "fe_reduce_256": "field-element reduction width from the stdlib/RFC algorithm contract",
     "steal_score_bucket_100_149": "scheduler score bucket boundary range, not an issue id",
+    "SRFI-113": "SRFI standard number (set library)",
+    "SRFI-125": "SRFI standard number (intermediate hash tables)",
+    "SRFI-125:": "SRFI standard number with trailing punctuation",
+    "SRFI-128": "SRFI standard number (comparators)",
+    "SRFI-132": "SRFI standard number (sorting)",
+    "SRFI-133": "SRFI standard number (vectors)",
+    "SRFI-151": "SRFI standard number (bitwise operations)",
+    "SRFI-151:": "SRFI standard number with trailing punctuation",
+    "arXiv:1811": "arXiv paper identifier prefix",
+    "arXiv:2509": "arXiv paper identifier prefix",
+    "arXiv:2510": "arXiv paper identifier prefix",
+    "K-EXC-5118": "Aura exception reason code",
+    "B-uuid-2026-07-18-A": "UUID fixture format variant",
+    "docs-archive-pre-2026-06": "historical docs archive date label",
 }
 
 CPP_EXTS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".ipp", ".inc", ".ixx", ".cppm"}

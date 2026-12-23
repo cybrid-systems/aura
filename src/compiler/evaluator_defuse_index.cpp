@@ -1132,7 +1132,7 @@ std::vector<aura::ast::NodeId> Evaluator::query_callers_indexed(aura::ast::SymId
 }
 
 // Issue #6120: direct DefUseIndex regression + microbenchmark self-test.
-bool run_defuse_index_6120_self_test(std::string& report) {
+bool run_defuse_index_self_test(std::string& report) {
     using aura::ast::FlatAST;
     using aura::ast::NodeId;
     using aura::ast::StringPool;

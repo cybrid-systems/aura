@@ -2382,9 +2382,9 @@ int main() {
         CHECK(p_other.max_reemit == 0, "AC3: Other max_reemit == 0");
         CHECK(p_other.fall_back_jit_only == false, "AC3: Other fall_back_jit_only == false");
         // Source-cite: storm_skip helper + aot_reload_fail_is_auto_retryable
-        CHECK(bridge_h.find("aot_reload_storm_skip_retry_for_2249") != std::string::npos,
+        CHECK(bridge_h.find("aot_reload_storm_skip_retry_for") != std::string::npos,
               "storm_skip helper declared");
-        CHECK(bridge_cpp.find("aot_reload_storm_skip_retry_for_2249") != std::string::npos,
+        CHECK(bridge_cpp.find("aot_reload_storm_skip_retry_for") != std::string::npos,
               "storm_skip helper invoked at retry loop");
         CHECK(bridge_cpp.find("AotReloadFail::Region") != std::string::npos &&
                   bridge_cpp.find("AotReloadFail::Staging") != std::string::npos,

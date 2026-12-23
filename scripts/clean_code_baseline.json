@@ -612,7 +612,7 @@
       "lines": 500,
       "large_files": 0
     },
-    "src/cli_agent_5400.inc": {
+    "src/cli_agent.inc": {
       "magic_numbers": 22,
       "long_functions": 0,
       "many_params": 0,
@@ -620,7 +620,7 @@
       "lines": 625,
       "large_files": 0
     },
-    "src/cli_evo_4910.inc": {
+    "src/cli_evo.inc": {
       "magic_numbers": 22,
       "long_functions": 0,
       "many_params": 0,
@@ -636,7 +636,7 @@
       "lines": 451,
       "large_files": 0
     },
-    "src/cli_migrate_std_5814.inc": {
+    "src/cli_migrate_std.inc": {
       "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
@@ -1356,7 +1356,7 @@
       "lines": 834,
       "large_files": 0
     },
-    "src/compiler/evo_log_4910.hh": {
+    "src/compiler/evo_log.hh": {
       "magic_numbers": 2,
       "long_functions": 0,
       "many_params": 0,

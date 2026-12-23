@@ -17,9 +17,9 @@
 //        exists + truncates live occurrence_goals_ back to entry size.
 //   AC3: All 3 abort sites in evaluator_mutation_boundary.cpp call
 //        restore_or_clear_occurrence_to_entry under production/Full AND
-//        note_3158_occurrence_abort_observe under Soft/Off (gated on
+//        note_occurrence_abort_observe under Soft/Off (gated on
 //        typed_audit::production_defaults_active() || AuditStrategy::Full).
-//   AC4: g_3158_occurrence_abort_restore_total + _observe_total counters
+//   AC4: g_occurrence_abort_restore_total + _observe_total counters
 //        + note helpers present in typed_mutation_audit.h.
 //   AC5: No second model — reuses live occurrence_goals_ table (no
 //        parallel goal table); no changes to existing prune_occurrence_goals
@@ -116,27 +116,26 @@ static void ac3_all_three_abort_sites() {
     CHECK(count == 5, "AC3: restore_or_clear_occurrence_to_entry called from 4 abort sites + "
                       "persist-reject #3687 (reuse, not a second Occurrence log)");
 
-    // Count the number of times note_3158_occurrence_abort_observe is called.
+    // Count the number of times note_occurrence_abort_observe is called.
     // Should be 3 (one per abort site, in the else Soft branch).
     std::size_t obs_count = 0;
-    auto op = boundary_cpp.find("note_3158_occurrence_abort_observe(");
+    auto op = boundary_cpp.find("note_occurrence_abort_observe(");
     while (op != std::string::npos) {
         ++obs_count;
-        op = boundary_cpp.find("note_3158_occurrence_abort_observe(", op + 1);
+        op = boundary_cpp.find("note_occurrence_abort_observe(", op + 1);
     }
-    CHECK(obs_count == 4,
-          "AC3: note_3158_occurrence_abort_observe called from exactly 4 abort sites "
-          "(Soft / Off path)");
+    CHECK(obs_count == 4, "AC3: note_occurrence_abort_observe called from exactly 4 abort sites "
+                          "(Soft / Off path)");
 
-    // Count the number of times note_3158_occurrence_abort_restore is called.
+    // Count the number of times note_occurrence_abort_restore is called.
     // Should be 3 (one per abort site, in the production/Full path).
     std::size_t restore_count = 0;
-    auto rp = boundary_cpp.find("note_3158_occurrence_abort_restore(");
+    auto rp = boundary_cpp.find("note_occurrence_abort_restore(");
     while (rp != std::string::npos) {
         ++restore_count;
-        rp = boundary_cpp.find("note_3158_occurrence_abort_restore(", rp + 1);
+        rp = boundary_cpp.find("note_occurrence_abort_restore(", rp + 1);
     }
-    CHECK(restore_count == 5, "AC3: note_3158_occurrence_abort_restore called from 4 abort sites + "
+    CHECK(restore_count == 5, "AC3: note_occurrence_abort_restore called from 4 abort sites + "
                               "persist-reject #3687 (production/Full path)");
 }
 
@@ -145,20 +144,20 @@ static void ac4_counters_and_helpers() {
     std::println("\n--- #3158 AC4: new counters + helpers in typed_mutation_audit.h ---");
     const auto audit_h = read_file("src/compiler/typed_mutation_audit.h");
 
-    CHECK(audit_h.find("g_3158_occurrence_abort_restore_total") != std::string::npos,
-          "AC4: g_3158_occurrence_abort_restore_total counter declared");
-    CHECK(audit_h.find("g_3158_occurrence_abort_restore_goals_total") != std::string::npos,
-          "AC4: g_3158_occurrence_abort_restore_goals_total counter declared");
-    CHECK(audit_h.find("g_3158_occurrence_abort_observe_total") != std::string::npos,
-          "AC4: g_3158_occurrence_abort_observe_total counter declared");
-    CHECK(audit_h.find("note_3158_occurrence_abort_restore(") != std::string::npos,
-          "AC4: note_3158_occurrence_abort_restore() helper present");
-    CHECK(audit_h.find("note_3158_occurrence_abort_observe(") != std::string::npos,
-          "AC4: note_3158_occurrence_abort_observe() helper present");
-    CHECK(audit_h.find("occurrence_3158_abort_restore_total_v_read") != std::string::npos,
-          "AC4: occurrence_3158_abort_restore_total_v_read() accessor present");
-    CHECK(audit_h.find("occurrence_3158_abort_observe_total_v_read") != std::string::npos,
-          "AC4: occurrence_3158_abort_observe_total_v_read() accessor present");
+    CHECK(audit_h.find("g_occurrence_abort_restore_total") != std::string::npos,
+          "AC4: g_occurrence_abort_restore_total counter declared");
+    CHECK(audit_h.find("g_occurrence_abort_restore_goals_total") != std::string::npos,
+          "AC4: g_occurrence_abort_restore_goals_total counter declared");
+    CHECK(audit_h.find("g_occurrence_abort_observe_total") != std::string::npos,
+          "AC4: g_occurrence_abort_observe_total counter declared");
+    CHECK(audit_h.find("note_occurrence_abort_restore(") != std::string::npos,
+          "AC4: note_occurrence_abort_restore() helper present");
+    CHECK(audit_h.find("note_occurrence_abort_observe(") != std::string::npos,
+          "AC4: note_occurrence_abort_observe() helper present");
+    CHECK(audit_h.find("occurrence_abort_restore_total_v_read") != std::string::npos,
+          "AC4: occurrence_abort_restore_total_v_read() accessor present");
+    CHECK(audit_h.find("occurrence_abort_observe_total_v_read") != std::string::npos,
+          "AC4: occurrence_abort_observe_total_v_read() accessor present");
 }
 
 // AC5: No second model — reuses live occurrence_goals_ table (no
@@ -236,10 +235,10 @@ static void ac3440_persist_reject_flips_success_into_abort_restore() {
     const auto helper_body =
         end_helper == std::string::npos ? helper : helper.substr(0, end_helper);
     std::size_t note_n = 0;
-    auto np = helper_body.find("note_3440_restore()");
+    auto np = helper_body.find("note_restore()");
     while (np != std::string::npos) {
         ++note_n;
-        np = helper_body.find("note_3440_restore()", np + 1);
+        np = helper_body.find("note_restore()", np + 1);
     }
     CHECK(note_n >= 9, "3440 AC1: all persist-reject arms note restore (overflow / unstaged / "
                        "fp-mismatch / mid-abort / drain / pending-face / ADT / last-look / "

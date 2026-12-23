@@ -12,7 +12,7 @@ module;
 #include <stdexcept> // Issue #2480: out_of_range / invalid_argument from stod/stoll
 
 #include "prim_registrar_scaffold.hh" // Issue #2996
-#include "compiler/evo_log_4910.hh"   // Issue #4910: evo:record!
+#include "compiler/evo_log.hh"        // Issue #4910: evo:record!
 
 module aura.compiler.evaluator;
 
@@ -609,7 +609,7 @@ void RegSplitParts::register_json_evo_primitives(
     using aura::compiler::register_prim;
 
     // Issue #4910: (evo:record! candidate decision reason evidence [new-src [dur-ms [parent]]])
-    // appends one worldline record to AURA_EVO_LOG (see evo_log_4910.hh) so user
+    // appends one worldline record to AURA_EVO_LOG (see evo_log.hh) so user
     // gates land in the same log as mutate:* / ast:restore. Evidence is any
     // json-encode-able value (hash / list / number / string). Returns the
     // record id, or #f when both the in-process ring and the file are off

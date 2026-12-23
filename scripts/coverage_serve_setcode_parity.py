@@ -77,7 +77,7 @@ def main() -> int:
     # is the second WorkspaceAdoptIfNeeded. 1 inline circular site + 8 erase
     # calls: open, read, empty, the #5814 unmoved-forward deny, no arena,
     # parse, eval, and the success path.
-    adopt_sites = loader.count("WorkspaceAdoptIfNeeded wlock_adopt_4264(workspace_mtx_);")
+    adopt_sites = loader.count("WorkspaceAdoptIfNeeded wlock_adopt(workspace_mtx_);")
     erase_calls = loader.count("erase_loading_module(resolved);")
     check(
         "void Evaluator::erase_loading_module" in loader and "loading_stack_.erase(resolved);" in loader,

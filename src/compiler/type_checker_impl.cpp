@@ -6414,14 +6414,14 @@ void InferenceEngine::seed_mutation_touched_roots(const FlatAST& flat, const Str
 // Issue #4682 step 5c: set while infer_flat_partial's affected loop runs,
 // after its own seed_workspace_value_defines.
 namespace {
-    thread_local const void* seeded_pass_engine_4682 = nullptr;
+    thread_local const void* seeded_pass_engine = nullptr;
     struct SeededPassMarker4682 {
         const void* prev;
         explicit SeededPassMarker4682(const void* eng)
-            : prev(seeded_pass_engine_4682) {
-            seeded_pass_engine_4682 = eng;
+            : prev(seeded_pass_engine) {
+            seeded_pass_engine = eng;
         }
-        ~SeededPassMarker4682() { seeded_pass_engine_4682 = prev; }
+        ~SeededPassMarker4682() { seeded_pass_engine = prev; }
         SeededPassMarker4682(const SeededPassMarker4682&) = delete;
         SeededPassMarker4682& operator=(const SeededPassMarker4682&) = delete;
         SeededPassMarker4682(SeededPassMarker4682&&) = delete;
@@ -6469,7 +6469,7 @@ TypeId InferenceEngine::infer_flat(FlatAST& flat, StringPool& pool, NodeId id, b
     // an earlier lambda is synthesized, and the gate then drops that
     // UnboundVariable because the name is a top-level define. Seed the
     // literal before synthesis so the arith peel sees String.
-    if (!(preserve_cs && seeded_pass_engine_4682 == this))
+    if (!(preserve_cs && seeded_pass_engine == this))
         seed_workspace_value_defines(flat, pool);
     // Issue #4107: capture the diagnostic count before synthesis so a
     // production TypeError reported by the lub ground join / arith peel
@@ -8700,10 +8700,10 @@ std::optional<TypeId> InferenceEngine::synthesize_flat_call_arith(FlatAST& flat,
     // arith operand below (#4107, "incompatible ground types"); keep that
     // report there and add the literal check for the soft face and for the
     // comparisons, which have no hard arm.
-    const bool hard_face_4762 = aura::compiler::mutate_type_gate::is_hard() ||
-                                aura::compiler::typed_audit::production_hard_face_active() ||
-                                aura::compiler::typed_audit::production_defaults_active();
-    if ((is_arith && !hard_face_4762) || is_numeric_cmp_prim_name(fname)) {
+    const bool hard_face_a = aura::compiler::mutate_type_gate::is_hard() ||
+                             aura::compiler::typed_audit::production_hard_face_active() ||
+                             aura::compiler::typed_audit::production_defaults_active();
+    if ((is_arith && !hard_face_a) || is_numeric_cmp_prim_name(fname)) {
         for (std::size_t i = 1; i < v.children.size(); ++i) {
             const auto aid = v.child(i);
             if (aid == NULL_NODE || aid >= flat.size())
@@ -10823,7 +10823,7 @@ bool InferenceEngine::note_uncovered_bidirectional_tag(FlatAST& flat, NodeId nod
 // mutate under Quote re-infers; caches fresh_var (not Dynamic). Soft
 // keeps Dynamic and does not require a child walk.
 // Issue #4914: queue a quoted node's children so they are visited in order.
-static void quote_queue_children_4914(const NodeView& nv, std::vector<NodeId>& work) {
+static void quote_queue_children(const NodeView& nv, std::vector<NodeId>& work) {
     for (std::size_t j = nv.children.size(); j-- > 0;)
         work.push_back(nv.child(static_cast<std::uint32_t>(j)));
 }
@@ -10834,8 +10834,8 @@ static void quote_queue_children_4914(const NodeView& nv, std::vector<NodeId>& w
 // application: `(+ 1 "hi")`, `((lambda ((x : Int)) x) "hi")`. Literal or
 // unknown heads are data: `(1 2 3)`, `((fast . 2) (slow . 5))`, `(vol-filter 20)`.
 template <class Env, class Probe>
-static bool quote_is_application_4914(const FlatAST& flat, StringPool& pool, NodeId id, Env& env,
-                                      const Probe& probe, const void* probe_ctx, int depth) {
+static bool quote_is_application(const FlatAST& flat, StringPool& pool, NodeId id, Env& env,
+                                 const Probe& probe, const void* probe_ctx, int depth) {
     if (id == NULL_NODE || id >= flat.size() || depth > 64)
         return false;
     const auto hv = flat.get(id);
@@ -10849,28 +10849,27 @@ static bool quote_is_application_4914(const FlatAST& flat, StringPool& pool, Nod
                (probe && probe(probe_ctx, nm));
     }
     if (hv.tag == NodeTag::Call && !hv.children.empty())
-        return quote_is_application_4914(flat, pool, hv.child(0), env, probe, probe_ctx, depth + 1);
+        return quote_is_application(flat, pool, hv.child(0), env, probe, probe_ctx, depth + 1);
     return false;
 }
 
 // Issue #4914: true when quoted `id` needs no typing as a whole: it is
 // absent, a symbol, or data whose children were queued on `work` (in order).
 template <class Env, class Probe>
-static bool quote_datum_children_4914(const FlatAST& flat, StringPool& pool, NodeId id,
-                                      std::vector<NodeId>& work, Env& env, const Probe& probe,
-                                      const void* probe_ctx) {
+static bool quote_datum_children(const FlatAST& flat, StringPool& pool, NodeId id,
+                                 std::vector<NodeId>& work, Env& env, const Probe& probe,
+                                 const void* probe_ctx) {
     if (id == NULL_NODE || id >= flat.size())
         return true;
     const auto cv = flat.get(id);
     if (cv.tag == NodeTag::Variable)
         return true; // a quoted symbol
-    const bool data =
-        cv.tag == NodeTag::Pair ||
-        (cv.tag == NodeTag::Call && !cv.children.empty() &&
-         !quote_is_application_4914(flat, pool, cv.child(0), env, probe, probe_ctx, 0));
+    const bool data = cv.tag == NodeTag::Pair ||
+                      (cv.tag == NodeTag::Call && !cv.children.empty() &&
+                       !quote_is_application(flat, pool, cv.child(0), env, probe, probe_ctx, 0));
     if (!data)
         return false;
-    quote_queue_children_4914(cv, work);
+    quote_queue_children(cv, work);
     return true;
 }
 
@@ -10879,12 +10878,12 @@ TypeId InferenceEngine::synthesize_flat_quote(FlatAST& flat, StringPool& pool, N
     if (!aura::compiler::typed_audit::production_defaults_active())
         return reg_.dynamic_type();
     std::vector<NodeId> work;
-    quote_queue_children_4914(v, work);
+    quote_queue_children(v, work);
     while (!work.empty()) {
         const auto child_id = work.back();
         work.pop_back();
-        if (!quote_datum_children_4914(flat, pool, child_id, work, env_, registered_prim_probe_,
-                                       registered_prim_ctx_))
+        if (!quote_datum_children(flat, pool, child_id, work, env_, registered_prim_probe_,
+                                  registered_prim_ctx_))
             (void)synthesize_flat(flat, pool, child_id, flat.get(child_id));
     }
     return cs_.fresh_var();
@@ -12960,10 +12959,9 @@ namespace {
         std::unordered_set<NodeId> occurrence_seen;
         // Issue #4682 step 4: one visited bitmap per collector so overlapping
         // roots (ancestor + descendants, parent_id) walk each node once.
-        std::vector<std::uint8_t> occ_visited_4682(st.flat.size(), 0),
-            deep_visited_4682(st.flat.size(), 0);
-        auto* occ_v4682 = &occ_visited_4682;
-        auto* deep_v4682 = &deep_visited_4682;
+        std::vector<std::uint8_t> occ_visited(st.flat.size(), 0), deep_visited(st.flat.size(), 0);
+        auto* occ_v4682 = &occ_visited;
+        auto* deep_v4682 = &deep_visited;
         st.occurrence_targets.reserve(st.affected.size());
         for (auto id : st.affected)
             collect_occurrence_dirty_if_exprs_in_subtree(st.flat, id, st.occurrence_targets,
@@ -13647,13 +13645,13 @@ namespace {
         // marker telling infer_flat that this pass already seeded (re-seeding
         // per affected root was O(W) each; seed binds only unbound names, so a
         // repeat inside the same pass is a no-op).
-        std::unordered_set<NodeId> affected_member_4682(st.affected.begin(), st.affected.end());
-        std::unordered_map<NodeId, std::uint32_t> affected_id_count_4682;
+        std::unordered_set<NodeId> affected_member(st.affected.begin(), st.affected.end());
+        std::unordered_map<NodeId, std::uint32_t> affected_id_count;
         for (auto a : st.affected)
-            ++affected_id_count_4682[a];
-        SeededPassMarker4682 seeded_marker_4682(&engine);
-        std::vector<std::uint8_t> anc_memo_4682(st.flat.size(), 0);
-        std::vector<NodeId> anc_path_4682;
+            ++affected_id_count[a];
+        SeededPassMarker4682 seeded_marker(&engine);
+        std::vector<std::uint8_t> anc_memo(st.flat.size(), 0);
+        std::vector<NodeId> anc_path;
 
         // Issue #4527: roots actually re-inferred by this boundary (after
         // the ancestor dedupe). If the boundary demotes the production
@@ -13684,25 +13682,25 @@ namespace {
             {
                 // Issue #4682: memo "this node or an ancestor is in affected"
                 // (0 unknown, 1 yes, 2 no); shared spines are walked once.
-                anc_path_4682.clear();
+                anc_path.clear();
                 NodeId cur = st.flat.parent_of(id);
                 std::size_t safety = 0;
                 while (cur != aura::ast::NULL_NODE && cur < st.flat.size() &&
                        safety++ < st.flat.size()) {
-                    if (affected_member_4682.count(cur) != 0 &&
-                        (cur != id || affected_id_count_4682[cur] > 1)) {
+                    if (affected_member.count(cur) != 0 &&
+                        (cur != id || affected_id_count[cur] > 1)) {
                         ancestor_in_affected = true;
                         break;
                     }
-                    if (anc_memo_4682[cur] != 0) {
-                        ancestor_in_affected = anc_memo_4682[cur] == 1;
+                    if (anc_memo[cur] != 0) {
+                        ancestor_in_affected = anc_memo[cur] == 1;
                         break;
                     }
-                    anc_path_4682.push_back(cur);
+                    anc_path.push_back(cur);
                     cur = st.flat.parent_of(cur);
                 }
-                for (auto pn : anc_path_4682)
-                    anc_memo_4682[pn] = ancestor_in_affected ? 1 : 2;
+                for (auto pn : anc_path)
+                    anc_memo[pn] = ancestor_in_affected ? 1 : 2;
             }
             if (ancestor_in_affected) {
                 continue; // ancestor's recursive walk will cover us
@@ -14980,12 +14978,12 @@ bool OwnershipEnv::validate_ownership_impl(
             recursive_lambdas.insert(lr.child(0));
     }
 
-    std::vector<std::uint8_t> sym_dirty_memo_4682; // 0 unknown, 1 no, 2 yes
-    auto sym_is_dirty_4682 = [&](SymId sym) -> bool {
+    std::vector<std::uint8_t> sym_dirty_memo; // 0 unknown, 1 no, 2 yes
+    auto sym_is_dirty = [&](SymId sym) -> bool {
         const auto i = static_cast<std::size_t>(sym);
-        if (i >= sym_dirty_memo_4682.size())
-            sym_dirty_memo_4682.resize(i + 64, 0);
-        auto& m = sym_dirty_memo_4682[i];
+        if (i >= sym_dirty_memo.size())
+            sym_dirty_memo.resize(i + 64, 0);
+        auto& m = sym_dirty_memo[i];
         if (m == 0) {
             const auto nm = pool.resolve(sym);
             m = (!nm.empty() && dirty_bindings.count(nm) > 0) ? 2 : 1;
@@ -15025,7 +15023,7 @@ bool OwnershipEnv::validate_ownership_impl(
         if (v.tag == NodeTag::Variable && v.sym_id != INVALID_SYM) {
             // Issue #4682 step 5: memo the dirty-set membership per SymId
             // (names are interned, so SymId -> name is a function).
-            if (!sym_is_dirty_4682(v.sym_id))
+            if (!sym_is_dirty(v.sym_id))
                 return;
             auto var_name = std::string(pool.resolve(v.sym_id));
             if (!var_name.empty() && dirty_bindings.count(var_name) > 0) {
@@ -16597,25 +16595,25 @@ std::vector<aura::ast::NodeId> affected_subtree_for_symbol(const aura::ast::Flat
 // O(subtree) but not O(full-AST). For deep expressions the
 // fingerprint truncates to depth 8 — collisions cause a cache
 // miss, never a wrong type.
-namespace aura_issue_1407_detail {
+namespace aura_detail_bj {
     constexpr std::uint64_t kFnvOffset = 1469598103934665603ull;
     constexpr std::uint64_t kFnvPrime = ::aura::compiler::hash::kFnvPrime;
     constexpr std::uint32_t kMaxShapeDepth = 8;
-} // namespace aura_issue_1407_detail
+} // namespace aura_detail_bj
 
 uint64_t TypeChecker::hash_node_shape(const aura::ast::FlatAST& flat, aura::ast::NodeId id,
                                       std::uint32_t depth) noexcept {
     if (id == aura::ast::NULL_NODE || id >= flat.size())
-        return aura_issue_1407_detail::kFnvOffset;
+        return aura_detail_bj::kFnvOffset;
     return hash_node_shape_recursive(flat, flat.get(id), depth);
 }
 
 uint64_t TypeChecker::hash_node_shape_recursive(const aura::ast::FlatAST& flat,
                                                 const aura::ast::NodeView& v,
                                                 std::uint32_t depth) noexcept {
-    using aura_issue_1407_detail::kFnvOffset;
-    using aura_issue_1407_detail::kFnvPrime;
-    using aura_issue_1407_detail::kMaxShapeDepth;
+    using aura_detail_bj::kFnvOffset;
+    using aura_detail_bj::kFnvPrime;
+    using aura_detail_bj::kMaxShapeDepth;
     uint64_t h = kFnvOffset;
     h ^= static_cast<uint64_t>(v.tag);
     h *= kFnvPrime;

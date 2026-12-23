@@ -541,13 +541,13 @@ static void ac5532_alternating_tw_meta() {
         body += " (f 1) (g 1)";
     body += "))";
 
-    ev.flush_tw_meta_5066_counts();
-    const auto hits0 = ev.tw_meta_5066_hit_total();
-    const auto look0 = ev.tw_meta_5066_lookup_total();
+    ev.flush_tw_meta_counts();
+    const auto hits0 = ev.tw_meta_hit_total();
+    const auto look0 = ev.tw_meta_lookup_total();
     auto got = cs.eval(body);
-    ev.flush_tw_meta_5066_counts();
-    const auto hits = ev.tw_meta_5066_hit_total() - hits0;
-    const auto lookups = ev.tw_meta_5066_lookup_total() - look0;
+    ev.flush_tw_meta_counts();
+    const auto hits = ev.tw_meta_hit_total() - hits0;
+    const auto lookups = ev.tw_meta_lookup_total() - look0;
     std::println("5532 tw meta: lookups={} hits={}", lookups, hits);
     CHECK(got && is_int(*got) && as_int(*got) == 3, "5532: last call is (g 1) => 3");
     CHECK(lookups > 100, "5532: the alternating eval probed the TW cache");

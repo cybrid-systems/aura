@@ -96,15 +96,15 @@ extern "C" void aura_set_pair_gc_incremental_hook(void (*fn)());
 extern "C" void aura_ext_unregister_host(void* strings) noexcept;
 
 namespace {
-    Evaluator* g_pair_gc_evaluator_5518 = nullptr;
+    Evaluator* g_pair_gc_evaluator = nullptr;
 
-    void pair_gc_hook_5518() {
-        if (g_pair_gc_evaluator_5518)
-            (void)g_pair_gc_evaluator_5518->reclaim_tw_unreachable_now();
+    void pair_gc_hook() {
+        if (g_pair_gc_evaluator)
+            (void)g_pair_gc_evaluator->reclaim_tw_unreachable_now();
     }
 
-    void pair_gc_incremental_hook_5518() {
-        if (!g_pair_gc_evaluator_5518)
+    void pair_gc_incremental_hook() {
+        if (!g_pair_gc_evaluator)
             return;
         // Issue #5739 / #6161: Drive a bounded incremental GC slice when
         // incremental GC is enabled so JIT pair allocation bursts respect the
@@ -116,38 +116,38 @@ namespace {
              std::string_view(raw_inc) != "FALSE" && std::string_view(raw_inc) != "off" &&
              std::string_view(raw_inc) != "OFF");
         if (inc_enabled) {
-            (void)g_pair_gc_evaluator_5518->reclaim_tw_step_incremental(
+            (void)g_pair_gc_evaluator->reclaim_tw_step_incremental(
                 /*sched_mode=*/-1, /*budget_override_us=*/0);
             return;
         }
-        (void)g_pair_gc_evaluator_5518->reclaim_tw_unreachable_now();
+        (void)g_pair_gc_evaluator->reclaim_tw_unreachable_now();
     }
 
     // Issue #5739: scheduler-cooperative incremental GC hook (yield/idle slices).
     // Shared/unique lock ensures ~Evaluator() never races a worker running a slice.
-    std::shared_mutex g_sched_gc_eval_mu_5739;
-    Evaluator* g_sched_gc_evaluator_5739 = nullptr;
+    std::shared_mutex g_sched_gc_eval_mu;
+    Evaluator* g_sched_gc_evaluator = nullptr;
 
-    bool sched_gc_step_hook_5739(int mode, std::uint64_t budget_us) noexcept {
-        std::shared_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739, std::try_to_lock);
-        if (!lk.owns_lock() || g_sched_gc_evaluator_5739 == nullptr)
+    bool sched_gc_step_hook(int mode, std::uint64_t budget_us) noexcept {
+        std::shared_lock<std::shared_mutex> lk(g_sched_gc_eval_mu, std::try_to_lock);
+        if (!lk.owns_lock() || g_sched_gc_evaluator == nullptr)
             return false;
-        return g_sched_gc_evaluator_5739->reclaim_tw_step_incremental(mode, budget_us);
+        return g_sched_gc_evaluator->reclaim_tw_step_incremental(mode, budget_us);
     }
 } // namespace
 
 // Issue #5518 phase 2: called from ~Evaluator so the runtime hook never
 // outlives the evaluator it points at.
 extern "C" void aura_pair_gc_hook_forget(const Evaluator* ev) {
-    if (g_pair_gc_evaluator_5518 == ev) {
-        g_pair_gc_evaluator_5518 = nullptr;
+    if (g_pair_gc_evaluator == ev) {
+        g_pair_gc_evaluator = nullptr;
         aura_set_pair_gc_hook(nullptr);
         aura_set_pair_gc_incremental_hook(nullptr);
     }
     {
-        std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739);
-        if (g_sched_gc_evaluator_5739 == ev) {
-            g_sched_gc_evaluator_5739 = nullptr;
+        std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu);
+        if (g_sched_gc_evaluator == ev) {
+            g_sched_gc_evaluator = nullptr;
             aura_gc_set_scheduler_step_hook(nullptr);
             aura_gc_set_scheduler_work_pending(false);
         }
@@ -163,13 +163,13 @@ Evaluator::Evaluator() {
     gc_pin_registry_->attach_mirror(this, &Evaluator::pin_mirror_thunk);
     // Issue #5518 phase 2: publish this evaluator to the allocation-time
     // collection hook (a no-op unless AURA_PAIR_GC arms root mode).
-    g_pair_gc_evaluator_5518 = this;
-    aura_set_pair_gc_hook(&pair_gc_hook_5518);
-    aura_set_pair_gc_incremental_hook(&pair_gc_incremental_hook_5518);
+    g_pair_gc_evaluator = this;
+    aura_set_pair_gc_hook(&pair_gc_hook);
+    aura_set_pair_gc_incremental_hook(&pair_gc_incremental_hook);
     {
-        std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu_5739);
-        g_sched_gc_evaluator_5739 = this;
-        aura_gc_set_scheduler_step_hook(&sched_gc_step_hook_5739);
+        std::unique_lock<std::shared_mutex> lk(g_sched_gc_eval_mu);
+        g_sched_gc_evaluator = this;
+        aura_gc_set_scheduler_step_hook(&sched_gc_step_hook);
     }
     // Issue #5736: AURA_GC_VERIFY arms the missed-promotion checker in the
     // shared barrier word once per process, so marking pays one bit test.
@@ -585,7 +585,7 @@ Evaluator::~Evaluator() {
     // Issue #5924: the inline error push may not see this store once the
     // members start tearing down; drop the registry entry first.
     primitives_detail::unregister_primitive_error_store(&error_values_);
-    drop_call_env_memo_5521();
+    drop_call_env_memo();
     aura_pair_gc_hook_forget(this);
     // Issue #4854: no body-exit hook may touch this Evaluator from here on.
     fiber_slab_owner_unregister();
@@ -787,14 +787,14 @@ void Evaluator::discard_offload_job_state() {
         loading_stack_.clear();
         macros_.clear();
         bump_macro_gen();
-        macro_history_4901_.clear();
+        macro_history.clear();
         current_flat_.store(nullptr, std::memory_order_relaxed);
         current_pool_.store(nullptr, std::memory_order_relaxed);
         workspace_flat_ = nullptr;
         workspace_pool_ = nullptr;
         {
-            std::scoped_lock<std::mutex> memo(hyg_call_memo_mtx_4894_);
-            hyg_call_memo_4894_.clear();
+            std::scoped_lock<std::mutex> memo(hyg_call_memo_mtx);
+            hyg_call_memo.clear();
         }
         {
             std::scoped_lock<std::mutex> mutate(mutate_target_mu_);

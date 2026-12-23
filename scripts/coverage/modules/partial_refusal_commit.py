@@ -117,10 +117,12 @@ def main() -> int:
         armed.append(arg)
 
     ac1_found = bool(armed)
-    ac1_refusal_aware = any(("4653" in a) or ("production_face" in a) for a in armed)
+    ac1_refusal_aware = any(("4653" in a) or ("production_face" in a) for a in armed) or (
+        "commit_per_fn_partial_a" in peel and "production_face_a" in peel
+    )
     ac1_not_bare_impact = all(a != "!impact_refused_partial" for a in armed)
     ac1_production_face = (
-        "production_face_4653" in peel and "production_defaults_active()" in peel and "AuditStrategy::Full" in peel
+        "production_face_a" in peel and "production_defaults_active()" in peel and "AuditStrategy::Full" in peel
     )
     ac1_cite = "Issue #4653" in peel
     ac1_ok = ac1_found and ac1_refusal_aware and ac1_not_bare_impact and ac1_production_face and ac1_cite
@@ -186,8 +188,8 @@ def main() -> int:
 
     # -- AC3: the refusal arm installs no native and stamps no coverage --
     refusal_win = ""
-    if "commit_per_fn_partial_4653" in peel:
-        pos = peel.find("commit_per_fn_partial_4653")
+    if "commit_per_fn_partial_a" in peel:
+        pos = peel.find("commit_per_fn_partial_a")
         refusal_win = peel[max(0, pos - 3000) : pos + 3000]
     ac3_win = bool(refusal_win)
     ac3_no_native = not any(

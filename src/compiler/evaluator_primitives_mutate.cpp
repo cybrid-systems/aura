@@ -28,7 +28,7 @@ module;
 #include "serve/fiber.h"                   // Issue #2237: aura_fiber_current_id
 #include "compiler/mutation_hold_budget.h" // Issue #3480: inbody poll + force-release counters
 #include "compiler/mutate_type_gate.hh"    // Issue #4357: light rebind stays off under hard gate
-#include "compiler/evo_log_4910.hh"        // Issue #4910: evolution log (worldline)
+#include "compiler/evo_log.hh"             // Issue #4910: evolution log (worldline)
 #include "compiler/define_source.hh"       // Issue #5438: canonical define source
 #include "compiler/aot_host_abi.h"         // Issue #5561: rebind clears the host slot
 #include "compiler/aura_snapshot_abi.hh"   // Issue #5237: single-source C ABI snapshots
@@ -113,11 +113,11 @@ struct ReloadRecoveryPlaybookResult {
     std::int64_t cross_ws_reject;
     std::int64_t recovery_active;
     std::int64_t playbook_wired;
-    std::int64_t schema_2953;
-    std::int64_t issue_2953;
+    std::int64_t schema_s;
+    std::int64_t case_n;
     std::int64_t playbook_hint_min_dirty_reemit;
-    std::int64_t schema_3026;
-    std::int64_t issue_3026;
+    std::int64_t schema_u;
+    std::int64_t case_p;
 };
 void aura_hot_update_reload_recovery_playbook_get(ReloadRecoveryPlaybookResult* out) noexcept;
 std::uint64_t aura_hot_update_residual_force_stale_observe_total(void);
@@ -175,7 +175,7 @@ using types::make_void;
 // Issue #4910: outermost-mutate depth for the evolution log (a mutate body
 // that reaches another mutate:* is one worldline step, not several).
 namespace {
-    thread_local int g_evo_depth_4910 = 0;
+    thread_local int g_evo_depth = 0;
 } // namespace
 
 // Issue #5473: the evolution-log step reads the live workspace (the target
@@ -3525,7 +3525,7 @@ std::optional<EvalValue> RegSplitParts::rebind_add_new_define(
             }
         }
         std::string summary = (a.size() > 2 && is_string(a[2])) ? safe_str(a[2]) : "add " + name;
-        const std::uint64_t cone_log_before_4682 = flat.mutation_log_size();
+        const std::uint64_t cone_log_before_a = flat.mutation_log_size();
         auto new_define = flat.add_define(sym, new_value);
         // Issue #4360: link onto flat.root (see link_added_define_onto_root).
         if (!link_added_define_onto_root(flat, new_define)) {
@@ -3553,7 +3553,7 @@ std::optional<EvalValue> RegSplitParts::rebind_add_new_define(
         // the existing-name path runs, keyed on the new Define.
         new_define_out = new_define;
         RegSplitParts::rebind_propagate_and_source(ev, flat, name, sym, {}, new_value, code_idx);
-        RegSplitParts::rebind_invalidate_ir(ev, flat, name, new_define, sym, cone_log_before_4682);
+        RegSplitParts::rebind_invalidate_ir(ev, flat, name, new_define, sym, cone_log_before_a);
         if (auto err = RegSplitParts::rebind_typecheck_and_gate(ev, flat, guard, new_define, {},
                                                                 name, mev, ok))
             return *err;
@@ -3783,7 +3783,7 @@ RegSplitParts::rebind_link_new_body(Evaluator& ev, aura::ast::FlatAST& flat,
             }
         }
     }
-    const std::uint64_t cone_log_before_4682 = flat.mutation_log_size();
+    const std::uint64_t cone_log_before_a = flat.mutation_log_size();
     // Issue #5412: queue a text patch now, while the old body's line/col still
     // point into the set-code source. It is committed only after the rebind
     // passes every gate below.
@@ -3873,7 +3873,7 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
         // backstop: the cone is keyed by name, not by Define node.
         // Step 2: O(#same-name defines) via the persistent define index.
         if (flat.defines_for_sym(sym).size() == 1)
-            ev.note_cone_cover_4682(cone_log_before, flat.mutation_log_size());
+            ev.note_cone_cover(cone_log_before, flat.mutation_log_size());
     }
     // Issue #3681: the closure captured before this rebind still holds
     // the pre-reemit body. Poison it after dirty so production apply
@@ -3907,8 +3907,8 @@ void RegSplitParts::rebind_invalidate_ir(Evaluator& ev, aura::ast::FlatAST& flat
     // arity call is eligible, #4362) and advances the dep-graph sync log.
     // Without the advance, the next ast:restore sees synced_pre=false and
     // falls back to the O(W) rebuild (#4793).
-    if (ev.repopulate_dep_graph_one_fn_4682_)
-        ev.repopulate_dep_graph_one_fn_4682_(name, cone_log_before);
+    if (ev.repopulate_dep_graph_one_fn)
+        ev.repopulate_dep_graph_one_fn(name, cone_log_before);
     else if (ev.repopulate_workspace_dep_graph_fn_ && !ev.rebind_light_path())
         ev.repopulate_workspace_dep_graph_fn_();
 
@@ -4406,27 +4406,27 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         ev.arm_rebind_precise_deopt();
         ev.arm_rebind_skip_bridge_bump();
 
-        std::uint64_t old_iface_hash_6105 = 0;
-        std::uint64_t new_iface_hash_6105 = 0;
+        std::uint64_t old_iface_hash = 0;
+        std::uint64_t new_iface_hash = 0;
         if (ev.workspace_pool_ && aura::compiler::rebind_rt::fast_path_enabled()) {
             const auto old_def_v = flat.get(old_define);
             if (!old_def_v.children.empty()) {
-                old_iface_hash_6105 =
+                old_iface_hash =
                     rebind_interface_hash(flat, *ev.workspace_pool_, old_def_v.child(0));
             }
-            new_iface_hash_6105 = rebind_interface_hash(flat, *ev.workspace_pool_, new_value);
+            new_iface_hash = rebind_interface_hash(flat, *ev.workspace_pool_, new_value);
         }
 
-        std::uint64_t cone_log_before_4682 = 0;
+        std::uint64_t cone_log_before_a = 0;
         if (auto err = RegSplitParts::rebind_link_new_body(ev, flat, old_define, new_value, a, name,
                                                            mev, ok, rebind_after_rejected.failed,
-                                                           cone_log_before_4682, size_before_parse))
+                                                           cone_log_before_a, size_before_parse))
             return *err;
 
         RegSplitParts::rebind_propagate_and_source(ev, flat, name, sym, dep_callers, new_value,
                                                    code_idx);
 
-        RegSplitParts::rebind_invalidate_ir(ev, flat, name, old_define, sym, cone_log_before_4682);
+        RegSplitParts::rebind_invalidate_ir(ev, flat, name, old_define, sym, cone_log_before_a);
 
         if (auto err = RegSplitParts::rebind_typecheck_and_gate(ev, flat, guard, old_define,
                                                                 dep_callers, name, mev, ok))
@@ -4440,10 +4440,10 @@ template <typename Ctx> void RegSplitParts::register_mutate_rebind_primitive(Ctx
         if (aura::compiler::rebind_rt::fast_path_enabled()) {
             aura::compiler::rebind_rt::PublishRequest pub_req;
             pub_req.name = name;
-            pub_req.interface_hash = new_iface_hash_6105;
+            pub_req.interface_hash = new_iface_hash;
             pub_req.body_hash =
                 aura::compiler::evo_spec::canonical_ast_fingerprint(ev.string_at(code_idx));
-            pub_req.interface_changed = (old_iface_hash_6105 != new_iface_hash_6105);
+            pub_req.interface_changed = (old_iface_hash != new_iface_hash);
             if (auto bound = ev.top_env().lookup_binding(name); bound && types::is_cell(*bound)) {
                 const auto ci = types::as_cell_id(*bound);
                 if (ci < ev.cells().size()) {
@@ -6775,15 +6775,15 @@ EvalValue RegSplitParts::mutate_wrapper_commit(Evaluator& ev, const MakeErrorVal
             // The dtor consumed the #4403 token already, so read the copy it
             // published. "rollback" means the refusal was unnamed; keep the
             // legacy message shape for that case (the #4652 contract).
-            const char* gate_5275 = aura::compiler::typed_audit::last_boundary_deny_op();
-            std::string why_5275 = std::string(op) + " aborted";
-            if (std::string_view(gate_5275) != "rollback") {
-                why_5275 += " (";
-                why_5275 += gate_5275;
-                why_5275 += ")";
+            const char* gate_c = aura::compiler::typed_audit::last_boundary_deny_op();
+            std::string why_a = std::string(op) + " aborted";
+            if (std::string_view(gate_c) != "rollback") {
+                why_a += " (";
+                why_a += gate_c;
+                why_a += ")";
             }
-            why_5275 += "; topology restored";
-            return mev("persist-reject", std::move(why_5275));
+            why_a += "; topology restored";
+            return mev("persist-reject", std::move(why_a));
         }
     }
     // Issue #4357: the rebind body guard is nested, so it does
@@ -10373,9 +10373,8 @@ void RegSplitParts::typed_audit_stats_counter_fields(Kv& insert_kv, Evaluator& e
         insert_kv("schema-2514", 2514);
         insert_kv("issue-2514", 2514);
         // Issue #2545: unified force_linear_rollback entry
-        insert_kv(
-            "linear-force-unified",
-            static_cast<std::int64_t>(c.linear_force_unified_2545.load(std::memory_order_relaxed)));
+        insert_kv("linear-force-unified", static_cast<std::int64_t>(c.linear_force_unified_a.load(
+                                              std::memory_order_relaxed)));
         insert_kv("linear-force-rollback-wired", 1);
         insert_kv("schema-2545", 2545);
         insert_kv("issue-2545", 2545);
@@ -11071,8 +11070,8 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("hard-deopt-storm-threshold", snap.hard_deopt_storm_threshold);
     insert_kv("critical-region-mask", snap.critical_region_mask);
     insert_kv("region-priority-throttle-wired", 1);
-    insert_kv("schema-2132", snap.schema_2132 != 0 ? snap.schema_2132 : 2132);
-    insert_kv("issue-2132", snap.issue_2132 != 0 ? snap.issue_2132 : 2132);
+    insert_kv("schema-2132", snap.schema_e != 0 ? snap.schema_e : 2132);
+    insert_kv("issue-2132", snap.case_c != 0 ? snap.case_c : 2132);
     insert_kv("storm-listeners", snap.storm_listeners);
     // Issue #2016: adaptive region mask.
     insert_kv("region-mask-adapt-clears-total", snap.region_mask_adapt_clears_total);
@@ -11082,8 +11081,8 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("region-mask-from-dirty-total", snap.region_mask_from_dirty_total);
     insert_kv("cascade-reemit-trigger-total", snap.cascade_reemit_trigger_total);
     insert_kv("last-region-mask-from-dirty", snap.last_region_mask_from_dirty);
-    insert_kv("schema-2035", snap.schema_2035 != 0 ? snap.schema_2035 : 2035);
-    insert_kv("issue-2035", snap.issue_2035 != 0 ? snap.issue_2035 : 2035);
+    insert_kv("schema-2035", snap.schema_c != 0 ? snap.schema_c : 2035);
+    insert_kv("issue-2035", snap.case_a != 0 ? snap.case_a : 2035);
     insert_kv("cascade-dirty-reemit-wired", 1);
     insert_kv("mvp-single-workspace", 1); // #1943
     insert_kv("registry-class-wired", 1);
@@ -11143,13 +11142,13 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("reemit-handshake-policy-defer", 1);
     insert_kv("reemit-handshake-policy-require-real", 2);
     insert_kv("reemit-handshake-wired", 1);
-    insert_kv("schema-2114", snap.schema_2114 != 0 ? snap.schema_2114 : 2114);
-    insert_kv("issue-2114", snap.issue_2114 != 0 ? snap.issue_2114 : 2114);
+    insert_kv("schema-2114", snap.schema_d != 0 ? snap.schema_d : 2114);
+    insert_kv("issue-2114", snap.case_b != 0 ? snap.case_b : 2114);
     // Issue #2205 / #2208: production default Defer + RequireRealBoundary.
-    insert_kv("schema-2205", snap.schema_2205 != 0 ? snap.schema_2205 : 2205);
-    insert_kv("issue-2205", snap.issue_2205 != 0 ? snap.issue_2205 : 2205);
-    insert_kv("schema-2208", snap.schema_2208 != 0 ? snap.schema_2208 : 2208);
-    insert_kv("issue-2208", snap.issue_2208 != 0 ? snap.issue_2208 : 2208);
+    insert_kv("schema-2205", snap.schema_f != 0 ? snap.schema_f : 2205);
+    insert_kv("issue-2205", snap.case_d != 0 ? snap.case_d : 2205);
+    insert_kv("schema-2208", snap.schema_g != 0 ? snap.schema_g : 2208);
+    insert_kv("issue-2208", snap.case_e != 0 ? snap.case_e : 2208);
     insert_kv("reemit-production-default-defer", 1);
     insert_kv("reemit-soft-enter-opt-in-only", 1);
     insert_kv("reemit-no-soft-enter-outside-boundary", 1);
@@ -11166,8 +11165,8 @@ static void hot_update_stats_registry_fields(Kv& insert_kv, Evaluator& ev,
     insert_kv("deopt-storm-region-detected-total", snap.deopt_storm_region_detected_total);
     insert_kv("deopt-storm-region-last-id", snap.deopt_storm_region_last_id);
     insert_kv("storm-isolation-wired", 1);
-    insert_kv("schema-2236", snap.schema_2236 != 0 ? snap.schema_2236 : 2236);
-    insert_kv("issue-2236", snap.issue_2236 != 0 ? snap.issue_2236 : 2236);
+    insert_kv("schema-2236", snap.schema_i != 0 ? snap.schema_i : 2236);
+    insert_kv("issue-2236", snap.case_f != 0 ? snap.case_f : 2236);
     // Issue #2274: cap overflow counter + production-default PerRegion lineage.
     insert_kv("deopt-storm-region-overflow-total", snap.deopt_storm_region_overflow_total);
     insert_kv("storm-isolation-per-region-default-wired", 1);
@@ -11224,23 +11223,23 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
         insert_kv("residual-force-mask", rs.residual_force_mask);
         insert_kv("residual-force-stale-observe-total", rs.residual_force_stale_observe_total);
         insert_kv("residual-force-observe-wired", rs.residual_force_observe_wired);
-        insert_kv("schema-3026", rs.schema_3026);
-        insert_kv("issue-3026", rs.issue_3026);
+        insert_kv("schema-3026", rs.schema_u);
+        insert_kv("issue-3026", rs.case_p);
         insert_kv("force-jit-repromote-only-covered-bits",
                   rs.force_jit_repromote_only_covered_bits);
         insert_kv("force-jit-repromote-partial-total", rs.force_jit_repromote_partial_total);
-        insert_kv("schema-2895", rs.schema_2895);
-        insert_kv("issue-2895", rs.issue_2895);
+        insert_kv("schema-2895", rs.schema_n);
+        insert_kv("issue-2895", rs.case_j);
         // Issue #3541: per-eval force overlay residual (additive).
         insert_kv("force-mask-peer-residual-total", rs.force_mask_peer_residual_total);
         insert_kv("force-mask-peer-scope-wired", rs.force_mask_peer_scope_wired);
-        insert_kv("schema-3541", rs.schema_3541);
-        insert_kv("issue-3541", rs.issue_3541);
+        insert_kv("schema-3541", rs.schema_w);
+        insert_kv("issue-3541", rs.case_r);
         // Issue #2949: production default only_covered resolve.
         insert_kv("force-jit-repromote-only-covered-default-wired",
                   rs.force_jit_repromote_only_covered_default_wired);
-        insert_kv("schema-2949", rs.schema_2949);
-        insert_kv("issue-2949", rs.issue_2949);
+        insert_kv("schema-2949", rs.schema_p);
+        insert_kv("issue-2949", rs.case_l);
         // Issue #2952: coverage-verify min-dirty closed loop.
         insert_kv("coverage-verify-scheduled-total", rs.coverage_verify_scheduled_total);
         insert_kv("coverage-verify-success-total", rs.coverage_verify_success_total);
@@ -11248,13 +11247,13 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
                   rs.coverage_verify_residual_uncovered_total);
         insert_kv("coverage-verify-storm-skip-total", rs.coverage_verify_storm_skip_total);
         insert_kv("coverage-verify-min-dirty-wired", rs.coverage_verify_min_dirty_wired);
-        insert_kv("schema-2952", rs.schema_2952);
-        insert_kv("issue-2952", rs.issue_2952);
+        insert_kv("schema-2952", rs.schema_r);
+        insert_kv("issue-2952", rs.case_m);
         // Issue #2927: reason→bit map cross-link on hot-update surface.
         insert_kv("last-mapped-bit", rs.last_force_jit_mapped_bit);
         insert_kv("force-jit-reason-bit-map-wired", rs.force_jit_reason_bit_map_wired);
-        insert_kv("schema-2927", rs.schema_2927);
-        insert_kv("issue-2927", rs.issue_2927);
+        insert_kv("schema-2927", rs.schema_o);
+        insert_kv("issue-2927", rs.case_k);
         // Issue #2982: Staging/Dlopen ops surface (cross-link).
         insert_kv("last-ops-fail-kind", rs.last_ops_fail_kind);
         insert_kv("last-dlopen-path-hash", rs.last_dlopen_path_hash);
@@ -11263,13 +11262,13 @@ static void hot_update_stats_recovery_fields(Kv& insert_kv, Evaluator& ev,
         insert_kv("staging-retry-eligible", rs.staging_retry_eligible);
         insert_kv("staging-retry-scheduled-total", rs.staging_retry_scheduled_total);
         insert_kv("ops-fail-wired", rs.ops_fail_wired);
-        insert_kv("schema-2982", rs.schema_2982);
-        insert_kv("issue-2982", rs.issue_2982);
+        insert_kv("schema-2982", rs.schema_t);
+        insert_kv("issue-2982", rs.case_o);
         insert_kv("recovery-active", rs.recovery_active);
         insert_kv("reload-recovery-wired", rs.reload_recovery_wired);
         insert_kv("schema-2367", 2367);
         insert_kv("issue-2367", 2367);
-        insert_kv("schema-2502", rs.schema_2502);
+        insert_kv("schema-2502", rs.schema_j);
         insert_kv("issue-2502", 2502);
         // Issue #2544: min-dirty reemit lineage on hot-update surface
         // (counters live on query:aot-stats; schema cross-link here).
@@ -11349,13 +11348,13 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             insert_kv("issue-2367", 2367);
             insert_kv("schema-2302", 2302);
             insert_kv("issue-2302", 2302);
-            insert_kv("schema-2502", rs.schema_2502);
+            insert_kv("schema-2502", rs.schema_j);
             insert_kv("issue-2502", 2502);
             // Issue #2544: exhausted min-dirty reemit lineage (additive).
             insert_kv("schema-2544", 2544);
             insert_kv("issue-2544", 2544);
             // Issue #2601: exhausted min-dirty retry closed loop (additive).
-            insert_kv("schema-2601", rs.schema_2601 != 0 ? rs.schema_2601 : 2601);
+            insert_kv("schema-2601", rs.schema_k != 0 ? rs.schema_k : 2601);
             insert_kv("issue-2601", 2601);
             // Issue #2953: playbook action (additive; full surface on
             // query:reload-recovery-playbook).
@@ -11364,12 +11363,12 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
                 aura_hot_update_reload_recovery_playbook_get(&pb);
                 insert_kv("playbook-action", static_cast<std::int64_t>(pb.action));
                 insert_kv("playbook-wired", pb.playbook_wired);
-                insert_kv("schema-2953", pb.schema_2953);
-                insert_kv("issue-2953", pb.issue_2953);
+                insert_kv("schema-2953", pb.schema_s);
+                insert_kv("issue-2953", pb.case_n);
                 insert_kv("residual-force-mask", pb.residual_force_mask);
                 insert_kv("playbook-hint-min-dirty-reemit", pb.playbook_hint_min_dirty_reemit);
-                insert_kv("schema-3026", pb.schema_3026);
-                insert_kv("issue-3026", pb.issue_3026);
+                insert_kv("schema-3026", pb.schema_u);
+                insert_kv("issue-3026", pb.case_p);
             }
             // ReloadRecoveryState 5-field core
             insert_kv("attempts-left", rs.attempts_left);
@@ -11407,29 +11406,29 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             insert_kv("residual-force-mask", rs.residual_force_mask);
             insert_kv("residual-force-stale-observe-total", rs.residual_force_stale_observe_total);
             insert_kv("residual-force-observe-wired", rs.residual_force_observe_wired);
-            insert_kv("schema-3026", rs.schema_3026);
-            insert_kv("issue-3026", rs.issue_3026);
+            insert_kv("schema-3026", rs.schema_u);
+            insert_kv("issue-3026", rs.case_p);
             // Issue #3096 / #3846 / #3847: ResidualForceHeal auto-heal counters
             // (C ABI already stamped; Agent hash was blind). Additive only.
             insert_kv("residual-force-auto-heal-total", rs.residual_force_auto_heal_total);
             insert_kv("residual-force-auto-heal-wired", rs.residual_force_auto_heal_wired);
-            insert_kv("schema-3096", rs.schema_3096 != 0 ? rs.schema_3096 : 3096);
-            insert_kv("issue-3096", rs.issue_3096 != 0 ? rs.issue_3096 : 3096);
+            insert_kv("schema-3096", rs.schema_v != 0 ? rs.schema_v : 3096);
+            insert_kv("issue-3096", rs.case_q != 0 ? rs.case_q : 3096);
             insert_kv("force-jit-repromote-only-covered-bits",
                       rs.force_jit_repromote_only_covered_bits);
             insert_kv("force-jit-repromote-partial-total", rs.force_jit_repromote_partial_total);
-            insert_kv("schema-2895", rs.schema_2895);
-            insert_kv("issue-2895", rs.issue_2895);
+            insert_kv("schema-2895", rs.schema_n);
+            insert_kv("issue-2895", rs.case_j);
             // Issue #3541: per-eval force overlay residual (additive).
             insert_kv("force-mask-peer-residual-total", rs.force_mask_peer_residual_total);
             insert_kv("force-mask-peer-scope-wired", rs.force_mask_peer_scope_wired);
-            insert_kv("schema-3541", rs.schema_3541);
-            insert_kv("issue-3541", rs.issue_3541);
+            insert_kv("schema-3541", rs.schema_w);
+            insert_kv("issue-3541", rs.case_r);
             // Issue #2949: production default only_covered resolve.
             insert_kv("force-jit-repromote-only-covered-default-wired",
                       rs.force_jit_repromote_only_covered_default_wired);
-            insert_kv("schema-2949", rs.schema_2949);
-            insert_kv("issue-2949", rs.issue_2949);
+            insert_kv("schema-2949", rs.schema_p);
+            insert_kv("issue-2949", rs.case_l);
             // Issue #2952: coverage-verify min-dirty closed loop.
             insert_kv("coverage-verify-scheduled-total", rs.coverage_verify_scheduled_total);
             insert_kv("coverage-verify-success-total", rs.coverage_verify_success_total);
@@ -11437,13 +11436,13 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
                       rs.coverage_verify_residual_uncovered_total);
             insert_kv("coverage-verify-storm-skip-total", rs.coverage_verify_storm_skip_total);
             insert_kv("coverage-verify-min-dirty-wired", rs.coverage_verify_min_dirty_wired);
-            insert_kv("schema-2952", rs.schema_2952);
-            insert_kv("issue-2952", rs.issue_2952);
+            insert_kv("schema-2952", rs.schema_r);
+            insert_kv("issue-2952", rs.case_m);
             // Issue #2927: reason→bit map SSOT (additive; preserve 2367/2845).
             insert_kv("last-mapped-bit", rs.last_force_jit_mapped_bit);
             insert_kv("force-jit-reason-bit-map-wired", rs.force_jit_reason_bit_map_wired);
-            insert_kv("schema-2927", rs.schema_2927);
-            insert_kv("issue-2927", rs.issue_2927);
+            insert_kv("schema-2927", rs.schema_o);
+            insert_kv("issue-2927", rs.case_k);
             // Issue #2982: Staging/Dlopen ops recovery surface.
             insert_kv("last-ops-fail-kind", rs.last_ops_fail_kind);
             insert_kv("last-dlopen-path-hash", rs.last_dlopen_path_hash);
@@ -11452,8 +11451,8 @@ void RegSplitParts::register_mutate_reload_recovery_stats_primitive(Ctx& cx) {
             insert_kv("staging-retry-eligible", rs.staging_retry_eligible);
             insert_kv("staging-retry-scheduled-total", rs.staging_retry_scheduled_total);
             insert_kv("ops-fail-wired", rs.ops_fail_wired);
-            insert_kv("schema-2982", rs.schema_2982);
-            insert_kv("issue-2982", rs.issue_2982);
+            insert_kv("schema-2982", rs.schema_t);
+            insert_kv("issue-2982", rs.case_o);
             insert_kv("ops-fail-kind-none", 0);
             insert_kv("ops-fail-kind-staging", 1);
             insert_kv("ops-fail-kind-dlopen", 2);
@@ -11540,7 +11539,7 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
                 "residual-force-stale-observe-total",
                 static_cast<std::int64_t>(aura_hot_update_residual_force_stale_observe_total()));
             insert_kv("residual-force-observe-wired", 1);
-            insert_kv("schema-3026", pb.schema_3026 != 0 ? pb.schema_3026 : 3026);
+            insert_kv("schema-3026", pb.schema_u != 0 ? pb.schema_u : 3026);
             insert_kv("issue-3026", 3026);
             // Issue #3096 / #3846 / #3847: expose auto-heal counters on playbook
             // Agent hash (advisory text stays observe-only; counters only).
@@ -11649,13 +11648,13 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
         // Issue #4910: evolution-log step for one outermost mutate:* call.
         // Stateless lambda in this friend scope (reads Evaluator internals);
         // copied into every wrapped primitive.
-        const auto evo_call_4910 = [](Evaluator& ev, const std::string& op,
-                                      std::span<const EvalValue> a, auto&& call) -> EvalValue {
-            if (g_evo_depth_4910 > 0)
+        const auto evo_call = [](Evaluator& ev, const std::string& op, std::span<const EvalValue> a,
+                                 auto&& call) -> EvalValue {
+            if (g_evo_depth > 0)
                 return call();
             struct Depth {
-                Depth() { ++g_evo_depth_4910; }
-                ~Depth() { --g_evo_depth_4910; }
+                Depth() { ++g_evo_depth; }
+                ~Depth() { --g_evo_depth; }
                 Depth(const Depth&) = delete;
                 Depth& operator=(const Depth&) = delete;
                 Depth(Depth&&) = delete;
@@ -11802,14 +11801,14 @@ void register_mutate_primitives(PrimRegistrar add, Evaluator& ev, MakeErrorVal m
         // load when it is not). add_hidden keeps the body reachable from
         // (mutate :op) through the primitive table without giving the name a
         // slot, PrimMeta, api-reference entry or tier row (#5141).
-        auto ade = [&ev, op_name, evo_call_4910](std::string n, auto body) {
+        auto ade = [&ev, op_name, evo_call](std::string n, auto body) {
             ev.primitives().add_hidden(std::move(n),
-                                       [&ev, op_name, evo_call_4910, body = std::move(body)](
+                                       [&ev, op_name, evo_call, body = std::move(body)](
                                            std::span<const EvalValue> a) -> EvalValue {
                                            if (!aura::evo::trace_enabled()) [[likely]]
                                                return body(a);
-                                           return evo_call_4910(ev, *op_name, a,
-                                                                [&] { return body(a); });
+                                           return evo_call(ev, *op_name, a,
+                                                           [&] { return body(a); });
                                        });
         };
         ade(*op_name,
@@ -12533,7 +12532,7 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
     // Soft IR-cache dirty once per unique name; defuse_touch only when a
     // live Define exists (Issue #2817).
     std::uint64_t ghost_name_touches = 0;
-    std::uint64_t defuse_bumps_2988 = 0;
+    std::uint64_t defuse_bumps = 0;
     std::optional<aura::compiler::phase_stats::Scope> phase_cascade_mark;
     phase_cascade_mark.emplace(aura::compiler::phase_stats::CascadeMark);
     for (const auto& name : affected_names) {
@@ -12543,7 +12542,7 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             const auto sid = pool.intern(name);
             if (defuse_touch_fn_ && sid != aura::ast::INVALID_SYM) {
                 defuse_touch_fn_(defuse_index_, sid);
-                ++defuse_bumps_2988;
+                ++defuse_bumps;
             }
         } else {
             // Ghost name: in defuse_affected_syms_ / affected_names but no
@@ -12558,16 +12557,16 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
     // signal so same-fiber apply_closure / eval-current cannot keep a stale
     // JIT body. Atomic-batch suppress (bump_generation_suppressed_) skips
     // extra bumps. Coarse env skips BFS enqueue.
-    const std::uint64_t dirty_nodes_2988 =
+    const std::uint64_t dirty_nodes_a =
         (mutation_log_begin < log.size())
             ? static_cast<std::uint64_t>(log.size() - mutation_log_begin)
             : 0;
-    std::uint64_t binding_bumps_2988 = 0;
-    std::uint64_t jit_inv_2988 = 0;
-    std::uint64_t coarse_skip_2988 = 0;
-    const bool suppress_extra_2988 = flat.atomic_batch_active();
-    const bool precise_2988 = mutate_invalidate_precise_enabled();
-    if (!suppress_extra_2988) {
+    std::uint64_t binding_bumps = 0;
+    std::uint64_t jit_inv = 0;
+    std::uint64_t coarse_skip = 0;
+    const bool suppress_extra = flat.atomic_batch_active();
+    const bool precise_a = mutate_invalidate_precise_enabled();
+    if (!suppress_extra) {
         for (const auto& [def_id, name] : affected_defs) {
             (void)name;
             if (def_id >= flat.size())
@@ -12575,14 +12574,14 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             auto v = flat.get(def_id);
             if (v.sym_id != aura::ast::INVALID_SYM) {
                 flat.bump_binding_gen(v.sym_id);
-                ++binding_bumps_2988;
+                ++binding_bumps;
             }
         }
         if (!affected_names.empty()) {
             if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
                 m->jit_hotswap_invalidate_total.fetch_add(affected_names.size(),
                                                           std::memory_order_relaxed);
-            jit_inv_2988 = static_cast<std::uint64_t>(affected_names.size());
+            jit_inv = static_cast<std::uint64_t>(affected_names.size());
         }
     }
 
@@ -12600,10 +12599,10 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
         // IRModule snapshot cannot carry a scalar/body write).
         refresh_define_env_publication(flat, name, def_id);
         if (define_needs_precise_invalidation_for_inval(flat, def_id)) {
-            if (precise_2988)
+            if (precise_a)
                 enqueue_cascade_bfs_invalidate(name);
             else
-                ++coarse_skip_2988;
+                ++coarse_skip;
         }
     }
     phase_cascade_fin.reset();
@@ -12645,7 +12644,7 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
             // relower here would do that work a second time. The callback
             // stays wired (#2813); this only skips the duplicate call.
             if (defer_relower) {
-                ++cascade_relower_deferred_4678_; // Issue #4678: outer exit re-lowers.
+                ++cascade_relower_deferred; // Issue #4678: outer exit re-lowers.
             } else if (!rebind_light_path()) {
                 relower_dirty_defines_fn_();
                 if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics_))
@@ -12704,19 +12703,19 @@ void Evaluator::push_post_mutate_incremental_cascade(std::uint64_t mutation_log_
         m->post_mutate_incremental_latency_us_total.fetch_add(uus, std::memory_order_relaxed);
         m->post_mutate_incremental_latency_samples.fetch_add(1, std::memory_order_relaxed);
         // Issue #2988: Agent-visible mutate-invalidate close-loop totals.
-        if (dirty_nodes_2988 > 0)
-            m->mutate_invalidate_dirty_nodes_total.fetch_add(dirty_nodes_2988,
+        if (dirty_nodes_a > 0)
+            m->mutate_invalidate_dirty_nodes_total.fetch_add(dirty_nodes_a,
                                                              std::memory_order_relaxed);
-        if (defuse_bumps_2988 > 0)
-            m->mutate_invalidate_defuse_bumps_total.fetch_add(defuse_bumps_2988,
+        if (defuse_bumps > 0)
+            m->mutate_invalidate_defuse_bumps_total.fetch_add(defuse_bumps,
                                                               std::memory_order_relaxed);
-        if (jit_inv_2988 > 0)
-            m->mutate_invalidate_jit_total.fetch_add(jit_inv_2988, std::memory_order_relaxed);
-        if (binding_bumps_2988 > 0)
-            m->mutate_invalidate_binding_gen_bumps_total.fetch_add(binding_bumps_2988,
+        if (jit_inv > 0)
+            m->mutate_invalidate_jit_total.fetch_add(jit_inv, std::memory_order_relaxed);
+        if (binding_bumps > 0)
+            m->mutate_invalidate_binding_gen_bumps_total.fetch_add(binding_bumps,
                                                                    std::memory_order_relaxed);
-        if (coarse_skip_2988 > 0)
-            m->mutate_invalidate_coarse_fallback_total.fetch_add(coarse_skip_2988,
+        if (coarse_skip > 0)
+            m->mutate_invalidate_coarse_fallback_total.fetch_add(coarse_skip,
                                                                  std::memory_order_relaxed);
         // Issue #2762: Agent-visible re-expand counters (cascade + sites).
         if (reexpand_sites > 0) {

@@ -154,17 +154,17 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
         // the gate for every run, and a value define registers / erases
         // its run-scoped owner meanwhile (bind_value_define_via_ir), so
         // iterating the live map across the unlock could rehash under us.
-        std::vector<std::shared_ptr<IRDefineEnvBinding>> value_owners_4904;
-        value_owners_4904.reserve(ir_value_define_closure_owners_.size());
+        std::vector<std::shared_ptr<IRDefineEnvBinding>> value_owners;
+        value_owners.reserve(ir_value_define_closure_owners_.size());
         for (auto& kv : ir_value_define_closure_owners_)
-            value_owners_4904.push_back(kv.second);
-        for (const auto& pinned : value_owners_4904) {
+            value_owners.push_back(kv.second);
+        for (const auto& pinned : value_owners) {
             if (!pinned || !pinned->interpreter)
                 continue;
             if (ir_gate.owns_lock())
                 unlock_ir_gate_(ir_gate);
             types::EvalValue out{};
-            const auto ran = run_value_define_closure_4815_(pinned, cid, args, &out);
+            const auto ran = run_value_define_closure(pinned, cid, args, &out);
             relock_ir_gate_(ir_gate); // #4765
             if (ran == PinnedRun4717::Ok)
                 return out;
@@ -269,7 +269,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
     // runtime mints never collide with any binding's reserved range;
     // drain the advanced cursor back afterwards.
     // Issue #4682 (6b): opt-in native tier (pure, guarded, exact).
-    if (tier_jit_enabled_4682_() && binding->closure_id == cid) {
+    if (tier_jit_enabled() && binding->closure_id == cid) {
         // Issue #4717: the tier slot lives on the pinned binding; the run
         // is a body run, so drop the cache gate and hold exec_mtx.
         const std::shared_ptr<IRDefineEnvBinding> pinned = binding;
@@ -278,7 +278,7 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
         std::optional<types::EvalValue> nr;
         {
             ExecRunLock4765 exec(pinned->exec_mtx); // #4765
-            nr = tier_try_native_4682_(*pinned, name, args);
+            nr = tier_try_native(*pinned, name, args);
         }
         if (nr)
             return *nr;
@@ -295,9 +295,10 @@ CompilerService::dispatch_ir_define_closure(aura::compiler::ClosureId cid,
     return out;
 }
 
-[[nodiscard]] bool CompilerService::define_body_sets_nonlocal_4618(
-    const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool, aura::ast::NodeId root,
-    const std::string& self_name) const {
+[[nodiscard]] bool CompilerService::define_body_sets_nonlocal(const aura::ast::FlatAST& flat,
+                                                              const aura::ast::StringPool& pool,
+                                                              aura::ast::NodeId root,
+                                                              const std::string& self_name) const {
     if (root == aura::ast::NULL_NODE || root >= flat.size())
         return false;
     std::string self = self_name;

@@ -29,7 +29,7 @@ module;
 #include "bus/channel.hh"
 #include "compiler/cct_probe.hh"
 #include "compiler/mutate_type_gate.hh" // #5380: contract protection mirror
-#include "compiler/evo_log_4910.hh"     // #5380: contract digest transport
+#include "compiler/evo_log.hh"          // #5380: contract digest transport
 #include "compiler/json_escape.hh"      // #5392: the evo schema export
 
 module aura.compiler.evaluator;

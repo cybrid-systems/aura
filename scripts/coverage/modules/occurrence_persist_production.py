@@ -61,11 +61,11 @@ def main() -> int:
     must("Soft + goals", "AC2", impl)
     must("ac2910_2_soft_zero_cost", "AC2", t)
 
-    # AC3 — densify order: fence before densify_goal_truth_2842
+    # AC3 — densify order: fence before densify_goal_truth
     fence = mb.find("note_type_freshness_after_steal_or_densify()")
-    freeze = mb.find("densify_goal_truth_2842")
+    freeze = mb.find("densify_goal_truth")
     if fence < 0 or freeze < 0 or fence >= freeze:
-        fails.append("AC3: densify fence must appear before densify_goal_truth_2842 freeze")
+        fails.append("AC3: densify fence must appear before densify_goal_truth freeze")
     must("#2910", "AC3", mb)
     must("rehydrate_occurrence_from_persist", "AC3", efm)
     must("ac2910_3_stamp_after_rehydrate_order", "AC3", t)

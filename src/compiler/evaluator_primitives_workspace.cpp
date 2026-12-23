@@ -74,27 +74,26 @@ using types::make_void;
 // per-fiber COW overlays (#4715) for parallel trials. The host thread (fiber
 // id 0) is not a parallel body: it may always switch and its switch clears
 // the claim.
-std::int64_t fiber_body_id_4778() noexcept; // evaluator_primitives_messaging.cpp
+std::int64_t fiber_body_id() noexcept; // evaluator_primitives_messaging.cpp
 struct WorldlineDriver4778 {
     const void* tree = nullptr;
     std::uint64_t fiber = 0; // 0 = no fiber body holds the worldline
 };
-std::mutex& worldline_driver_mtx_4778() {
+std::mutex& worldline_driver_mtx() {
     static std::mutex m;
     return m;
 }
-std::unordered_map<const void*, WorldlineDriver4778>& worldline_drivers_4778() {
+std::unordered_map<const void*, WorldlineDriver4778>& worldline_drivers() {
     static ::aura::core::immortal<std::unordered_map<const void*, WorldlineDriver4778>> m;
     return *m;
 }
 // Fiber id holding the worldline of evaluator `key` (tree `tree`) other than
 // the caller, or 0.
-std::uint64_t worldline_foreign_driver_4778(const void* key, const void* tree,
-                                            std::uint64_t caller) {
+std::uint64_t worldline_foreign_driver(const void* key, const void* tree, std::uint64_t caller) {
     if (caller == 0)
         return 0;
-    std::scoped_lock lk(worldline_driver_mtx_4778());
-    auto& m = worldline_drivers_4778();
+    std::scoped_lock lk(worldline_driver_mtx());
+    auto& m = worldline_drivers();
     auto it = m.find(key);
     if (it == m.end() || it->second.tree != tree || it->second.fiber == 0 ||
         it->second.fiber == caller)
@@ -103,12 +102,12 @@ std::uint64_t worldline_foreign_driver_4778(const void* key, const void* tree,
 }
 // Called from the fiber:join body-release hook (evaluator_primitives_messaging.cpp): a joined
 // fiber no longer drives any worldline.
-void workspace_driver_release_fiber_4778(std::uint64_t fiber_id) noexcept {
+void workspace_driver_release_fiber(std::uint64_t fiber_id) noexcept {
     if (fiber_id == 0)
         return;
     try {
-        std::scoped_lock lk(worldline_driver_mtx_4778());
-        for (auto& [k, d] : worldline_drivers_4778())
+        std::scoped_lock lk(worldline_driver_mtx());
+        for (auto& [k, d] : worldline_drivers())
             if (d.fiber == fiber_id)
                 d.fiber = 0;
     } catch (...) {
@@ -122,7 +121,7 @@ void workspace_driver_release_fiber_4778(std::uint64_t fiber_id) noexcept {
 // Issue #4776: top-level define texts of a source (name -> unparsed define,
 // first define of a name wins - the same normalization workspace :merge
 // applies to the root side). Nested begin is the multi-form root.
-std::unordered_map<std::string, std::string> top_define_texts_4776(const std::string& source) {
+std::unordered_map<std::string, std::string> top_define_texts(const std::string& source) {
     std::unordered_map<std::string, std::string> out;
     if (source.empty())
         return out;
@@ -195,8 +194,8 @@ std::unordered_map<std::string, std::string> top_define_texts_4776(const std::st
 }
 
 // Issue #4778: see WorldlineDriver4778.
-EvalValue RegSplitParts::workspace_worldline_driver_error_4778(Evaluator& ev, std::string_view op,
-                                                               std::uint64_t holder) {
+EvalValue RegSplitParts::workspace_worldline_driver_error(Evaluator& ev, std::string_view op,
+                                                          std::uint64_t holder) {
     return make_primitive_error(
         ev.string_heap_, ev.error_values_,
         std::format("{}: the active worldline is driven by fiber {}; a parallel fiber body "
@@ -334,7 +333,7 @@ void RegSplitParts::workspace_merge_splice(
     bool parent_parsed, const std::string& parent_source, const aura::ast::FlatAST& parent_flat,
     const aura::ast::StringPool& parent_pool, const std::vector<std::string>& child_order,
     std::unordered_map<std::string, std::string>& child_text,
-    const std::shared_ptr<const std::unordered_map<std::string, std::string>>& merge_base_4776,
+    const std::shared_ptr<const std::unordered_map<std::string, std::string>>& merge_base_a,
     std::vector<WorkspaceMergeReport>& reports, std::string& merged) {
     auto append_form = [&merged](const std::string& text) {
         if (text.empty())
@@ -375,12 +374,12 @@ void RegSplitParts::workspace_merge_splice(
                 // text equal to the fork base is not a child edit: keep
                 // root's (possibly newer) define. Both sides edited
                 // since the fork -> conflict.
-                if (merge_base_4776) {
-                    auto bit = merge_base_4776->find(form.name);
+                if (merge_base_a) {
+                    auto bit = merge_base_a->find(form.name);
                     const bool child_edited =
-                        bit == merge_base_4776->end() || bit->second != it->second;
+                        bit == merge_base_a->end() || bit->second != it->second;
                     const bool root_edited =
-                        bit == merge_base_4776->end() || bit->second != parent_text;
+                        bit == merge_base_a->end() || bit->second != parent_text;
                     if (!child_edited) {
                         append_form(parent_text);
                         continue;
@@ -406,9 +405,9 @@ void RegSplitParts::workspace_merge_splice(
             // Issue #4776: a name in the base but gone from root was
             // deleted on root after the fork. An unchanged child copy
             // stays deleted; an edited one conflicts.
-            if (merge_base_4776) {
-                auto bit = merge_base_4776->find(name);
-                if (bit != merge_base_4776->end()) {
+            if (merge_base_a) {
+                auto bit = merge_base_a->find(name);
+                if (bit != merge_base_a->end()) {
                     if (bit->second != text)
                         reports.push_back(WorkspaceMergeReport{name, false, true});
                     continue;
@@ -641,7 +640,7 @@ void RegSplitParts::register_workspace_layering_primitives(PrimRegistrar add, Ev
         // Issue #4776: the fork base of the three-way merge - the parent's
         // define texts now. Read before the unique lock (current-source
         // reads the workspace).
-        std::string fork_base_source_4776;
+        std::string fork_base_source;
         if (ev.workspace_flat_ && ev.workspace_pool_) {
             if (auto src_fn = ev.primitives_.lookup("current-source")) {
                 std::uint64_t ws_kw = ev.intern_keyword_slot(":workspace");
@@ -649,12 +648,12 @@ void RegSplitParts::register_workspace_layering_primitives(PrimRegistrar add, Ev
                 if (is_string(src)) {
                     auto sidx = as_string_idx(src);
                     if (sidx < ev.string_heap_.size())
-                        fork_base_source_4776 = ev.string_at(sidx);
+                        fork_base_source = ev.string_at(sidx);
                 }
             }
         }
-        auto fork_base_4776 = std::make_shared<const std::unordered_map<std::string, std::string>>(
-            top_define_texts_4776(fork_base_source_4776));
+        auto fork_base = std::make_shared<const std::unordered_map<std::string, std::string>>(
+            top_define_texts(fork_base_source));
         // Issue #1994 / Wave1 B-09: unique workspace lock, adopt outer Guard.
         Evaluator::WorkspaceUniqueIfNeeded wlock(ev);
         // Issue #1566: tenant isolation on workspace structural ops.
@@ -690,7 +689,7 @@ void RegSplitParts::register_workspace_layering_primitives(PrimRegistrar add, Ev
         auto parent_idx = wt->active_idx();
         auto id = wt->create_child(name, parent_idx, ev.workspace_flat_, ev.workspace_pool_);
         if (id < wt->size())
-            wt->nodes_[id].merge_base = std::move(fork_base_4776); // Issue #4776
+            wt->nodes_[id].merge_base = std::move(fork_base); // Issue #4776
         return make_int(static_cast<std::int64_t>(id));
     }};
 }
@@ -824,32 +823,32 @@ void RegSplitParts::register_workspace_lifecycle_primitives(
         auto idx = static_cast<std::uint32_t>(as_int(a[0]));
         // Issue #4778: claim the worldline before switching (check + claim
         // under one lock so two bodies cannot both pass); undo on failure.
-        const auto caller_4778 = static_cast<std::uint64_t>(fiber_body_id_4778());
-        WorldlineDriver4778 prev_claim_4778{};
+        const auto caller_a = static_cast<std::uint64_t>(fiber_body_id());
+        WorldlineDriver4778 prev_claim{};
         {
-            std::scoped_lock lk(worldline_driver_mtx_4778());
-            auto& d = worldline_drivers_4778()[&ev];
+            std::scoped_lock lk(worldline_driver_mtx());
+            auto& d = worldline_drivers()[&ev];
             if (d.tree != ev.workspace_tree_)
                 d = WorldlineDriver4778{ev.workspace_tree_, 0};
-            if (caller_4778 != 0 && d.fiber != 0 && d.fiber != caller_4778)
-                return RegSplitParts::workspace_worldline_driver_error_4778(ev, "workspace :switch",
-                                                                            d.fiber);
-            prev_claim_4778 = d;
+            if (caller_a != 0 && d.fiber != 0 && d.fiber != caller_a)
+                return RegSplitParts::workspace_worldline_driver_error(ev, "workspace :switch",
+                                                                       d.fiber);
+            prev_claim = d;
             // Issue #5980: a fiber keeps the worldline claim through its
             // whole body, including the switch back to root and the
             // eval-current that follows it. Releasing on idx==0 let another
             // body claim and replace the global workspace mid-drive, so the
             // finishing body's eval-current ran on the wrong worldline.
-            // The join hook (workspace_driver_release_fiber_4778) releases.
-            d.fiber = caller_4778 != 0 ? caller_4778 : 0;
+            // The join hook (workspace_driver_release_fiber) releases.
+            d.fiber = caller_a != 0 ? caller_a : 0;
         }
         // Issue #5980: the switch mutates the shared WorkspaceTree
         // (active_idx / nodes_[].flat / Evaluator workspace pointers) and
         // must serialize with workspace:create, which holds this lock.
         Evaluator::WorkspaceUniqueIfNeeded wlock(ev);
         if (!wt->set_active(idx)) {
-            std::scoped_lock lk(worldline_driver_mtx_4778());
-            worldline_drivers_4778()[&ev] = prev_claim_4778;
+            std::scoped_lock lk(worldline_driver_mtx());
+            worldline_drivers()[&ev] = prev_claim;
             return make_bool(false);
         }
         // Issue #2785: single bind block (was duplicate assign — incomplete
@@ -917,7 +916,7 @@ void RegSplitParts::register_workspace_lifecycle_primitives(
             // did not move defines_bound_flat_. The parent pointer matches,
             // so the re-eval above is skipped; the shared import cell still
             // has to be put back.
-            ev.restore_shadowed_import_cells_5314();
+            ev.restore_shadowed_import_cells();
         }
         return make_bool(true);
     }};
@@ -1061,11 +1060,11 @@ void RegSplitParts::register_workspace_delete_primitives(
         "mw:workspace-delete",
         [&ev, destroy_defuse_index](std::span<const EvalValue> a) -> EvalValue {
             // Issue #4778: another fiber body drives the worldline.
-            if (const auto h4778 = worldline_foreign_driver_4778(
-                    &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id_4778()));
+            if (const auto h4778 = worldline_foreign_driver(
+                    &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id()));
                 h4778 != 0)
-                return RegSplitParts::workspace_worldline_driver_error_4778(
-                    ev, "mw:workspace-delete", h4778);
+                return RegSplitParts::workspace_worldline_driver_error(ev, "mw:workspace-delete",
+                                                                       h4778);
             if (a.empty() || !is_int(a[0]) || !ev.workspace_tree_)
                 return make_bool(false);
             // Issue #1294 Phase 1: capability gate for workspace control.
@@ -1296,11 +1295,10 @@ void RegSplitParts::register_workspace_discard_primitives(
     ev.primitives().add_hidden(
         "mw:discard", [&ev, destroy_defuse_index](std::span<const EvalValue> a) -> EvalValue {
             // Issue #4778: another fiber body drives the worldline.
-            if (const auto h4778 = worldline_foreign_driver_4778(
-                    &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id_4778()));
+            if (const auto h4778 = worldline_foreign_driver(
+                    &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id()));
                 h4778 != 0)
-                return RegSplitParts::workspace_worldline_driver_error_4778(ev, "mw:discard",
-                                                                            h4778);
+                return RegSplitParts::workspace_worldline_driver_error(ev, "mw:discard", h4778);
             if (a.empty() || !is_int(a[0]) || !ev.workspace_tree_)
                 return make_bool(false);
             auto* tree = static_cast<WorkspaceTree*>(ev.workspace_tree_);
@@ -1374,11 +1372,10 @@ void RegSplitParts::register_workspace_merge_primitives(
     std::function<void()> destroy_defuse_index) {
     (*w_impls)["workspace:merge"] = PrimFn{[&ev, destroy_defuse_index](const auto& a) -> EvalValue {
         // Issue #4778: another fiber body drives the worldline.
-        if (const auto h4778 = worldline_foreign_driver_4778(
-                &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id_4778()));
+        if (const auto h4778 = worldline_foreign_driver(
+                &ev, ev.workspace_tree_, static_cast<std::uint64_t>(fiber_body_id()));
             h4778 != 0)
-            return RegSplitParts::workspace_worldline_driver_error_4778(ev, "workspace :merge",
-                                                                        h4778);
+            return RegSplitParts::workspace_worldline_driver_error(ev, "workspace :merge", h4778);
         if (a.empty() || !is_int(a[0]) || !ev.workspace_tree_)
             return make_bool(false);
         auto* tree = static_cast<WorkspaceTree*>(ev.workspace_tree_);
@@ -1394,7 +1391,7 @@ void RegSplitParts::register_workspace_merge_primitives(
                 ev.primitive_error_counter_ptr());
         if (child_idx == 0)
             return make_bool(false);
-        const auto merge_base_4776 = tree->nodes_[child_idx].merge_base;
+        const auto merge_base_a = tree->nodes_[child_idx].merge_base;
 
         // Get child's source
         auto child_source = RegSplitParts::workspace_ws_source(ev, child_idx);
@@ -1463,21 +1460,21 @@ void RegSplitParts::register_workspace_merge_primitives(
                 parent_flat.root = parent_pr.root;
         }
         RegSplitParts::workspace_merge_splice(parent_parsed, parent_source, parent_flat,
-                                              parent_pool, child_order, child_text, merge_base_4776,
+                                              parent_pool, child_order, child_text, merge_base_a,
                                               reports, merged);
 
         // set-code installs the spliced source on the active root.
         // A non-bool or #f result did not apply the child text.
         bool want_apply = false;
-        bool any_conflict_4776 = false;
+        bool any_conflict = false;
         for (const auto& rep : reports) {
             if (rep.want_merged)
                 want_apply = true;
             if (rep.conflict)
-                any_conflict_4776 = true;
+                any_conflict = true;
         }
         // Issue #4776: a merge with a conflict writes nothing (atomic).
-        if (any_conflict_4776)
+        if (any_conflict)
             want_apply = false;
         bool applied = false;
         // Issue #4729: set-code installs a FRESH FlatAST on the arena —
@@ -1494,7 +1491,7 @@ void RegSplitParts::register_workspace_merge_primitives(
         std::uint64_t carried_next = 1;
         std::uint64_t child_mutations = 0;
         std::size_t carried_count = 0;
-        aura::ast::FlatAST* const pre_merge_flat_4779 = ev.workspace_flat_;
+        aura::ast::FlatAST* const pre_merge_flat = ev.workspace_flat_;
         if (ev.workspace_flat_)
             carried_next = ev.workspace_flat_->next_mutation_id();
         if (child_idx < tree->size() && tree->nodes_[child_idx].flat)
@@ -1512,9 +1509,9 @@ void RegSplitParts::register_workspace_merge_primitives(
             // across the flat swap, then append the merge itself so
             // (query :mutation-log N) and
             // (query :last-mutation-provenance) see the merge.
-            if (pre_merge_flat_4779 && pre_merge_flat_4779 != ev.workspace_flat_) {
+            if (pre_merge_flat && pre_merge_flat != ev.workspace_flat_) {
                 std::pmr::vector<aura::ast::MutationRecord>& old_log =
-                    pre_merge_flat_4779->all_mutations();
+                    pre_merge_flat->all_mutations();
                 std::pmr::vector<aura::ast::MutationRecord>& new_log =
                     ev.workspace_flat_->all_mutations();
                 carried_count = old_log.size();

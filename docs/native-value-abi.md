@@ -77,7 +77,7 @@ shape. It is not the default for new code:
   specialization until it is migrated;
 - new native entry points use `NativeValueFn`;
 - a tagged test call is in `test_fiber_concurrent_unit_batch`;
-- the integer named-let C++ fast path (`try_named_let_int_loop_5066`)
+- the integer named-let C++ fast path (`try_named_let_int_loop`)
   stays untouched and must not become slower.
 
 ## JIT / AOT / FFI

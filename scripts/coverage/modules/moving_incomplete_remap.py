@@ -162,7 +162,7 @@ def main() -> int:
     # ── AC4: additive schema ──
     must("g_moving_value_only_not_cover_total", "AC4", report)
     must("kMovingIncompleteRemapResidual3017Issue = 3017", "AC4", report)
-    must("reset_moving_incomplete_remap_residual_3017_for_test", "AC4", report)
+    must("reset_moving_incomplete_remap_residual_for_test", "AC4", report)
     must("value-only-not-cover-total", "AC4 densify-health", obs)
     must("incomplete-remap-residual-wired", "AC4 densify-health", obs)
     must("schema-3017", "AC4 densify-health", obs)

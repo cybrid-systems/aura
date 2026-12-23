@@ -828,8 +828,7 @@ void build_workspace_query_resolve_prims(WorkspaceQueryPrims& P) {
 // MacroIntroduced by the hygiene path.
 // Issue #6122: O(depth) reachability check from flat.root via parent_of,
 // avoiding O(N) whole-tree DFS on every query:calls / indexed query.
-static bool is_reachable_from_root_6122(const aura::ast::FlatAST& flat,
-                                        aura::ast::NodeId id) noexcept {
+static bool is_reachable_from_root(const aura::ast::FlatAST& flat, aura::ast::NodeId id) noexcept {
     const auto root = flat.root;
     if (root == aura::ast::NULL_NODE || root >= flat.size() || flat.is_free_slot(root))
         return true;
@@ -2176,7 +2175,7 @@ void register_workspace_query_lookup_parts(WorkspaceQueryPrims& P, PrimRegistrar
                 if (flat.is_free_slot(id))
                     continue;
                 // Issue #4364: detached body of a replaced define.
-                if (!is_reachable_from_root_6122(flat, id))
+                if (!is_reachable_from_root(flat, id))
                     continue;
                 auto v = flat.get(id);
                 if (v.tag != aura::ast::NodeTag::Call || v.children.empty())

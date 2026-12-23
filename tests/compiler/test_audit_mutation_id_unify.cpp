@@ -819,14 +819,13 @@ static void ac3778_occurrence_persist_mid_joins_ssot() {
     // Vacuous mid==0 skip (#3472) sits between join and persist — keep wider.
     const auto persist_win =
         mb.substr(persist > 5000 ? persist - 5000 : 0, persist > 5000 ? 5200 : persist + 200);
-    CHECK(persist_win.find("hard_3778") != std::string::npos,
+    CHECK(persist_win.find("hard_b") != std::string::npos,
           "#3778 AC1: production mid==0 refuse gate");
     CHECK(persist_win.find("join_audit_and_se_mid(0)") != std::string::npos,
           "#3778 AC1: persist uses join SSOT");
-    CHECK(mb.find("densify_stamp_mid_3778") != std::string::npos,
-          "#3778 AC2: densify stamp mid SSOT");
-    CHECK(efm.find("steal_stamp_mid_3778") != std::string::npos, "#3778 AC2: steal stamp mid SSOT");
-    CHECK(mb.find("!hard_3778 && mid == 0") != std::string::npos,
+    CHECK(mb.find("densify_stamp_mid") != std::string::npos, "#3778 AC2: densify stamp mid SSOT");
+    CHECK(efm.find("steal_stamp_mid") != std::string::npos, "#3778 AC2: steal stamp mid SSOT");
+    CHECK(mb.find("!hard_b && mid == 0") != std::string::npos,
           "#3778 AC3: Soft may observe with defuse when join mid is 0");
     const std::filesystem::path invent =
         std::filesystem::path(AURA_SOURCE_DIR) / "tests" / "compiler" / "test_issue_3778.cpp";

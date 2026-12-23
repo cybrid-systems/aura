@@ -596,9 +596,9 @@ inline void note_value_tag_stability(EvalValueTag tag) noexcept {
 inline std::atomic<std::uint64_t> value_dispatch_consteval_table_wired{1};
 inline std::atomic<std::uint64_t> value_dispatch_hotpath_contracts_wired{1};
 // Issue #2259: pure hot-path tag tests + as_* contracts.
-inline std::atomic<std::uint64_t> value_tag_hotpath_2259_wired{1};
+inline std::atomic<std::uint64_t> value_tag_hotpath_wired{1};
 // Issue #2616: hard-ban classify_eval_value_tag on production hot TUs (gate).
-inline std::atomic<std::uint64_t> value_tag_hotpath_ban_2616_wired{1};
+inline std::atomic<std::uint64_t> value_tag_hotpath_ban_wired{1};
 inline constexpr int kValueTagHotpathBanIssue = 2616;
 
 } // namespace aura::compiler::types

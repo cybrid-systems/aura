@@ -24,8 +24,8 @@ namespace {
     struct DropParkScope4709 {
         bool prev;
         DropParkScope4709()
-            : prev(aura_jit_drop_park_scope_4709(true)) {}
-        ~DropParkScope4709() { aura_jit_drop_park_scope_4709(prev); }
+            : prev(aura_jit_drop_park_scope(true)) {}
+        ~DropParkScope4709() { aura_jit_drop_park_scope(prev); }
         DropParkScope4709(const DropParkScope4709&) = delete;
         DropParkScope4709& operator=(const DropParkScope4709&) = delete;
     };
@@ -85,10 +85,10 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
     // (partial peel), arming the existing #3699 density gate reject
     // when unannotated CastOps survive under a hard density face.
     // Soft / Off: face disarmed — zero extra.
-    const bool residual_undermark_face_4172 =
+    const bool residual_undermark_face =
         aura::compiler::typed_audit::production_hard_face_active() &&
         aura::compiler::dirty::residual_castop_undermark_pending();
-    const std::uint64_t epoch_4172 = aura::core::current_mutation_epoch();
+    const std::uint64_t epoch_a = aura::core::current_mutation_epoch();
     // Snapshot names first — relower may erase/replace entries.
     std::vector<std::string> dirty_names;
     dirty_names.reserve(ir_cache_v2_.size());
@@ -235,8 +235,7 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
         // runs inside want_partial && dirty_n>0, and an undermarked
         // cone must not also under-mark the peel. Idempotent (mark
         // dedup'd); persist empty → 0 extra.
-        if (residual_undermark_face_4172 &&
-            aura::compiler::dirty::residual_castop_persist_size() > 0) {
+        if (residual_undermark_face && aura::compiler::dirty::residual_castop_persist_size() > 0) {
             (void)aura::compiler::dirty::force_residual_castop_undermark_into_cone();
             (void)mark_entry_from_dead_coercion_persist_(it->second);
         }
@@ -268,8 +267,8 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
         const auto want_sym = ws_pool->find_by_name(name);
         // Issue #4681: O(1) memoised sym -> first Define (tag index)
         // instead of an O(N) node scan per dirty name.
-        if (want_sym && define_lookup_enabled_4681_()) {
-            const auto hit = first_define_for_sym_4681_(*ws_flat, *want_sym);
+        if (want_sym && define_lookup_enabled()) {
+            const auto hit = first_define_for_sym(*ws_flat, *want_sym);
             if (hit != aura::ast::NULL_NODE) {
                 auto v = ws_flat->get(hit);
                 def_id = hit;
@@ -277,10 +276,9 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
                     lambda_id = v.child(0);
             }
         }
-        const auto ws_n =
-            (want_sym && def_id == aura::ast::NULL_NODE && !define_lookup_enabled_4681_())
-                ? ws_flat->size()
-                : aura::ast::NodeId{0};
+        const auto ws_n = (want_sym && def_id == aura::ast::NULL_NODE && !define_lookup_enabled())
+                              ? ws_flat->size()
+                              : aura::ast::NodeId{0};
         for (aura::ast::NodeId id = 0; id < ws_n; ++id) {
             if (ws_flat->tag(id) != aura::ast::NodeTag::Define || ws_flat->sym_id(id) != *want_sym)
                 continue;
@@ -699,11 +697,10 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
         // refusal: the full arm runs, or the entry stays dirty until
         // a whole-function store lands.  Soft / Off keep the previous
         // behaviour (the impact refusal is the only refusal there).
-        const bool production_face_4653 =
-            aura::compiler::typed_audit::production_defaults_active() ||
-            aura::compiler::typed_audit::get_strategy() ==
-                aura::compiler::typed_audit::AuditStrategy::Full;
-        const bool commit_per_fn_partial_4653 = !production_face_4653 && !impact_refused_partial;
+        const bool production_face_a = aura::compiler::typed_audit::production_defaults_active() ||
+                                       aura::compiler::typed_audit::get_strategy() ==
+                                           aura::compiler::typed_audit::AuditStrategy::Full;
+        const bool commit_per_fn_partial_a = !production_face_a && !impact_refused_partial;
         // Prefer partial path when gate says so (or dirty_n==0 edge).
         if (want_partial || dirty_n == 0) {
             if (relower_define_blocks(name, canonical, *ws_flat, *ws_pool, expanded)) {
@@ -713,13 +710,11 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
                 // peel already DCE'd its blocks; scanning stale clean
                 // blocks would reopen #3689). Reject arms via the
                 // existing density gate inside the verifier.
-                if (residual_undermark_face_4172) {
+                if (residual_undermark_face) {
                     auto vit = ir_cache_v2_.find(name);
                     if (vit != ir_cache_v2_.end())
-                        (void)
-                            aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
-                                vit->second.irs, /*want_partial=*/true, &type_registry_,
-                                epoch_4172);
+                        (void)aura::compiler::opt_registry::verify_residual_undermark_post_peel(
+                            vit->second.irs, /*want_partial=*/true, &type_registry_, epoch_a);
                 }
                 // Count true partial only (per-fn / blocks), not full-fallback.
                 if (metrics_.relower_per_function_called_count.load(std::memory_order_relaxed) >
@@ -746,23 +741,21 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
             note_relower_fallback(metrics_, RelowerFallbackReason::Threshold);
             metrics_.incremental_full_fallback_total.fetch_add(1, std::memory_order_relaxed);
             if (relower_define_blocks(name, canonical, *ws_flat, *ws_pool, expanded,
-                                      /*commit_per_fn_partial=*/commit_per_fn_partial_4653)) {
+                                      /*commit_per_fn_partial=*/commit_per_fn_partial_a)) {
                 ++ok;
                 // Issue #4172: post-peel residual verification before
                 // JIT lower. Full peel re-runs the DeadCoercion fold
                 // over the fresh body (all blocks relowered — no #3689
                 // mixed-IR hazard) before the survivor count.
-                if (residual_undermark_face_4172) {
+                if (residual_undermark_face) {
                     auto vit = ir_cache_v2_.find(name);
                     if (vit != ir_cache_v2_.end())
-                        (void)
-                            aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
-                                vit->second.irs, /*want_partial=*/false, &type_registry_,
-                                epoch_4172);
+                        (void)aura::compiler::opt_registry::verify_residual_undermark_post_peel(
+                            vit->second.irs, /*want_partial=*/false, &type_registry_, epoch_a);
                 }
             } else {
                 // Issue #4436: full arm refused a dirty-callee embed.
-                embed_refused_4436_.push_back(name);
+                embed_refused.push_back(name);
             }
         }
     }
@@ -782,12 +775,11 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
     restore_soft_dual_graph_parity_after_relower_();
     // Issue #4436: one retry after earlier names in this snapshot have
     // stored. Mutual recursion stays dirty. Not a sort of dirty_names.
-    if (!embed_refused_4436_.empty() &&
-        (aura::compiler::typed_audit::production_defaults_active() ||
-         aura::compiler::typed_audit::get_strategy() ==
-             aura::compiler::typed_audit::AuditStrategy::Full)) {
-        const auto refused = std::move(embed_refused_4436_);
-        embed_refused_4436_.clear();
+    if (!embed_refused.empty() && (aura::compiler::typed_audit::production_defaults_active() ||
+                                   aura::compiler::typed_audit::get_strategy() ==
+                                       aura::compiler::typed_audit::AuditStrategy::Full)) {
+        const auto refused = std::move(embed_refused);
+        embed_refused.clear();
         for (const auto& retry_name : refused) {
             auto eit = ir_cache_v2_.find(retry_name);
             if (eit == ir_cache_v2_.end())
@@ -798,18 +790,16 @@ std::size_t CompilerService::relower_dirty_defines_from_workspace() {
             const bool retry_ok = relower_current_define_full_for_test(retry_name);
             if (retry_ok) {
                 ++ok;
-                if (residual_undermark_face_4172) {
+                if (residual_undermark_face) {
                     auto vit = ir_cache_v2_.find(retry_name);
                     if (vit != ir_cache_v2_.end())
-                        (void)
-                            aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
-                                vit->second.irs, /*want_partial=*/false, &type_registry_,
-                                epoch_4172);
+                        (void)aura::compiler::opt_registry::verify_residual_undermark_post_peel(
+                            vit->second.irs, /*want_partial=*/false, &type_registry_, epoch_a);
                 }
             }
         }
     }
-    embed_refused_4436_.clear();
+    embed_refused.clear();
     return ok;
 }
 
@@ -851,7 +841,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
     // dropped store for a mutate:rebind / dirty body, so leave the entry
     // dirty: the caller's fallback is cache_define, which skips IR and
     // keeps the tree-walker closure.
-    if (define_body_sets_nonlocal_4618(flat, pool, expanded_root, name)) {
+    if (define_body_sets_nonlocal(flat, pool, expanded_root, name)) {
         it->second.dirty = true;
         return false;
     }
@@ -1155,7 +1145,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                         // Issue #4709: park the IR gate for the drop below
                         // (see DropParkScope4709); the scope sits before the
                         // #4083 cite so that window keeps its 1400-char span.
-                        DropParkScope4709 drop_park_scope_4709;
+                        DropParkScope4709 drop_park_scope;
                         // Issue #1514: sync JIT — evict native code for this
                         // define so next exec recompiles only the dirty fn.
                         // Issue #4083: partial_recompile only removes the ORC
@@ -1299,7 +1289,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
     // Issue #4436: full lower copies ir_cache_[callee] without reading v2.
     // Dirty, unstored, or abort-invalid: leave the caller dirty and skip
     // the store. Production / Full only. Soft / Off keeps the copy.
-    // embed_safe_callees_4436_ was clean and content-stored; the
+    // embed_safe_callees was clean and content-stored; the
     // precompute mark does not rewrite irs.
     if (aura::compiler::typed_audit::production_defaults_active() ||
         aura::compiler::typed_audit::get_strategy() ==
@@ -1320,8 +1310,8 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                 // embed the orphan v1. embed_safe keeps its cone
                 // exemption.
                 const bool embed_safe_orphan4528 =
-                    std::find(embed_safe_callees_4436_.begin(), embed_safe_callees_4436_.end(),
-                              hit) != embed_safe_callees_4436_.end();
+                    std::find(embed_safe_callees.begin(), embed_safe_callees.end(), hit) !=
+                    embed_safe_callees.end();
                 if (!embed_safe_orphan4528) {
                     it->second.dirty = true;
                     it->second.content_stored_this_epoch = false;
@@ -1333,8 +1323,8 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
             if (ce.dirty || ce.dirty_block_count() > 0 || ce.abort_map_invalid ||
                 !ce.content_stored_this_epoch) {
                 const bool embed_safe =
-                    std::find(embed_safe_callees_4436_.begin(), embed_safe_callees_4436_.end(),
-                              hit) != embed_safe_callees_4436_.end();
+                    std::find(embed_safe_callees.begin(), embed_safe_callees.end(), hit) !=
+                    embed_safe_callees.end();
                 if (embed_safe)
                     continue;
                 it->second.dirty = true;
@@ -1350,7 +1340,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
         // as the hit loop above and refuse the store while any of
         // them is untrusted. Value cells (TopCellLoad — a live read,
         // no embed), primitives, params / let / self and quoted data
-        // are not embeds and stay exempt. embed_safe_callees_4436_
+        // are not embeds and stay exempt. embed_safe_callees
         // keeps its cone exemption.
         {
             aura::ast::NodeId scan_lambda = aura::ast::NULL_NODE;
@@ -1450,16 +1440,11 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
                             walk(c);
                     }
                 };
-                UntrustedCalleeScan4513 scan4513{*lower_flat,
-                                                 *lower_pool,
-                                                 name,
-                                                 scan_params,
-                                                 evaluator_,
-                                                 ir_value_cell_bindings_,
-                                                 ir_call_slots_4681_,
-                                                 ir_cache_v2_,
-                                                 ir_cache_,
-                                                 embed_safe_callees_4436_};
+                UntrustedCalleeScan4513 scan4513{*lower_flat,   *lower_pool,
+                                                 name,          scan_params,
+                                                 evaluator_,    ir_value_cell_bindings_,
+                                                 ir_call_slots, ir_cache_v2_,
+                                                 ir_cache_,     embed_safe_callees};
                 scan4513.walk(scan_lv.children.empty() ? aura::ast::NULL_NODE : scan_lv.child(0));
                 if (scan4513.untrusted) {
                     it->second.dirty = true;
@@ -1536,7 +1521,7 @@ bool CompilerService::relower_define_blocks(const std::string& name, std::string
     for (auto& called_name : cache_hits) {
         record_dependency(name, called_name);
     }
-    note_slot_edges_4681_(name);
+    note_slot_edges(name);
     return true;
 }
 

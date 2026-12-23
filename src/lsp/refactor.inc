@@ -24,7 +24,7 @@
 #ifndef AURA_LSP_REFACTOR_INC
 #define AURA_LSP_REFACTOR_INC
 
-namespace lsp_4911 {
+namespace lsp {
 
 // One reference site: a byte span in one document.
 struct RefSite {
@@ -303,6 +303,6 @@ struct RenameService {
     }
 };
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_REFACTOR_INC

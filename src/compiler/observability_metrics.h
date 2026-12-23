@@ -7797,7 +7797,7 @@ struct CompilerMetrics {
     // ── Issues #955–#967: serve / bugfix domain ──
     std::atomic<std::uint64_t> ir_cache_v2_evictions_total{0};        // #959
     std::atomic<std::uint64_t> session_registry_unregisters_total{0}; // #955
-    std::atomic<std::uint64_t> bugfix_batch_941_967_active{1};
+    std::atomic<std::uint64_t> bugfix_batch_active{1};
 
     // ── Issues #985–#1013: cache bounds + production hardening ──
     std::atomic<std::uint64_t> cache_specjit_evictions_total{0};     // #985
@@ -7826,10 +7826,10 @@ struct CompilerMetrics {
     // (typed ResourceQuotaExceeded — not PanicCheckpoint).
     std::atomic<std::uint64_t> mutation_guard_try_acquire_total{0};
     std::atomic<std::uint64_t> mutation_guard_try_acquire_reject_total{0};
-    std::atomic<std::uint64_t> production_hardening_985_1013_active{1};
+    std::atomic<std::uint64_t> production_hardening_active_a{1};
 
     // ── Issues #1014–#1046: production stability + bugfix batch ──
-    std::atomic<std::uint64_t> production_stability_1014_1046_active{1};
+    std::atomic<std::uint64_t> production_stability_active{1};
     std::atomic<std::uint64_t> rebind_validation_fail_returns_total{0}; // #1019
     std::atomic<std::uint64_t> sandbox_admin_denials_total{0};          // #1020
     // Issue #1876: runtime sandbox + capability enforcement observability.
@@ -7874,7 +7874,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> panic_guard_lifecycle_active{1};    // #1014
 
     // ── Issues #1047–#1071: hygiene / type / mutate safety batch ──
-    std::atomic<std::uint64_t> production_safety_1047_1071_active{1};
+    std::atomic<std::uint64_t> production_safety_active{1};
     std::atomic<std::uint64_t> hw_coercion_empty_str_fixed{1};  // #1050
     std::atomic<std::uint64_t> mutation_history_void_fixed{1};  // #1054
     std::atomic<std::uint64_t> query_where_dedup_fixed{1};      // #1070
@@ -7883,7 +7883,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> guard_fiber_phase1_active{1};    // #1061–#1063
 
     // ── Issues #1072–#1096: security / metrics / concurrency batch ──
-    std::atomic<std::uint64_t> production_hardening_1072_1096_active{1};
+    std::atomic<std::uint64_t> production_hardening_active{1};
     std::atomic<std::uint64_t> http_shell_injection_fixed{1};    // #1077
     std::atomic<std::uint64_t> recovery_pct_clamped{1};          // #1079
     std::atomic<std::uint64_t> compaction_efficiency_clamped{1}; // #1080
@@ -7893,7 +7893,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> mutate_string_bounds_bulk{1};     // #1082
 
     // ── Issues #1097–#1122: serialize / fold / serve safety ──
-    std::atomic<std::uint64_t> production_safety_1097_1122_active{1};
+    std::atomic<std::uint64_t> production_safety_active_a{1};
     std::atomic<std::uint64_t> eval_async_heap_result{1};    // #1097
     std::atomic<std::uint64_t> const_fold_bool_tag_fixed{1}; // #1098
     std::atomic<std::uint64_t> const_fold_block_clear{1};    // #1099
@@ -7902,7 +7902,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> open_cache_ir_bounds{1};      // #1102
 
     // ── Issues #1123–#1140: final open-issue sweep ──
-    std::atomic<std::uint64_t> production_sweep_1123_1140_active{1};
+    std::atomic<std::uint64_t> production_sweep_active{1};
     std::atomic<std::uint64_t> equal_zero_nil_fixed{1};           // #1137
     std::atomic<std::uint64_t> format_void_on_error{1};           // #1138
     std::atomic<std::uint64_t> term_metric_double_count_fixed{1}; // #1135/#1136
@@ -7911,7 +7911,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> env_parent_fallback_fixed{1};      // #1128
 
     // ── Issues #1144–#1148: observability wire-up / dead-bump audit ──
-    std::atomic<std::uint64_t> production_sweep_1144_1148_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_a{1};
     std::atomic<std::uint64_t> flat_hash_insert_helper{1};  // #1144
     std::atomic<std::uint64_t> selfevo_hyg_dirty_wired{1};  // #1145
     std::atomic<std::uint64_t> per_fiber_ex_state_wired{1}; // #1146
@@ -7919,7 +7919,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> dead_bump_audit_script{1};   // #1148
 
     // ── Issues #1158–#1176: math UB + IO security + stdlib review ──
-    std::atomic<std::uint64_t> production_sweep_1158_1176_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_b{1};
     std::atomic<std::uint64_t> math_int64_ub_fixed{1};      // #1158/#1159/#1174
     std::atomic<std::uint64_t> http_get_no_shell{1};        // #1160
     std::atomic<std::uint64_t> git_stage_no_shell{1};       // #1161
@@ -7929,7 +7929,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> renderer_module_scaffold{1}; // #1175
 
     // ── Issues #1177–#1201: render/FFI/security/orchestration Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1177_1201_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_c{1};
     std::atomic<std::uint64_t> ffi_hot_path_scaffold{1};           // #1177
     std::atomic<std::uint64_t> zero_copy_framebuffer_supported{1}; // #1178
     // Issue #1561: Arena-backed zero-copy present path metrics
@@ -7985,7 +7985,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> optimization_passes_registry{1};    // #1201
 
     // ── Issues #1202–#1228: orchestration / heal / memory / observability Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1202_1228_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_d{1};
     std::atomic<std::uint64_t> parallel_orch_scaffold{1};      // #1202
     std::atomic<std::uint64_t> self_healing_hooks_active{1};   // #1203
     std::atomic<std::uint64_t> pure_analysis_pass_asserts{1};  // #1204
@@ -8009,7 +8009,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> envframe_compact_blocked_while_guard_held_total{0};
     std::atomic<std::uint64_t> hot_path_primitives_module{1}; // #1227
     // ── Issues #1229–#1240: EDA/FFI/agent security + verification Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1229_1240_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_e{1};
     std::atomic<std::uint64_t> ffi_opaque_tracking_hardened{1};     // #1230
     std::atomic<std::uint64_t> stdlib_hotpath_eda_ffi_dashboard{1}; // #1231
     std::atomic<std::uint64_t> agent_capability_gates{1};           // #1232
@@ -8020,7 +8020,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> value_tag_consteval_contracts{1};    // #1240
 
     // ── Issues #1241–#1245: SoAView / arena / hygiene concurrent Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1241_1245_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_f{1};
     std::atomic<std::uint64_t> soa_view_concept_enforced{1}; // #1241
     // Issue #1517: SoAView pipeline enforcement + EDSL migration progress
     // (mirrors pass_manager / soa_view atomics for Agent query surfaces).
@@ -8079,7 +8079,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> macro_clone_in_flight{0};
 
     // ── Issues #1246–#1250: reflect/hygiene/agent-OOB/provenance Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1246_1250_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_g{1};
     std::atomic<std::uint64_t> runtime_reflect_bridge_guard{1};          // #1246
     std::atomic<std::uint64_t> runtime_reflect_mutated_schema_checks{0}; // #1246
     std::atomic<std::uint64_t> macro_origin_provenance_errors{0};        // #1247
@@ -8099,7 +8099,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> stable_ref_full_path_enforced{1}; // #1250
 
     // ── Issues #1251–#1255: dirty/Guard/steal/pattern Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1251_1255_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_h{1};
     std::atomic<std::uint64_t> mark_dirty_bounds_enforced{1};             // #1251
     std::atomic<std::uint64_t> rollback_compaction_path{1};               // #1251
     std::atomic<std::uint64_t> mutation_boundary_primitives_wrapped{0};   // #1252
@@ -8373,7 +8373,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> pattern_hygiene_defuse_sync_on_guard{0}; // #1255
 
     // ── Issues #1256–#1260: GC/workspace/IR/mutate-guard/panic Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1256_1260_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_i{1};
     std::atomic<std::uint64_t> gc_safepoint_mutation_metrics{1}; // #1256
     // Issue #1364: mutation × GC safepoint observability (benign race telemetry)
     std::atomic<std::uint64_t> mutation_in_safepoint_total{0};                // #1364
@@ -8608,7 +8608,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> boundary_held_steal_safe_total{0};          // #1641
 
     // ── Issues #1261–#1265: dep_graph/AOT/arena/hotswap/QAR Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1261_1265_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_j{1};
     std::atomic<std::uint64_t> dep_graph_defuse_version_bumps{0};     // #1261
     std::atomic<std::uint64_t> dep_graph_nested_lambda_full_dirty{0}; // #1261
     // Issue #1514 / #1505: nested-lambda dependents marked via
@@ -8657,7 +8657,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> query_and_replace_parse_abort{0}; // #1265
 
     // ── Issues #1266–#1270: inline/set-body/panic/SoA/steal Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1266_1270_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_k{1};
     std::atomic<std::uint64_t> inline_call_lambda_params_copied{0};      // #1266
     std::atomic<std::uint64_t> set_body_define_value_extracted{0};       // #1267
     std::atomic<std::uint64_t> panic_checkpoint_flush_outermost{0};      // #1268
@@ -8666,7 +8666,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> steal_starvation_mitigation{1};           // #1270
 
     // ── Issues #1271–#1275: AOT/obs/hygiene-IR/dirty/EDSL Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1271_1275_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_l{1};
     std::atomic<std::uint64_t> aot_hot_update_atomic_rollback{0};              // #1271
     std::atomic<std::uint64_t> aot_hot_update_multi_agent_versioned{0};        // #1271
     std::atomic<std::uint64_t> aot_reemit_dirty_skeleton_calls{0};             // #1271
@@ -8680,7 +8680,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> hygiene_edsl_awareness{1};                      // #1275
 
     // ── Issues #1276–#1280: reflect/obs/inliner/StableRef/pattern Phase 1 ──
-    std::atomic<std::uint64_t> production_sweep_1276_1280_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_m{1};
     std::atomic<std::uint64_t> reflect_nested_struct_scaffold{1};   // #1276
     std::atomic<std::uint64_t> reflect_runtime_schema_hooks{1};     // #1276
     std::atomic<std::uint64_t> hygiene_violation_stats_active{1};   // #1277
@@ -8696,7 +8696,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> pattern_hygiene_end_to_end{1};      // #1280
 
     // ── Issues #1281–#1285: children rollback / gen wrap / provenance / fallback / JIT EH ──
-    std::atomic<std::uint64_t> production_sweep_1281_1285_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_n{1};
     std::atomic<std::uint64_t> children_topology_rollback_fidelity{1}; // #1281 scaffold
     std::atomic<std::uint64_t> children_topology_rollback_count{0};    // #1281
     // Issue #1502: parent_ topology restores (with children_ on failed boundary).
@@ -8729,7 +8729,7 @@ struct CompilerMetrics {
 
     // ── Issues #1286–#1290: invalidate/block-dirty, closure epoch, GuardShape, JIT fail-fast,
     // ownership Lambda ──
-    std::atomic<std::uint64_t> production_sweep_1286_1290_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_o{1};
     std::atomic<std::uint64_t> invalidate_per_block_dirty_total{0};     // #1286
     std::atomic<std::uint64_t> invalidate_per_block_dirty_active{1};    // #1286
     std::atomic<std::uint64_t> closure_bridge_epoch_safety_enforced{0}; // #1287
@@ -8744,7 +8744,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> ownership_lambda_params_fixed{1};     // #1290
 
     // ── Issues #1291–#1295: fiber fid, workspace UAF, compile/fiber caps, exception clear ──
-    std::atomic<std::uint64_t> production_sweep_1291_1295_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_p{1};
     std::atomic<std::uint64_t> fiber_spawn_fid_holder_fixed{1};         // #1291
     std::atomic<std::uint64_t> workspace_delete_pointer_refresh{1};     // #1292
     std::atomic<std::uint64_t> capability_compile_gates_active{1};      // #1293
@@ -8754,14 +8754,14 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> capability_exception_control_denials{0}; // #1295
 
     // ── Issues #1296–#1300: predicate race, inline max_slot, ghost orphan free ──
-    std::atomic<std::uint64_t> production_sweep_1296_1300_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_q{1};
     std::atomic<std::uint64_t> custom_predicate_registry_mutex{1}; // #1296
     std::atomic<std::uint64_t> inline_max_slot_includes_params{1}; // #1297/#1298
     std::atomic<std::uint64_t> ghost_orphan_free_on_rollback{1};   // #1299/#1300
 
     // ── Issues #1301–#1305: mutation_log compact, arena OOB, name fallback, fn limit, cache TOCTOU
     // ──
-    std::atomic<std::uint64_t> production_sweep_1301_1305_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_r{1};
     std::atomic<std::uint64_t> mutation_log_compact_on_rollback{1}; // #1301
     std::atomic<std::uint64_t> jit_arena_env_bounds_check{1};       // #1302
     std::atomic<std::uint64_t> jit_closure_name_fallback_fixed{1};  // #1303
@@ -8769,7 +8769,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> jit_closure_cache_write_lock{1};     // #1305
 
     // ── Issues #1306–#1310: string/float pool races, last_module lock, is_arena, free envs ──
-    std::atomic<std::uint64_t> production_sweep_1306_1310_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_s{1};
     std::atomic<std::uint64_t> jit_string_pool_mutex{1};       // #1306
     std::atomic<std::uint64_t> jit_float_pool_mutex{1};        // #1307
     std::atomic<std::uint64_t> jit_last_module_aot_lock{1};    // #1308
@@ -8777,7 +8777,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> jit_arena_env_free_on_reset{1}; // #1310
 
     // ── Issues #1311–#1315: cow pins race, jit setters, terminal, render arena ──
-    std::atomic<std::uint64_t> production_sweep_1311_1315_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_t{1};
     std::atomic<std::uint64_t> cow_boundary_pins_mutex{1};      // #1311
     std::atomic<std::uint64_t> jit_runtime_setters_locked{1};   // #1312
     std::atomic<std::uint64_t> terminal_buffer_creates{0};      // #1313
@@ -8791,7 +8791,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> render_frame_reset_total{0}; // #1315
 
     // ── Issues #1316–#1320: render JIT stability, render obs, SoA migrate, gap, defrag ──
-    std::atomic<std::uint64_t> production_sweep_1316_1320_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_u{1};
     // #1316 render hot-path deopt throttle / stable marking
     std::atomic<std::uint64_t> render_stable_hot_path_active{1};
     std::atomic<std::uint64_t> render_jit_deopt_applied{0};
@@ -8886,7 +8886,7 @@ struct CompilerMetrics {
     std::atomic<std::uint64_t> arena_defrag_now_calls{0};
 
     // ── Issues #1321–#1324: contracts expand, dirty pipeline, JIT map races ──
-    std::atomic<std::uint64_t> production_sweep_1321_1324_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_v{1};
     // #1321 C++26 contracts + consteval hot-path expansion
     std::atomic<std::uint64_t> hotpath_contracts_expanded{1};
     std::atomic<std::uint64_t> soa_view_bounds_contracts{1};
@@ -8905,7 +8905,7 @@ struct CompilerMetrics {
 
     // ── Issues #1325–#1330: primitive surface reduction architecture ──
     // META roadmap: 700+ → ~50 user-facing primitives over 5 phases.
-    std::atomic<std::uint64_t> production_sweep_1325_1330_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_w{1};
     // #1325 META inventory / target surface
     std::atomic<std::uint64_t> prim_surface_reduction_plan_active{1};
     std::atomic<std::uint64_t> prim_surface_target_count{50};
@@ -8956,7 +8956,7 @@ struct CompilerMetrics {
     // #1353 keyboard raw mode + poll input
 
     // ── Issues #1336–#1341, #1344–#1348: type/AST/EDA production sweep ──
-    std::atomic<std::uint64_t> production_sweep_1336_1348_active{1};
+    std::atomic<std::uint64_t> production_sweep_active_x{1};
     // #1336 Incremental TC: infer_flat_partial + solve_delta + dirty prune
     std::atomic<std::uint64_t> incremental_tc_selective_active{1};
     std::atomic<std::uint64_t> infer_flat_partial_selective_total{0};

@@ -883,7 +883,7 @@ EvalResult IRInterpreter::execute() {
 // diagnostic. Raising here also fired for an expression the caller
 // binds — (read-file ...) / (getenv ...) — so CompilerService::eval
 // saw unexpected instead of the refusal value.
-std::optional<Diagnostic> IRInterpreter::effect_deny_diagnostic_4896_(const EvalValue&) const {
+std::optional<Diagnostic> IRInterpreter::effect_deny_diagnostic(const EvalValue&) const {
     return std::nullopt;
 }
 
@@ -992,8 +992,7 @@ static bool ir_closure_needs_safe_fallback(const IRClosure& cl, Evaluator* ev,
 // A workspace caller owns the callee closure in this interpreter, so
 // apply_closure cannot see it. Restamp and keep the direct call when
 // the function is still in the module (call_closure already does this).
-static void restamp_ir_call_closure_4349(IRClosure& closure, Evaluator* ev,
-                                         CompilerMetrics* metrics) {
+static void restamp_ir_call_closure(IRClosure& closure, Evaluator* ev, CompilerMetrics* metrics) {
     closure.bridge_epoch = ev->current_bridge_epoch();
     const auto defuse = ev->defuse_version();
     if (defuse != 0)
@@ -1077,9 +1076,9 @@ static SourceLocation ir_call_arity_loc(const IRInstruction* instr, Evaluator* e
 // Issue #4909 recorded the location through the bridge's flat; Issue #4931
 // replaced that with the owned node_locs snapshot the bridge captures at
 // lowering time (the flat view can outlive its arena).
-static void ir_note_producer_4909(const IRInstruction* instr, Evaluator* ev,
-                                  const aura::ir::IRModule* mod, const aura::ir::IRFunction* fn,
-                                  const EvalValue& v) {
+static void ir_note_producer(const IRInstruction* instr, Evaluator* ev,
+                             const aura::ir::IRModule* mod, const aura::ir::IRFunction* fn,
+                             const EvalValue& v) {
     if (!is_error(v) || types::is_string(v) || !ev || !instr || instr->source_ast_node_id == 0)
         return;
     const auto nid = static_cast<aura::ast::NodeId>(instr->source_ast_node_id);
@@ -1708,7 +1707,7 @@ namespace {
             if (!context.evaluator)
                 return false;
             (*locals)[slot] = context.evaluator->make_arith_type_error(detail);
-            ir_note_producer_4909(at, context.evaluator, &module, func, (*locals)[slot]);
+            ir_note_producer(at, context.evaluator, &module, func, (*locals)[slot]);
             return true;
         }
     };
@@ -2562,8 +2561,8 @@ namespace {
                 auto pfn = st.context.primitives.lookup("car");
                 if (pfn) {
                     locals[ops[0]] = (*pfn)({locals[ops[1]]});
-                    ir_note_producer_4909(&instr, st.context.evaluator, &st.module, &func,
-                                          locals[ops[0]]);
+                    ir_note_producer(&instr, st.context.evaluator, &st.module, &func,
+                                     locals[ops[0]]);
                 } else
                     locals[ops[0]] = make_void();
                 break;
@@ -2577,8 +2576,8 @@ namespace {
                 auto pfn = st.context.primitives.lookup("cdr");
                 if (pfn) {
                     locals[ops[0]] = (*pfn)({locals[ops[1]]});
-                    ir_note_producer_4909(&instr, st.context.evaluator, &st.module, &func,
-                                          locals[ops[0]]);
+                    ir_note_producer(&instr, st.context.evaluator, &st.module, &func,
+                                     locals[ops[0]]);
                 } else
                     locals[ops[0]] = make_void();
                 break;
@@ -2660,8 +2659,8 @@ namespace {
                     if (st.context.evaluator) {
                         locals[ops[0]] = st.context.evaluator->invoke_prim_with_telemetry(
                             "hash-ref", [&]() { return (*pfn)({hash_val, key_val}); });
-                        ir_note_producer_4909(&instr, st.context.evaluator, &st.module, &func,
-                                              locals[ops[0]]);
+                        ir_note_producer(&instr, st.context.evaluator, &st.module, &func,
+                                         locals[ops[0]]);
                     } else {
                         locals[ops[0]] = (*pfn)({hash_val, key_val});
                     }
@@ -2840,8 +2839,8 @@ namespace {
                             deny->location = ir_call_arity_loc(&instr, st.context.evaluator);
                         return IrFlow::ret_eval(std::unexpected(std::move(*deny)));
                     }
-                    ir_note_producer_4909(&instr, st.context.evaluator, &st.module, &func,
-                                          *presult); // #4909
+                    ir_note_producer(&instr, st.context.evaluator, &st.module, &func,
+                                     *presult); // #4909
                     locals[result_slot] = *presult;
                 }
                 break;
@@ -2913,8 +2912,8 @@ namespace {
                                                        st.context.metrics)) {
                         // Issue #4349: private callee stays a direct call.
                         if (closure.func_id < st.module.functions.size()) {
-                            restamp_ir_call_closure_4349(closure, st.context.evaluator,
-                                                         st.context.metrics);
+                            restamp_ir_call_closure(closure, st.context.evaluator,
+                                                    st.context.metrics);
                         } else {
                             if (auto tw =
                                     st.context.evaluator->apply_closure(closure_id, call_args)) {
@@ -3017,8 +3016,8 @@ namespace {
                                         ir_call_arity_loc(&instr, st.context.evaluator);
                                 return IrFlow::ret_eval(std::unexpected(std::move(*deny)));
                             }
-                            ir_note_producer_4909(&instr, st.context.evaluator, &st.module, &func,
-                                                  locals[ops[3]]); // #4909
+                            ir_note_producer(&instr, st.context.evaluator, &st.module, &func,
+                                             locals[ops[3]]); // #4909
                         } else if (aura::compiler::typed_audit::production_defaults_active()) {
                             // #3834 / #3798: production + null owner — void,
                             // zero side effects (mirror PrimCall arm).
@@ -3090,7 +3089,7 @@ namespace {
                         break;
                     }
                 }
-                auto id = st.self.mint_closure_id_4764(); // #4764 shared cursor
+                auto id = st.self.mint_closure_id(); // #4764 shared cursor
                 IRClosure ircl;
                 ircl.func_id = ops[1];
                 ircl.env = std::vector<EvalValue>(ops[2], make_void());
@@ -3893,7 +3892,7 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
     // the first completion's control flow / skipped Mul after recursive
     // Call, so fact/sum returned the base-case value).
     IrFnState st{*this,
-                 &IRInterpreter::effect_deny_diagnostic_4896_,
+                 &IRInterpreter::effect_deny_diagnostic,
                  module_,
                  context_,
                  metrics_,
@@ -4155,7 +4154,7 @@ IRInterpreter::RunResult IRInterpreter::run_function(const IRFunction& func,
                             // generation a TW integer fast-path snapshot
                             // keys off.
                             context_.evaluator->store_cell_value(ops[0], locals[ops[1]]);
-                            context_.evaluator->bump_cell_store_gen_5066();
+                            context_.evaluator->bump_cell_store_gen();
                         }
                     }
                     break;
@@ -4487,8 +4486,8 @@ bool IRInterpreter::reclaim_unreachable_now() {
         SweepGate4768& operator=(const SweepGate4768&) = delete;
         SweepGate4768(SweepGate4768&&) = delete;
         SweepGate4768& operator=(SweepGate4768&&) = delete;
-    } sweep_gate_4768;
-    if (!sweep_gate_4768.held)
+    } sweep_gate;
+    if (!sweep_gate.held)
         return false;
     // Issue #4747/#5925: subtract every interpreter draining on THIS thread,
     // not just this one instance. The M:N scheduler stacks the root program's

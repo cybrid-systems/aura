@@ -15,7 +15,7 @@ module;
 #include "core/densify_consistency_report.h" // Issue #2935 recovery counters
 #include "compiler/typed_mutation_audit.h"   // Issue #4449: production_defaults_active gate
 #include "compiler/ir_inflight_roots.hh"     // Issue #4816: (gc-heap) sweeps via the IR driver
-#include "compiler/evo_log_4910.hh"          // #5662 P1-2: bounded evo trace stats
+#include "compiler/evo_log.hh"               // #5662 P1-2: bounded evo trace stats
 #include <limits>
 #include <vector>
 #include <cstdio>
@@ -49,7 +49,7 @@ using EvalValue = types::EvalValue;
 using PrimRegistrar = std::function_ref<void(std::string, PrimFn)>;
 
 // Issue #4812: fiber body on this thread (evaluator_primitives_messaging.cpp).
-std::int64_t fiber_body_id_4778() noexcept;
+std::int64_t fiber_body_id() noexcept;
 
 // Issue #918 Phase 1: explicit using-declarations (no `using namespace`).
 using types::as_bool;
@@ -113,15 +113,15 @@ template <typename F> void sink_arena_prim(std::string_view name, F&& fn) {
 // function (not a capture) so prim bodies hold no stack lambda
 // reference past register_memory_primitives returns.
 // Issue #4816: explicit-collection counters for (gc-heap-stats).
-static std::atomic<std::uint64_t> g_gc_heap_requests_4816{0};
-static std::atomic<std::uint64_t> g_gc_heap_collected_4816{0};
-static std::atomic<std::uint64_t> g_gc_heap_deferred_4816{0};
-static std::atomic<std::uint64_t> g_gc_heap_resets_4816{0};
+static std::atomic<std::uint64_t> g_gc_heap_requests{0};
+static std::atomic<std::uint64_t> g_gc_heap_collected{0};
+static std::atomic<std::uint64_t> g_gc_heap_deferred{0};
+static std::atomic<std::uint64_t> g_gc_heap_resets{0};
 
 // Issue #4816: string-keyed stats hash (same layout as
 // evaluator_primitives_stdlib_review.cpp build_kv_hash).
 static types::EvalValue
-build_kv_hash_4816(Evaluator& ev, std::span<const std::pair<std::string, types::EvalValue>> kv) {
+build_kv_hash_a(Evaluator& ev, std::span<const std::pair<std::string, types::EvalValue>> kv) {
     std::size_t ncap = 64;
     while (ncap < kv.size() * 2 + 8)
         ncap *= 2;
@@ -356,7 +356,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
         // them. Resuming after the clear dereferenced them (SIGSEGV).
         // Refuse with a typed error and no side effects; a top-level form
         // under --load keeps the Soft reset.
-        if (Evaluator::get_current_fiber() != nullptr || fiber_body_id_4778() != 0) {
+        if (Evaluator::get_current_fiber() != nullptr || fiber_body_id() != 0) {
             const auto cidx = ev.push_string_heap(
                 "gc-heap-reset!: destructive heap reset refused inside a fiber (use "
                 "(gc-heap) for a real collection; Issue #4812 / #4816)");
@@ -364,7 +364,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
                 primitives_detail::push_error_cause(ev.error_values_, types::make_string(cidx));
             return types::make_error(eidx);
         }
-        g_gc_heap_resets_4816.fetch_add(1, std::memory_order_relaxed);
+        g_gc_heap_resets.fetch_add(1, std::memory_order_relaxed);
         // Destructive clear (was the --load / stdin fallback of gc-heap).
         // Issue #1993 (D-001): hold heap_mutex_ + module_mtx_ +
         // workspace_mtx_ atomically (std::lock with defer_lock) for
@@ -522,7 +522,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             // mutators are serialized by flush_gc_roots / compact_sweep.
             return types::make_bool(aura::messaging::g_gc_collect());
         }
-        g_gc_heap_requests_4816.fetch_add(1, std::memory_order_relaxed);
+        g_gc_heap_requests.fetch_add(1, std::memory_order_relaxed);
         int swept = aura::compiler::ir_inflight::reclaim_innermost();
         if (swept < 0)
             swept = ev.reclaim_tw_unreachable_now() ? 1 : 0;
@@ -533,12 +533,12 @@ void RegSplitParts::register_memory_heap_reset_primitives(
 #if defined(__GLIBC__)
             ::malloc_trim(0);
 #endif
-            g_gc_heap_collected_4816.fetch_add(1, std::memory_order_relaxed);
+            g_gc_heap_collected.fetch_add(1, std::memory_order_relaxed);
             return types::make_bool(true);
         }
         // Stood down: arm the next periodic safepoint (both sweeps poll
         // this counter) instead of retrying here.
-        g_gc_heap_deferred_4816.fetch_add(1, std::memory_order_relaxed);
+        g_gc_heap_deferred.fetch_add(1, std::memory_order_relaxed);
         ev.arm_file_heap_reclaim_trigger();
         return types::make_bool(false);
     });
@@ -551,10 +551,10 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             return types::make_int(static_cast<std::int64_t>(v));
         };
         const std::pair<std::string, EvalValue> kv[] = {
-            {"requests", u(g_gc_heap_requests_4816.load(std::memory_order_relaxed))},
-            {"collected", u(g_gc_heap_collected_4816.load(std::memory_order_relaxed))},
-            {"deferred", u(g_gc_heap_deferred_4816.load(std::memory_order_relaxed))},
-            {"resets", u(g_gc_heap_resets_4816.load(std::memory_order_relaxed))},
+            {"requests", u(g_gc_heap_requests.load(std::memory_order_relaxed))},
+            {"collected", u(g_gc_heap_collected.load(std::memory_order_relaxed))},
+            {"deferred", u(g_gc_heap_deferred.load(std::memory_order_relaxed))},
+            {"resets", u(g_gc_heap_resets.load(std::memory_order_relaxed))},
             {"file-reclaim-runs", u(ev.file_heap_reclaim_runs_for_test())},
             {"pairs", u(ev.pairs_size())},
             {"pairs-free", u(ev.pair_heap_free_slots())},
@@ -577,7 +577,7 @@ void RegSplitParts::register_memory_heap_reset_primitives(
             // Issue #4891: closure owner stamps (0 off the prod face).
             {"closure-tenant-stamps", u(ev.closure_tenant_stamp_count())},
         };
-        return build_kv_hash_4816(ev, kv);
+        return build_kv_hash_a(ev, kv);
     });
 }
 
@@ -1688,7 +1688,7 @@ std::string alloc_stats_json_for_trace(Evaluator& ev) {
     return alloc_stats_json(ev);
 }
 
-void register_alloc_stats_5636(Evaluator& ev) {
+void register_alloc_stats(Evaluator& ev) {
     ObservabilityPrims::register_stats_impl("engine:alloc-stats", [&ev](const auto&) -> EvalValue {
         const auto out = alloc_stats_json(ev);
         auto sidx = ev.string_heap_mut().mint(out);
@@ -2400,7 +2400,7 @@ void register_memory_primitives(PrimRegistrar add, Evaluator& ev,
     RegSplitParts::register_memory_dispatch_stats_primitives(add, ev);
     RegSplitParts::register_memory_arena_policy_primitives(add, ev, destroy_defuse_index);
     RegSplitParts::register_memory_defrag_stats_primitives(add, ev, destroy_defuse_index);
-    register_alloc_stats_5636(ev);
+    register_alloc_stats(ev);
     RegSplitParts::register_memory_string_pool_primitives(add, ev, destroy_defuse_index);
     RegSplitParts::register_memory_dirty_primitives(add, ev, destroy_defuse_index);
     RegSplitParts::register_memory_dirty_summary_primitives(add, ev, destroy_defuse_index);

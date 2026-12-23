@@ -17,7 +17,7 @@ The TW tier is keyed by a closure name. Two things blocked file mode:
 ## Fix
 
 - The TW hook now receives the closure's own `FlatAST*` and `StringPool*`.
-  `tw_tier_lower_4682_` walks from `body_id` to the owning `Define`
+  `tw_tier_lower` walks from `body_id` to the owning `Define`
   and unparses that node with the closure's pool. That is the binding the
   closure was created from, not a same-named row from another module.
 - When the closure name is empty, the call head (the variable being
@@ -62,6 +62,6 @@ map is keyed by closure word and closure ids are never reused, so each one
 left an entry and a `TierSlot4682` behind for the life of the service
 (about 980 B per `evo:trial`, four `loop` closures each, in the #5662
 window). Only the current top binding of a name can run native
-(`tw_tier_self_bound_4682_`), so the hook now creates an entry only for
+(`tw_tier_self_bound`), so the hook now creates an entry only for
 such a closure, and prunes entries whose closure was rebound away once the
 map doubles. The `sum` probe above still tiers (0.113 s vs 0.109 s before).

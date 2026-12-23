@@ -13,7 +13,7 @@
 #ifndef AURA_LSP_DIAGNOSTICS_INC
 #define AURA_LSP_DIAGNOSTICS_INC
 
-namespace lsp_4911 {
+namespace lsp {
 
 // A location that explains a diagnostic: another document, or another line of
 // this one. LSP relatedInformation wants a Location plus a message.
@@ -461,6 +461,6 @@ struct DiagnosticsEngine {
     }
 };
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_DIAGNOSTICS_INC

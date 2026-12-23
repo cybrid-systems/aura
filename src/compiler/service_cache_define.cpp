@@ -73,7 +73,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     bool skip_ir_cache = false;
     // Issue #4513: skip caused by an untrusted v1 callee hit (callee
     // v2 row dirty / abort-latched / unstored). See LambdaBodyWalker.
-    bool refused_stale_callee_4513 = false;
+    bool refused_stale_callee = false;
     if (expanded_root < flat.size()) {
         auto def_v = flat.get(expanded_root);
         if (def_v.tag == aura::ast::NodeTag::Define) {
@@ -105,12 +105,12 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                         // Issue #4513: consult the callee's v2 row for v1
                         // hits (production / Full only — mirrors the #4436
                         // full-arm gate).
-                        bool consult_v2_4513 = false;
+                        bool consult_v2 = false;
                         std::unordered_set<std::string> let_bound;
                         bool skip = false;
                         // Issue #4513: a v1 hit was refused for an
                         // untrusted v2 row.
-                        bool refused_callee_4513 = false;
+                        bool refused_callee = false;
                         void walk(aura::ast::NodeId id) {
                             if (skip || id == aura::ast::NULL_NODE || id >= f.size())
                                 return;
@@ -164,7 +164,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                     // the embed. Refuse here too: skip
                                     // resolves via eval_flat on the restored
                                     // AST instead of copying that hit.
-                                    if (consult_v2_4513) {
+                                    if (consult_v2) {
                                         auto v2it = ir_cache_v2.find(var_name);
                                         if (v2it != ir_cache_v2.end()) {
                                             const auto& ce = v2it->second;
@@ -172,7 +172,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                                 ce.abort_map_invalid ||
                                                 !ce.content_stored_this_epoch) {
                                                 skip = true;
-                                                refused_callee_4513 = true;
+                                                refused_callee = true;
                                             }
                                         } else {
                                             // Issue #4528: a v1 hit with NO v2
@@ -186,7 +186,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                             // bytes into the caller's next
                                             // clean generation.
                                             skip = true;
-                                            refused_callee_4513 = true;
+                                            refused_callee = true;
                                         }
                                     }
                                     return;
@@ -198,17 +198,17 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
                                 walk(c);
                         }
                     };
-                    const bool consult_v2_4513 =
+                    const bool consult_v2 =
                         aura::compiler::typed_audit::production_defaults_active() ||
                         aura::compiler::typed_audit::get_strategy() ==
                             aura::compiler::typed_audit::AuditStrategy::Full;
                     LambdaBodyWalker lbw{flat,       pool,      name_str,     param_names,
-                                         evaluator_, ir_cache_, ir_cache_v2_, consult_v2_4513};
+                                         evaluator_, ir_cache_, ir_cache_v2_, consult_v2};
                     lbw.walk(lambda_body);
                     skip_ir_cache = lbw.skip;
                     // Issue #4513: the skip came from an untrusted v1
                     // callee hit.
-                    refused_stale_callee_4513 = lbw.refused_callee_4513;
+                    refused_stale_callee = lbw.refused_callee;
                 }
             }
         }
@@ -218,7 +218,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     // value define whose body set!s a non-local (e.g. a workspace
     // define that bumps a global before returning a constant) still
     // reached lowering, which drops the store. Refuse it the same way.
-    if (!skip_ir_cache && define_body_sets_nonlocal_4618(flat, pool, expanded_root, name_str))
+    if (!skip_ir_cache && define_body_sets_nonlocal(flat, pool, expanded_root, name_str))
         skip_ir_cache = true;
     // Issue #5421: a dotted-rest define is lowerable now that the IR
     // interpreter packs the trailing arguments into a pair list (the
@@ -246,7 +246,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
         // store_define_v2 it back as the next clean generation.
         // abort_map_invalid / content_stored_this_epoch stay latched
         // until a lower that did not embed a stale v1 callee.
-        if (refused_stale_callee_4513) {
+        if (refused_stale_callee) {
             ir_cache_.erase(name_str);
             lazy_ir_cache_.erase(name_str);
             ir_cache_bridge_.erase(name_str);
@@ -272,7 +272,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     // carries two copies of that bundle (2^depth down a chain). Hash-cons
     // the copies: the bundle then carries one copy per callee and the
     // per-function passes below run on O(depth) functions, not 2^depth.
-    (void)hash_cons_module_functions_4630(ir_mod);
+    (void)hash_cons_module_functions(ir_mod);
     // Issue #660 debug: dump IR after lowering
     if (name_str.empty()) {
         for (auto& func : ir_mod.functions) {
@@ -339,7 +339,7 @@ EvalResult CompilerService::cache_define(std::string_view source, aura::ast::Fla
     for (auto& called_name : cache_hits) {
         record_dependency(name_str, called_name);
     }
-    note_slot_edges_4681_(name_str);
+    note_slot_edges(name_str);
 
     if (is_redefine) {
         // Issue #660 follow-up: JIT cache keys are

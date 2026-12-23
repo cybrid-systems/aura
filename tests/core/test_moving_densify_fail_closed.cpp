@@ -1601,7 +1601,7 @@ static void ac3017_2_untracked_inject_canary() {
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
     aura::core::densify_consistency::reset_moving_pre_densify_completeness_for_test();
-    aura::core::densify_consistency::reset_moving_incomplete_remap_residual_3017_for_test();
+    aura::core::densify_consistency::reset_moving_incomplete_remap_residual_for_test();
     ASTArena arena(64 * 1024);
     auto* p0 = arena.create<Pod16>(1, 2, 3, 4);
     auto* p1 = arena.create<Pod16>(5, 6, 7, 8);
@@ -1630,7 +1630,7 @@ static void ac3017_3_mutate_densify_soak() {
     MovingFlagGuard on(1);
     aura::ast::clear_moving_incomplete_remap_sticky_densify_off();
     aura::ast::g_moving_untracked_hard_abort_pref.store(1, std::memory_order_relaxed);
-    aura::core::densify_consistency::reset_moving_incomplete_remap_residual_3017_for_test();
+    aura::core::densify_consistency::reset_moving_incomplete_remap_residual_for_test();
     const auto not_cover0 =
         aura::core::densify_consistency::moving_value_only_not_cover_total_v_read();
     ASTArena arena(64 * 1024);
@@ -2867,7 +2867,7 @@ static void ac3210_6_source_cite_no_invent() {
           "AC5: group drain helper");
     CHECK(mut.find("note_temporary_moving_live_canaries_all()") != std::string::npos,
           "AC5: register_known drains temps");
-    CHECK(apply.find("TemporaryMovingLivePtrCanary2 tmp_pair_5520") != std::string::npos,
+    CHECK(apply.find("TemporaryMovingLivePtrCanary2 tmp_pair") != std::string::npos,
           "AC5: apply_closure notes Closure.flat temp");
     CHECK(apply.find("bind_temporary_moving_live_ptr2(flat_in, pool_in") != std::string::npos,
           "AC5: apply_closure notes Closure.pool temp");
@@ -3045,7 +3045,7 @@ static void ac3857_5_source_cite_no_invent() {
     CHECK(arena.find("class PostMovingPinRegistry") == std::string::npos &&
               arena.find("g_moving_pin_registry_3857") == std::string::npos,
           "AC5: no second model / no new registry");
-    CHECK(apply.find("TemporaryMovingLivePtrCanary2 tmp_pair_5520") != std::string::npos &&
+    CHECK(apply.find("TemporaryMovingLivePtrCanary2 tmp_pair") != std::string::npos &&
               apply.find("bind_temporary_moving_live_ptr2(flat_in, pool_in") != std::string::npos,
           "AC5: apply_closure canaries remain observe-only (#3210 shape)");
     CHECK(dc.find("kMovingTempCanaryEntryGateIssue = 3857") != std::string::npos,
@@ -6605,7 +6605,7 @@ static void ac4066_soft_and_source() {
     CHECK(arena_src.find("class PostMovingPinRegistry") == std::string::npos,
           "4066: no second registry");
     CHECK(apply.find("bind_temporary_moving_live_ptr") != std::string::npos, "4066: apply binds");
-    CHECK(apply.find("TemporaryMovingLivePtrCanary2 tmp_pair_5520") != std::string::npos,
+    CHECK(apply.find("TemporaryMovingLivePtrCanary2 tmp_pair") != std::string::npos,
           "4066: apply flat canary name stays");
     CHECK(apply.find("observe-only") != std::string::npos, "4066: observe-only comment stays");
     CHECK(read_file("docs/design/4066-moving-canary.md").empty(), "4066: no docs/design");

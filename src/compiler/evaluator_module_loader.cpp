@@ -401,8 +401,8 @@ namespace {
 namespace {
     // Issue #4876: same mapping as evaluator_eval_flat.cpp — the capability
     // deny is a policy refusal with actionable text, not an internal error.
-    [[nodiscard]] aura::diag::Diagnostic macro_limit_diag_4876(const char* why,
-                                                               std::string_view fallback) {
+    [[nodiscard]] aura::diag::Diagnostic macro_limit_diag(const char* why,
+                                                          std::string_view fallback) {
         // Issue #5241: keyed on the sentinel reason code, not the text.
         const bool deny = why != nullptr && std::string_view(why) == "capability-deny";
         const auto k =
@@ -413,7 +413,7 @@ namespace {
 } // namespace
 
 void Evaluator::erase_loading_module(const std::string& resolved) {
-    WorkspaceAdoptIfNeeded wlock_adopt_4264(workspace_mtx_);
+    WorkspaceAdoptIfNeeded wlock_adopt(workspace_mtx_);
     loading_stack_.erase(resolved);
 }
 
@@ -977,7 +977,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     // 3. Circular dependency detection (Issue #1132: under workspace_mtx_
     // so concurrent load_module_file calls cannot race the set).
     {
-        WorkspaceAdoptIfNeeded wlock_adopt_4264(workspace_mtx_);
+        WorkspaceAdoptIfNeeded wlock_adopt(workspace_mtx_);
         if (loading_stack_.count(resolved)) {
             // Issue #1488 / #1692: do NOT string_heap_.push_back(
             // "circular dependency: " + resolved) — return is make_void()
@@ -1208,7 +1208,7 @@ types::EvalValue Evaluator::load_module_file(const std::string& path) {
     if (aura_hygiene_expand_deny_blocks_eval()) {
         const char* why = aura_macro_hygiene_last_limit_reason_string();
         if (why != nullptr && why[0] != '\0')
-            result = std::unexpected(macro_limit_diag_4876(why, "hygiene-pass-limit"));
+            result = std::unexpected(macro_limit_diag(why, "hygiene-pass-limit"));
     } else {
         const std::uint16_t package_id = bind_loaded_module_package(
             loaded_package.kind, loaded_package.name, loaded_package.declared);

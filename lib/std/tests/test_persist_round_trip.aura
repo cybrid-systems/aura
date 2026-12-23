@@ -3,7 +3,7 @@
 (require "std/persist" all:)
 
 (define (test-persist-round-trip)
-  (let* ((path "/tmp/aura_persist_rt_1381.bin")
+  (let* ((path "/tmp/aura_persist_rt.bin")
          (_ (set-code "(define (f x) (+ x 1)) (define y 42)"))
          (ok-save (persist:save path))
          (info (persist:info path))

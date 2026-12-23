@@ -254,7 +254,7 @@ inline constexpr int kMovingIncompleteRemapResidual3017Issue = 3017;
 [[nodiscard]] inline std::uint64_t moving_value_only_not_cover_total_v_read() noexcept {
     return g_moving_value_only_not_cover_total.load(std::memory_order_relaxed);
 }
-inline void reset_moving_incomplete_remap_residual_3017_for_test() noexcept {
+inline void reset_moving_incomplete_remap_residual_for_test() noexcept {
     g_moving_value_only_not_cover_total.store(0, std::memory_order_relaxed);
 }
 // Issue #3055: post-Moving objects_moved consistency. Bumped when a

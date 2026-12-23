@@ -214,19 +214,19 @@ inline std::atomic<std::uint64_t> shape_inline_post_contracts_active{1};
 inline std::atomic<std::uint64_t> arena_compact_contracts_active{1};
 inline std::atomic<std::uint64_t> dirty_cascade_contracts_active{1};
 // Issue #1519: deeper hot-path Contracts coverage flag + violation surface.
-inline std::atomic<std::uint64_t> hotpath_contracts_1519_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active{1};
 // Issue #1620: Arena/Value/Shape/FlatAST hot-path Contracts expand flag.
-inline std::atomic<std::uint64_t> hotpath_contracts_1620_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active_a{1};
 // Issue #2142: unified AURA_HOT_CONTRACT helper wired on primary hot paths.
-inline std::atomic<std::uint64_t> hotpath_contracts_2142_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active_b{1};
 inline std::atomic<std::uint64_t> aura_hot_contract_wired{1};
 // Issue #2435: hot/cold placement policy + production OFF wired.
-inline std::atomic<std::uint64_t> hotpath_contracts_2435_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active_c{1};
 inline std::atomic<std::uint64_t> hot_contract_placement_wired{1};
 inline std::atomic<std::uint64_t> hot_contracts_production_off_default{1};
 // Issue #3043: Soft-observe wired (compile-time optional; default OFF).
 inline std::atomic<std::uint64_t> hot_contract_soft_observe_wired{1};
-inline std::atomic<std::uint64_t> hotpath_contracts_3043_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active_d{1};
 inline std::atomic<std::uint64_t> arena_tier_contracts_active{1};
 inline std::atomic<std::uint64_t> value_as_star_contracts_active{1};
 inline std::atomic<std::uint64_t> shape_bit_test_contracts_active{1};
@@ -236,9 +236,9 @@ inline std::atomic<std::uint64_t> contract_violation_hotpath_count{0};
 // default OFF). Soft observe counter increments AND harden-trap counter
 // increments AND std::abort fires on a false HOT_CHECK under harden.
 inline std::atomic<std::uint64_t> hot_contract_harden_wired{1};
-inline std::atomic<std::uint64_t> hotpath_contracts_3106_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active_e{1};
 inline std::atomic<std::uint64_t> hotpath_contract_harden_trap_total{0};
-inline std::atomic<std::uint64_t> hotpath_contracts_3313_active{1};
+inline std::atomic<std::uint64_t> hotpath_contracts_active_f{1};
 // Issue #3490: -1 unknown, 0 disarmed, 1 armed. Relaxed load on the
 // hot CHECK; store from apply_production / apply_dev / first miss.
 inline std::atomic<int> hot_contract_harden_armed_cache{-1};

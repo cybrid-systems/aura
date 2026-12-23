@@ -545,12 +545,12 @@ export void set_lowering_observability_hooks(LoweringObservabilityHooks hooks) n
 // Issue #4681: call slots. When set (default; AURA_CALL_SLOTS=0 disables), a reference to
 // a top-level lambda define found in this map lowers to TopCellLoad of the
 // define's env cell (a live slot) instead of copying the callee bundle.
-// Names lowered that way are appended to call_slot_hits_4681().
+// Names lowered that way are appended to call_slot_hits().
 export using CallSlotCells4681 =
     std::unordered_map<std::string, std::size_t, aura::core::TransparentStringHash,
                        std::equal_to<>>;
-export const CallSlotCells4681*& call_slot_cells_4681() noexcept;
-export std::vector<std::string>*& call_slot_hits_4681() noexcept;
+export const CallSlotCells4681*& call_slot_cells() noexcept;
+export std::vector<std::string>*& call_slot_hits() noexcept;
 export void clear_lowering_observability_hooks() noexcept;
 
 // FlatAST → S-expression source code (reverse of parse_to_flat)

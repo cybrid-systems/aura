@@ -1454,7 +1454,7 @@ int run_test_cascade_relower_silent_skip() {
         CHECK(e3 != std::string::npos, "4528 AC6: walker consult cite present");
         if (e3 != std::string::npos) {
             const auto win = svc4528.substr(e3, 1000);
-            CHECK(win.find("refused_callee_4513 = true") != std::string::npos,
+            CHECK(win.find("refused_callee = true") != std::string::npos,
                   "4528 AC6: walker refuse latched");
         }
         const auto e4 = svc4528.find("Issue #4528: distinguish a missing v2 row");

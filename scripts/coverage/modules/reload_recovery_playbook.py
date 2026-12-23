@@ -82,7 +82,7 @@ def main() -> int:
     must("playbook-wired", "AC4", mut)
     must("query:reload-recovery-playbook", "AC4", mut)
     must("schema-2367", "AC4", mut)
-    must("schema_2953", "AC4", hh)
+    must("schema_s", "AC4", hh)
 
     # AC5 / AC6
     must("ac2953_playbook", "AC6", test)

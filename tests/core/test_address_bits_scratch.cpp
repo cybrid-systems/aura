@@ -8,7 +8,7 @@
 //   AC4: float, radix, anonymous feedback key, and evo run id spellings
 
 #include "core/runtime_config.hh"
-#include "compiler/evo_log_4910.hh"
+#include "compiler/evo_log.hh"
 #include "compiler/float_repr.hh"
 #include "compiler/type_feedback.h"
 #include "core/address_bits.hh"

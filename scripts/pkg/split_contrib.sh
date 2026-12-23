@@ -73,7 +73,7 @@ PY
 
 mkdir -p "$target/.github/workflows"
 # Same workflow `aura new package` writes. A non-release build's channel
-# is nightly (project_channel_4913).
+# is nightly (project_channel).
 cat > "$target/.github/workflows/ci.yml" << 'EOF'
 name: ci
 on: [push, pull_request]

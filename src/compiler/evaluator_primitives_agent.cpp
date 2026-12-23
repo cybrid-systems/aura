@@ -3732,11 +3732,11 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
         }
         ParallelBatchGcDefer(const ParallelBatchGcDefer&) = delete;
         ParallelBatchGcDefer& operator=(const ParallelBatchGcDefer&) = delete;
-    } batch_gc_defer_5739;
-    aura::compiler::TwPlainPark host_join_park_5739;
-    std::optional<aura::messaging::EvalMutexWaitLockGuard> host_join_wait_4904;
+    } batch_gc_defer;
+    aura::compiler::TwPlainPark host_join_park;
+    std::optional<aura::messaging::EvalMutexWaitLockGuard> host_join_wait;
     if (aura::serve::g_current_fiber == nullptr)
-        host_join_wait_4904.emplace();
+        host_join_wait.emplace();
     if (live != nullptr) {
         batch = aura::serve::parallel_orch::parallel_intend(*live, tasks, policy);
     } else {
@@ -3749,7 +3749,7 @@ std::optional<EvalValue> RegSplitParts::parallel_intend_join(Evaluator& ev,
         if (runner.joinable())
             runner.join();
     }
-    host_join_wait_4904.reset();
+    host_join_wait.reset();
     return std::nullopt;
 }
 
@@ -6123,7 +6123,7 @@ std::optional<EvalValue> RegSplitParts::scope_join_all_exec(
     std::int64_t must_wait_n = 0;
     std::int64_t reservation_held_n = 0;
     std::int64_t cleanup_pending_n = 0; // Issue #3272: SSOT second-wait owed
-    auto per_handle_3643 = [&](aura::orch::AgentScope& s) {
+    auto per_handle = [&](aura::orch::AgentScope& s) {
         for (auto& hp : s.handles_mut()) {
             // Issue #3595 SSOT; #3923 skip if batch already waited.
             if (!hp.wait_reclaimed_used)
@@ -6144,13 +6144,13 @@ std::optional<EvalValue> RegSplitParts::scope_join_all_exec(
                 ++cleanup_pending_n;
         }
     };
-    per_handle_3643(*scope);
+    per_handle(*scope);
     if (tree_join) {
         // Issue #3643: same per-handle pass across descendants,
         // same walk order as the tree join.
         const auto walk_tree = [&](auto&& self, aura::orch::AgentScope& s) -> void {
             for (std::size_t ci = 0; ci < s.child_count(); ++ci) {
-                per_handle_3643(s.child_at(ci));
+                per_handle(s.child_at(ci));
                 self(self, s.child_at(ci));
             }
         };

@@ -426,20 +426,20 @@ extern "C" void aura_bump_must_deopt_force_deopt_fail_total(std::uint64_t n) {
 // Issue #2310: file-level atomic fallback for light binaries without
 // CompilerMetrics linked. Always bumped alongside per-CompilerMetrics
 // counter by aura_force_deopt_on_steal_snapshot_mismatch.
-static std::atomic<std::uint64_t> g_2310_force_deopt_fallback_total{0};
+static std::atomic<std::uint64_t> g_force_deopt_fallback_total{0};
 
 // Issue #2310: fail-closed force-deopt on steal snapshot inconsistency.
 // Strong def in evaluator_fiber_mutation.cpp bumps the per-CompilerMetrics
 // counter (via evaluator_for_scheduler_hooks) + runs refresh. This
 // file-level fallback is WEAK so light binaries without the evaluator TU
-// still resolve the symbol (and bump g_2310_force_deopt_fallback_total),
+// still resolve the symbol (and bump g_force_deopt_fallback_total),
 // while full aura / asan links pick the strong evaluator body.
 extern "C" __attribute__((weak)) void
 aura_force_deopt_on_steal_snapshot_mismatch(void* /*fiber_ptr*/) noexcept {
     if (auto* m = aot_metrics()) {
         m->steal_snapshot_mismatch_force_deopt_total.fetch_add(1, std::memory_order_relaxed);
     } else {
-        g_2310_force_deopt_fallback_total.fetch_add(1, std::memory_order_relaxed);
+        g_force_deopt_fallback_total.fetch_add(1, std::memory_order_relaxed);
     }
 }
 
@@ -447,7 +447,7 @@ extern "C" std::uint64_t aura_static_steal_snapshot_mismatch_force_deopt_total()
     if (auto* m = aot_metrics()) {
         return m->steal_snapshot_mismatch_force_deopt_total.load(std::memory_order_relaxed);
     }
-    return g_2310_force_deopt_fallback_total.load(std::memory_order_relaxed);
+    return g_force_deopt_fallback_total.load(std::memory_order_relaxed);
 }
 
 // ── Issue #1443: long-mutation policy knobs ───────────
@@ -3324,19 +3324,19 @@ extern "C" std::uint64_t aura_post_steal_aot_revalidate_total(void) {
 //                   MacroIntroduced path is a repin candidate per #1908 AC).
 //   was_violation - Issue #3260: non-zero only when a hygiene violation
 //                   was actually rejected. clone_macro_body passes 0.
-static std::atomic<std::uint64_t> g_1908_repin_fallback_total{0};
-static std::atomic<std::uint64_t> g_1908_hygiene_prevented_fallback_total{0};
+static std::atomic<std::uint64_t> g_repin_fallback_total{0};
+static std::atomic<std::uint64_t> g_hygiene_prevented_fallback_total{0};
 // Issue #2177: AOT-side MacroIntroduced marker observability (refine #2100
 // which was JIT-only). Two complementary counters:
-//   - g_2177_aot_macro_marker_propagated_total: bumped when an AOT
+//   - g_aot_macro_marker_propagated_total: bumped when an AOT
 //     pass (lowering_impl.cpp:1203) propagates SyntaxMarker::MacroIntroduced
 //     from the source FlatAST node into the IRFunction.marker field.
-//   - g_2177_aot_macro_marker_stripped_total: guard metric bumped when an
+//   - g_aot_macro_marker_stripped_total: guard metric bumped when an
 //     AOT pass observes a MacroIntroduced marker on the source node but
 //     fails to propagate it (e.g., a future pass that strips markers).
 //     Operators can monitor this for "silent marker loss" regressions.
-static std::atomic<std::uint64_t> g_2177_aot_macro_marker_propagated_total{0};
-static std::atomic<std::uint64_t> g_2177_aot_macro_marker_stripped_total{0};
+static std::atomic<std::uint64_t> g_aot_macro_marker_propagated_total{0};
+static std::atomic<std::uint64_t> g_aot_macro_marker_stripped_total{0};
 // Issue #2810: per-eval dual-write trampoline (defined in
 // evaluator_fiber_mutation.cpp — has Evaluator module). Weak no-op
 // in light stubs that do not link fiber mutation.
@@ -3348,12 +3348,12 @@ extern "C" int aura_evaluator_bump_macro_provenance_repin_on_steal(void* ev_ptr)
 extern "C" void aura_bump_macro_provenance_repin_on_steal_total(std::uint64_t n) {
     if (n == 0)
         return;
-    g_1908_repin_fallback_total.fetch_add(n, std::memory_order_relaxed);
+    g_repin_fallback_total.fetch_add(n, std::memory_order_relaxed);
 }
 extern "C" void aura_bump_hygiene_violation_prevented_on_boundary_total(std::uint64_t n) {
     if (n == 0)
         return;
-    g_1908_hygiene_prevented_fallback_total.fetch_add(n, std::memory_order_relaxed);
+    g_hygiene_prevented_fallback_total.fetch_add(n, std::memory_order_relaxed);
 }
 
 extern "C" std::uint64_t aura_fiber_current_id();
@@ -3388,25 +3388,25 @@ extern "C" int aura_macro_provenance_repin_on_steal(void* ev_ptr, std::uint64_t 
 // fallback path). Per-eval view is via the (query:macro-provenance-stats)
 // primitive (Evaluator getters).
 extern "C" std::uint64_t aura_macro_provenance_repin_on_steal_total(void) {
-    return g_1908_repin_fallback_total.load(std::memory_order_relaxed);
+    return g_repin_fallback_total.load(std::memory_order_relaxed);
 }
 
 // Issue #1908: accessor for hygiene violation prevented on boundary counter.
 // Reads from the file-level atomic fallback (same rationale as
 // aura_macro_provenance_repin_on_steal_total above).
 extern "C" std::uint64_t aura_hygiene_violation_prevented_on_boundary_total(void) {
-    return g_1908_hygiene_prevented_fallback_total.load(std::memory_order_relaxed);
+    return g_hygiene_prevented_fallback_total.load(std::memory_order_relaxed);
 }
 
 // Issue #2177: C-linkage accessors for the AOT marker-propagation counters.
 // Companion to (query:ir-hygiene-stats) keys aot-macro-marker-propagated-total
 // and aot-macro-marker-stripped-total. Reads from the file-level atomics
 // (no per-Evaluator mirror needed — these are process-wide AOT stats).
-extern "C" std::uint64_t aura_2177_aot_macro_marker_propagated_total(void) {
-    return g_2177_aot_macro_marker_propagated_total.load(std::memory_order_relaxed);
+extern "C" std::uint64_t aura_aot_macro_marker_propagated_total(void) {
+    return g_aot_macro_marker_propagated_total.load(std::memory_order_relaxed);
 }
-extern "C" std::uint64_t aura_2177_aot_macro_marker_stripped_total(void) {
-    return g_2177_aot_macro_marker_stripped_total.load(std::memory_order_relaxed);
+extern "C" std::uint64_t aura_aot_macro_marker_stripped_total(void) {
+    return g_aot_macro_marker_stripped_total.load(std::memory_order_relaxed);
 }
 
 // Issue #2177: helper used by lowering_impl.cpp to bump the AOT
@@ -3416,11 +3416,11 @@ extern "C" std::uint64_t aura_2177_aot_macro_marker_stripped_total(void) {
 // path is unavailable — e.g., pass runs on a node with no current_flat
 // context). Exposed as a single C-linkage helper so the lowering pass
 // can call one function instead of two (cleaner call site).
-extern "C" void aura_2177_record_aot_marker_propagated(int propagated) noexcept {
+extern "C" void aura_record_aot_marker_propagated(int propagated) noexcept {
     if (propagated)
-        g_2177_aot_macro_marker_propagated_total.fetch_add(1, std::memory_order_relaxed);
+        g_aot_macro_marker_propagated_total.fetch_add(1, std::memory_order_relaxed);
     else
-        g_2177_aot_macro_marker_stripped_total.fetch_add(1, std::memory_order_relaxed);
+        g_aot_macro_marker_stripped_total.fetch_add(1, std::memory_order_relaxed);
 }
 // Issue #1522: C-API batch_deopt for fn_trackers_ (host registers AuraJIT*).
 namespace {
@@ -3514,54 +3514,54 @@ extern "C" int aura_jit_is_deopt_pending(const char* name) {
 // trampolines. Both bump on every restore invocation so the unified
 // surface stays consistent across module-aware callers and
 // module-unaware test consumers.
-static std::atomic<std::uint64_t> g_1637_steal_restore_fallback_total{0};
-static std::atomic<std::uint64_t> g_1637_compact_restore_fallback_total{0};
-static std::atomic<std::uint64_t> g_1637_hot_swap_restore_fallback_total{0};
-static std::atomic<std::uint64_t> g_1637_panic_heal_success_fallback_total{0};
-static std::atomic<std::uint64_t> g_1637_boundary_steal_safe_fallback_total{0};
+static std::atomic<std::uint64_t> g_steal_restore_fallback_total{0};
+static std::atomic<std::uint64_t> g_compact_restore_fallback_total{0};
+static std::atomic<std::uint64_t> g_hot_swap_restore_fallback_total{0};
+static std::atomic<std::uint64_t> g_panic_heal_success_fallback_total{0};
+static std::atomic<std::uint64_t> g_boundary_steal_safe_fallback_total{0};
 
 // Issue #1637 / link fix (#1746 chain): public C entry points live in
 // evaluator_fiber_mutation.cpp (module-aware real restore). Bridge only
 // exposes fallback counter bumps under distinct names so linking both
 // archives does not hit duplicate-symbol (same C name + different
 // signatures was a latent #1637 ship bug).
-extern "C" void aura_1637_note_steal_restore_fallback(void) {
-    g_1637_steal_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
-    g_1637_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
-    g_1637_boundary_steal_safe_fallback_total.fetch_add(1, std::memory_order_relaxed);
+extern "C" void aura_note_steal_restore_fallback(void) {
+    g_steal_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
+    g_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
+    g_boundary_steal_safe_fallback_total.fetch_add(1, std::memory_order_relaxed);
 }
 
-extern "C" void aura_1637_note_compact_restore_fallback(void) {
-    g_1637_compact_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
-    g_1637_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
+extern "C" void aura_note_compact_restore_fallback(void) {
+    g_compact_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
+    g_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
 }
 
-extern "C" void aura_1637_note_hot_swap_restore_fallback(void) {
-    g_1637_hot_swap_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
-    g_1637_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
+extern "C" void aura_note_hot_swap_restore_fallback(void) {
+    g_hot_swap_restore_fallback_total.fetch_add(1, std::memory_order_relaxed);
+    g_panic_heal_success_fallback_total.fetch_add(1, std::memory_order_relaxed);
 }
 
 // Issue #1637: C accessors read from file-scope atomic fallbacks.
 // Per-CompilerMetrics view is via (query:mutation-boundary-coverage-stats)
 // primitive (evaluator_primitives_query.cpp) using the Evaluator getters.
 extern "C" std::uint64_t aura_post_steal_checkpoint_restore_total(void) {
-    return g_1637_steal_restore_fallback_total.load(std::memory_order_relaxed);
+    return g_steal_restore_fallback_total.load(std::memory_order_relaxed);
 }
 
 extern "C" std::uint64_t aura_post_compact_checkpoint_restore_total(void) {
-    return g_1637_compact_restore_fallback_total.load(std::memory_order_relaxed);
+    return g_compact_restore_fallback_total.load(std::memory_order_relaxed);
 }
 
 extern "C" std::uint64_t aura_post_hot_swap_checkpoint_restore_total(void) {
-    return g_1637_hot_swap_restore_fallback_total.load(std::memory_order_relaxed);
+    return g_hot_swap_restore_fallback_total.load(std::memory_order_relaxed);
 }
 
 extern "C" std::uint64_t aura_cross_fiber_panic_heal_success_total(void) {
-    return g_1637_panic_heal_success_fallback_total.load(std::memory_order_relaxed);
+    return g_panic_heal_success_fallback_total.load(std::memory_order_relaxed);
 }
 
 extern "C" std::uint64_t aura_mutation_boundary_steal_safe_total(void) {
-    return g_1637_boundary_steal_safe_fallback_total.load(std::memory_order_relaxed);
+    return g_boundary_steal_safe_fallback_total.load(std::memory_order_relaxed);
 }
 
 // Issue #1536: bulk walk_active_closures C-API.
@@ -4287,10 +4287,9 @@ static bool aura_reload_aot_module_for_eval_once(void* eval_ptr, const char* pat
         // — distinct from ForeignEval. The cross_workspace_hot_update_
         // rejected counter is shared (both reasons bump the same counter)
         // but the reason string distinguishes them for Agent recovery policy.
-        const std::uint64_t expected_cow_gen_2275 =
-            aura_get_aot_expected_cow_gen_for_eval(eval_ptr);
-        const std::uint64_t live_cow_gen_2275 = aura_get_live_workspace_cow_gen();
-        if (expected_cow_gen_2275 != 0 && expected_cow_gen_2275 != live_cow_gen_2275) {
+        const std::uint64_t expected_cow_gen = aura_get_aot_expected_cow_gen_for_eval(eval_ptr);
+        const std::uint64_t live_cow_gen = aura_get_live_workspace_cow_gen();
+        if (expected_cow_gen != 0 && expected_cow_gen != live_cow_gen) {
             g_last_cross_workspace_reject_reason.store(
                 static_cast<std::uint8_t>(CrossWorkspaceReject::CowGenMismatch),
                 std::memory_order_release);
@@ -4638,7 +4637,7 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
     // whole region is contended.
     // Issue #2544: also suppress aggressive min-dirty reemit under the
     // same storm-skip gate (Region/Staging + Global/hard storm).
-    if (aot_reload_storm_skip_retry_for_2249(reason)) {
+    if (aot_reload_storm_skip_retry_for(reason)) {
         if (aot_metrics()) {
             aot_metrics()->aot_reload_region_staging_exhausted_total.fetch_add(
                 1, std::memory_order_relaxed);
@@ -4723,7 +4722,7 @@ extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path
         // #2249) — do not queue aggressive recovery into a storm.
         // Soft: when reemit defers for mutation boundary, that is not
         // a hard fail (pending drain will run later).
-        if (aot_reload_storm_skip_retry_for_2249(reason)) {
+        if (aot_reload_storm_skip_retry_for(reason)) {
             if (aot_metrics())
                 aot_metrics()->aot_reload_exhausted_min_dirty_reemit_storm_skip_total.fetch_add(
                     1, std::memory_order_relaxed);
@@ -5918,7 +5917,7 @@ static int run_argv(const std::vector<std::string>& args, bool quiet = false) {
     pid_t waited = -1;
     {
         // Issue #5791: gcc/clang waitpid is not a safepoint.
-        aura::compiler::TwPlainPark park_5791;
+        aura::compiler::TwPlainPark park_d;
         do {
             waited = ::waitpid(pid, &status, 0);
         } while (waited < 0 && errno == EINTR);
@@ -6000,7 +5999,7 @@ static std::string run_capture(const std::vector<std::string>& args) {
     constexpr std::size_t kCap = 8192;
     std::array<char, 4096> buffer{};
     // Issue #5791: the capture read blocks until the compiler exits.
-    aura::compiler::TwPlainPark park_5791;
+    aura::compiler::TwPlainPark park_d;
     while (gathered.size() < kCap) {
         const ssize_t got = ::read(pipes.read_fd, buffer.data(), buffer.size());
         if (got > 0) {
@@ -6528,7 +6527,7 @@ static std::atomic<std::uint64_t> g_consecutive_dirty_count{0};
 // counter (see evaluator_fiber_mutation.cpp wiring); this fallback
 // mirrors the #2640/#2668 file-scope counter style and keeps query
 // surfaces queryable in light-link test bundles.
-static std::atomic<std::uint64_t> g_2693_soft_fuse_fallback_total{0};
+static std::atomic<std::uint64_t> g_soft_fuse_fallback_total{0};
 // Issue #2712: Soft fuse → bounded physical heal. Bumped once per
 // fuse trip under production / Soft / consec >= K when the heal body
 // actually runs (invalidate stale slots + must_deopt stale live
@@ -6536,34 +6535,34 @@ static std::atomic<std::uint64_t> g_2693_soft_fuse_fallback_total{0};
 // bumps on every consec >= K walk) so dashboards can attribute
 // "fuse fired" vs "heal ran" separately. Soft / K=0 / mode=Off → no
 // heal body, so this counter stays at 0.
-static std::atomic<std::uint64_t> g_2693_soft_fuse_heal_fallback_total{0};
+static std::atomic<std::uint64_t> g_soft_fuse_heal_fallback_total{0};
 // Issue #2747: Soft fuse heal skipped process-wide invalidate because
 // multi-eval + reemit-owner unset (foreign slots preserved).
-static std::atomic<std::uint64_t> g_2693_soft_fuse_heal_no_owner_total{0};
-static std::atomic<int> g_2693_soft_fuse_k{3};
+static std::atomic<std::uint64_t> g_soft_fuse_heal_no_owner_total{0};
+static std::atomic<int> g_soft_fuse_k{3};
 
 extern "C" std::uint64_t aura_epoch_invariant_soft_fuse_total_v_read(void) {
-    return g_2693_soft_fuse_fallback_total.load(std::memory_order_relaxed);
+    return g_soft_fuse_fallback_total.load(std::memory_order_relaxed);
 }
 // Issue #2712: read accessor for the soft-fuse heal counter
 // (production + Soft + consec >= K + heal body ran).
 extern "C" std::uint64_t aura_epoch_invariant_soft_fuse_heal_total_v_read(void) {
-    return g_2693_soft_fuse_heal_fallback_total.load(std::memory_order_relaxed);
+    return g_soft_fuse_heal_fallback_total.load(std::memory_order_relaxed);
 }
 // Issue #2747: multi-eval heal with no reemit-owner (skipped process-wide clear).
 extern "C" std::uint64_t aura_epoch_invariant_soft_fuse_heal_no_owner_total_v_read(void) {
-    return g_2693_soft_fuse_heal_no_owner_total.load(std::memory_order_relaxed);
+    return g_soft_fuse_heal_no_owner_total.load(std::memory_order_relaxed);
 }
 extern "C" std::uint64_t aura_epoch_invariant_consecutive_dirty_total_v_read(void) {
     return g_consecutive_dirty_count.load(std::memory_order_relaxed);
 }
 extern "C" int aura_epoch_invariant_soft_fuse_k_default(void) {
-    return g_2693_soft_fuse_k.load(std::memory_order_relaxed);
+    return g_soft_fuse_k.load(std::memory_order_relaxed);
 }
 extern "C" void aura_set_epoch_invariant_soft_fuse_k(int k) {
     if (k < 0)
         k = 0;
-    g_2693_soft_fuse_k.store(k, std::memory_order_relaxed);
+    g_soft_fuse_k.store(k, std::memory_order_relaxed);
 }
 extern "C" int aura_get_epoch_invariant_soft_fuse_k(void) {
     return aura_epoch_invariant_soft_fuse_k_default();
@@ -6577,7 +6576,7 @@ struct EpochInvariantSoftFuseKEnvInit {
                 ::aura::config::raw(::aura::config::Key::AURA_EPOCH_INVARIANT_SOFT_FUSE_K)) {
             const long long v = std::atoll(e);
             if (v >= 0 && v <= 1000) { // cap at 1000 for sanity
-                g_2693_soft_fuse_k.store(static_cast<int>(v), std::memory_order_relaxed);
+                g_soft_fuse_k.store(static_cast<int>(v), std::memory_order_relaxed);
             }
         }
     }
@@ -6602,17 +6601,17 @@ struct EpochInvariantSoftFuseKEnvInit {
 // bumps on consec >= K (additive — mirrors the existing #2693 path);
 // the new heal counter bumps only when the heal body actually runs
 // (production + Soft + consec >= K).
-static void aura_2693_soft_fuse_record(std::size_t behind_after_clear) {
+static void aura_soft_fuse_record(std::size_t behind_after_clear) {
     if (behind_after_clear > 0) {
         g_consecutive_dirty_count.fetch_add(1, std::memory_order_relaxed);
     } else {
         g_consecutive_dirty_count.store(0, std::memory_order_relaxed);
     }
-    const int k = g_2693_soft_fuse_k.load(std::memory_order_relaxed);
+    const int k = g_soft_fuse_k.load(std::memory_order_relaxed);
     if (k > 0) {
         const std::uint64_t consec = g_consecutive_dirty_count.load(std::memory_order_relaxed);
         if (consec >= static_cast<std::uint64_t>(k)) {
-            g_2693_soft_fuse_fallback_total.fetch_add(1, std::memory_order_relaxed);
+            g_soft_fuse_fallback_total.fetch_add(1, std::memory_order_relaxed);
             // Issue #2712: drive bounded physical heal under
             // production + Soft. Reuse #2541 / #2299 / #2606 helpers
             // (aura_aot_invalidate_all_stale_slots_for_eval +
@@ -6624,7 +6623,7 @@ static void aura_2693_soft_fuse_record(std::size_t behind_after_clear) {
             // requires K fresh stuck walks (rate-limited naturally).
             if (aura::compiler::typed_audit::production_defaults_active() &&
                 aura_epoch_invariant_mode() == 1) { // 1 = Soft (per #2541)
-                g_2693_soft_fuse_heal_fallback_total.fetch_add(1, std::memory_order_relaxed);
+                g_soft_fuse_heal_fallback_total.fetch_add(1, std::memory_order_relaxed);
                 void* reemit_owner = aura_aot_get_reemit_owner_eval();
                 // Issue #2747: multi-eval + reemit-owner unset → do NOT
                 // process-wide invalidate (nullptr clears ALL generation-
@@ -6632,7 +6631,7 @@ static void aura_2693_soft_fuse_record(std::size_t behind_after_clear) {
                 // visible to current context; consec still resets only
                 // when heal body runs (bounded rate).
                 if (reemit_owner == nullptr && aura_aot_state_map_size() > 1) {
-                    g_2693_soft_fuse_heal_no_owner_total.fetch_add(1, std::memory_order_relaxed);
+                    g_soft_fuse_heal_no_owner_total.fetch_add(1, std::memory_order_relaxed);
                     (void)aura_epoch_invariant_must_deopt_stale_live_closures();
                     g_consecutive_dirty_count.store(0, std::memory_order_relaxed);
                 } else {
@@ -6684,7 +6683,7 @@ extern "C" void aura_periodic_epoch_invariant_walk_if_due(void) {
     // walks in a row all leaving behind) bumps the fuse counter.
     const std::size_t behind_after_clear = aura_aot_invalidate_all_stale_slots_for_eval(nullptr);
     (void)aura_epoch_invariant_must_deopt_stale_live_closures();
-    aura_2693_soft_fuse_record(behind_after_clear);
+    aura_soft_fuse_record(behind_after_clear);
 }
 
 // Issue #2668 / #2980: event-driven soft walk on commit_func_table_swap /
@@ -6725,7 +6724,7 @@ extern "C" void aura_event_driven_epoch_invariant_walk_if_due(void) {
     // both contribute.
     const std::size_t behind_after_clear = aura_aot_invalidate_all_stale_slots_for_eval(nullptr);
     (void)aura_epoch_invariant_must_deopt_stale_live_closures();
-    aura_2693_soft_fuse_record(behind_after_clear);
+    aura_soft_fuse_record(behind_after_clear);
     // Issue #2980: merge residual remount into this Soft production
     // heal pass. Quiet (budget==0): one relaxed load, no remount.
     // #2928 cursor/budget + storm skip unchanged. Soft fuse K

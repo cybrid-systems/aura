@@ -2220,7 +2220,7 @@ extern "C" void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recover
     out->force_jit_repromote_window = static_cast<std::int64_t>(reg.force_jit_repromote_window());
     out->force_jit_repromote_require_pending_idle =
         reg.force_jit_repromote_require_pending_idle() ? 1 : 0;
-    out->schema_2502 = 2502;
+    out->schema_j = 2502;
     // Issue #2895: last success coverage + partial re-promote (additive).
     out->last_reemit_success_region_mask =
         static_cast<std::int64_t>(reg.last_reemit_success_region_mask());
@@ -2228,12 +2228,12 @@ extern "C" void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recover
         reg.force_jit_repromote_only_covered_bits() ? 1 : 0;
     out->force_jit_repromote_partial_total =
         static_cast<std::int64_t>(reg.force_jit_repromote_partial_total());
-    out->schema_2895 = 2895;
-    out->issue_2895 = 2895;
+    out->schema_n = 2895;
+    out->case_j = 2895;
     // Issue #2949: production default only_covered resolve (additive).
     out->force_jit_repromote_only_covered_default_wired = 1;
-    out->schema_2949 = 2949;
-    out->issue_2949 = 2949;
+    out->schema_p = 2949;
+    out->case_l = 2949;
     // Issue #2952: coverage-verify min-dirty closed loop (additive).
     out->coverage_verify_scheduled_total =
         static_cast<std::int64_t>(reg.coverage_verify_scheduled_total());
@@ -2244,8 +2244,8 @@ extern "C" void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recover
     out->coverage_verify_storm_skip_total =
         static_cast<std::int64_t>(reg.coverage_verify_storm_skip_total());
     out->coverage_verify_min_dirty_wired = 1;
-    out->schema_2952 = 2952;
-    out->issue_2952 = 2952;
+    out->schema_r = 2952;
+    out->case_m = 2952;
     // Issue #2601: exhausted min-dirty retry closed loop.
     out->aot_exhausted_min_dirty_retry_total =
         static_cast<std::int64_t>(reg.aot_exhausted_min_dirty_retry_total());
@@ -2277,17 +2277,17 @@ extern "C" void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recover
     // Issue #2669: body-driven pass counter (additive).
     out->reemit_storm_clear_health_pass_reemit_driven_total =
         static_cast<std::int64_t>(reg.reemit_storm_clear_health_pass_reemit_driven_total());
-    out->schema_2639 = 2639;
-    out->issue_2639 = 2639;
-    out->schema_2601 = 2601;
+    out->schema_l = 2639;
+    out->case_h = 2639;
+    out->schema_k = 2601;
     // Issue #2927: reason→bit map keys (additive; preserve schema-2367).
     {
         const auto mapped = reg.last_force_jit_mapped_bit();
         out->last_force_jit_mapped_bit =
             mapped == 0xFF ? static_cast<std::int64_t>(-1) : static_cast<std::int64_t>(mapped);
         out->force_jit_reason_bit_map_wired = 1;
-        out->schema_2927 = 2927;
-        out->issue_2927 = 2927;
+        out->schema_o = 2927;
+        out->case_k = 2927;
     }
     // Issue #2982: Staging/Dlopen ops surface (additive; idle zeros).
     out->last_ops_fail_kind = static_cast<std::int64_t>(reg.last_ops_fail_kind());
@@ -2298,27 +2298,27 @@ extern "C" void aura_hot_update_reload_recovery_get_snapshot(aura_reload_recover
     out->staging_retry_scheduled_total =
         static_cast<std::int64_t>(reg.staging_retry_scheduled_total());
     out->ops_fail_wired = 1;
-    out->schema_2982 = 2982;
-    out->issue_2982 = 2982;
+    out->schema_t = 2982;
+    out->case_o = 2982;
     // Issue #3026: residual force bits + stale-observe (additive).
     out->residual_force_mask = static_cast<std::int64_t>(reg.residual_force_mask());
     out->residual_force_stale_observe_total =
         static_cast<std::int64_t>(reg.residual_force_stale_observe_total());
     out->residual_force_observe_wired = 1;
-    out->schema_3026 = 3026;
-    out->issue_3026 = 3026;
+    out->schema_u = 3026;
+    out->case_p = 3026;
     // Issue #3096: production-only bounded auto-heal (refine #3026).
     out->residual_force_auto_heal_total =
         static_cast<std::int64_t>(reg.residual_force_auto_heal_total());
     out->residual_force_auto_heal_wired = 1;
-    out->schema_3096 = 3096;
-    out->issue_3096 = 3096;
+    out->schema_v = 3096;
+    out->case_q = 3096;
     // Issue #3541: per-eval force overlay residual (additive).
     out->force_mask_peer_residual_total =
         static_cast<std::int64_t>(reg.force_mask_peer_residual_total());
     out->force_mask_peer_scope_wired = 1;
-    out->schema_3541 = kForceMaskPeerScopeIssue;
-    out->issue_3541 = kForceMaskPeerScopeIssue;
+    out->schema_w = kForceMaskPeerScopeIssue;
+    out->case_r = kForceMaskPeerScopeIssue;
     const bool active = rs.attempts_left != 0 || rs.force_jit_regions_mask != 0 ||
                         rs.pending_dirty_count != 0 || rs.deferred_reemit_pending != 0 ||
                         snap.storm_level != 0 || snap.reemit_deferred_pending != 0 ||
@@ -2948,8 +2948,8 @@ HotUpdateRegistry::Snapshot HotUpdateRegistry::snapshot() const noexcept {
         static_cast<std::int64_t>(hard_deopt_storm_threshold_.load(std::memory_order_relaxed));
     s.critical_region_mask =
         static_cast<std::int64_t>(critical_region_mask_.load(std::memory_order_relaxed));
-    s.schema_2132 = 2132;
-    s.issue_2132 = 2132;
+    s.schema_e = 2132;
+    s.case_c = 2132;
     s.region_mask_adapt_clears_total =
         static_cast<std::int64_t>(region_mask_adapt_clears_.load(std::memory_order_relaxed));
     s.region_mask_adapt_restores_total =
@@ -2963,8 +2963,8 @@ HotUpdateRegistry::Snapshot HotUpdateRegistry::snapshot() const noexcept {
         static_cast<std::int64_t>(cascade_reemit_trigger_total_.load(std::memory_order_relaxed));
     s.last_region_mask_from_dirty =
         static_cast<std::int64_t>(last_region_mask_from_dirty_.load(std::memory_order_relaxed));
-    s.schema_2035 = 2035;
-    s.issue_2035 = 2035;
+    s.schema_c = 2035;
+    s.case_a = 2035;
     // Issue #2094: unified StormLevel facade (Shape|Global|Both).
     s.storm_level = static_cast<std::int64_t>(current_storm_level());
     // Issue #2114 / #2205 / #2208: reemit ↔ MutationBoundary handshake.
@@ -2984,12 +2984,12 @@ HotUpdateRegistry::Snapshot HotUpdateRegistry::snapshot() const noexcept {
         reemit_deferred_seen_on_steal_last_fiber_id_.load(std::memory_order_relaxed);
     s.reemit_rejected_require_real_total =
         static_cast<std::int64_t>(reemit_rejected_require_real_.load(std::memory_order_relaxed));
-    s.schema_2114 = 2114;
-    s.issue_2114 = 2114;
-    s.schema_2205 = 2205;
-    s.issue_2205 = 2205;
-    s.schema_2208 = 2208;
-    s.issue_2208 = 2208;
+    s.schema_d = 2114;
+    s.case_b = 2114;
+    s.schema_f = 2205;
+    s.case_d = 2205;
+    s.schema_g = 2208;
+    s.case_e = 2208;
     // Issue #2236: StormIsolation mode + per-region storm trip counters.
     s.storm_isolation_mode = static_cast<std::int64_t>(storm_isolation_mode());
     // Issue #2274: cap overflow counter snapshot.
@@ -2999,8 +2999,8 @@ HotUpdateRegistry::Snapshot HotUpdateRegistry::snapshot() const noexcept {
         deopt_storm_region_detected_total_.load(std::memory_order_relaxed));
     s.deopt_storm_region_last_id =
         static_cast<std::int64_t>(deopt_storm_region_last_id_.load(std::memory_order_relaxed));
-    s.schema_2236 = 2236;
-    s.issue_2236 = 2236;
+    s.schema_i = 2236;
+    s.case_f = 2236;
     // Issue #2601: exhausted min-dirty retry closed loop.
     s.aot_exhausted_min_dirty_retry_total = static_cast<std::int64_t>(
         aot_exhausted_min_dirty_retry_total_.load(std::memory_order_relaxed));
@@ -3049,9 +3049,9 @@ HotUpdateRegistry::Snapshot HotUpdateRegistry::snapshot() const noexcept {
     s.reemit_throttle_cause_mask = static_cast<std::int64_t>(reemit_throttle_cause_mask());
     s.reemit_soft_storm_region_skips_total =
         static_cast<std::int64_t>(reemit_soft_storm_region_skips());
-    s.schema_2952 = 2952;
-    s.issue_2952 = 2952;
-    // schema_2601 / issue_2601 / schema_2639 / issue_2639 / schema_2669 / issue_2669 are constexpr
+    s.schema_r = 2952;
+    s.case_m = 2952;
+    // schema_k / case_g / schema_l / case_h / schema_m / case_i are constexpr
     // defaults.
     return s;
 }
@@ -3077,13 +3077,13 @@ aura_reload_recovery_playbook_decide(const ReloadRecoveryPlaybookInput& in) noex
     out.cross_ws_reject = static_cast<std::int64_t>(in.cross_ws_reject);
     out.recovery_active = in.recovery_active ? 1 : 0;
     out.playbook_wired = 1;
-    out.schema_2953 = 2953;
-    out.issue_2953 = 2953;
+    out.schema_s = 2953;
+    out.case_n = 2953;
     // Issue #3026: observe-only hint — min-dirty residual then reemit.
     // Does not change action table (#2953 semantics preserved).
     out.playbook_hint_min_dirty_reemit = residual != 0 ? 1 : 0;
-    out.schema_3026 = 3026;
-    out.issue_3026 = 3026;
+    out.schema_u = 3026;
+    out.case_p = 3026;
 
     // 1. reject-cross-ws
     if (in.cross_ws_reject != 0) {
@@ -3207,8 +3207,8 @@ extern "C" void aura_hot_update_registry_get_snapshot(aura_hot_update_registry_s
     out->hard_storm_detected_total = s.hard_storm_detected_total;
     out->hard_deopt_storm_threshold = s.hard_deopt_storm_threshold;
     out->critical_region_mask = s.critical_region_mask;
-    out->schema_2132 = s.schema_2132;
-    out->issue_2132 = s.issue_2132;
+    out->schema_e = s.schema_e;
+    out->case_c = s.case_c;
     out->storm_listeners = s.storm_listeners;
     out->region_mask_adapt_clears_total = s.region_mask_adapt_clears_total;
     out->region_mask_adapt_restores_total = s.region_mask_adapt_restores_total;
@@ -3217,8 +3217,8 @@ extern "C" void aura_hot_update_registry_get_snapshot(aura_hot_update_registry_s
     out->region_mask_from_dirty_total = s.region_mask_from_dirty_total;
     out->cascade_reemit_trigger_total = s.cascade_reemit_trigger_total;
     out->last_region_mask_from_dirty = s.last_region_mask_from_dirty;
-    out->schema_2035 = s.schema_2035;
-    out->issue_2035 = s.issue_2035;
+    out->schema_c = s.schema_c;
+    out->case_a = s.case_a;
     // Issue #2094: unified StormLevel facade (uint8_t enum, copied as int64_t).
     out->storm_level = s.storm_level;
     // Issue #2114 / #2205 / #2208
@@ -3228,20 +3228,20 @@ extern "C" void aura_hot_update_registry_get_snapshot(aura_hot_update_registry_s
     out->reemit_boundary_policy = s.reemit_boundary_policy;
     out->reemit_deferred_pending = s.reemit_deferred_pending;
     out->reemit_rejected_require_real_total = s.reemit_rejected_require_real_total;
-    out->schema_2114 = s.schema_2114;
-    out->issue_2114 = s.issue_2114;
-    out->schema_2205 = s.schema_2205;
-    out->issue_2205 = s.issue_2205;
-    out->schema_2208 = s.schema_2208;
-    out->issue_2208 = s.issue_2208;
+    out->schema_d = s.schema_d;
+    out->case_b = s.case_b;
+    out->schema_f = s.schema_f;
+    out->case_d = s.case_d;
+    out->schema_g = s.schema_g;
+    out->case_e = s.case_e;
     // Issue #2236: StormIsolation mode + per-region storm trip counters.
     out->storm_isolation_mode = s.storm_isolation_mode;
     // Issue #2274: cap overflow counter in snapshot.
     out->deopt_storm_region_overflow_total = s.deopt_storm_region_overflow_total;
     out->deopt_storm_region_detected_total = s.deopt_storm_region_detected_total;
     out->deopt_storm_region_last_id = s.deopt_storm_region_last_id;
-    out->schema_2236 = s.schema_2236;
-    out->issue_2236 = s.issue_2236;
+    out->schema_i = s.schema_i;
+    out->case_f = s.case_f;
     // Issue #2601: exhausted min-dirty retry closed loop.
     out->aot_exhausted_min_dirty_retry_total = s.aot_exhausted_min_dirty_retry_total;
     out->aot_exhausted_min_dirty_retry_success_total =
@@ -3257,14 +3257,14 @@ extern "C" void aura_hot_update_registry_get_snapshot(aura_hot_update_registry_s
     out->exhausted_min_dirty_retry_last_reason = s.exhausted_min_dirty_retry_last_reason;
     out->force_jit_repromote_allow_pending_idle_when_force_jit_covered =
         s.force_jit_repromote_allow_pending_idle_when_force_jit_covered;
-    out->schema_2601 = s.schema_2601;
-    out->issue_2601 = s.issue_2601;
+    out->schema_k = s.schema_k;
+    out->case_g = s.case_g;
     // Issue #3636: per-region force watermark + storm attribution.
     out->region_force_max_age_ms = s.region_force_max_age_ms;
     out->reemit_throttle_cause_mask = s.reemit_throttle_cause_mask;
     out->reemit_soft_storm_region_skips_total = s.reemit_soft_storm_region_skips_total;
-    out->schema_3636 = s.schema_3636;
-    out->issue_3636 = s.issue_3636;
+    out->schema_x = s.schema_x;
+    out->case_s = s.case_s;
 }
 
 extern "C" void aura_hot_update_note_deopt(void) {

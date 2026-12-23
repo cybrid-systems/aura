@@ -55,8 +55,8 @@ extern "C" std::uint64_t aura_jit_macro_introduced_preserved_total();
 extern "C" std::uint64_t aura_jit_macro_introduced_lost_total();
 // Issue #2177: AOT marker propagation observability counters (refine
 // #2100 which was JIT-only). Defined in aura_jit_bridge.cpp.
-extern "C" std::uint64_t aura_2177_aot_macro_marker_propagated_total(void);
-extern "C" std::uint64_t aura_2177_aot_macro_marker_stripped_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_propagated_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_stripped_total(void);
 extern "C" void aura_jit_macro_introduced_preserved_inc(std::uint64_t n);
 extern "C" void aura_jit_macro_introduced_lost_inc(std::uint64_t n);
 extern "C" std::uint64_t aura_hygiene_ir_ancestor_propagation_total(void);
@@ -313,18 +313,18 @@ static void ac6_source_wiring() {
 static void ac7_aot_marker_parity() {
     std::println("\n--- AC7: #2177 AOT marker propagation parity ---");
     const auto ab_contents = read_file("src/compiler/aura_jit_bridge.cpp");
-    CHECK(ab_contents.find("aura_2177_aot_macro_marker_propagated_total") != std::string::npos,
-          "AC7: C-linkage accessor aura_2177_aot_macro_marker_propagated_total");
-    CHECK(ab_contents.find("aura_2177_aot_macro_marker_stripped_total") != std::string::npos,
-          "AC7: C-linkage accessor aura_2177_aot_macro_marker_stripped_total");
-    CHECK(ab_contents.find("aura_2177_record_aot_marker_propagated") != std::string::npos,
-          "AC7: bump helper aura_2177_record_aot_marker_propagated");
+    CHECK(ab_contents.find("aura_aot_macro_marker_propagated_total") != std::string::npos,
+          "AC7: C-linkage accessor aura_aot_macro_marker_propagated_total");
+    CHECK(ab_contents.find("aura_aot_macro_marker_stripped_total") != std::string::npos,
+          "AC7: C-linkage accessor aura_aot_macro_marker_stripped_total");
+    CHECK(ab_contents.find("aura_record_aot_marker_propagated") != std::string::npos,
+          "AC7: bump helper aura_record_aot_marker_propagated");
     // Review 2026-12-10: the CompilerMetrics mirrors of these two counters were
     // declared but never written (the C-linkage accessors above are the SSOT), so
     // they are gone; the accessor + query-key checks below are the contract.
     const auto lo_contents = read_file("src/compiler/lowering_impl.cpp");
-    CHECK(lo_contents.find("aura_2177_record_aot_marker_propagated") != std::string::npos,
-          "AC7: lowering_impl.cpp calls aura_2177_record_aot_marker_propagated");
+    CHECK(lo_contents.find("aura_record_aot_marker_propagated") != std::string::npos,
+          "AC7: lowering_impl.cpp calls aura_record_aot_marker_propagated");
     CHECK(lo_contents.find("Issue #2177") != std::string::npos,
           "AC7: lowering_impl.cpp cites #2177");
     const auto eq_contents = ::aura::test::aura_query_prims_source();
@@ -334,8 +334,8 @@ static void ac7_aot_marker_parity() {
           "AC7: query:ir-hygiene-stats key aot-macro-marker-stripped-total");
     CHECK(::aura::test::aura_cxx_string_has(eq_contents, "schema-2177"), "AC7: schema-2177");
     CHECK(::aura::test::aura_cxx_string_has(eq_contents, "issue-2177"), "AC7: issue-2177");
-    const auto propagated = aura_2177_aot_macro_marker_propagated_total();
-    const auto stripped = aura_2177_aot_macro_marker_stripped_total();
+    const auto propagated = aura_aot_macro_marker_propagated_total();
+    const auto stripped = aura_aot_macro_marker_stripped_total();
     CHECK(propagated >= 0, "AC7: propagated >= 0");
     CHECK(stripped >= 0, "AC7: stripped >= 0");
 }
@@ -538,7 +538,7 @@ static void ac3263_2_no_stripped_on_null_flat() {
     auto win = end > pos ? lo.substr(pos, end - pos) : std::string{};
     CHECK(win.find("contract_assert(state.current_flat != nullptr)") != std::string::npos,
           "3263 AC2: contract_assert");
-    CHECK(win.find("aura_2177_record_aot_marker_propagated(0)") == std::string::npos,
+    CHECK(win.find("aura_record_aot_marker_propagated(0)") == std::string::npos,
           "3263 AC2: no record(0)");
 }
 
@@ -548,23 +548,22 @@ static void ac3263_3_keep_record_one() {
     auto pos = lo.find("Issue #3263: propagate SyntaxMarker");
     auto end = lo.find("if (state.current_flat && state.current_pool)", pos);
     auto win = end > pos ? lo.substr(pos, end - pos) : std::string{};
-    CHECK(win.find("aura_2177_record_aot_marker_propagated(1)") != std::string::npos,
+    CHECK(win.find("aura_record_aot_marker_propagated(1)") != std::string::npos,
           "3263 AC3: record(1)");
     CHECK(win.find("SyntaxMarker::MacroIntroduced") != std::string::npos, "3263 AC3: macro path");
     const auto br = read_file("src/compiler/aura_jit_bridge.cpp");
-    CHECK(br.find("void aura_2177_record_aot_marker_propagated(int propagated)") !=
-              std::string::npos,
+    CHECK(br.find("void aura_record_aot_marker_propagated(int propagated)") != std::string::npos,
           "3263 AC3: hook signature kept");
 }
 
 static void ac3263_4_quiet_zero_extra() {
     std::println("\n--- #3263 AC4: non-macro lambda zero extra stripped ---");
-    const auto s0 = aura_2177_aot_macro_marker_stripped_total();
+    const auto s0 = aura_aot_macro_marker_stripped_total();
     CompilerService cs;
     CHECK(cs.eval("(set-code \"(define (h x) ((lambda (y) (+ y 1)) x)) (h 2)\")").has_value(),
           "3263 AC4: set-code");
     CHECK(cs.eval("(eval-current)").has_value(), "3263 AC4: eval");
-    const auto s1 = aura_2177_aot_macro_marker_stripped_total();
+    const auto s1 = aura_aot_macro_marker_stripped_total();
     CHECK(s1 == s0, "3263 AC4: quiet path zero extra stripped");
 }
 

@@ -139,7 +139,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
             // Issue #4078: a refused static expansion must not be evaluated.
             // The mixed legacy arm keeps its historical walker consult.
             if (!has_legacy_macro && aura_hygiene_expand_deny_blocks_eval())
-                return std::unexpected(hygiene_expand_deny_diag_4078(flat_ptr));
+                return std::unexpected(hygiene_expand_deny_diag(flat_ptr));
         }
         // Issue #5549: --emit-c needs the expanded program as IR. The
         // walker fallback runs the macro but stores no module. Legacy
@@ -156,7 +156,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     auto expanded_root = aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
     // Issue #4078: do not validate, typecheck, or lower a refused expand.
     if (aura_hygiene_expand_deny_blocks_eval())
-        return std::unexpected(hygiene_expand_deny_diag_4078(flat_ptr));
+        return std::unexpected(hygiene_expand_deny_diag(flat_ptr));
 
     // Pre-execute top-level require/import/use calls to fill ir_cache_
     // so cached define functions are available during lowering.
@@ -384,7 +384,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
 
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
     auto ir_interp = std::make_shared<aura::compiler::IRInterpreter>(live_ir_mod, ctx);
-    seed_eval_interp_closure_cursor_4895_(*ir_interp);
+    seed_eval_interp_closure_cursor(*ir_interp);
     ir_interp->set_strategy(strategy_);
     if (!last_escape_maps_.empty())
         ir_interp->set_escape_maps(last_escape_maps_);
@@ -526,7 +526,7 @@ void stamp_entry_node_locs(aura::ir::IRModule& mod, const aura::ast::FlatAST* fl
     // invoke on scope exit, covering ALL return paths.
     // See PostEvalAutoInvokeGuard for the full pattern.
     // Issue #4899: same statement-position conversion as eval().
-    return file_mode_statement_error_4899(std::move(result), *flat_ptr, expanded_root);
+    return file_mode_statement_error(std::move(result), *flat_ptr, expanded_root);
 }
 
 bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
@@ -571,7 +571,7 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // workspace or host global was a silent no-op after
     // (eval-current). Keep the tree-walker closure eval-current bound,
     // the same refusal shape #4372 uses for a lambda-form while.
-    if (define_body_sets_nonlocal_4618(flat, pool, flat.root, name))
+    if (define_body_sets_nonlocal(flat, pool, flat.root, name))
         return false;
     // Issue #4372: lambda-form while applies its closures from the
     // primitive. Those ids are not this define's IR closure, so the
@@ -619,7 +619,7 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // before the erase so a refused define keeps its TW cell.
     // Issue #5969: the walker/lowering consume one private snapshot of the
     // value cells (the service map is rewritten by other fibers).
-    auto value_cells = tw_value_cells_snapshot_4682_();
+    auto value_cells = tw_value_cells_snapshot();
     // Keep the IR-specialization eligibility identical to the pre-#5969
     // contract: only cells already in the IR value map/cache, never a live
     // top-env cell. Allowing a new top binding here made a redefined define
@@ -642,7 +642,7 @@ bool CompilerService::specialize_one_lambda_via_ir(const std::string& name) {
     // Issue #4630: hash-cons the inlined callee copies (one copy per
     // callee instead of one per call site) so the specialised bundle
     // stays O(depth) instead of 2^depth.
-    (void)hash_cons_module_functions_4630(ir_mod);
+    (void)hash_cons_module_functions(ir_mod);
     if (ir_mod.functions.empty())
         return false;
     std::vector<aura::ir::IRFunction> bundle;

@@ -171,7 +171,7 @@ inline std::atomic<std::uint64_t> g_unified_restamp_calls_total{0};
 [[nodiscard]] inline std::uint64_t unified_restamp_calls_total_v_read() noexcept {
     return g_unified_restamp_calls_total.load(std::memory_order_relaxed);
 }
-inline void reset_unified_restamp_3019_for_test() noexcept {
+inline void reset_unified_restamp_for_test() noexcept {
     g_unified_restamp_torn_visible_total.store(0, std::memory_order_relaxed);
     g_unified_restamp_calls_total.store(0, std::memory_order_relaxed);
 }

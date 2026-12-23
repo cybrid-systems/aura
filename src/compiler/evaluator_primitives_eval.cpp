@@ -44,7 +44,7 @@ extern "C" int aura_hygiene_expand_deny_blocks_eval(void) noexcept;
 extern "C" const char* aura_macro_hygiene_last_limit_reason_string(void) noexcept;
 
 namespace {
-[[nodiscard]] const char* hygiene_expand_deny_why_4078() noexcept {
+[[nodiscard]] const char* hygiene_expand_deny_why() noexcept {
     if (!aura_hygiene_expand_deny_blocks_eval())
         return nullptr;
     const char* why = aura_macro_hygiene_last_limit_reason_string();
@@ -693,8 +693,8 @@ std::optional<EvalValue> RegSplitParts::set_code_install_workspace(
             // Issue #230 #2: bit 2 of int_val_ flags the
             // `define-hygienic-macro*` (preserved-params) variant.
             bool is_preserved = (v.int_value & 4) != 0;
-            ev.macros_epoch_4894_.fetch_add(1,
-                                            std::memory_order_acq_rel); // Issue #4894
+            ev.macros_epoch.fetch_add(1,
+                                      std::memory_order_acq_rel); // Issue #4894
             ev.macros_[macro_name] = MacroDef{std::move(param_names),
                                               is_dotted,
                                               is_hygienic,
@@ -703,8 +703,8 @@ std::optional<EvalValue> RegSplitParts::set_code_install_workspace(
                                               pool_ptr,
                                               body_id};
             ev.bump_macro_gen();
-            ev.note_macro_def_4901(macro_name); // Issue #4901
-            ev.macros_epoch_4894_.fetch_add(1, std::memory_order_acq_rel);
+            ev.note_macro_def(macro_name); // Issue #4901
+            ev.macros_epoch.fetch_add(1, std::memory_order_acq_rel);
         }
     }
     return std::nullopt;
@@ -1658,7 +1658,7 @@ void RegSplitParts::register_load_primitive(PrimRegistrar add, Evaluator& ev, Ma
         auto expanded = aura::compiler::macro_expand_all(*ev.workspace_flat_, *ev.workspace_pool_,
                                                          ev.workspace_flat_->root);
         // Issue #4078: load-file must not eval a refused half-expand.
-        if (const char* why = hygiene_expand_deny_why_4078())
+        if (const char* why = hygiene_expand_deny_why())
             return mev(why, why);
         // eval_flat of a Define re-keys top_ onto the load pool. Put the
         // caller's pool back so the rest of this program resolves its own
@@ -1974,7 +1974,7 @@ void RegSplitParts::register_eval_current_primitive(PrimRegistrar add, Evaluator
         auto expanded = aura::compiler::macro_expand_all(*flat, *pool, root);
         // Issue #4078: do not eval_flat / cache a refused half-expand.
         // Reason string stays hygiene-pass-limit (or the other deny code).
-        if (const char* why = hygiene_expand_deny_why_4078())
+        if (const char* why = hygiene_expand_deny_why())
             return mev(why, why);
         std::atomic_ref<std::uint64_t>(ev.coverage_counters_[4])
             .fetch_add(1, std::memory_order_relaxed);
@@ -2208,7 +2208,7 @@ void RegSplitParts::register_eval_current_output_primitive(PrimRegistrar add, Ev
         }
         auto expanded = aura::compiler::macro_expand_all(*flat, *pool, root);
         // Issue #4078: do not eval or capture output of a refused half-expand.
-        if (const char* why = hygiene_expand_deny_why_4078())
+        if (const char* why = hygiene_expand_deny_why())
             return mev(why, why);
         // Redirect stdout to a temp file (fd-level, catches fprintf too)
         std::fflush(stdout);

@@ -103,8 +103,8 @@ def main() -> int:
             "reemit_storm_clear_health_pass_total",
             "reemit_storm_clear_health_pass_success_total",
             "reemit_storm_clear_health_pass_skipped_reentered_storm_total",
-            "schema_2639",
-            "issue_2639",
+            "schema_l",
+            "case_h",
         ):
             if key not in hh_text:
                 failures.append(f"AC5: header Snapshot missing {key}")

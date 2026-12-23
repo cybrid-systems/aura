@@ -27,7 +27,7 @@ _VERSION_LINE = re.compile(r"^aura (\S+) \(([0-9a-f]{9}|[0-9a-f]{40}|unknown)\)$
 
 
 def published_channel(build_version: str) -> str:
-    """Same rule as project_channel_4913() in src/main.cpp.
+    """Same rule as project_channel() in src/main.cpp.
 
     A release build version is exactly X.Y.Z (digits and two dots). That
     string is the image tag and the aura.toml pin. dev, nightly, latest,
@@ -262,7 +262,7 @@ class FrontDoor(unittest.TestCase):
         subprocess.run(
             [
                 sys.executable,
-                str(ROOT / "scripts/tools/gen_cli_templates_4913.py"),
+                str(ROOT / "scripts/tools/gen_cli_templates.py"),
                 str(ROOT / "templates/new"),
                 str(out),
             ],
@@ -271,8 +271,8 @@ class FrontDoor(unittest.TestCase):
         )
         self.assertEqual(
             out.read_text(),
-            (ROOT / "src/cli_templates_4913.inc").read_text(),
-            "run scripts/tools/gen_cli_templates_4913.py templates/new src/cli_templates_4913.inc",
+            (ROOT / "src/cli_templates.inc").read_text(),
+            "run scripts/tools/gen_cli_templates.py templates/new src/cli_templates.inc",
         )
 
 

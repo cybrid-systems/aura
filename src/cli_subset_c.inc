@@ -7,7 +7,7 @@
 // reads arguments, prints diagnostics (text or --error-format=json) and
 // writes the outputs. Nothing is written unless every check passes, and a
 // failed run leaves existing outputs untouched.
-namespace cli_subset_c_5574 {
+namespace cli_subset_c {
 
 [[nodiscard]] inline bool wants_no_runtime(int argc, char** argv) {
     for (int i = 1; i < argc; ++i)
@@ -226,4 +226,4 @@ inline int run(int argc, char** argv) {
     return 0;
 }
 
-} // namespace cli_subset_c_5574
+} // namespace cli_subset_c

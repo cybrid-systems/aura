@@ -79,7 +79,7 @@ def main() -> int:
     must("scope->join_all(policy, fail_pol, tree_join)", "AC3 pass-through", prim)
     must("Issue #3643", "AC3 primitive cites", prim)
     must("schema-3643", "AC3 hash stamp", prim)
-    must("per_handle_3643", "AC3 tree per-handle pass", prim)
+    must("per_handle", "AC3 tree per-handle pass", prim)
     must("scope == root", "AC3 drop stays root-only", prim)
     must("scope->tree_settled()", "AC3 drop uses tree_settled", prim)
 

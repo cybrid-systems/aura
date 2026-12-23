@@ -99,7 +99,7 @@ def main() -> int:
     must("issue-3026", "AC5 issue query", mut)
     must("residual-force-stale-observe-total", "AC5 stale query", mut)
     must("residual-force-observe-wired", "AC5 wired query", mut)
-    must("schema_3026", "AC5 snap field", hh)
+    must("schema_u", "AC5 snap field", hh)
     # Issue #3607: the stub TU no longer defines the registry read/observe
     # stubs — they shadowed the real hot_update_registry C ABIs in every
     # light-linked binary (weak-in-earlier-.so wins the global symbol scope).

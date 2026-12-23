@@ -19,7 +19,7 @@
 
 #include <charconv>
 
-namespace lsp_4911 {
+namespace lsp {
 
 // ── spans and the read tree ─────────────────────────────────
 struct Span {
@@ -971,6 +971,6 @@ inline std::string range_json(std::string_view text, const LineIndex& li,
     return out;
 }
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_SYMBOLS_INC

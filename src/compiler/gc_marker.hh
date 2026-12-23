@@ -19,7 +19,7 @@ void aura_collect_pending_body_closures(const void* evaluator,
                                         std::vector<std::uint64_t>& out) noexcept;
 }
 
-[[nodiscard]] bool should_prune_closure_stamps_6018_gc() noexcept;
+[[nodiscard]] bool should_prune_closure_stamps_gc() noexcept;
 
 namespace aura::compiler {
 
@@ -71,11 +71,11 @@ extern std::atomic<std::uint64_t> g_aura_gc_closure_mark_visits;
 extern std::atomic<std::uint64_t> g_aura_gc_channel_backlog_bytes;
 
 // Issue #5740: runtime config helpers (defined in evaluator_gc.cpp).
-[[nodiscard]] bool gc_tlab_enabled_5740() noexcept;
-[[nodiscard]] bool gc_concurrent_mark_enabled_5740() noexcept;
-[[nodiscard]] std::size_t gc_satb_max_entries_5740() noexcept;
+[[nodiscard]] bool gc_tlab_enabled() noexcept;
+[[nodiscard]] bool gc_concurrent_mark_enabled() noexcept;
+[[nodiscard]] std::size_t gc_satb_max_entries() noexcept;
 
-inline void scan_jit_and_raii_roots_6135(void (*cb)(std::int64_t, void*), void* ud) {
+inline void scan_jit_and_raii_roots(void (*cb)(std::int64_t, void*), void* ud) {
     aura_pair_roots_scan_all(cb, ud);
     gc_roots::GlobalRootSlotRegistry::instance().scan_all(cb, ud);
 }
@@ -96,12 +96,14 @@ inline std::size_t reclaim_dead_slots(const std::size_t high_water, const std::s
 // Issue #5739 follow-up: deadline_us (0 = unbounded) lets the incremental
 // slice stop the parallel pre-mark when the pause budget is spent; the
 // unprocessed packets go back on the work list for the serial loop.
-std::uint64_t parallel_mark_pair_packets_5740(
-    std::vector<EvalValue>& work, const PairHeap& pairs, const CellHeap& cells,
-    const std::vector<EvalVector>& vecs, GcMarkArray& seen_pair, GcMarkArray& seen_ev_cell,
-    GcMarkArray& seen_vec, GcMarkArray& seen_string, GcMarkArray& seen_float,
-    GcMarkArray* seen_jit_string, std::uint64_t jit_base, std::size_t& out_marked_count,
-    std::uint64_t deadline_us = 0, std::atomic<bool>* out_budget_hit = nullptr)
+std::uint64_t parallel_mark_pair_packets(std::vector<EvalValue>& work, const PairHeap& pairs,
+                                         const CellHeap& cells, const std::vector<EvalVector>& vecs,
+                                         GcMarkArray& seen_pair, GcMarkArray& seen_ev_cell,
+                                         GcMarkArray& seen_vec, GcMarkArray& seen_string,
+                                         GcMarkArray& seen_float, GcMarkArray* seen_jit_string,
+                                         std::uint64_t jit_base, std::size_t& out_marked_count,
+                                         std::uint64_t deadline_us = 0,
+                                         std::atomic<bool>* out_budget_hit = nullptr)
     pre(out_budget_hit == nullptr || deadline_us != 0);
 
 // ── Channel ids reached through queues (Issue #4854) ───────────────────────
@@ -109,7 +111,7 @@ std::uint64_t parallel_mark_pair_packets_5740(
 // live id is a real reference; collect those during the mark so the sweep
 // retains the channel. Ints reachable only through pairs/vectors/hashes are
 // seen too because the mark pushes every child value onto `work`.
-inline void note_channel_id_4854(EvalValue v, std::unordered_set<std::int64_t>& live) {
+inline void note_channel_id(EvalValue v, std::unordered_set<std::int64_t>& live) {
     if (!is_int(v))
         return;
     const auto id = as_int(v);
@@ -122,9 +124,8 @@ inline void note_channel_id_4854(EvalValue v, std::unordered_set<std::int64_t>& 
 // reference. `kImmediate` carries the raw EvalValue word; a deep-copied
 // list/vector/hash datum encodes each immediate as 'I' + u64 raw. A false
 // positive here can only over-retain for one collection.
-bool note_message_channel_ids_4854(const ChannelMessage& msg,
-                                   std::unordered_set<std::int64_t>& live,
-                                   std::vector<std::int64_t>* found = nullptr);
+bool note_message_channel_ids(const ChannelMessage& msg, std::unordered_set<std::int64_t>& live,
+                              std::vector<std::int64_t>* found = nullptr);
 
 // Issue #5535: a stable queue is not byte-scanned again. The memo lives
 // beside Channel so evaluator.ixx stays untouched. Key is the Channel
@@ -148,9 +149,9 @@ extern std::unordered_map<const void*, ChannelQueueMemo> g_channel_queue_memo;
 // Returns the number of slots released; the objects are destroyed after the
 // channel registry lock drops.
 template <class ChannelVec, class FreeVec, class Mutex>
-std::size_t sweep_unreachable_channels_4854(ChannelVec& channels, FreeVec& free_slots, Mutex& mu,
-                                            const std::vector<const void*>& snapshot,
-                                            std::unordered_set<std::int64_t> live) {
+std::size_t sweep_unreachable_channels(ChannelVec& channels, FreeVec& free_slots, Mutex& mu,
+                                       const std::vector<const void*>& snapshot,
+                                       std::unordered_set<std::int64_t> live) {
     std::vector<typename ChannelVec::value_type> dying;
     {
         std::scoped_lock<std::mutex> lk(mu);
@@ -189,7 +190,7 @@ std::size_t sweep_unreachable_channels_4854(ChannelVec& channels, FreeVec& free_
                     continue;
                 std::vector<std::int64_t> found;
                 for (const auto& msg : ch.queue)
-                    changed |= note_message_channel_ids_4854(msg, live, &found);
+                    changed |= note_message_channel_ids(msg, live, &found);
                 {
                     // ch.mtx is still held, so a send cannot bump the
                     // generation between the walk and this store.
@@ -343,7 +344,7 @@ static inline void file_reclaim_mark_child(const EvalValue v, FileModeMarkContex
     const std::int64_t raw = v.val;
     if ((raw & 1) == 0) {
         if ((raw >> 1) >= aura::compiler::channel_id::kBase) [[unlikely]]
-            note_channel_id_4854(v, ctx.live_channel_ids);
+            note_channel_id(v, ctx.live_channel_ids);
         return;
     }
     if ((raw & 3) == 3) {
@@ -470,7 +471,7 @@ static void file_reclaim_mark_value(const EvalValue v, FileModeMarkContext& ctx)
     const std::int64_t raw = v.val;
     if ((raw & 1) == 0) {
         if ((raw >> 1) >= aura::compiler::channel_id::kBase) [[unlikely]]
-            note_channel_id_4854(v, ctx.live_channel_ids);
+            note_channel_id(v, ctx.live_channel_ids);
         return;
     }
     if ((raw & 3) == 3) {
@@ -739,8 +740,8 @@ struct PendingClosurePins {
 // `shard_index` is supplied by the member function: the shard count and
 // the hash are private, and this template is not a member.
 template <class ShardArr>
-void seed_pinned_closures_5535(ShardArr& shards, const PendingClosurePins& pins,
-                               std::vector<std::uint64_t>& pending) {
+void seed_pinned_closures(ShardArr& shards, const PendingClosurePins& pins,
+                          std::vector<std::uint64_t>& pending) {
     if (pins.freeze > 0) {
         std::vector<std::shared_lock<std::shared_mutex>> cl_lock;
         cl_lock.reserve(shards.size());
@@ -760,12 +761,12 @@ void seed_pinned_closures_5535(ShardArr& shards, const PendingClosurePins& pins,
 // Find each newly-live closure and expand its captured env once.
 // Shared locks, shard index order. Does not bump closures_apply_epoch_.
 template <class ShardArr, class IndexFn>
-void expand_pending_closures_5535(ShardArr& shards, std::vector<std::uint64_t>& pending,
-                                  std::unordered_set<std::uint64_t>& expanded,
-                                  const PendingClosurePins& pins,
-                                  const std::unordered_set<std::uint64_t>& live_tw,
-                                  const std::unordered_set<std::uint64_t>& seen_ir,
-                                  std::vector<EnvId>& more, IndexFn&& shard_index) {
+void expand_pending_closures(ShardArr& shards, std::vector<std::uint64_t>& pending,
+                             std::unordered_set<std::uint64_t>& expanded,
+                             const PendingClosurePins& pins,
+                             const std::unordered_set<std::uint64_t>& live_tw,
+                             const std::unordered_set<std::uint64_t>& seen_ir,
+                             std::vector<EnvId>& more, IndexFn&& shard_index) {
     if (pending.empty())
         return;
     std::vector<std::uint64_t> batch;

@@ -123,7 +123,7 @@ aura_typed_audit_test_seed_commit_solve_status(int /*status*/) noexcept {}
 // (full-module binaries). test_concurrent does not compile that TU —
 // without a stub asan-build fails at link: undefined reference to
 // aura_typed_audit_recover_truncation_rollback (typed_mutation_audit.h
-// commit_readiness_mutable_4170 call sites). No-op-safe per the ABI
+// commit_readiness_mutable call sites). No-op-safe per the ABI
 // contract: no live commit TC / nothing pending → false, zero side effects.
 extern "C" __attribute__((weak)) bool aura_typed_audit_recover_truncation_rollback() noexcept {
     return false;

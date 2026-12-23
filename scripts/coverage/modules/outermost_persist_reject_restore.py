@@ -53,15 +53,15 @@ def main() -> int:
     must("kOutermostPersistRejectRestoreIssue = 3440", "AC1 stamp", tma)
     must("note_outermost_persist_reject_needs_restore", "AC1 note", tma)
     must("g_tls_outermost_persist_reject_needs_restore", "AC1 TLS flag", tma)
-    must("note_3440_restore()", "AC1 helper lambda", emb)
+    must("note_restore()", "AC1 helper lambda", emb)
     start = emb.find('extern "C" void aura_outermost_success_persist_occurrence(')
     end = emb.find('extern "C" void aura_clear_occurrence_persist_buffer', start)
     helper = emb[start:end] if start >= 0 and end > start else ""
-    n = helper.count("note_3440_restore()")
+    n = helper.count("note_restore()")
     if n < 9:
         fails.append(f"AC1: persist-reject arms note restore count={n}, expected >= 9")
     must("3440 AC1", "AC1 test abort", t_abort)
-    must("note_3440_restore()", "AC1 test persist", t_persist)
+    must("note_restore()", "AC1 test persist", t_persist)
 
     persist_call = emb.find("aura_outermost_success_persist_occurrence(ev_")
     consume = emb.find("consume_outermost_persist_reject_needs_restore()")

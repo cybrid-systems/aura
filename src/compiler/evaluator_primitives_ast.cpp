@@ -12,7 +12,7 @@ module;
 #include "core/transparent_string_hash.hh" // C++20 heterogeneous-lookup hash for std::unordered_map<std::string, V>
 #include "compiler/mark_all_owner_clear.hh" // Issue #4360: restore clears IR owners
 #include "typed_mutation_audit.h"           // Issue #4598: production restore stays on mark-all
-#include "compiler/evo_log_4910.hh"         // Issue #4910: ast:restore → evolution log
+#include "compiler/evo_log.hh"              // Issue #4910: ast:restore → evolution log
 
 #include "core/runtime_config.hh"
 module aura.compiler.evaluator;
@@ -283,7 +283,7 @@ using types::make_vector;
 using types::make_void;
 
 // Issue #4910: ast:restore is a worldline ROLLBACK (evolution log).
-template <class F> auto evo_wrap_restore_4910(F body) {
+template <class F> auto evo_wrap_restore(F body) {
     return [body = std::move(body)](std::span<const EvalValue> a) -> EvalValue {
         // Issue #5251: the in-process ring is the default trace.
         if (!aura::evo::trace_enabled()) [[likely]]
@@ -504,12 +504,12 @@ void RegSplitParts::ast_restore_capture(Evaluator& ev, AstRestoreState& state,
     // and f kept the merged binding; use the source diff.
     // Any flat swap since the capture (stamps->live_flat
     // differs) is the general form of the same break.
-    bool stamp_lineage_broken_4777 = pre_next_mutation_id < snap_next_mutation_id;
+    bool stamp_lineage_broken = pre_next_mutation_id < snap_next_mutation_id;
     for (const auto& rec : ev.workspace_flat_->all_mutations()) {
         if (rec.mutation_id < snap_next_mutation_id)
             continue;
         if (rec.operator_name == "workspace:merge")
-            stamp_lineage_broken_4777 = true;
+            stamp_lineage_broken = true;
         if (rolled_count == 0)
             rolled_first = rec.mutation_id;
         rolled_last = rec.mutation_id;
@@ -518,7 +518,7 @@ void RegSplitParts::ast_restore_capture(Evaluator& ev, AstRestoreState& state,
     }
     const std::shared_ptr<FlatSnapshotDefineStamps> stamps = snap_entry.stamps;
     if (stamps && stamps->live_flat != ev.workspace_flat_)
-        stamp_lineage_broken_4777 = true;
+        stamp_lineage_broken = true;
     // Issue #4782: a restore since the capture swapped
     // content under the (unmirrored) subtree_gen_ cells, so
     // equal gen16 no longer implies equal content. Use the
@@ -528,22 +528,22 @@ void RegSplitParts::ast_restore_capture(Evaluator& ev, AstRestoreState& state,
     // restores together with the content and which are
     // minted from a never-reused counter, so equal
     // (root, ver) means equal content in every epoch.
-    const bool cross_epoch_4792 = snap_entry.restore_epoch != ev.ast_restore_epoch_;
+    const bool cross_epoch = snap_entry.restore_epoch != ev.ast_restore_epoch_;
     // Kill switch / A-B bench: AURA_RESTORE_EPOCH_SOURCE_DIFF=1
     // restores the pre-#4792 rule (cross-epoch -> source diff).
-    static const bool epoch_source_diff_4792 = [] {
+    static const bool epoch_source_diff = [] {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_RESTORE_EPOCH_SOURCE_DIFF);
         return e && e[0] == '1';
     }();
-    if (cross_epoch_4792 && epoch_source_diff_4792)
-        stamp_lineage_broken_4777 = true;
+    if (cross_epoch && epoch_source_diff)
+        stamp_lineage_broken = true;
     // Issue #4772: a lazy holder takes the stamp path (an
     // empty resolved set reports every live define as
     // removed — what the source diff reported too) unless
     // the #4777 lineage check sends it to the source diff.
     const bool have_stamps =
-        stamps && (stamps->lazy || !stamps->by_name.empty()) && !stamp_lineage_broken_4777;
-    if (have_stamps && cross_epoch_4792)
+        stamps && (stamps->lazy || !stamps->by_name.empty()) && !stamp_lineage_broken;
+    if (have_stamps && cross_epoch)
         ++ev.ast_restore_cross_epoch_stamp_total_;
     auto& live_stamp_defs = cap.live_stamp_defs;
     auto& live_defs = cap.live_defs;
@@ -1462,8 +1462,8 @@ void RegSplitParts::register_ast_restore_primitive(PrimRegistrar add_in, Evaluat
     // (#5142). Do not route this through a function_ref that aliases itself
     // (#4936: that recurses at startup).
     ev.primitives().add_hidden(
-        "mw:restore", PrimFn(evo_wrap_restore_4910([&ev, destroy_defuse_index](
-                                                       std::span<const EvalValue> a) -> EvalValue {
+        "mw:restore", PrimFn(evo_wrap_restore([&ev, destroy_defuse_index](
+                                                  std::span<const EvalValue> a) -> EvalValue {
             if (a.empty() || !is_int(a[0]))
                 return make_bool(false);
             auto id = static_cast<std::size_t>(as_int(a[0]));

@@ -8281,7 +8281,7 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
                                                         .load(std::memory_order_relaxed)))},
                 {"value-tag-hotpath-2259-wired",
                  make_int(static_cast<std::int64_t>(
-                     types::value_tag_hotpath_2259_wired.load(std::memory_order_relaxed)))},
+                     types::value_tag_hotpath_wired.load(std::memory_order_relaxed)))},
                 {"value-tag-hot-path-total",
                  make_int(static_cast<std::int64_t>(
                      types::value_tag_hot_path_total.load(std::memory_order_relaxed)))},
@@ -8302,7 +8302,7 @@ void register_eval_p47_value_dispatch_stats(Evaluator& ev, auto& string_heap) {
                 {"issue-2616", make_int(2616)},
                 {"value-tag-hotpath-ban-2616-wired",
                  make_int(static_cast<std::int64_t>(
-                     types::value_tag_hotpath_ban_2616_wired.load(std::memory_order_relaxed)))},
+                     types::value_tag_hotpath_ban_wired.load(std::memory_order_relaxed)))},
                 {"issue", make_int(1622)},
                 {"schema", make_int(1622)}, // lineage 723|571|#2259|#2616
             };
@@ -8841,20 +8841,17 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                 "contract-violation-hotpath",
                 static_cast<std::int64_t>(aura::core::cpp26::contract_violation_hotpath_count.load(
                     std::memory_order_relaxed)));
-            insert_kv(
-                "hotpath-contracts-1519-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_1519_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-1519-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active.load(
+                          std::memory_order_relaxed)));
             // #1620 AC coverage flags
-            insert_kv(
-                "hotpath-contracts-1620-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_1620_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-1620-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active_a.load(
+                          std::memory_order_relaxed)));
             // Issue #2142: unified AURA_HOT_CONTRACT surface
-            insert_kv(
-                "hotpath-contracts-2142-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_2142_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-2142-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active_b.load(
+                          std::memory_order_relaxed)));
             insert_kv("aura-hot-contract-wired",
                       static_cast<std::int64_t>(aura::core::cpp26::aura_hot_contract_wired.load(
                           std::memory_order_relaxed)));
@@ -8869,10 +8866,9 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                       static_cast<std::int64_t>(aura::core::cpp26::kHotContractPlacementIssue));
             insert_kv("hot-contracts-mode",
                       static_cast<std::int64_t>(aura::core::cpp26::kHotContractsMode));
-            insert_kv(
-                "hotpath-contracts-2435-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_2435_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-2435-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active_c.load(
+                          std::memory_order_relaxed)));
             insert_kv(
                 "hot-contract-placement-wired",
                 static_cast<std::int64_t>(aura::core::cpp26::hot_contract_placement_wired.load(
@@ -8890,10 +8886,9 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
                 "hot-contract-soft-observe-wired",
                 static_cast<std::int64_t>(aura::core::cpp26::hot_contract_soft_observe_wired.load(
                     std::memory_order_relaxed)));
-            insert_kv(
-                "hotpath-contracts-3043-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_3043_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-3043-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active_d.load(
+                          std::memory_order_relaxed)));
             insert_kv(
                 "hot-contract-false-total",
                 static_cast<std::int64_t>(aura::core::cpp26::contract_violation_hotpath_count.load(
@@ -8908,10 +8903,9 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
             insert_kv("hot-contract-harden-wired",
                       static_cast<std::int64_t>(aura::core::cpp26::hot_contract_harden_wired.load(
                           std::memory_order_relaxed)));
-            insert_kv(
-                "hotpath-contracts-3106-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_3106_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-3106-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active_e.load(
+                          std::memory_order_relaxed)));
             insert_kv("hot-contract-harden-trap-total",
                       static_cast<std::int64_t>(
                           aura::core::cpp26::hotpath_contract_harden_trap_total.load(
@@ -8928,10 +8922,9 @@ void ObservabilityPrims::register_eval_p52(PrimRegistrar add, Evaluator& ev) {
             insert_kv(
                 "hot-contract-production-harden-issue",
                 static_cast<std::int64_t>(aura::core::cpp26::kHotContractProductionHardenIssue));
-            insert_kv(
-                "hotpath-contracts-3313-active",
-                static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_3313_active.load(
-                    std::memory_order_relaxed)));
+            insert_kv("hotpath-contracts-3313-active",
+                      static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_active_f.load(
+                          std::memory_order_relaxed)));
             insert_kv("hot-contracts-mode-env",
                       static_cast<std::int64_t>(aura::core::cpp26::peek_hot_contracts_mode_env()));
             insert_kv("arena-tier-contracts-active",

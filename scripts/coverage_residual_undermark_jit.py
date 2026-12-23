@@ -11,7 +11,7 @@ persist sites before the relowered body reaches JIT. Under a hard density
 face the leftover must fail the mutate commit, not silently JIT.
 
 ACs:
-  AC1  optimization_passes.ixx hosts verify_residual_undermark_post_peel_4172:
+  AC1  optimization_passes.ixx hosts verify_residual_undermark_post_peel:
        gated on production_hard_face_active + the #3347 undermark latch; a
        full peel re-runs DeadCoercionEliminationPass over the fresh body; a
        partial peel counts survivors only (no #3689 mixed-IR reopen); only
@@ -80,7 +80,7 @@ def main() -> int:
     allow = ALLOW.read_text()
 
     # ── AC1: verifier shape in optimization_passes.ixx ──
-    if "verify_residual_undermark_post_peel_4172" not in opt:
+    if "verify_residual_undermark_post_peel" not in opt:
         return fail("AC1 verifier missing from optimization_passes.ixx")
     ver = _body(
         opt,
@@ -124,7 +124,7 @@ def main() -> int:
         return fail("AC2 reset-for-test hygiene missing")
 
     # ── AC3: relower arms the face, forces the mask, verifies both branches ──
-    if svc.count("residual_undermark_face_4172") < 4:
+    if svc.count("residual_undermark_face") < 4:
         return fail("AC3 face arm + per-entry force + two peel arms expected")
     arm = _body(svc, "Issue #4172: pre-JIT residual CastOp verification face", "Snapshot names first")
     if "production_hard_face_active()" not in arm or "residual_castop_undermark_pending()" not in arm:
@@ -134,7 +134,7 @@ def main() -> int:
         return fail("AC3 undermark face must force the persist into the peel mask")
     if "force_residual_castop_undermark_into_cone" not in force:
         return fail("AC3 undermark face must re-mirror into the type∪IR cone")
-    if svc.count("verify_residual_undermark_post_peel_4172") < 2:
+    if svc.count("verify_residual_undermark_post_peel") < 2:
         return fail("AC3 post-peel verification must run on BOTH peel branches")
     if "/*want_partial=*/true" not in svc or "/*want_partial=*/false" not in svc:
         return fail("AC3 partial + full verification arms missing")
@@ -155,7 +155,7 @@ def main() -> int:
         "ac4172_4_annotated_leftover_keeps",
         "ac4172_5_partial_counts_without_reelide",
         "ac4172_6_schema_and_source",
-        "verify_residual_undermark_post_peel_4172",
+        "verify_residual_undermark_post_peel",
     ):
         if row not in tst:
             return fail(f"AC5 runtime door missing: {row}")

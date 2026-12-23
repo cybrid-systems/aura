@@ -1037,8 +1037,8 @@ bool Evaluator::kernel_self_workspace_mutate(std::string_view op,
 
 // Issue #5897: hash data is not code mutation. The tenant gate in the
 // primitive still refuses a foreign table. Multi-tenant keeps #3720.
-[[nodiscard]] static bool hash_data_5897(std::string_view op, bool kernel, std::uint64_t ref_tenant,
-                                         std::uint64_t self) noexcept {
+[[nodiscard]] static bool hash_data(std::string_view op, bool kernel, std::uint64_t ref_tenant,
+                                    std::uint64_t self) noexcept {
     return (op == "hash-set!" || op == "hash-remove!") && kernel &&
            (ref_tenant == 0 || ref_tenant == self);
 }
@@ -1067,7 +1067,7 @@ bool Evaluator::require_effect(std::uint16_t req_bits, std::string_view op, ast:
     if ((op == "hash-set!" || op == "hash-remove!") &&
         aura_hash_mutate_operand_is_unpublished() != 0)
         return true;
-    if (hash_data_5897(op, kernel_self_single_tenant(), ref_tenant, capability_tenant_id_))
+    if (hash_data(op, kernel_self_single_tenant(), ref_tenant, capability_tenant_id_))
         return true;
     // Issue #5195: same rule for vector-set! / vector-fill! — a vector this
     // evaluator has not published into a workspace is a local build, not a
@@ -1420,7 +1420,7 @@ namespace {
         int epoch = 0;
     };
 
-    SecurityPrefSnap4438& security_pref_snap_4438() noexcept {
+    SecurityPrefSnap4438& security_pref_snap() noexcept {
         static SecurityPrefSnap4438 snap;
         return snap;
     }
@@ -1428,7 +1428,7 @@ namespace {
 } // namespace
 
 void Evaluator::apply_production_security_defaults_for_test() noexcept {
-    auto& snap = security_pref_snap_4438();
+    auto& snap = security_pref_snap();
     const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
     const bool dev_off = sb != nullptr && std::string_view(sb) == "off";
     if (!dev_off && !snap.valid) {

@@ -2110,7 +2110,7 @@ static void ac4172_1_production_hard_reject() {
     std::vector<IRFunction> irs;
     irs.push_back(make_survivor_fn(/*narrow_ev=*/0));
     const auto rej0 = aura::compiler::castop_density::residual_undermark_reject_total();
-    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
+    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel(
         irs, /*want_partial=*/false, /*reg=*/nullptr);
     CHECK(left >= 1, "4172 AC1: unannotated survivor counted");
     CHECK(aura::compiler::castop_density::density_gate_reject_pending(),
@@ -2139,7 +2139,7 @@ static void ac4172_2_full_peel_reelides_identity() {
     std::vector<IRFunction> irs;
     irs.push_back(make_two_block_identity_typed());
     const auto elided0 = aura::compiler::castop_density::residual_undermark_reelide_elided_total();
-    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
+    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel(
         irs, /*want_partial=*/false, /*reg=*/nullptr);
     CHECK(left == 0, "4172 AC2: identity survivors re-elided before JIT lower");
     CHECK(aura::compiler::castop_density::residual_undermark_reelide_elided_total() > elided0,
@@ -2168,7 +2168,7 @@ static void ac4172_3_soft_disarmed() {
     std::vector<IRFunction> irs;
     irs.push_back(make_survivor_fn(/*narrow_ev=*/0));
     const auto rej0 = aura::compiler::castop_density::residual_undermark_reject_total();
-    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
+    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel(
         irs, /*want_partial=*/false, /*reg=*/nullptr);
     CHECK(left == 0, "4172 AC3: Soft face returns 0 (disarmed)");
     CHECK(!aura::compiler::castop_density::density_gate_reject_pending(),
@@ -2193,7 +2193,7 @@ static void ac4172_4_annotated_leftover_keeps() {
     // carve-out shape (annotated blame keeps the density path).
     std::vector<IRFunction> irs;
     irs.push_back(make_survivor_fn(/*narrow_ev=*/5));
-    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
+    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel(
         irs, /*want_partial=*/true, /*reg=*/nullptr);
     CHECK(left == 0, "4172 AC4: annotated survivor not counted");
     CHECK(!aura::compiler::castop_density::density_gate_reject_pending(),
@@ -2221,7 +2221,7 @@ static void ac4172_5_partial_counts_without_reelide() {
     const auto elided0 = aura::compiler::castop_density::residual_undermark_reelide_elided_total();
     std::vector<IRFunction> irs;
     irs.push_back(make_survivor_fn(/*narrow_ev=*/0));
-    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel_4172(
+    const auto left = aura::compiler::opt_registry::verify_residual_undermark_post_peel(
         irs, /*want_partial=*/true, /*reg=*/nullptr);
     CHECK(left >= 1, "4172 AC5: partial peel counts survivor");
     CHECK(aura::compiler::castop_density::density_gate_reject_pending(),
@@ -2251,14 +2251,14 @@ static void ac4172_6_schema_and_source() {
           "4172 AC6: reuses existing #3699 gate pending");
     CHECK(pol.find("reset_residual_undermark_reject_for_test") != std::string::npos,
           "4172 AC6: reset-for-test hygiene");
-    CHECK(opt.find("verify_residual_undermark_post_peel_4172") != std::string::npos,
+    CHECK(opt.find("verify_residual_undermark_post_peel") != std::string::npos,
           "4172 AC6: verifier in optimization_passes");
     CHECK(opt.find("#4172") != std::string::npos, "4172 AC6: verifier cites issue");
     CHECK(opt.find("force_jit_path_enabled") != std::string::npos,
           "4172 AC6: density hard gates the reject");
-    CHECK(svc.find("residual_undermark_face_4172") != std::string::npos,
+    CHECK(svc.find("residual_undermark_face") != std::string::npos,
           "4172 AC6: relower arms the face");
-    CHECK(svc.find("verify_residual_undermark_post_peel_4172") != std::string::npos,
+    CHECK(svc.find("verify_residual_undermark_post_peel") != std::string::npos,
           "4172 AC6: relower post-peel verification wired");
     CHECK(!read_file("scripts/coverage_residual_undermark_jit.py").empty(),
           "4172 AC6: source-cite linter present");

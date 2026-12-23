@@ -902,7 +902,7 @@ static void ac4540_overhead_probe() {
 // #3102 coercion / type-cone rewind ────────────────────────────────────
 //
 // The reject exits clear the Occurrence buffer / TypeLinearCommitProof /
-// export authority and then call note_3440_restore(). That note restores
+// export authority and then call note_restore(). That note restores
 // the AST dual-topology (#3687 restore_checkpoint_topology_for_persist_/
 // reject) and therefore sets cp.topology_restored -- so the later
 // outermost !success abort path SKIPS its whole
@@ -1184,7 +1184,7 @@ static void ac4666_source_cites() {
     };
     const std::size_t n = count(emb_after, "rollback_type_state_after_reject(ev);");
     CHECK(n >= 10, "4666 AC-src: every fail-closed reject exit calls the rewind helper");
-    // The rewind runs BEFORE note_3440_restore() in every arm (the restore
+    // The rewind runs BEFORE note_restore() in every arm (the restore
     // takes the coerced-node tracker).
     {
         std::vector<std::size_t> calls;
@@ -1196,16 +1196,15 @@ static void ac4666_source_cites() {
             pos += 1;
         }
         pos = 0;
-        while ((pos = emb_after.find("note_3440_restore();", pos)) != std::string::npos) {
+        while ((pos = emb_after.find("note_restore();", pos)) != std::string::npos) {
             notes.push_back(pos);
             pos += 1;
         }
-        CHECK(calls.size() == notes.size(),
-              "4666 AC-src: one rewind call per note_3440_restore() arm");
+        CHECK(calls.size() == notes.size(), "4666 AC-src: one rewind call per note_restore() arm");
         bool ordered = calls.size() == notes.size();
         for (std::size_t i = 0; i < calls.size() && ordered; ++i)
             ordered = calls[i] < notes[i];
-        CHECK(ordered, "4666 AC-src: the rewind runs before note_3440_restore()");
+        CHECK(ordered, "4666 AC-src: the rewind runs before note_restore()");
     }
     // #3102 abort contract unchanged: the abort sites keep their sequence.
     CHECK(contains(emb, "// Issue #3102: AC1+AC2+AC3+AC4 — CoercionMap abort rewind."),
@@ -1866,7 +1865,7 @@ int run_test_outermost_persist_fail_closed() {
         const auto fn_pos =
             emb.find("extern \"C\" void aura_outermost_success_persist_occurrence(");
         const auto emb_after = (fn_pos == std::string::npos) ? std::string{} : emb.substr(fn_pos);
-        CHECK(contains(emb_after, "note_3440_restore()"), "3440: persist-reject arms note restore");
+        CHECK(contains(emb_after, "note_restore()"), "3440: persist-reject arms note restore");
         CHECK(contains(emb, "consume_outermost_persist_reject_needs_restore()"),
               "3440: dtor consumes restore flag");
         CHECK(contains(emb, "Issue #3440"), "3440: dtor cites #3440");
@@ -2066,7 +2065,7 @@ int run_test_outermost_persist_fail_closed() {
                 : emb.substr(issue, exit_pos - issue);
         CHECK(contains(win, "aura_persist_reject_undo"),
               "3818 soak: #3472 post-persist deny wires shared reject-undo");
-        CHECK(contains(emb, "note_3440_restore") && contains(emb, "aura_persist_reject_undo(ev,"),
+        CHECK(contains(emb, "note_restore") && contains(emb, "aura_persist_reject_undo(ev,"),
               "3818 soak: in-helper persist-reject shares the same undo");
         apply_dev_audit_defaults();
         reset_for_test();
@@ -2080,7 +2079,7 @@ int run_test_outermost_persist_fail_closed() {
         CHECK(contains(emb, "restore_checkpoint_topology_for_persist_reject"),
               "3687: topology restore in persist-reject txn");
         // Issue #3818: shared aura_persist_reject_undo owns AST+#3545 order;
-        // note_3440_restore / #3472 post-persist deny both call it.
+        // note_restore / #3472 post-persist deny both call it.
         const auto shared_pos = emb.find("aura_persist_reject_undo(");
         const auto shared =
             (shared_pos == std::string::npos) ? std::string{} : emb.substr(shared_pos);

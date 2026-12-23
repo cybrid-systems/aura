@@ -1843,8 +1843,8 @@ static void ac4078_soft_half_expand() {
     CHECK(aura_test::service_module_source().find("aura_hygiene_expand_deny_blocks_eval") !=
               std::string::npos,
           "4078: CompilerService::eval consults the gate");
-    CHECK(read_file("src/compiler/evaluator_primitives_eval.cpp")
-                  .find("hygiene_expand_deny_why_4078") != std::string::npos,
+    CHECK(read_file("src/compiler/evaluator_primitives_eval.cpp").find("hygiene_expand_deny_why") !=
+              std::string::npos,
           "4078: eval-current consults the gate");
     CHECK(read_file("src/compiler/evaluator_module_loader.cpp")
                   .find("aura_hygiene_expand_deny_blocks_eval") != std::string::npos,
@@ -3134,7 +3134,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         // Fiber 7 is the #4078 authority. The module string is the same
         // face production aura_macro_hygiene_last_limit_reason_string
         // returns. Light-link interposes a weak stub of that extern "C"
-        // symbol (empty), so hygiene_expand_deny_diag_4078 falls back to
+        // symbol (empty), so hygiene_expand_deny_diag falls back to
         // hygiene-pass-limit. Either text means eval stopped.
         const auto* rs = hygiene_last_limit_reason_string();
         CHECK(own_fiber_limit_reason() == kHygieneLimitReasonCapabilityDeny,
@@ -3190,7 +3190,7 @@ static void ac4389_capability_deny_stamps_fiber() {
         CHECK(read_file("docs/design/4389-macro-self-evo-fiber.md").empty(),
               "4389: no docs/design/4389-*");
         const auto svc = aura_test::service_module_source();
-        const auto diag = svc.find("hygiene_expand_deny_diag_4078");
+        const auto diag = svc.find("hygiene_expand_deny_diag");
         CHECK(diag != std::string::npos &&
                   svc.find("aura_macro_hygiene_last_limit_reason_string()", diag) !=
                       std::string::npos &&

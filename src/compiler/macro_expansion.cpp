@@ -1049,7 +1049,7 @@ std::atomic<std::uint64_t> g_macro_expand_targeted_restamp_total{0};
 std::atomic<std::uint64_t> g_macro_expand_full_restamp_total{0};
 // Issue #2810: clone_macro_body MacroIntroduced repin dual-wrote into
 // per-CompilerMetrics (Evaluator wired). Complements the always-on
-// file-level g_1908_repin_fallback_total so multi-tenant dashboards
+// file-level g_repin_fallback_total so multi-tenant dashboards
 // can see per-Evaluator clone rate.
 std::atomic<std::uint64_t> g_clone_macro_provenance_per_evaluator_total{0};
 // Issue #3543: typed MacroHygiene SE emits from note_hygiene_last_limit_reason
@@ -2520,7 +2520,7 @@ struct CloneWalkCtx {
 
         // Issue #1908 / #2810 / #3260: force repin on MacroIntroduced clone.
         // Bridge contract (aura_jit_bridge.h / aura_macro_provenance_repin_on_steal):
-        //   - always bumps file-level g_1908_repin_fallback_total
+        //   - always bumps file-level g_repin_fallback_total
         //   - was_violation=0 (clone is not a hygiene reject — #3260 Bug 1)
         //   - when ev_ptr non-null (or TLS resolves an Evaluator), dual-writes
         //     CompilerMetrics::macro_provenance_repin_on_steal_total
@@ -3317,7 +3317,7 @@ static aura::ast::NodeId clone_walk(CloneWalkCtx& ctx, aura::ast::NodeId body_id
                 // define-struct), but it broke `set!` semantics in
                 // normal macros: the set! target became a literal
                 // symbol (the arg name) instead of the caller's
-                // variable, causing test_issue_137/190 to fail. The
+                // variable, causing test_a/190 to fail. The
                 // original AST subst (returning the arg NodeId
                 // directly) is restored for now. The proper fix for
                 // #230 #1 (define-struct) is the env-binding path

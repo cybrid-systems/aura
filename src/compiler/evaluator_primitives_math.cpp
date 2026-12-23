@@ -169,11 +169,11 @@ namespace {
     // + the orphaned worker is the acceptance shape); AURA_REGEX_MAX_ORPHANS
     // raises it for hosts that can spare the cores.
     constexpr int kRegexOrphanCap5500 = 1;
-    std::atomic<int>& regex_orphans_5500() {
+    std::atomic<int>& regex_orphans() {
         static std::atomic<int> count{0};
         return count;
     }
-    int regex_max_orphans_cfg_5500() noexcept {
+    int regex_max_orphans_cfg() noexcept {
         static const int v = [] {
             if (const char* e = std::getenv("AURA_REGEX_MAX_ORPHANS")) {
                 const int n = std::atoi(e);
@@ -184,8 +184,8 @@ namespace {
         }();
         return v;
     }
-    void regex_orphan_begin_5500() {
-        const int n = regex_orphans_5500().fetch_add(1, std::memory_order_acq_rel) + 1;
+    void regex_orphan_begin() {
+        const int n = regex_orphans().fetch_add(1, std::memory_order_acq_rel) + 1;
         static std::once_flag once;
         std::call_once(once, [n] {
             std::println(std::cerr,
@@ -195,8 +195,8 @@ namespace {
                          n);
         });
     }
-    void regex_orphan_end_5500() noexcept {
-        regex_orphans_5500().fetch_sub(1, std::memory_order_acq_rel);
+    void regex_orphan_end() noexcept {
+        regex_orphans().fetch_sub(1, std::memory_order_acq_rel);
     }
 
     // #5322: one parked worker runs the regex work off the interpreter
@@ -300,7 +300,7 @@ namespace {
     [[nodiscard]] std::pair<RegexRunStatus, R> run_regex_timed(Fn fn, int timeout_ms) {
         // Issue #5500: do not spawn another worker while the previous
         // timed-out one is still spinning in a backtracking regex.
-        if (regex_orphans_5500().load(std::memory_order_acquire) >= regex_max_orphans_cfg_5500())
+        if (regex_orphans().load(std::memory_order_acquire) >= regex_max_orphans_cfg())
             return {RegexRunStatus::Exhausted, R{}};
         auto orphan = std::make_shared<std::atomic<bool>>(false);
         auto task = std::make_shared<std::packaged_task<R()>>(std::move(fn));
@@ -308,7 +308,7 @@ namespace {
         auto parked = regex_submit([task, orphan] {
             (*task)();
             if (orphan->exchange(false, std::memory_order_acq_rel))
-                regex_orphan_end_5500();
+                regex_orphan_end();
         });
 
         const auto deadline =
@@ -318,7 +318,7 @@ namespace {
             // The job may still finish between the timeout and this store;
             // exchange keeps the count exact in either order.
             if (!orphan->exchange(true, std::memory_order_acq_rel))
-                regex_orphan_begin_5500();
+                regex_orphan_begin();
             return {RegexRunStatus::Timeout, R{}};
         }
         try {

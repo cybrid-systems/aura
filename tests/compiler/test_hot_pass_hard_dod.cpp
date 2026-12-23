@@ -163,7 +163,7 @@ int run_test_hot_pass_hard_dod() {
         auto pm = read_file("src/compiler/pass_manager.ixx") +
                   read_file("src/compiler/pass_pipeline_core.ixx") +
                   read_file("src/compiler/pass_impls.ixx");
-        CHECK(pm.find("check_production_pipeline_packs_2434") != std::string::npos,
+        CHECK(pm.find("check_production_pipeline_packs") != std::string::npos,
               "AC1: production pack inventory");
         CHECK(pm.find("Pipeline stage must be HotPassDodCompliant") != std::string::npos,
               "AC1: hard static_assert for all stages");

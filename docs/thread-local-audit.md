@@ -12,21 +12,21 @@
 
 | 状态 | 分类 | 结论 |
 | --- | --- | --- |
-| `tls_apply_meter_5520` | owner-keyed meter | Evaluator* + instance_id 校验; 跨 Evaluator 重置 (bind_apply_meter_5520) |
-| `tls_tw_meter_5066` | owner-keyed meter | Evaluator* + owner_instance 校验; flush 校验 expected owner |
-| `tls_fast_i_5066` | owner-keyed cache | flat pointer + flat_uid + flat_gen 三重校验 (FastISite) |
-| `tls_fast_flat_5066` | scoped execution cache | FastFlatScope5066 RAII 保存/恢复 per-eval flat 指针 |
-| `tls_tw_meta_5066` | owner-keyed cache | instance_id + cid + epoch 校验; 顶层 eval 清空 |
-| `tls_set_cell_5066` | owner-keyed cache | flat_uid + env + top_gen + cells_n 校验 |
-| `tls_top_cell_var_5066` | owner-keyed cache | flat_uid + sym 索引 + top_gen/flat_gen 校验 |
-| `tls_call_closure_5838` | owner-keyed cache | flat_uid + call_id + top_gen/flat_gen 校验; 顶层 eval 清空 |
-| `tls_prim_call_5066` | owner-keyed cache | flat_uid + node + top_gen/flat_gen 校验 |
-| `tls_var_res_5066` | owner-keyed cache | name_res_uid + node + sym 索引, 记录 flat_gen/uid |
-| `tls_hyg_memo_5532` | owner-keyed cache | flat_uid + flat pointer + site/epoch/body_id/expand 校验 |
-| `tls_closure_tags_5933` | owner-keyed cache | instance (Evaluator id) 不匹配即清空 |
-| `tls_call_env_pool_5838` | execution-context pool | 每个 lease 经 reset_for_delegated_call 重设 owner_/pool/arena_frame_id; 释放时 release_call_frame_refs |
-| `tls_linear_borrows_5935` | scope-keyed state | 记录 flat/generation/cell/env; scope 结束与顶层 eval 清空 |
-| `t_legacy_macro_frames_4775` | scope-keyed stack | LegacyMacroFrameGuard4775 RAII push/pop; 仅当前动态作用域 |
+| `tls_apply_meter` | owner-keyed meter | Evaluator* + instance_id 校验; 跨 Evaluator 重置 (bind_apply_meter) |
+| `tls_tw_meter` | owner-keyed meter | Evaluator* + owner_instance 校验; flush 校验 expected owner |
+| `tls_fast_i` | owner-keyed cache | flat pointer + flat_uid + flat_gen 三重校验 (FastISite) |
+| `tls_fast_flat` | scoped execution cache | FastFlatScope5066 RAII 保存/恢复 per-eval flat 指针 |
+| `tls_tw_meta` | owner-keyed cache | instance_id + cid + epoch 校验; 顶层 eval 清空 |
+| `tls_set_cell` | owner-keyed cache | flat_uid + env + top_gen + cells_n 校验 |
+| `tls_top_cell_var` | owner-keyed cache | flat_uid + sym 索引 + top_gen/flat_gen 校验 |
+| `tls_call_closure` | owner-keyed cache | flat_uid + call_id + top_gen/flat_gen 校验; 顶层 eval 清空 |
+| `tls_prim_call` | owner-keyed cache | flat_uid + node + top_gen/flat_gen 校验 |
+| `tls_var_res` | owner-keyed cache | name_res_uid + node + sym 索引, 记录 flat_gen/uid |
+| `tls_hyg_memo` | owner-keyed cache | flat_uid + flat pointer + site/epoch/body_id/expand 校验 |
+| `tls_closure_tags` | owner-keyed cache | instance (Evaluator id) 不匹配即清空 |
+| `tls_call_env_pool` | execution-context pool | 每个 lease 经 reset_for_delegated_call 重设 owner_/pool/arena_frame_id; 释放时 release_call_frame_refs |
+| `tls_linear_borrows` | scope-keyed state | 记录 flat/generation/cell/env; scope 结束与顶层 eval 清空 |
+| `t_legacy_macro_frames` | scope-keyed stack | LegacyMacroFrameGuard4775 RAII push/pop; 仅当前动态作用域 |
 | `pending_apply_diagnostic` | transient park | 每次原语调用前清空, consume 即 reset; 不跨 eval 持有 |
 | `t_tw_cur` | GC root segment pointer | TwRootSet* 当前 fiber/线程段; 段本体注册在 g_tw_registry 并由 STW 快照读取 |
 | `t_tw_default` | GC root segment | TwRootSet 默认线程段; 注册进 g_tw_registry |
@@ -69,14 +69,14 @@
 | `src/compiler/aura_jit_runtime.cpp:6041` | `thread_local IrGateTls4709 tls;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:6049` | `thread_local bool allow = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:6359` | `thread_local int64_t g_native_self_id = -1;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/aura_jit_runtime.cpp:7159` | `static thread_local int64_t g_tier_self_cell_idx_4682 = -1;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/aura_jit_runtime.cpp:7160` | `static thread_local int64_t g_tier_self_cell_word_4682 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/aura_jit_runtime.cpp:7159` | `static thread_local int64_t g_tier_self_cell_idx = -1;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/aura_jit_runtime.cpp:7160` | `static thread_local int64_t g_tier_self_cell_word = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:7175` | `static thread_local bool g_runtime_reset_suppressed = false;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/aura_jit_runtime.cpp:7310` | `static thread_local std::string tls;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:7328` | `static thread_local std::string tls;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:7619` | `thread_local PairSlot* t_pair_slot_free[kPairSlotFreeMax];` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/aura_jit_runtime.cpp:7620` | `thread_local std::uint32_t t_pair_slot_free_n = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/aura_jit_runtime.cpp:7691` | `static thread_local std::uint64_t allocs_5518 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/aura_jit_runtime.cpp:7691` | `static thread_local std::uint64_t allocs_a = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:7985` | `static thread_local std::uint32_t prim_call_sample_n = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:8685` | `// thread_local storage). Each fiber gets its own` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/aura_jit_runtime.cpp:8692` | `// pre-#195 thread_local version.` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
@@ -147,14 +147,14 @@
 | `src/compiler/evaluator_env.cpp:2669` | `static thread_local const std::uint64_t token = []() noexcept {` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_env.cpp:2694` | `static thread_local EnvFrameTlab tlab;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_env.cpp:2990` | `static thread_local EnvFrameTlab tlab;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_env.cpp:3234` | `thread_local CallEnvMemo5521 tls_call_env_memo_5521;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
+| `src/compiler/evaluator_env.cpp:3234` | `thread_local CallEnvMemo5521 tls_call_env_memo;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/evaluator_env.cpp:5283` | `static thread_local int compact_depth = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_env.cpp:6741` | `// private. Fast path: one thread_local load.` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:105` | `static thread_local std::uint64_t last_us = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_eval_flat.cpp:620` | `thread_local ApplyDensifySeqTls t{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:741` | `thread_local bool t_apply_densify_refused = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:1039` | `thread_local ApplyClosureTlsCache cache{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:1071` | `thread_local ApplyMeter5520 tls_apply_meter_5520;` | owner-keyed meter | Evaluator* + instance_id 校验; 跨 Evaluator 重置 (bind_apply_meter_5520) |
+| `src/compiler/evaluator_eval_flat.cpp:1071` | `thread_local ApplyMeter5520 tls_apply_meter;` | owner-keyed meter | Evaluator* + instance_id 校验; 跨 Evaluator 重置 (bind_apply_meter) |
 | `src/compiler/evaluator_eval_flat.cpp:1395` | `thread_local TwRootSet* t_tw_cur = nullptr;` | GC root segment pointer | TwRootSet* 当前 fiber/线程段; 段本体注册在 g_tw_registry 并由 STW 快照读取 |
 | `src/compiler/evaluator_eval_flat.cpp:1396` | `thread_local TwThreadDefaultSeg t_tw_default;` | GC root segment | TwRootSet 默认线程段; 注册进 g_tw_registry |
 | `src/compiler/evaluator_eval_flat.cpp:1397` | `thread_local std::vector<TwRootSet*> t_tw_prev;` | GC root segment | fiber 段栈; 迁出/回收时消费 |
@@ -169,47 +169,47 @@
 | `src/compiler/evaluator_eval_flat.cpp:1420` | `thread_local bool t_budget_force_reclaim = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:1423` | `thread_local bool t_inject_badalloc_on_reclaim = false;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_eval_flat.cpp:1424` | `thread_local std::uint64_t t_gc_budget_force_sample_us = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:1760` | `thread_local TwMeter5066 tls_tw_meter_5066;` | owner-keyed meter | Evaluator* + owner_instance 校验; flush 校验 expected owner |
-| `src/compiler/evaluator_eval_flat.cpp:1829` | `thread_local TwMetaCache5066 tls_tw_meta_5066;` | owner-keyed cache | instance_id + cid + epoch 校验; 顶层 eval 清空 |
+| `src/compiler/evaluator_eval_flat.cpp:1760` | `thread_local TwMeter5066 tls_tw_meter;` | owner-keyed meter | Evaluator* + owner_instance 校验; flush 校验 expected owner |
+| `src/compiler/evaluator_eval_flat.cpp:1829` | `thread_local TwMetaCache5066 tls_tw_meta;` | owner-keyed cache | instance_id + cid + epoch 校验; 顶层 eval 清空 |
 | `src/compiler/evaluator_eval_flat.cpp:1920` | `thread_local bool tls_inline_package_arm = false;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/evaluator_eval_flat.cpp:1921` | `thread_local std::uint16_t tls_inline_package_id = 0;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/evaluator_eval_flat.cpp:2871` | `thread_local bool t_tw_blocked_wait_collect = false;` | GC/context state | 线程/fiber 执行上下文状态; 由 safepoint/segment 生命周期管理 |
 | `src/compiler/evaluator_eval_flat.cpp:2875` | `thread_local bool t_tw_blocked_wait_keep_pairs = false;` | GC/context state | 线程/fiber 执行上下文状态; 由 safepoint/segment 生命周期管理 |
 | `src/compiler/evaluator_eval_flat.cpp:4602` | `thread_local std::optional<aura::diag::Diagnostic> pending_apply_diagnostic;` | transient park | 每次原语调用前清空, consume 即 reset; 不跨 eval 持有 |
 | `src/compiler/evaluator_eval_flat.cpp:4620` | `// Common case is an empty park: one thread_local check, no name compare.` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:5365` | `thread_local ClosureTagsTls5933 tls_closure_tags_5933{};` | owner-keyed cache | instance (Evaluator id) 不匹配即清空 |
-| `src/compiler/evaluator_eval_flat.cpp:5406` | `thread_local std::vector<LinearBorrowRecord> tls_linear_borrows_5935;` | scope-keyed state | 记录 flat/generation/cell/env; scope 结束与顶层 eval 清空 |
-| `src/compiler/evaluator_eval_flat.cpp:6416` | `thread_local std::vector<LegacyMacroFrame4775> t_legacy_macro_frames_4775;` | scope-keyed stack | LegacyMacroFrameGuard4775 RAII push/pop; 仅当前动态作用域 |
+| `src/compiler/evaluator_eval_flat.cpp:5365` | `thread_local ClosureTagsTls5933 tls_closure_tags{};` | owner-keyed cache | instance (Evaluator id) 不匹配即清空 |
+| `src/compiler/evaluator_eval_flat.cpp:5406` | `thread_local std::vector<LinearBorrowRecord> tls_linear_borrows;` | scope-keyed state | 记录 flat/generation/cell/env; scope 结束与顶层 eval 清空 |
+| `src/compiler/evaluator_eval_flat.cpp:6416` | `thread_local std::vector<LegacyMacroFrame4775> t_legacy_macro_frames;` | scope-keyed stack | LegacyMacroFrameGuard4775 RAII push/pop; 仅当前动态作用域 |
 | `src/compiler/evaluator_eval_flat.cpp:6920` | `// one thread_local load and the original in-place path runs.` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:8865` | `// #2650 / #2649: not pure thread_local either — stackful ucontext` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:8882` | `// thread_local is safe even under stackful fibers: the arm bracket` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:8905` | `thread_local FloatLocalArmStack g_float_local_arm;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9114` | `thread_local SetCellSite5066 tls_set_cell_5066[16];` | owner-keyed cache | flat_uid + env + top_gen + cells_n 校验 |
-| `src/compiler/evaluator_eval_flat.cpp:9115` | `thread_local std::uint32_t tls_set_cell_next_5066 = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/evaluator_eval_flat.cpp:9146` | `thread_local std::array<TopCellSite5066, kTopCellCacheSize6073> tls_top_cell_var_5066{};` | owner-keyed cache | flat_uid + sym 索引 + top_gen/flat_gen 校验 |
-| `src/compiler/evaluator_eval_flat.cpp:9168` | `thread_local std::array<CallClosureSite5838, 64> tls_call_closure_5838{};` | owner-keyed cache | flat_uid + call_id + top_gen/flat_gen 校验; 顶层 eval 清空 |
-| `src/compiler/evaluator_eval_flat.cpp:9183` | `thread_local CallEnvPool5838 tls_call_env_pool_5838;` | execution-context pool | 每个 lease 经 reset_for_delegated_call 重设 owner_/pool/arena_frame_id; 释放时 release_call_frame_refs |
-| `src/compiler/evaluator_eval_flat.cpp:9201` | `thread_local std::uint32_t tls_hot_arg_depth_5838 = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/evaluator_eval_flat.cpp:9268` | `thread_local std::array<PrimCallSite5066, kPrimCallCacheSize6073> tls_prim_call_5066{};` | owner-keyed cache | flat_uid + node + top_gen/flat_gen 校验 |
-| `src/compiler/evaluator_eval_flat.cpp:9270` | `thread_local FastISite tls_fast_i_5066[16];` | owner-keyed cache | flat pointer + flat_uid + flat_gen 三重校验 (FastISite) |
-| `src/compiler/evaluator_eval_flat.cpp:9271` | `thread_local int tls_fast_i_n_5066 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9272` | `thread_local const aura::ast::FlatAST* tls_fast_flat_5066 = nullptr;` | scoped execution cache | FastFlatScope5066 RAII 保存/恢复 per-eval flat 指针 |
-| `src/compiler/evaluator_eval_flat.cpp:9276` | `thread_local std::uint8_t tls_fast_keep_5304[16] = {};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9287` | `thread_local const Invar5304* tls_invar_p_5304 = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9288` | `thread_local int tls_invar_n_5304 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9300` | `thread_local const VecRef5304* tls_vecref_p_5304 = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9301` | `thread_local int tls_vecref_n_5304 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9304` | `thread_local bool tls_structural_miss_5304 = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9335` | `thread_local const ExtCall5699* tls_extcall_p_5699 = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9336` | `thread_local int tls_extcall_n_5699 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_eval_flat.cpp:9338` | `thread_local std::atomic<std::uint64_t>* tls_extcall_counter_5699 = nullptr;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/evaluator_eval_flat.cpp:10806` | `thread_local AccelLatch5066 tls_accel_latch_5066;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9114` | `thread_local SetCellSite5066 tls_set_cell[16];` | owner-keyed cache | flat_uid + env + top_gen + cells_n 校验 |
+| `src/compiler/evaluator_eval_flat.cpp:9115` | `thread_local std::uint32_t tls_set_cell_next = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
+| `src/compiler/evaluator_eval_flat.cpp:9146` | `thread_local std::array<TopCellSite5066, kTopCellCacheSize6073> tls_top_cell_var{};` | owner-keyed cache | flat_uid + sym 索引 + top_gen/flat_gen 校验 |
+| `src/compiler/evaluator_eval_flat.cpp:9168` | `thread_local std::array<CallClosureSite5838, 64> tls_call_closure{};` | owner-keyed cache | flat_uid + call_id + top_gen/flat_gen 校验; 顶层 eval 清空 |
+| `src/compiler/evaluator_eval_flat.cpp:9183` | `thread_local CallEnvPool5838 tls_call_env_pool;` | execution-context pool | 每个 lease 经 reset_for_delegated_call 重设 owner_/pool/arena_frame_id; 释放时 release_call_frame_refs |
+| `src/compiler/evaluator_eval_flat.cpp:9201` | `thread_local std::uint32_t tls_hot_arg_depth = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
+| `src/compiler/evaluator_eval_flat.cpp:9268` | `thread_local std::array<PrimCallSite5066, kPrimCallCacheSize6073> tls_prim_call{};` | owner-keyed cache | flat_uid + node + top_gen/flat_gen 校验 |
+| `src/compiler/evaluator_eval_flat.cpp:9270` | `thread_local FastISite tls_fast_i[16];` | owner-keyed cache | flat pointer + flat_uid + flat_gen 三重校验 (FastISite) |
+| `src/compiler/evaluator_eval_flat.cpp:9271` | `thread_local int tls_fast_i_n = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9272` | `thread_local const aura::ast::FlatAST* tls_fast_flat = nullptr;` | scoped execution cache | FastFlatScope5066 RAII 保存/恢复 per-eval flat 指针 |
+| `src/compiler/evaluator_eval_flat.cpp:9276` | `thread_local std::uint8_t tls_fast_keep[16] = {};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9287` | `thread_local const Invar5304* tls_invar_p = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9288` | `thread_local int tls_invar_n = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9300` | `thread_local const VecRef5304* tls_vecref_p = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9301` | `thread_local int tls_vecref_n = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9304` | `thread_local bool tls_structural_miss = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9335` | `thread_local const ExtCall5699* tls_extcall_p = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9336` | `thread_local int tls_extcall_n = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_eval_flat.cpp:9338` | `thread_local std::atomic<std::uint64_t>* tls_extcall_counter = nullptr;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
+| `src/compiler/evaluator_eval_flat.cpp:10806` | `thread_local AccelLatch5066 tls_accel_latch;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:11632` | `// pre-overlay cell. One thread_local load (the fiber test above is the` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:13585` | `// in the overlay's private cell (one thread_local load` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_eval_flat.cpp:14222` | `thread_local ContextLocal<ModuleCaptureShare> share_cache;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
-| `src/compiler/evaluator_eval_flat.cpp:14460` | `static thread_local VarResSite5066 tls_var_res_5066[128];` | owner-keyed cache | name_res_uid + node + sym 索引, 记录 flat_gen/uid |
-| `src/compiler/evaluator_eval_flat.cpp:15561` | `static thread_local int t_ws_inline_retry_5477 = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/evaluator_eval_flat.cpp:17292` | `thread_local HygMemoTls5532 tls_hyg_memo_5532;` | owner-keyed cache | flat_uid + flat pointer + site/epoch/body_id/expand 校验 |
+| `src/compiler/evaluator_eval_flat.cpp:14460` | `static thread_local VarResSite5066 tls_var_res[128];` | owner-keyed cache | name_res_uid + node + sym 索引, 记录 flat_gen/uid |
+| `src/compiler/evaluator_eval_flat.cpp:15561` | `static thread_local int t_ws_inline_retry = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
+| `src/compiler/evaluator_eval_flat.cpp:17292` | `thread_local HygMemoTls5532 tls_hyg_memo;` | owner-keyed cache | flat_uid + flat pointer + site/epoch/body_id/expand 校验 |
 | `src/compiler/evaluator_eval_flat.cpp:18612` | `// Issue #991: thread_local counters (shared Evaluator, multi-worker).` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_eval_flat.cpp:18613` | `thread_local std::size_t t_last_auto_gc_eval_depth = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_eval_flat.cpp:18614` | `thread_local std::string t_last_warn_level;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
@@ -251,13 +251,13 @@
 | `src/compiler/evaluator_fiber_mutation.cpp:4101` | `thread_local std::uint64_t g_fiber_prev_quota_tenant{0};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_fiber_mutation.cpp:4102` | `thread_local bool g_fiber_quota_tenant_bound{false};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_gc.cpp:152` | `thread_local std::uint64_t t_gc_sweep_closure_hi = 0;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
-| `src/compiler/evaluator_gc.cpp:5139` | `thread_local PairTlabTls5740 tls_pair_tlab_5740{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_gc.cpp:5139` | `thread_local PairTlabTls5740 tls_pair_tlab{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:157` | `static thread_local aura::compiler::Evaluator::MutationBoundaryGuard* g_tls_outermost_guard =` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:198` | `static thread_local bool g_tls_mutation_audit_wal_precommitted = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:202` | `static thread_local std::size_t g_tls_nested_hot_cone_from = ~std::size_t{0};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:309` | `static thread_local bool (*g_tls_test_recover_fn)(void* ctx) noexcept = nullptr;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_mutation_boundary.cpp:310` | `static thread_local void* g_tls_test_recover_ctx = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_mutation_boundary.cpp:1655` | `static thread_local bool t_heap_auto_guard_admit_4908 = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/evaluator_mutation_boundary.cpp:1655` | `static thread_local bool t_heap_auto_guard_admit = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:3846` | `thread_local std::uint64_t id = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:3856` | `thread_local int g_region_published_shard = -1;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_mutation_boundary.cpp:3857` | `thread_local bool g_region_occ_adopted = false;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
@@ -279,7 +279,7 @@
 | `src/compiler/evaluator_primitives_messaging.cpp:3102` | `// fiber's stack frame, not in thread_local state.` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_primitives_messaging.cpp:3105` | `// thread_local state belongs to the worker, so the` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_primitives_messaging.cpp:3139` | `// before any yield. Re-reading thread_local g_current_fiber` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/evaluator_primitives_mutate.cpp:178` | `thread_local int g_evo_depth_4910 = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
+| `src/compiler/evaluator_primitives_mutate.cpp:178` | `thread_local int g_evo_depth = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_primitives_mutate.cpp:1036` | `static thread_local bool pending = false;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/evaluator_primitives_obs_jit.cpp:2446` | `static thread_local std::vector<std::int64_t> values;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/evaluator_primitives_obs_jit.cpp:2468` | `static thread_local std::vector<FlatHashTable*> owned;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
@@ -375,7 +375,7 @@
 | `src/compiler/service.ixx:7130` | `thread_local std::unordered_map<std::string, CachedCode_> code_cache;` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/compiler/service.ixx:7643` | `// never a half-written one. One thread_local load when no overlay is` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:8369` | `static thread_local TwTierState4682 state;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/compiler/service.ixx:8932` | `static thread_local std::array<TwFast4682, 64> tw_fast_4682;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/service.ixx:8932` | `static thread_local std::array<TwFast4682, 64> tw_fast;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service.ixx:9798` | `static inline thread_local std::uint32_t retired_resolve_depth_ = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
 | `src/compiler/service.ixx:15972` | `// install sets thread_local hooks; clear must be called on session` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/service_ctor.cpp:427` | `thread_local char buf[1536];` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
@@ -386,7 +386,7 @@
 | `src/compiler/spec_jit_controller.cpp:17` | `thread_local void* g_tls_storm_eval_context = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/subset_c.ixx:481` | `"thread_local", "true", "typeof", "typeof_unqual",` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/type_checker_impl.cpp:798` | `thread_local std::vector<std::uint32_t> g_adt_reverify_pending_tls;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |
-| `src/compiler/type_checker_impl.cpp:6417` | `thread_local const void* seeded_pass_engine_4682 = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/compiler/type_checker_impl.cpp:6417` | `thread_local const void* seeded_pass_engine = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/type_feedback.h:261` | `static thread_local Tls tls;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/typed_mutation_audit.h:112` | `inline thread_local void* g_tls_audit_commit_readiness_evaluator = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/compiler/typed_mutation_audit.h:964` | `inline thread_local std::vector<CompositeRequiredTypeId> g_composite_required_solved_pending{};` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
@@ -479,7 +479,7 @@
 | `src/core/zero_copy_output.hh:175` | `// Process-local default frame arena for present_batch (thread_local for fiber safety).` | cache/memo | 调用点需校验 flat_uid/instance/epoch; 顶层 eval 或越界清空 |
 | `src/core/zero_copy_output.hh:177` | `static thread_local FrameBumpArena arena;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/orch/agent_scope.h:497` | `// Issue #3366: HardDeny thread_local handle. NOT pushed to` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
-| `src/parser/parser_impl.cpp:567` | `thread_local int t_qq_level_4760 = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
+| `src/parser/parser_impl.cpp:567` | `thread_local int t_qq_level = 0;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/serve/fiber.cpp:218` | `thread_local Fiber* g_current_fiber = nullptr;` | GC/context state | 线程/fiber 执行上下文状态; 由 safepoint/segment 生命周期管理 |
 | `src/serve/fiber.cpp:251` | `thread_local WorkerContext* g_worker_ctx = nullptr;` | thread-local state | 线程本地状态; 无跨线程共享, 审查确认不缓存 GC 可达对象 |
 | `src/serve/fiber.cpp:729` | `thread_local std::size_t g_host_eval_c_stack_depth = 0;` | scalar/transient | 线程本地标量/临时计数; 不持有跨 Evaluator 对象所有权 |

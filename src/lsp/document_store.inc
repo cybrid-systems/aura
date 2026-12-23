@@ -8,7 +8,7 @@
 #ifndef AURA_LSP_DOCUMENT_STORE_INC
 #define AURA_LSP_DOCUMENT_STORE_INC
 
-namespace lsp_4911 {
+namespace lsp {
 
 // #5545: indexes and disk texts stay bounded. A request touches at most a
 // couple thousand files (workspace_files stops at 2000); the cap is above
@@ -427,9 +427,9 @@ struct DocumentStore {
     // directory of their own, so they search from the workspace root.
     std::optional<std::string> resolve(const std::string& from_key, const std::string& spec) const {
         if (from_key.starts_with("untitled:"))
-            return lsp_4911::resolve((root.empty() ? std::string(".") : root) + "/untitled.aura",
+            return lsp::resolve((root.empty() ? std::string(".") : root) + "/untitled.aura",
                                      spec);
-        return lsp_4911::resolve(from_key, spec);
+        return lsp::resolve(from_key, spec);
     }
 
     // Collect `key` and its requires, dependencies first (post-order, each
@@ -506,6 +506,6 @@ struct DocumentStore {
     }
 };
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_DOCUMENT_STORE_INC

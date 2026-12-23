@@ -413,7 +413,7 @@ void CompilerService::cache_module(const std::string& content, const std::string
     // shapes specialize_one_lambda_via_ir refuses; the tree-walker closure
     // eval_flat installed stays authoritative.
     auto body_ir_safe = [&](aura::ast::NodeId def_id, const std::string& name) {
-        if (define_body_sets_nonlocal_4618(flat, pool, def_id, name))
+        if (define_body_sets_nonlocal(flat, pool, def_id, name))
             return false;
         struct LambdaWhile {
             const aura::ast::FlatAST& f;
@@ -1282,7 +1282,7 @@ EvalResult CompilerService::compile_module(const std::string& name, const std::s
     auto expanded = aura::compiler::macro_expand_all(flat, pool, flat.root);
     // Issue #4078: do not cache or lower a refused half-expand.
     if (aura_hygiene_expand_deny_blocks_eval())
-        return std::unexpected(hygiene_expand_deny_diag_4078(&flat));
+        return std::unexpected(hygiene_expand_deny_diag(&flat));
 
     // Walk top-level defines. Issue #132: extracted to
     // aura::compiler.find_top_level_defines (was the

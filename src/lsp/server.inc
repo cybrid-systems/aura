@@ -1,6 +1,6 @@
 // The language server: dispatch, method handlers, debounce loop.
 //
-// Included last by src/cli_lsp_4911.inc. Transport/framing (json_rpc.inc),
+// Included last by src/cli_lsp.inc. Transport/framing (json_rpc.inc),
 // documents and URIs (document_store.inc), encoding (position.inc) and
 // diagnostics (diagnostics.inc) are separate on purpose: A2–A6 touch the
 // handlers here without reopening the protocol layer.
@@ -11,7 +11,7 @@
 #define AURA_BUILD_VERSION "dev"
 #endif
 
-namespace lsp_4911 {
+namespace lsp {
 
 inline constexpr int kDefaultDebounceMs = 300;
 
@@ -752,7 +752,7 @@ struct Server {
     }
 
     // ── formatting ────────────────────────────────────────────
-    // One C++ formatter for both faces: cli_fmt_5263::reindent() is exactly
+    // One C++ formatter for both faces: cli_fmt::reindent() is exactly
     // what "aura --fmt" runs, so the editor and the CLI cannot drift. No
     // shell out, no Aura primitive (#5002, #5263).
     //
@@ -817,14 +817,14 @@ struct Server {
                 spaces = sp->b;
         }
         std::string err;
-        if (!cli_fmt_5263::parses(text, &err)) {
+        if (!cli_fmt::parses(text, &err)) {
             log_message(2, "aura lsp: not formatting " + key +
                                ": the reader rejects this buffer, so there is nothing safe to "
                                "rewrite (" +
                                err + ")");
             return "[]";
         }
-        const std::string formatted = cli_fmt_5263::reindent(text, tab, spaces);
+        const std::string formatted = cli_fmt::reindent(text, tab, spaces);
         const auto in_lines = line_starts(text);
         int first = 0;
         int last = static_cast<int>(in_lines.size()) - 1;
@@ -1124,6 +1124,6 @@ struct Server {
     }
 };
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_SERVER_INC

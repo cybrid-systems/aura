@@ -2,7 +2,7 @@
 # module: scripts/coverage/modules/post_persist_linear_deny_coercion_undo.py
 """Issue #3818: #3472 post-persist linear deny undoes #3545 CoercionMap journal.
 
-In-helper persist-reject runs note_3440_restore → aura_persist_reject_undo
+In-helper persist-reject runs note_restore → aura_persist_reject_undo
 (AST #3687 + CoercionMap #3545). #3472 post-persist belt previously flipped
 success without journal undo; abort_restore restores AST but not elim counts.
 
@@ -65,7 +65,7 @@ def main() -> int:
     if not (topo >= 0 and undo >= 0 and topo < undo):
         fails.append("AC2: shared helper must restore AST before CoercionMap undo")
     must("if (!cp.topology_restored)", "AC2 abort_restore no-op", emb)
-    must("note_3440_restore", "AC2 in-helper still uses shared undo", emb)
+    must("note_restore", "AC2 in-helper still uses shared undo", emb)
 
     must("production_defaults_active()", "AC3 hard gate", win)
     must("AuditStrategy::Full", "AC3 Full", win)

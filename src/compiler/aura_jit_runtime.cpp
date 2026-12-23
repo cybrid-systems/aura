@@ -4672,13 +4672,13 @@ extern "C" std::uint64_t aura_remap_live_closures_after_reemit(const std::uint32
             // aura_residual_sid0_cap_default is defined in this TU
             // (line 1934) so no ternary needed; aura_get_aot_metrics
             // returns g_aot_metrics from aura_jit_bridge.cpp.
-            const std::uint64_t cap_2638 = aura_residual_sid0_cap_default();
-            if (cap_2638 > 0) {
+            const std::uint64_t cap_e = aura_residual_sid0_cap_default();
+            if (cap_e > 0) {
                 auto* m = static_cast<aura::compiler::CompilerMetrics*>(aura_get_aot_metrics());
                 const std::uint64_t cur_backfill =
                     m ? m->live_closure_stable_id_backfill_total.load(std::memory_order_relaxed)
                       : 0;
-                if (cur_backfill >= cap_2638) {
+                if (cur_backfill >= cap_e) {
                     aura_bump_live_closure_residual_cap_hit_total(1);
                     aura_closure_set_must_deopt(static_cast<std::int64_t>(cid), 1);
                     continue;
@@ -6046,7 +6046,7 @@ namespace {
     struct IrGateTls4709 {
         IrGateHold4709 slots[kIrGateSlots4709];
     };
-    IrGateTls4709& ir_gate_tls_4709() {
+    IrGateTls4709& ir_gate_tls() {
         thread_local IrGateTls4709 tls;
         return tls;
     }
@@ -6054,14 +6054,14 @@ namespace {
     // the workspace (the #4709 cascade re-lower success arm) park it. Other
     // drop callers may hold references into gate-protected containers across
     // the drop, so they keep the historical behaviour.
-    bool& ir_gate_park_scope_4709() {
+    bool& ir_gate_park_scope() {
         thread_local bool allow = false;
         return allow;
     }
-    IrGateHold4709* ir_gate_slot_4709(std::recursive_mutex* mutex) {
+    IrGateHold4709* ir_gate_slot(std::recursive_mutex* mutex) {
         if (mutex == nullptr)
             return nullptr;
-        for (auto& slot : ir_gate_tls_4709().slots) {
+        for (auto& slot : ir_gate_tls().slots) {
             if (slot.mutex == mutex)
                 return &slot;
         }
@@ -6069,21 +6069,21 @@ namespace {
     }
 } // namespace
 
-extern "C" bool aura_jit_drop_park_scope_4709(bool enable) noexcept {
-    bool& allow = ir_gate_park_scope_4709();
+extern "C" bool aura_jit_drop_park_scope(bool enable) noexcept {
+    bool& allow = ir_gate_park_scope();
     const bool prev = allow;
     allow = enable;
     return prev;
 }
 
-extern "C" void aura_ir_gate_note_acquire_4709(std::recursive_mutex* mutex) noexcept {
+extern "C" void aura_ir_gate_note_acquire(std::recursive_mutex* mutex) noexcept {
     if (mutex == nullptr)
         return;
-    if (auto* slot = ir_gate_slot_4709(mutex)) {
+    if (auto* slot = ir_gate_slot(mutex)) {
         ++slot->depth;
         return;
     }
-    for (auto& slot : ir_gate_tls_4709().slots) {
+    for (auto& slot : ir_gate_tls().slots) {
         if (slot.mutex == nullptr) {
             slot.mutex = mutex;
             slot.depth = 1;
@@ -6093,8 +6093,8 @@ extern "C" void aura_ir_gate_note_acquire_4709(std::recursive_mutex* mutex) noex
     }
 }
 
-extern "C" void aura_ir_gate_note_release_4709(std::recursive_mutex* mutex) noexcept {
-    auto* slot = ir_gate_slot_4709(mutex);
+extern "C" void aura_ir_gate_note_release(std::recursive_mutex* mutex) noexcept {
+    auto* slot = ir_gate_slot(mutex);
     if (slot == nullptr || slot->depth <= 0)
         return;
     if (--slot->depth == 0 && slot->parked == 0) {
@@ -6104,9 +6104,9 @@ extern "C" void aura_ir_gate_note_release_4709(std::recursive_mutex* mutex) noex
 
 // Release every level this thread holds of every gate, remembering the
 // depths. Returns the total number released (0 when no gate is held).
-extern "C" int aura_ir_gate_park_4709() noexcept {
+extern "C" int aura_ir_gate_park() noexcept {
     int released = 0;
-    for (auto& slot : ir_gate_tls_4709().slots) {
+    for (auto& slot : ir_gate_tls().slots) {
         if (slot.mutex == nullptr || slot.depth <= 0)
             continue;
         for (int level = 0; level < slot.depth; ++level)
@@ -6119,8 +6119,8 @@ extern "C" int aura_ir_gate_park_4709() noexcept {
 }
 
 // Re-take what park released. Levels acquired again while parked are kept.
-extern "C" void aura_ir_gate_unpark_4709() noexcept {
-    for (auto& slot : ir_gate_tls_4709().slots) {
+extern "C" void aura_ir_gate_unpark() noexcept {
+    for (auto& slot : ir_gate_tls().slots) {
         if (slot.mutex == nullptr || slot.parked <= 0)
             continue;
         for (int level = 0; level < slot.parked; ++level)
@@ -6137,14 +6137,14 @@ namespace {
     struct DropParkGuard4709 {
         int released = 0;
         DropParkGuard4709()
-            : released(ir_gate_park_scope_4709() ? aura_ir_gate_park_4709() : 0) {}
+            : released(ir_gate_park_scope() ? aura_ir_gate_park() : 0) {}
         DropParkGuard4709(const DropParkGuard4709&) = delete;
         DropParkGuard4709& operator=(const DropParkGuard4709&) = delete;
         DropParkGuard4709(DropParkGuard4709&&) = delete;
         DropParkGuard4709& operator=(DropParkGuard4709&&) = delete;
         ~DropParkGuard4709() {
             if (released > 0)
-                aura_ir_gate_unpark_4709();
+                aura_ir_gate_unpark();
         }
     };
 } // namespace
@@ -6396,7 +6396,7 @@ static inline void note_cell_heap_write_() noexcept {
 }
 
 // Issue #6181: compact helper keeps the dispatch entry's source windows stable.
-static bool tw_closure_bridge_6181(int64_t closure_id, int64_t* args, int64_t argc, int64_t* out) {
+static bool tw_closure_bridge(int64_t closure_id, int64_t* args, int64_t argc, int64_t* out) {
     if (out == nullptr || aura_jit_call_tw_closure == nullptr || closure_id < 0 ||
         !aura::compiler::types::is_ref(closure_id) ||
         aura::compiler::types::ref_type(closure_id) != aura::compiler::types::RefClosure ||
@@ -6446,7 +6446,7 @@ extern "C" int64_t aura_closure_dispatch_native_checked(int64_t closure_id, int6
     }
     {
         std::int64_t tw_out = 0;
-        if (tw_closure_bridge_6181(closure_id, args, argc, &tw_out))
+        if (tw_closure_bridge(closure_id, args, argc, &tw_out))
             return tw_out;
     }
     // Issue #5640: an IR closure riding an OSR handoff has no row in the
@@ -7196,13 +7196,13 @@ extern "C" void aura_clear_top_cell_getter_if_user(void* user) {
 // JIT eval), so that load could read another evaluator's cells (→ 0): the
 // direct self-call guard then missed and every recursive call returned 0.
 // The tier publishes (index, word) here for the duration of a native call.
-static thread_local int64_t g_tier_self_cell_idx_4682 = -1;
-static thread_local int64_t g_tier_self_cell_word_4682 = 0;
-extern "C" void aura_jit_tier_self_cell_swap_4682(int64_t* idx, int64_t* word) noexcept {
-    const int64_t pi = g_tier_self_cell_idx_4682;
-    const int64_t pw = g_tier_self_cell_word_4682;
-    g_tier_self_cell_idx_4682 = *idx;
-    g_tier_self_cell_word_4682 = *word;
+static thread_local int64_t g_tier_self_cell_idx = -1;
+static thread_local int64_t g_tier_self_cell_word = 0;
+extern "C" void aura_jit_tier_self_cell_swap(int64_t* idx, int64_t* word) noexcept {
+    const int64_t pi = g_tier_self_cell_idx;
+    const int64_t pw = g_tier_self_cell_word;
+    g_tier_self_cell_idx = *idx;
+    g_tier_self_cell_word = *word;
     *idx = pi;
     *word = pw;
 }
@@ -7221,8 +7221,8 @@ extern "C" int aura_jit_runtime_reset_suppressed_this_thread(void) noexcept {
 }
 
 extern "C" int64_t aura_top_cell_get(int64_t cell_index) {
-    if (cell_index >= 0 && cell_index == g_tier_self_cell_idx_4682)
-        return g_tier_self_cell_word_4682;
+    if (cell_index >= 0 && cell_index == g_tier_self_cell_idx)
+        return g_tier_self_cell_word;
     aura_lock_workspace_read();
     int64_t result = 0;
     if (g_top_cell_get && cell_index >= 0)
@@ -7784,8 +7784,8 @@ int64_t aura_alloc_pair(int64_t car, int64_t cdr) {
     // BEFORE the id is claimed, so the pair being born here can never be swept
     // by the collection it triggers.
     if (aura_pair_gc_armed() != 0) {
-        static thread_local std::uint64_t allocs_5518 = 0;
-        if (((++allocs_5518) & 0x3FFFFu) == 0)
+        static thread_local std::uint64_t allocs_a = 0;
+        if (((++allocs_a) & 0x3FFFFu) == 0)
             aura_maybe_collect_pairs_incremental();
     }
     // Issue #898: thread-local slab (one malloc per 64 pairs) and a

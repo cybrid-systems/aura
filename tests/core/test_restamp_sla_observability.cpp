@@ -329,11 +329,11 @@ static void ac3019_2_order_node_stable_pin() {
 static void ac3019_3_budget_torn_visible() {
     std::println("\n--- #3019 AC3: budget exceed torn visible ---");
     using aura::ast::clear_restamp_budget_nodes_override_for_test;
-    using aura::ast::reset_unified_restamp_3019_for_test;
+    using aura::ast::reset_unified_restamp_for_test;
     using aura::ast::set_restamp_budget_nodes_for_process;
     using aura::ast::unified_restamp_torn_visible_total_v_read;
     clear_restamp_budget_nodes_override_for_test();
-    reset_unified_restamp_3019_for_test();
+    reset_unified_restamp_for_test();
     FlatAST flat;
     for (int i = 0; i < 32; ++i)
         (void)flat.add_node(aura::ast::NodeTag::LiteralInt, aura::ast::SyntaxMarker::User);

@@ -29,10 +29,10 @@ CompilerService::CompilerService()
     : user_bindings_{"#t", "#f", "nil"}
     , session_id_("default") {
     // Issue #4682 (6b): opt-in TW native tier (off by default).
-    if (tier_jit_enabled_4682_()) {
-        evaluator_.set_tw_tier_hook_4682(&CompilerService::tw_tier_hook_thunk_4682_, this);
+    if (tier_jit_enabled()) {
+        evaluator_.set_tw_tier_hook(&CompilerService::tw_tier_hook_thunk, this);
         // Issue #6161: hot top-level / fiber while loops enter the tier too.
-        evaluator_.set_tw_while_tier_hook_4682(&CompilerService::tw_while_hook_thunk_4682_, this);
+        evaluator_.set_tw_while_tier_hook(&CompilerService::tw_while_hook_thunk, this);
     }
     // Issue #4705: the `exit` primitive ends the process with
     // std::exit(), which does NOT unwind the stack -- so this service
@@ -281,9 +281,9 @@ CompilerService::CompilerService()
     evaluator_.set_invalidate_function_fn(
         [this](const std::string& name) { this->invalidate_function(name); });
     // Issue #5472: the outermost MutationBoundaryGuard and WorkspaceUniqueIfNeeded
-    // take mutate_mtx_ before workspace_mtx_ (see enter_mutation_lock_5472).
+    // take mutate_mtx_ before workspace_mtx_ (see enter_mutation_lock).
     evaluator_.set_mutation_lock_enter_fn(
-        [this]() -> Evaluator::MutationLockHandle { return this->enter_mutation_lock_5472(); });
+        [this]() -> Evaluator::MutationLockHandle { return this->enter_mutation_lock(); });
     evaluator_.set_define_impact_scope_fn(
         [this](aura::ast::NodeId root) { this->run_define_impact_scope(root); });
     // Issue #657: compiler-core incremental hooks (lowering bridge epoch +
@@ -342,9 +342,9 @@ CompilerService::CompilerService()
     evaluator_.set_repopulate_workspace_dep_graph_fn(
         [this]() { this->populate_dep_graph_from_workspace(); });
     // Issue #4682 step 2: per-define repopulate for a single rebind.
-    evaluator_.set_repopulate_dep_graph_one_fn_4682(
+    evaluator_.set_repopulate_dep_graph_one_fn(
         [this](const std::string& name, std::uint64_t log_before) {
-            this->populate_dep_graph_one_4682_(name, log_before);
+            this->populate_dep_graph_one(name, log_before);
         });
     // Issue #4793: re-walk only the changed defines (stamp path).
     evaluator_.set_restore_dep_graph_fns(
@@ -374,7 +374,7 @@ CompilerService::CompilerService()
     });
     evaluator_.set_slot_edge_skip_fn(
         [this](const std::string& callee, const std::string& caller) -> bool {
-            return slot_edge_skippable_4681_(callee, caller, /*callee_changed=*/true);
+            return slot_edge_skippable(callee, caller, /*callee_changed=*/true);
         });
     evaluator_.set_get_dependents_fn([this](const std::string& name) -> std::vector<std::string> {
         std::shared_lock dep_read(dep_graph_mtx_);

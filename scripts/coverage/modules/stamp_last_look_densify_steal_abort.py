@@ -62,9 +62,9 @@ def main() -> int:
     if tma.count("stamp_last_look_live_matches(") < 3:
         fails.append("AC1: expected last-look in both stamp builders + helper def")
 
-    must("densify_abort_outstanding_3346", "AC2 densify", mb)
+    must("densify_abort_outstanding", "AC2 densify", mb)
     must("mid_abort_authority_outstanding", "AC2 densify consult", mb)
-    must("steal_abort_outstanding_3346", "AC2 steal", steal)
+    must("steal_abort_outstanding", "AC2 steal", steal)
     must("note_stamp_last_look_tc", "AC2 steal TLS", steal)
     must("note_stamp_last_look_tc(tc_handle)", "AC2 densify notes TLS", mb)
     must("note_stamp_last_look_tc(tc)", "AC1 outermost notes TLS", mb)

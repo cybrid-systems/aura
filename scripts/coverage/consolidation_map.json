@@ -3890,7 +3890,7 @@
       "aggregator": "scripts/coverage/checks/check_domain_misc.py",
       "domain": "misc"
     },
-    "scripts/coverage/checks/check_production_pipeline_purity_3329.py": {
+    "scripts/coverage/checks/check_production_pipeline_purity_a.py": {
       "module": "scripts/coverage/modules/production_pipeline_purity.py",
       "aggregator": "scripts/coverage/checks/check_domain_misc.py",
       "domain": "misc"
@@ -7414,9 +7414,9 @@
     "check_production_mark_node_dep_union_3823.py",
     "check_production_multi_worker_residual_sticky_3195",
     "check_production_multi_worker_residual_sticky_3195.py",
-    "check_production_pipeline_packs_2434",
-    "check_production_pipeline_purity_3329",
-    "check_production_pipeline_purity_3329.py",
+    "check_production_pipeline_packs",
+    "check_production_pipeline_purity_a",
+    "check_production_pipeline_purity_a.py",
     "check_production_pure_wrap_hot_pack_3488",
     "check_production_pure_wrap_hot_pack_3488.py",
     "check_production_pure_wrap_pack",
@@ -7428,7 +7428,7 @@
     "check_production_residual_sticky_continuous_3288.py",
     "check_production_small_pool_cover_3180",
     "check_production_small_pool_cover_3180.py",
-    "check_production_soa_dirty_pack_2907",
+    "check_production_soa_dirty_pack",
     "check_production_strict_ground_unify_3202",
     "check_production_strict_ground_unify_3202.py",
     "check_production_weak_abi_commit_readiness_3343",

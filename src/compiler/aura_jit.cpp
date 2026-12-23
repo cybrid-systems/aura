@@ -332,7 +332,7 @@ enum Op : uint32_t {
 // default (AURA_PAIR_GC=0 disables): one extra store per slot write.
 // Scalar-replaced pairs stay in allocas until they escape; store() mirrors
 // the escaped heap id into the same array.
-static bool pair_gc_root_mode_5518() {
+static bool pair_gc_root_mode() {
     static const bool enabled = [] {
         // Issue #5518: on by default; AURA_PAIR_GC=0 disables root mode.
         const char* env = std::getenv("AURA_PAIR_GC");
@@ -6191,7 +6191,7 @@ struct AuraJIT::Impl {
         // root-mirror runtime linked; all locals are mirrored into root slots
         // and emit_ret publishes the return through the return root handle.
         const bool has_gc_point = flat_function_has_gc_point(fn);
-        AURA_HOT_CONTRACT(!has_gc_point || !pair_gc_root_mode_5518() ||
+        AURA_HOT_CONTRACT(!has_gc_point || !pair_gc_root_mode() ||
                           builder.pair_roots_push_fn() != nullptr);
         AURA_HOT_CONTRACT(fn.arg_count <= fn.local_count);
         builder.shape_map = fn.shape_map;
@@ -6412,7 +6412,7 @@ struct AuraJIT::Impl {
         // the push runs at the start of entry_bb regardless. Emitting the
         // push after the guards leaked one root frame on every prologue deopt,
         // shape-guard miss, or recursion-depth refusal (ThreadRootGuard abort).
-        if (pair_gc_root_mode_5518() && builder.pair_roots_push_fn() != nullptr) {
+        if (pair_gc_root_mode() && builder.pair_roots_push_fn() != nullptr) {
             // Always push, even for a zero-local function: the frame counter
             // is incremented for every native entry, so the root depth must
             // match it or the sweep gate would never fire.

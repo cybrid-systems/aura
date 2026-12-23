@@ -31,10 +31,10 @@
 #include "lsp/refactor.inc"  // #5260: references, prepareRename, rename
 #include "lsp/server.inc"
 
-static int aura_lsp_4911() {
+static int aura_lsp() {
     // Protocol frames go to the original stdout; anything the compiler prints
     // is diverted to stderr so it cannot corrupt the stream.
-    lsp_4911::Server s;
+    lsp::Server s;
     s.io.in_fd = STDIN_FILENO;
     s.io.out_fd = ::dup(STDOUT_FILENO);
     ::dup2(STDERR_FILENO, STDOUT_FILENO);

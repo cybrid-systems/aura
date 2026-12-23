@@ -31,7 +31,7 @@
 //        + age reset unchanged for the observe counter, only the auto-heal
 //        gate reads the accumulating age).
 //   AC5: aura_hot_update_residual_force_auto_heal_total() C-linkage
-//        accessor + Stats schema_3096 / issue_3096 surface.
+//        accessor + Stats schema_v / case_q surface.
 //   AC6: Reuses existing decide_and_reemit / ReemitReason::CoverageVerify
 //        path — no new JIT/hot-update model, no global closure table, no
 //        owner-scoped / pure-anon contract changes.

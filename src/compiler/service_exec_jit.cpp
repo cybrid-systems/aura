@@ -542,13 +542,13 @@ namespace {
             // reference face for "unbound variable: <name>". Expand
             // macros first (eval()/eval_ir() do the same; the JIT path
             // never expanded them, so a macro program keeps working).
-            auto expanded_root_4607 =
+            auto expanded_root_a =
                 aura::compiler::macro_expand_all(*flat_ptr, *pool_ptr, flat_ptr->root);
             // Drop the mutation read lock before the walker runs: a
             // mutation primitive in the program takes mutate_mtx_ in
             // write mode and this thread already holds it in read mode.
             mutate_read.release();
-            return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root_4607,
+            return evaluator_.eval_flat(*flat_ptr, *pool_ptr, expanded_root_a,
                                         evaluator_.top_env());
         }
 
@@ -1277,9 +1277,9 @@ namespace {
     // the duration of the native call — every guard exit (prologue,
     // entry shape guard, car/cdr, GuardShape) resumes the IR
     // interpreter here instead of surfacing an error/sentinel.
-    const aura::compiler::JitDeoptHostState deopt_state_4600{
+    const aura::compiler::JitDeoptHostState deopt_state{
         &ir_mod, &evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_, &jit_};
-    aura::compiler::JitDeoptHostArm deopt_host_4600{deopt_state_4600};
+    aura::compiler::JitDeoptHostArm deopt_host{deopt_state};
     auto raw_result = reinterpret_cast<aura::jit::ScalarFn>(fn_ptr)(locals.data(), entry.arg_count);
     // Issue #5174: a native frame past the ceiling unwound with 0.
     // eval_ir would run it (the IR limit is far higher) and hide the

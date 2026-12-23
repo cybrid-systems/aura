@@ -71,7 +71,7 @@ def check() -> list:
     _must("steal_score_bucket_0_49{0}" in met, "AC3: bucket 0-49 field missing", fails)
     _must("steal_score_bucket_50_99{0}" in met, "AC3: bucket 50-99 field missing", fails)
     _must("steal_score_bucket_100_149{0}" in met, "AC3: bucket 100-149 field missing", fails)
-    _must("steal_score_bucket_150_199{0}" in met, "AC3: bucket 150-199 field missing", fails)
+    _must("steal_score_bucket{0}" in met, "AC3: bucket 150-199 field missing", fails)
     _must("steal_score_bucket_200p{0}" in met, "AC3: bucket 200p field missing", fails)
 
     # AC4 — test surface covers #2253 (ac2253 in test_orchestration_steal_boost.cpp)

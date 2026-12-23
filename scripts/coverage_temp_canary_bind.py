@@ -120,7 +120,7 @@ def _rows(jit: str, arena: str, apply: str, test: str, build: str, allow: str) -
         "AC4 apply binds flat+pool via any-arena pair",
         apply,
     )
-    must("tmp_pair_5520.own_noted_pair(", "AC4 #4066 own_noted contract intact", apply)
+    must("tmp_pair.own_noted_pair(", "AC4 #4066 own_noted contract intact", apply)
     must_not("arm_observe(cl_copy.flat)", "AC4 no raw fallback note", apply)
 
     # AC5 — test wiring after the #4066 block + adversarial window test.

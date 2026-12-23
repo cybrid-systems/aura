@@ -127,7 +127,7 @@ static double view_load_f64(const char* p, FFIRuntime::ViewKind k) {
 // gbest reads as 0. Empty bounds are (-1, 1); past the end of a bounds
 // list the first interval is reused. pbest keeps the previous position
 // list object when the score does not improve.
-EvalValue pso_advance_5543(Evaluator& ev, std::span<const EvalValue> a) {
+EvalValue pso_advance(Evaluator& ev, std::span<const EvalValue> a) {
     // w, c1, c2, particles, pairs, seed, bounds.
     if (a.size() < 7)
         return make_void();
@@ -786,7 +786,7 @@ void RegSplitParts::register_char_encoding_primitives(PrimRegistrar add, Evaluat
     });
 
     add("%pso-advance",
-        [&ev](std::span<const EvalValue> a) -> EvalValue { return pso_advance_5543(ev, a); });
+        [&ev](std::span<const EvalValue> a) -> EvalValue { return pso_advance(ev, a); });
 
     // Issue #5096: R7RS eof-object is one unique value, not void and not
     // the unspecified return of write-char. The symbol name is not an

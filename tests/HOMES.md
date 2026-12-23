@@ -114,7 +114,7 @@ A stem (no `.` in the last component) matches the end, `/`, `.`, or `_`.
 - std/vector: `lib/std/vector.aura`
 - std/sort: `lib/std/sort.aura`, `lib/std/algorithm.aura`
 - std/json: `lib/std/json.aura`, `src/compiler/evaluator_primitives_json.cpp`
-- std/evo: `lib/std/evo.aura`, `lib/std/evo-core.aura`, `src/compiler/evo_log_4910.hh`, `src/compiler/evaluator_primitives_mutate`
+- std/evo: `lib/std/evo.aura`, `lib/std/evo-core.aura`, `src/compiler/evo_log.hh`, `src/compiler/evaluator_primitives_mutate`
 - std/extract: `lib/std/extract.aura`
 - std/contract: `lib/std/contract.aura`
 - std/gate: `lib/std/gate.aura`, `lib/std/evo-core.aura`, `lib/std/contract.aura`, `lib/std/agent.aura`, `lib/std/safe-refactor.aura`, `lib/std/hot-strategy.aura`, `lib/std/rule.aura`

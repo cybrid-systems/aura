@@ -1524,8 +1524,8 @@ void ObservabilityPrims::register_jit_p8(PrimRegistrar add, Evaluator& ev) {
                 {"concept-targets-documented", make_int(kConceptTargetsDoc)},
                 {"schema", make_int(1519)},
                 {"hotpath-contracts-active",
-                 make_int(static_cast<std::int64_t>(aura::core::cpp26::hotpath_contracts_1519_active
-                                                        .load(std::memory_order_relaxed)))},
+                 make_int(static_cast<std::int64_t>(
+                     aura::core::cpp26::hotpath_contracts_active.load(std::memory_order_relaxed)))},
                 {"contract-violation-hotpath",
                  make_int(static_cast<std::int64_t>(
                      aura::core::cpp26::contract_violation_hotpath_count.load(

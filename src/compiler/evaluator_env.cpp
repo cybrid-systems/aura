@@ -286,7 +286,7 @@ void Evaluator::inject_envframe_dual_path_desync_for_test(EnvId id) noexcept {
     cs.cap_snap_cache_.erase(id);
     // The #5521 memo keys on this epoch. A cache drop that leaves the
     // epoch unchanged would keep serving the pre-inject snapshot.
-    cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+    cap_snap_epoch.fetch_add(1, std::memory_order_release);
 }
 
 std::uint64_t Evaluator::capture_dual_diverge_checks_for_test() noexcept {
@@ -1026,12 +1026,12 @@ void Env::set_pool(const aura::ast::StringPool* p) {
             const auto* mut = p;
             RekeyMemo4682* memo = nullptr;
             if (gen != 0) {
-                for (auto& m : rekey_memo_4682_)
+                for (auto& m : rekey_memo)
                     if (m.epoch == gen)
                         memo = &m;
                 if (!memo) {
-                    memo = &rekey_memo_4682_[rekey_memo_next_4682_];
-                    rekey_memo_next_4682_ ^= 1;
+                    memo = &rekey_memo[rekey_memo_next];
+                    rekey_memo_next ^= 1;
                     memo->epoch = gen;
                     memo->syms.clear();
                 }
@@ -2696,7 +2696,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame(EnvId parent_id, const Primitiv
             auto& cs = cap_snap_shard(id);
             std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
             cs.cap_snap_cache_.erase(id);
-            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+            cap_snap_epoch.fetch_add(1, std::memory_order_release);
         }
         env_frame_reuse_hits_.fetch_add(1, std::memory_order_relaxed); // Issue #5057 AC4
         return id;
@@ -2925,7 +2925,7 @@ aura::compiler::EnvId Evaluator::alloc_env_frame_from_env(const Env& e, EnvId pa
         auto& cs = cap_snap_shard(id);
         std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
         cs.cap_snap_cache_.erase(id);
-        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+        cap_snap_epoch.fetch_add(1, std::memory_order_release);
     }
     // Env frames live in the shared evaluator arena, not in the caller's
     // request arena. Pace the shared collector on their allocation too:
@@ -3142,7 +3142,7 @@ std::shared_ptr<const CapSnapshot> Evaluator::cap_snap_for_frame(EnvId frame_id)
         if (auto it = cs.cap_snap_cache_.find(frame_id);
             it != cs.cap_snap_cache_.end() && it->second->env_gen != env_generation_) {
             cs.cap_snap_cache_.erase(it);
-            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+            cap_snap_epoch.fetch_add(1, std::memory_order_release);
         }
     }
     // Issue #4717: range checks read the PUBLISHED size. env_frames_.size()
@@ -3222,7 +3222,7 @@ void Evaluator::drop_cap_snap_cache(EnvId id) noexcept {
     auto& cs = cap_snap_shard(id);
     std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
     if (cs.cap_snap_cache_.erase(id) > 0)
-        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+        cap_snap_epoch.fetch_add(1, std::memory_order_release);
 }
 
 namespace {
@@ -3235,13 +3235,13 @@ namespace {
         bool len_diverges = false;
         std::shared_ptr<const CapSnapshot> snap;
     };
-    thread_local CallEnvMemo5521 tls_call_env_memo_5521;
+    thread_local CallEnvMemo5521 tls_call_env_memo;
 } // namespace
 
-void Evaluator::drop_call_env_memo_5521() noexcept {
-    if (tls_call_env_memo_5521.owner == this) {
-        tls_call_env_memo_5521.owner = nullptr;
-        tls_call_env_memo_5521.snap.reset();
+void Evaluator::drop_call_env_memo() noexcept {
+    if (tls_call_env_memo.owner == this) {
+        tls_call_env_memo.owner = nullptr;
+        tls_call_env_memo.snap.reset();
     }
 }
 
@@ -3250,8 +3250,8 @@ bool Evaluator::try_init_delegated_call_env(const Closure& closure_ref, Env& tar
     if (closure_is_epoch_or_env_stale(closure_ref))
         return false;
     const std::uint64_t memo_defuse = defuse_version_.load(std::memory_order_acquire);
-    const std::uint64_t memo_snap_epoch = cap_snap_epoch_5521_.load(std::memory_order_acquire);
-    auto& memo = tls_call_env_memo_5521;
+    const std::uint64_t memo_snap_epoch = cap_snap_epoch.load(std::memory_order_acquire);
+    auto& memo = tls_call_env_memo;
     bool len_diverges = false;
     std::shared_ptr<const CapSnapshot> snap;
     const bool memo_hit = memo.owner == this && closure_ref.env_id == memo.env_id &&
@@ -3348,8 +3348,8 @@ Env Evaluator::materialize_call_env(const Closure& cl) {
     // Issue #5521: a released frame's EnvId is reused WITHOUT bumping
     // env_generation_ (#4459), so the memo also keys on the snapshot cache
     // epoch that every release/reuse/truncate bumps.
-    const std::uint64_t memo_snap_epoch = cap_snap_epoch_5521_.load(std::memory_order_acquire);
-    auto& memo = tls_call_env_memo_5521;
+    const std::uint64_t memo_snap_epoch = cap_snap_epoch.load(std::memory_order_acquire);
+    auto& memo = tls_call_env_memo;
     bool len_diverges = false;
     std::shared_ptr<const CapSnapshot> snap;
     const bool memo_hit = memo.owner == this && cl.env_id == memo.env_id &&
@@ -5025,7 +5025,7 @@ std::size_t Evaluator::truncate_env_frames_to_checkpoint() {
     // section as the generation bump; cap_snap_mtx_ is a leaf lock.
     {
         clear_all_cap_snap_shards();
-        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+        cap_snap_epoch.fetch_add(1, std::memory_order_release);
     }
     // Issue #4109: restamp survivor env_gen_stamp_ in the same critical
     // section as the env_generation_ bump — the materialize env_gen fence
@@ -5398,7 +5398,7 @@ std::size_t Evaluator::compact_env_frames() {
         // from a clean cache (idempotent with the gen-validated hits).
         {
             clear_all_cap_snap_shards();
-            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+            cap_snap_epoch.fetch_add(1, std::memory_order_release);
         }
         env_frame_reuse_.clear();
         env_frame_tlab_epoch_.fetch_add(1, std::memory_order_release);
@@ -5581,7 +5581,7 @@ std::size_t Evaluator::compact_env_frames() {
     // env_frames_mtx_ cannot invert.
     {
         clear_all_cap_snap_shards();
-        cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+        cap_snap_epoch.fetch_add(1, std::memory_order_release);
     }
     // Issue #4109: restamp survivor env_gen_stamp_ in the same critical
     // section as the env_generation_ bump. The materialize env_gen fence

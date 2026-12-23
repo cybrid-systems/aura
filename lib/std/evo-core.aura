@@ -409,7 +409,7 @@
 ; ═══════════════════════════════════════════════════════════════════
 ; Evo log (v=2) — every ask / trial / tell / commit is audited
 ; ═══════════════════════════════════════════════════════════════════
-; evo:record! arg 8 is the v=2 member hash (see src/compiler/evo_log_4910.hh):
+; evo:record! arg 8 is the v=2 member hash (see src/compiler/evo_log.hh):
 ; algo / gen / slot / search / candidate / parents / behavior /
 ; objectives / constraints, written in that fixed order so a re-run is
 ; byte-identical.

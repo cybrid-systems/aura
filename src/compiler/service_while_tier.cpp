@@ -56,29 +56,29 @@ namespace {
 
 } // namespace
 
-int CompilerService::tw_while_hook_thunk_4682_(void* ctx, const Env* env, const void* flat,
-                                               const void* pool, std::uint32_t node_id,
-                                               std::uint64_t flat_generation) {
+int CompilerService::tw_while_hook_thunk(void* ctx, const Env* env, const void* flat,
+                                         const void* pool, std::uint32_t node_id,
+                                         std::uint64_t flat_generation) {
     auto* svc = static_cast<CompilerService*>(ctx);
     if (svc == nullptr || env == nullptr || flat == nullptr || pool == nullptr)
         return -1;
-    return svc->tw_while_tier_try_4682_(env, flat, pool, node_id, flat_generation);
+    return svc->tw_while_tier_try(env, flat, pool, node_id, flat_generation);
 }
 
-int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, const void* pool,
-                                             std::uint32_t node_id, std::uint64_t flat_generation) {
-    if (!tier_jit_enabled_4682_())
+int CompilerService::tw_while_tier_try(const Env* env, const void* flat, const void* pool,
+                                       std::uint32_t node_id, std::uint64_t flat_generation) {
+    if (!tier_jit_enabled())
         return -1;
     const std::uint64_t bind_gen = evaluator_.top_bind_generation();
-    if (tw_ineligible_tls_hit_6068_(flat, node_id, flat_generation, bind_gen, /*kind=*/2) ||
-        tw_ineligible_global_hit_6068_(flat, node_id, flat_generation, bind_gen, /*kind=*/2))
+    if (tw_ineligible_tls_hit(flat, node_id, flat_generation, bind_gen, /*kind=*/2) ||
+        tw_ineligible_global_hit(flat, node_id, flat_generation, bind_gen, /*kind=*/2))
         return -1;
     const auto refuse = [&](std::string_view why) -> int {
-        if (tier_jit_trace_4682_()) {
+        if (tier_jit_trace()) {
             std::fprintf(stderr, "[tier4682] while %u ineligible: %.*s\n", node_id,
                          static_cast<int>(why.size()), why.data());
         }
-        tw_ineligible_record_6068_(flat, node_id, flat_generation, bind_gen, /*kind=*/2);
+        tw_ineligible_record(flat, node_id, flat_generation, bind_gen, /*kind=*/2);
         return -1;
     };
     std::shared_ptr<TierSlot4682> slot_ref;
@@ -87,13 +87,13 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
     std::vector<std::uint8_t> kinds_copy;
     bool prepared_now = false;
     {
-        std::unique_lock<std::mutex> while_lock(tw_while_mu_4682_);
+        std::unique_lock<std::mutex> while_lock(tw_while_mu);
         TwWhileKey4682 key{flat, node_id, flat_generation};
-        auto it = tw_while_4682_.find(key);
-        if (it == tw_while_4682_.end()) {
-            if (tw_while_4682_.size() >= 512)
-                tw_while_4682_.clear(); // bounded: one entry per hot loop body
-            it = tw_while_4682_.try_emplace(key).first;
+        auto it = tw_while.find(key);
+        if (it == tw_while.end()) {
+            if (tw_while.size() >= 512)
+                tw_while.clear(); // bounded: one entry per hot loop body
+            it = tw_while.try_emplace(key).first;
             TwWhileEntry4682& entry = it->second;
             const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
             const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
@@ -289,7 +289,7 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
             synth += result_expr;
             synth += "))";
 
-            std::scoped_lock lower_lock(tw_lower_mu_4682_);
+            std::scoped_lock lower_lock(tw_lower_mu);
             std::pmr::monotonic_buffer_resource scratch;
             const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
             aura::ast::StringPool scratch_pool(alloc);
@@ -300,7 +300,7 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
                 return refuse("synthetic loop lambda failed to parse");
             }
             scratch_flat.root = pr.root;
-            if (define_body_sets_nonlocal_4618(scratch_flat, scratch_pool, pr.root, "__while__")) {
+            if (define_body_sets_nonlocal(scratch_flat, scratch_pool, pr.root, "__while__")) {
                 entry.ineligible = true;
                 return refuse("sets a nonlocal binding");
             }
@@ -332,10 +332,10 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
             }
             entry.slot = std::make_shared<TierSlot4682>();
             constexpr std::uint32_t kNoCell = std::numeric_limits<std::uint32_t>::max();
-            auto job = tier_snapshot_4682_(mod, types::make_void(), *entry.slot,
-                                           "__tier6161__while" + std::to_string(node_id), kNoCell,
-                                           cand->id, kNoCell, 0,
-                                           /*allow_zero_self_refs=*/true);
+            auto job = tier_snapshot(mod, types::make_void(), *entry.slot,
+                                     "__tier6161__while" + std::to_string(node_id), kNoCell,
+                                     cand->id, kNoCell, 0,
+                                     /*allow_zero_self_refs=*/true);
             if (!job || entry.slot->self_cell != kNoCell || job->self_calls != 0 ||
                 !entry.slot->global_cells.empty()) {
                 entry.ineligible = true;
@@ -351,13 +351,13 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
             auto slot = entry.slot;
             job->slot = slot;
             slot->state.store(1, std::memory_order_release);
-            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
-            if (tier_jit_trace_4682_())
+            tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] while %u queued as %s\n", node_id,
                              job->name.c_str());
-            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
-            if (tier_jit_sync_4682_())
-                tier_worker_4682_->drain();
+            ensure_tier_worker().enqueue(std::move(job), tier_stats);
+            if (tier_jit_sync())
+                tier_worker_a->drain();
             prepared_now = true;
         } else {
             TwWhileEntry4682& existing = it->second;
@@ -412,7 +412,7 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
             cell_ids.push_back(ci);
         }
     }
-    auto out = tier_run_native_4682_(*slot_ref, types::make_void(), values);
+    auto out = tier_run_native(*slot_ref, types::make_void(), values);
     if (!out) {
         slot_ref->state.store(3, std::memory_order_release);
         return refuse("native loop call deopted or refused");
@@ -452,9 +452,9 @@ int CompilerService::tw_while_tier_try_4682_(const Env* env, const void* flat, c
             wrote = true;
         }
         if (wrote)
-            evaluator_.bump_cell_store_gen_5066();
+            evaluator_.bump_cell_store_gen();
     }
-    if (tier_jit_trace_4682_())
+    if (tier_jit_trace())
         std::fprintf(stderr, "[tier4682] while %u native call ok\n", node_id);
     return 1;
 }

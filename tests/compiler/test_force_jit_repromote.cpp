@@ -227,7 +227,7 @@ static void ac4_query_keys() {
     // C snapshot agrees.
     aura_reload_recovery_snapshot snap{};
     aura_hot_update_reload_recovery_get_snapshot(&snap);
-    CHECK(snap.schema_2502 == 2502, "AC4: C snap schema_2502");
+    CHECK(snap.schema_j == 2502, "AC4: C snap schema_j");
     CHECK(snap.force_jit_repromote_total >= 1, "AC4: C snap repromote total");
     CHECK(snap.force_jit_regions_mask == 0, "AC4: C snap mask 0 after repromote");
 }
@@ -363,7 +363,7 @@ static void ac2895_query_surface() {
 
     aura_reload_recovery_snapshot snap{};
     aura_hot_update_reload_recovery_get_snapshot(&snap);
-    CHECK(snap.schema_2895 == 2895, "2895 AC3: C snap schema_2895");
+    CHECK(snap.schema_n == 2895, "2895 AC3: C snap schema_n");
     CHECK(snap.force_jit_repromote_partial_total >= 1, "2895 AC3: C snap partial total");
     CHECK(static_cast<std::uint64_t>(snap.last_reemit_success_region_mask) == defuse_bit,
           "2895 AC3: C snap last success mask");

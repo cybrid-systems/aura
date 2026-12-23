@@ -304,8 +304,8 @@ FlatParseResult parse(ParserState& s, std::string_view src,
 }
 
 // Issue #4760: quasiquote readers (defined after parse_list's prologue).
-static NodeId read_quasiquote_4760(ParserState& s);
-static NodeId read_unquote_operand_4760(ParserState& s);
+static NodeId read_quasiquote(ParserState& s);
+static NodeId read_unquote_operand(ParserState& s);
 
 static constexpr std::size_t kMaxParseDepth5496 = 500;
 
@@ -436,16 +436,16 @@ NodeId parse_expr(ParserState& s) {
             return id;
         }
         case TokenKind::QuasiQuote: {
-            s.lex.consume();                   // consume `
-            auto id = read_quasiquote_4760(s); // Issue #4760
+            s.lex.consume();              // consume `
+            auto id = read_quasiquote(s); // Issue #4760
             if (id == NULL_NODE)
                 return NULL_NODE;
             s.flat.set_loc(id, tok.line, tok.column);
             return id;
         }
         case TokenKind::Unquote: {
-            s.lex.consume();                           // consume ,
-            auto inner = read_unquote_operand_4760(s); // Issue #4760
+            s.lex.consume();                      // consume ,
+            auto inner = read_unquote_operand(s); // Issue #4760
             if (inner == NULL_NODE)
                 return NULL_NODE;
             // Represent (unquote inner) as a Call to variable 'unquote'
@@ -455,8 +455,8 @@ NodeId parse_expr(ParserState& s) {
             return id;
         }
         case TokenKind::UnquoteSplicing: {
-            s.lex.consume();                           // consume ,@
-            auto inner = read_unquote_operand_4760(s); // Issue #4760
+            s.lex.consume();                      // consume ,@
+            auto inner = read_unquote_operand(s); // Issue #4760
             if (inner == NULL_NODE)
                 return NULL_NODE;
             // Represent (unquote-splicing inner) as a Call to variable 'unquote-splicing'
@@ -564,16 +564,16 @@ NodeId parse_float(ParserState& s, Token tok) {
 // Thread-local rather than a ParserState field so the exported parser module
 // interface is unchanged; every bracket restores it.
 namespace {
-    thread_local int t_qq_level_4760 = 0;
+    thread_local int t_qq_level = 0;
     struct QqLevelScope4760 {
         int saved_level;
         int saved_qdepth;
         int& qdepth;
         QqLevelScope4760(int& qd, int level, int qdepth_now)
-            : saved_level(t_qq_level_4760)
+            : saved_level(t_qq_level)
             , saved_qdepth(qd)
             , qdepth(qd) {
-            t_qq_level_4760 = level;
+            t_qq_level = level;
             qd = qdepth_now;
         }
         QqLevelScope4760(const QqLevelScope4760&) = delete;
@@ -581,7 +581,7 @@ namespace {
         QqLevelScope4760(QqLevelScope4760&&) = delete;
         QqLevelScope4760& operator=(QqLevelScope4760&&) = delete;
         ~QqLevelScope4760() {
-            t_qq_level_4760 = saved_level;
+            t_qq_level = saved_level;
             qdepth = saved_qdepth;
         }
     };
@@ -589,11 +589,11 @@ namespace {
 NodeId expand_qq(ParserState& s, NodeId expr, int depth);
 // Read the template after ` / (quasiquote. Active (outermost) templates expand
 // to list-building code; a nested one stays the datum (quasiquote X).
-static NodeId read_quasiquote_4760(ParserState& s) {
-    if (t_qq_level_4760 > 0 || s.quote_depth > 0) {
+static NodeId read_quasiquote(ParserState& s) {
+    if (t_qq_level > 0 || s.quote_depth > 0) {
         NodeId inner;
         {
-            QqLevelScope4760 sc(s.quote_depth, t_qq_level_4760 > 0 ? t_qq_level_4760 + 1 : 0,
+            QqLevelScope4760 sc(s.quote_depth, t_qq_level > 0 ? t_qq_level + 1 : 0,
                                 s.quote_depth + 1);
             inner = parse_expr(s);
         }
@@ -612,13 +612,13 @@ static NodeId read_quasiquote_4760(ParserState& s) {
     return expand_qq(s, quoted, 0);
 }
 // Read the operand after , / ,@ / (unquote / (unquote-splicing.
-static NodeId read_unquote_operand_4760(ParserState& s) {
-    if (t_qq_level_4760 == 1) {
+static NodeId read_unquote_operand(ParserState& s) {
+    if (t_qq_level == 1) {
         QqLevelScope4760 sc(s.quote_depth, 0, 0);
         return parse_expr(s);
     }
-    if (t_qq_level_4760 > 1) {
-        QqLevelScope4760 sc(s.quote_depth, t_qq_level_4760 - 1, s.quote_depth);
+    if (t_qq_level > 1) {
+        QqLevelScope4760 sc(s.quote_depth, t_qq_level - 1, s.quote_depth);
         return parse_expr(s);
     }
     return parse_expr(s);
@@ -656,13 +656,13 @@ NodeId parse_list(ParserState& s) {
     // call. (unquote X) / (unquote-splicing X) inside an active template read
     // their operand the same way , and ,@ do.
     if (f.kind == TokenKind::Identifier &&
-        ((f.text == "quasiquote" && (s.quote_depth == 0 || t_qq_level_4760 > 0)) ||
-         ((f.text == "unquote" || f.text == "unquote-splicing") && t_qq_level_4760 > 0))) {
+        ((f.text == "quasiquote" && (s.quote_depth == 0 || t_qq_level > 0)) ||
+         ((f.text == "unquote" || f.text == "unquote-splicing") && t_qq_level > 0))) {
         const std::string head(f.text);
         s.lex.consume(); // the keyword
-        NodeId id = head == "quasiquote" ? read_quasiquote_4760(s) : NULL_NODE;
+        NodeId id = head == "quasiquote" ? read_quasiquote(s) : NULL_NODE;
         if (head != "quasiquote") {
-            auto inner = read_unquote_operand_4760(s);
+            auto inner = read_unquote_operand(s);
             if (inner != NULL_NODE) {
                 auto uv = s.flat.add_variable(s.pool.intern(head));
                 id = s.flat.add_call(uv, std::vector<aura::ast::NodeId>{inner});
@@ -845,7 +845,7 @@ NodeId parse_list(ParserState& s) {
 
 // Issue #5752: AURA_COMPAT_IF_FOLD=1 reopens the old 4+-operand if fold
 // (into the else branch) with a warning, as a migration window for #5676.
-static bool if_fold_compat_5752() {
+static bool if_fold_compat() {
     const char* env = std::getenv("AURA_COMPAT_IF_FOLD");
     return env != nullptr && std::string_view(env) == "1";
 }
@@ -897,7 +897,7 @@ NodeId parse_if(ParserState& s) {
     // with a located parse error instead. Wrap a multi-form else in begin.
     if (s.lex.peek().kind == TokenKind::RParen) {
         s.lex.consume(); // ')'
-    } else if (e != aura::ast::NULL_NODE && if_fold_compat_5752()) {
+    } else if (e != aura::ast::NULL_NODE && if_fold_compat()) {
         // Issue #5752: opt-in transition window for the #5676 break. With
         // AURA_COMPAT_IF_FOLD=1 the extra forms fold into the else branch,
         // exactly what the old reader did - (if C T E1 E2) runs as
@@ -2739,7 +2739,7 @@ static bool is_quasiquote(const aura::ast::FlatAST& flat, const aura::ast::Strin
 }
 
 // Issue #4760: code for the two-element list (<head> <elem>).
-static NodeId qq_list_4760(ParserState& s, std::string_view head, NodeId elem) {
+static NodeId qq_list(ParserState& s, std::string_view head, NodeId elem) {
     auto tail = s.flat.add_call(
         s.flat.add_variable(s.pool.intern("cons")),
         std::vector<aura::ast::NodeId>{elem, s.flat.add_quote(s.flat.add_literal(0))});
@@ -2766,7 +2766,7 @@ NodeId expand_qq(ParserState& s, NodeId expr, int depth) {
         // Issue #4760: 'X inside a template is (quote X) with X still a
         // template, so `(a ',x) substitutes x.
         if (v.tag == NodeTag::Quote && !v.children.empty())
-            return qq_list_4760(s, "quote", expand_qq(s, v.child(0), depth));
+            return qq_list(s, "quote", expand_qq(s, v.child(0), depth));
         if (v.tag == NodeTag::Variable || v.tag == NodeTag::LiteralInt ||
             v.tag == NodeTag::LiteralFloat || v.tag == NodeTag::LiteralString ||
             v.tag == NodeTag::Quote) {
@@ -2892,7 +2892,7 @@ NodeId expand_qq(ParserState& s, NodeId expr, int depth) {
         if (v.children.size() > 1) {
             // Issue #4760: build (unquote <inner>) — quoting the expanded
             // inner returned its list-building code as data.
-            return qq_list_4760(s, "unquote", expand_qq(s, v.child(1), depth - 1));
+            return qq_list(s, "unquote", expand_qq(s, v.child(1), depth - 1));
         }
         return s.flat.add_quote(expr);
     }
@@ -2907,7 +2907,7 @@ NodeId expand_qq(ParserState& s, NodeId expr, int depth) {
     // Handle unquote-splicing at depth > 0: (quote (unquote-splicing ...))
     if (depth > 0 && is_unquote_splicing(s.flat, s.pool, expr)) {
         if (v.children.size() > 1) {
-            return qq_list_4760(s, "unquote-splicing", expand_qq(s, v.child(1), depth - 1));
+            return qq_list(s, "unquote-splicing", expand_qq(s, v.child(1), depth - 1));
         }
         return s.flat.add_quote(expr);
     }
@@ -2917,7 +2917,7 @@ NodeId expand_qq(ParserState& s, NodeId expr, int depth) {
         if (v.children.size() > 1) {
             // Issue #4760: the nested template is the datum (quasiquote ...),
             // not a call to an unbound `quasiquote`.
-            return qq_list_4760(s, "quasiquote", expand_qq(s, v.child(1), depth + 1));
+            return qq_list(s, "quasiquote", expand_qq(s, v.child(1), depth + 1));
         }
     }
 

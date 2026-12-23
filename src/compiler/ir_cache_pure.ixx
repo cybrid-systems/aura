@@ -312,8 +312,7 @@ ImpactScope compute_impact_scope(
 }
 
 // Issue #2246: forward declaration — used by the cross-fn overload below.
-[[nodiscard]] inline bool
-is_unresolved_callish_for_2246(const aura::ir::IRInstruction& ins) noexcept;
+[[nodiscard]] inline bool is_unresolved_callish_for(const aura::ir::IRInstruction& ins) noexcept;
 
 // Issue #2179: cross-function instruction-level impact scope
 // (refine #2109). When the mutated root's define has callers in
@@ -454,7 +453,7 @@ inline ImpactScope compute_impact_scope(
                             ++result.instr_level_hits;
                         }
                         ++result.cross_fn_indirect_hits;
-                    } else if (is_unresolved_callish_for_2246(ins)) {
+                    } else if (is_unresolved_callish_for(ins)) {
                         // AC3: unresolved callish -> block-level dirty.
                         const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx) << 32) |
                                              static_cast<std::uint64_t>(bi);
@@ -466,7 +465,7 @@ inline ImpactScope compute_impact_scope(
                 }
                 // AC3 (Issue #2246): any other callish opcode with
                 // no resolution path -> conservative block-level dirty.
-                else if (is_unresolved_callish_for_2246(ins)) {
+                else if (is_unresolved_callish_for(ins)) {
                     const auto bkey_cf = (static_cast<std::uint64_t>(caller_func_idx) << 32) |
                                          static_cast<std::uint64_t>(bi);
                     if (seen_blocks_cf.insert(bkey_cf).second) {
@@ -486,8 +485,7 @@ inline ImpactScope compute_impact_scope(
 // (prim call wrapping is handled in service_dirty.cpp). Returns
 // true when the instruction should trigger block-level over-approx
 // dirty in caller instead of silent under-invalidate.
-[[nodiscard]] inline bool
-is_unresolved_callish_for_2246(const aura::ir::IRInstruction& ins) noexcept {
+[[nodiscard]] inline bool is_unresolved_callish_for(const aura::ir::IRInstruction& ins) noexcept {
     switch (ins.opcode) {
         case aura::ir::IROpcode::Apply:
             // Apply without resolvable closure slot -> unresolved.

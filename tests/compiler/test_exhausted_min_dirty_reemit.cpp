@@ -306,7 +306,7 @@ static void ac3_storm_skip_region_staging() {
     const auto trig0 = reg.snapshot().cascade_reemit_trigger_total;
 
     // Simulate Region reload fail under storm: auto-retry short-circuits
-    // via aot_reload_storm_skip_retry_for_2249. We cannot easily craft a
+    // via aot_reload_storm_skip_retry_for. We cannot easily craft a
     // Region fail .so without region mask machinery; instead exercise the
     // same gate used on exhaust by forcing last-fail + calling reload
     // path. Source-cite + helper unit path: invoke storm-skip path by
@@ -362,7 +362,7 @@ static void ac3_storm_skip_region_staging() {
     CHECK(bridge.find("aot_reload_exhausted_min_dirty_reemit_storm_skip_total") !=
               std::string::npos,
           "AC3: storm_skip metric in bridge");
-    CHECK(bridge.find("aot_reload_storm_skip_retry_for_2249") != std::string::npos,
+    CHECK(bridge.find("aot_reload_storm_skip_retry_for") != std::string::npos,
           "AC3: #2249 storm-skip helper reused");
 
     aura_set_aot_metrics(nullptr);
@@ -730,7 +730,7 @@ static void ac2601_schema_and_source() {
           "AC5: retry_total counter in bridge");
     CHECK(hh.find("ExhaustedMinDirtyRetryDecision") != std::string::npos,
           "AC5: decision enum in hh");
-    CHECK(hh.find("schema_2601") != std::string::npos, "AC5: schema_2601 in snapshot struct");
+    CHECK(hh.find("schema_k") != std::string::npos, "AC5: schema_k in snapshot struct");
     CHECK(cpp.find("decide_exhausted_min_dirty_retry") != std::string::npos,
           "AC5: decide impl in cpp");
     CHECK(cpp.find("consume_exhausted_min_dirty_retry_attempt") != std::string::npos,
@@ -843,14 +843,12 @@ static void ac2639_schema_and_source() {
           "AC6: cpp defines extern C hook");
     CHECK(cpp.find("maybe_storm_clear_health_pass()") != std::string::npos,
           "AC6: cpp calls lazy hook in on_reemit_pipeline_call");
-    CHECK(q.find("schema-2639") != std::string::npos ||
-              qj.find("schema-2639") != std::string::npos ||
-              cpp.find("schema-2639") != std::string::npos ||
-              h.find("schema_2639") != std::string::npos,
-          "AC5: schema-2639 wired");
+    CHECK(
+        q.find("schema-2639") != std::string::npos || qj.find("schema-2639") != std::string::npos ||
+            cpp.find("schema-2639") != std::string::npos || h.find("schema_l") != std::string::npos,
+        "AC5: schema-2639 wired");
     CHECK(q.find("issue-2639") != std::string::npos || qj.find("issue-2639") != std::string::npos ||
-              cpp.find("issue-2639") != std::string::npos ||
-              h.find("issue_2639") != std::string::npos,
+              cpp.find("issue-2639") != std::string::npos || h.find("case_h") != std::string::npos,
           "AC5: issue-2639 wired");
     CHECK(!lint.empty(), "AC6: linter file present");
     CHECK(build.find("cmd_storm_clear_health_pass_coverage") != std::string::npos,
@@ -979,8 +977,8 @@ static void ac2669_schema_and_source() {
           "AC6: header declares reemit_driven counter atomic");
     CHECK(h.find("reemit_storm_clear_health_pass_reemit_driven_total") != std::string::npos,
           "AC6: header exposes reemit_driven getter");
-    CHECK(h.find("schema_2669") != std::string::npos, "AC6: schema_2669 sentinel");
-    CHECK(h.find("issue_2669") != std::string::npos, "AC6: issue_2669 sentinel");
+    CHECK(h.find("schema_m") != std::string::npos, "AC6: schema_m sentinel");
+    CHECK(h.find("case_i") != std::string::npos, "AC6: case_i sentinel");
     // .cpp: 3-branch drive body + comment.
     CHECK(cpp.find("Issue #2669: drive recovery body on storm-clear success path") !=
               std::string::npos,

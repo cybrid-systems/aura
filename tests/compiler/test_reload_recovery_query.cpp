@@ -898,7 +898,7 @@ static void ac2953_playbook_decision_table() {
         const auto r = aura_reload_recovery_playbook_decide(in);
         CHECK(r.action == Act::Idle, "2953 AC2: empty input → Idle");
         CHECK(r.playbook_wired == 1, "2953 AC2: wired");
-        CHECK(r.schema_2953 == 2953, "2953 AC2: schema");
+        CHECK(r.schema_s == 2953, "2953 AC2: schema");
     }
 
     // AC1: wait-storm
@@ -1111,7 +1111,7 @@ static void ac2982_1_staging_eligible_retry() {
     aura_hot_update_reload_recovery_get_snapshot(&snap);
     CHECK(snap.last_ops_fail_kind == 1, "AC1: snap kind Staging");
     CHECK(snap.staging_retry_eligible == 1, "AC1: snap eligible");
-    CHECK(snap.schema_2982 == 2982, "AC1: schema-2982");
+    CHECK(snap.schema_t == 2982, "AC1: schema-2982");
     // Once per window — second Staging fail does not schedule again.
     // Eligible stays 1 while the window is armed (retry still outstanding).
     reg.on_reload_rollback(AotReloadFail::Staging);
@@ -1257,7 +1257,7 @@ static void ac3026_1_residual_visible_until_covered() {
     aura_hot_update_reload_recovery_get_snapshot(&snap);
     CHECK(snap.residual_force_mask == static_cast<std::int64_t>(env_bit),
           "3026 AC1: snap residual after fail");
-    CHECK(snap.schema_3026 == 3026, "3026 AC1: snap schema-3026");
+    CHECK(snap.schema_u == 3026, "3026 AC1: snap schema-3026");
     CHECK(snap.residual_force_observe_wired == 1, "3026 AC1: observe wired");
     CHECK(href(cs, "query:reload-recovery-state", "residual-force-mask") ==
               static_cast<std::int64_t>(env_bit),
@@ -1374,8 +1374,8 @@ static void ac3026_3_no_auto_reemit_playbook_unchanged() {
         CHECK(r.action == Act::WaitStorm, "3026 AC3: storm still beats residual Reemit");
         CHECK(r.residual_force_mask == 0b10, "3026 AC3: residual echo");
         CHECK(r.playbook_hint_min_dirty_reemit == 1, "3026 AC3: hint 1 with residual");
-        CHECK(r.schema_2953 == 2953, "3026 AC3: schema-2953 preserved");
-        CHECK(r.schema_3026 == 3026, "3026 AC3: schema-3026 additive");
+        CHECK(r.schema_s == 2953, "3026 AC3: schema-2953 preserved");
+        CHECK(r.schema_u == 3026, "3026 AC3: schema-3026 additive");
     }
     // Covered force only → FallBackJit; hint 0.
     {

@@ -66,11 +66,9 @@ def check() -> list:
         "AC1/AC2: policy_for Region|Staging returns {2,15,true}",
         fails,
     )
+    _must("aot_reload_storm_skip_retry_for" in bridge_h, "AC1: storm_skip helper missing in aura_jit_bridge.h", fails)
     _must(
-        "aot_reload_storm_skip_retry_for_2249" in bridge_h, "AC1: storm_skip helper missing in aura_jit_bridge.h", fails
-    )
-    _must(
-        "AURA_AOT_RELOAD_AUTO_RETRY" in bridge_cpp and "aot_reload_storm_skip_retry_for_2249(reason)" in bridge_cpp,
+        "AURA_AOT_RELOAD_AUTO_RETRY" in bridge_cpp and "aot_reload_storm_skip_retry_for(reason)" in bridge_cpp,
         "AC1: storm_skip invoked at retry loop in aura_jit_bridge.cpp",
         fails,
     )

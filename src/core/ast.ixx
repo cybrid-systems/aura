@@ -85,7 +85,7 @@ export using ::aura::ast::kRestampLagErrorKind;
 export using ::aura::ast::kRestampLagReasonBudgetExceeded;
 export using ::aura::ast::unified_restamp_torn_visible_total_v_read;
 export using ::aura::ast::unified_restamp_calls_total_v_read;
-export using ::aura::ast::reset_unified_restamp_3019_for_test;
+export using ::aura::ast::reset_unified_restamp_for_test;
 export using ::aura::ast::resolve_restamp_policy;
 export using ::aura::ast::resolve_restamp_slo_us;
 export using ::aura::ast::restamp_policy_name;
@@ -2810,17 +2810,17 @@ public:
     // Issue #4682 step 2: persistent define index (SymId -> live Define
     // NodeIds), maintained by the same insert/remove/patch/rebuild hooks
     // as tag_arity_index_ (guarded by tag_arity_index_mtx_).
-    std::unordered_map<SymId, std::vector<NodeId>> define_index_4682_;
-    std::vector<SymId> define_index_sym_of_4682_; // per id; INVALID_SYM = not indexed
-    void define_index_drop_4682_(NodeId id) noexcept {
-        if (id >= define_index_sym_of_4682_.size())
+    std::unordered_map<SymId, std::vector<NodeId>> define_index;
+    std::vector<SymId> define_index_sym_of; // per id; INVALID_SYM = not indexed
+    void define_index_drop(NodeId id) noexcept {
+        if (id >= define_index_sym_of.size())
             return;
-        const SymId old = define_index_sym_of_4682_[id];
+        const SymId old = define_index_sym_of[id];
         if (old == INVALID_SYM)
             return;
-        define_index_sym_of_4682_[id] = INVALID_SYM;
-        auto it = define_index_4682_.find(old);
-        if (it == define_index_4682_.end())
+        define_index_sym_of[id] = INVALID_SYM;
+        auto it = define_index.find(old);
+        if (it == define_index.end())
             return;
         auto& v = it->second;
         for (std::size_t i = 0; i < v.size(); ++i)
@@ -2830,21 +2830,21 @@ public:
                 break;
             }
         if (v.empty())
-            define_index_4682_.erase(it);
+            define_index.erase(it);
     }
-    void define_index_sync_4682_(NodeId id) noexcept {
+    void define_index_sync(NodeId id) noexcept {
         const bool live_def = id < size() && !is_free_slot(id) && tag_[id] == NodeTag::Define &&
                               sym_id_[id] != INVALID_SYM;
         const SymId want = live_def ? sym_id_[id] : INVALID_SYM;
-        if (id < define_index_sym_of_4682_.size() && define_index_sym_of_4682_[id] == want)
+        if (id < define_index_sym_of.size() && define_index_sym_of[id] == want)
             return;
-        define_index_drop_4682_(id);
+        define_index_drop(id);
         if (!live_def)
             return;
-        if (id >= define_index_sym_of_4682_.size())
-            define_index_sym_of_4682_.resize(static_cast<std::size_t>(id) + 1, INVALID_SYM);
-        define_index_sym_of_4682_[id] = want;
-        define_index_4682_[want].push_back(id);
+        if (id >= define_index_sym_of.size())
+            define_index_sym_of.resize(static_cast<std::size_t>(id) + 1, INVALID_SYM);
+        define_index_sym_of[id] = want;
+        define_index[want].push_back(id);
     }
     // Issue #1503: when dirty_count * 100 > size * pct, prefer full
     // rebuild over per-dirty patch (default 25%). Agent-tunable.
@@ -3624,14 +3624,14 @@ public:
         if (id < tag_arity_node_pos_.size())
             tag_arity_node_pos_[id] = kTagArityNodePosNone;
         tag_arity_node_key_[id] = kTagArityNodeKeyNone;
-        define_index_drop_4682_(id);
+        define_index_drop(id);
     }
     void tag_arity_index_insert_id(NodeId id) noexcept {
         if (id >= size())
             return;
         if (is_free_slot(id))
             return;
-        define_index_sync_4682_(id);
+        define_index_sync(id);
         const auto tag = static_cast<std::uint32_t>(static_cast<NodeTag>(tag_[id]));
         const std::size_t ar = node_children_span_(id).size();
         const auto packed = pack_tag_arity_node_key(tag, ar);
@@ -3682,14 +3682,14 @@ public:
         const std::size_t n = size();
         tag_arity_node_key_.assign(n, kTagArityNodeKeyNone);
         tag_arity_node_pos_.assign(n, kTagArityNodePosNone);
-        define_index_4682_.clear();
-        define_index_sym_of_4682_.assign(n, INVALID_SYM);
+        define_index.clear();
+        define_index_sym_of.assign(n, INVALID_SYM);
         for (NodeId id = 0; id < n; ++id) {
             if (is_free_slot(id))
                 continue;
             if (tag_[id] == NodeTag::Define && sym_id_[id] != INVALID_SYM) {
-                define_index_sym_of_4682_[id] = sym_id_[id];
-                define_index_4682_[sym_id_[id]].push_back(id);
+                define_index_sym_of[id] = sym_id_[id];
+                define_index[sym_id_[id]].push_back(id);
             }
             const auto tag = static_cast<std::uint32_t>(static_cast<NodeTag>(tag_[id]));
             const std::size_t ar = node_children_span_(id).size();
@@ -3948,8 +3948,8 @@ public:
             if (tag_arity_index_dirty_.load(std::memory_order_acquire) ||
                 (tag_arity_index_.empty() && size() > 0))
                 continue;
-            auto it = define_index_4682_.find(sid);
-            if (it != define_index_4682_.end())
+            auto it = define_index.find(sid);
+            if (it != define_index.end())
                 for (auto id : it->second)
                     if (id < size() && !is_free_slot(id) && tag_[id] == NodeTag::Define &&
                         sym_id_[id] == sid)
@@ -3975,7 +3975,7 @@ public:
         return out;
     }
 
-    // Issue #6122: collect all live Define nodes from define_index_4682_ (O(#defines)).
+    // Issue #6122: collect all live Define nodes from define_index (O(#defines)).
     [[nodiscard]] std::vector<NodeId> all_defines() const {
         // Reuse collect_by_tag (ensures the tag-arity index) so this const
         // accessor needs no additional const_cast.
@@ -4762,10 +4762,10 @@ public:
     // so a direct restore keeps exactly the #107 copy semantics.
     FlatAST& operator=(const FlatAST& other) {
         if (this != &other) {
-#define AURA_4772_COPY_COL(c) c = other.c;
-            AURA_FLATAST_COW_COLUMNS(AURA_4772_COPY_COL)
-            AURA_FLATAST_COW_MAPS(AURA_4772_COPY_COL)
-#undef AURA_4772_COPY_COL
+#define AURA_COPY_COL(c) c = other.c;
+            AURA_FLATAST_COW_COLUMNS(AURA_COPY_COL)
+            AURA_FLATAST_COW_MAPS(AURA_COPY_COL)
+#undef AURA_COPY_COL
             copy_scalars_from_(other);
             finish_wholesale_assign_();
             image_base_.reset();
@@ -4880,10 +4880,10 @@ public:
         // The column images are restore inputs, not API: nothing outside
         // FlatAST (a friend) reads them, so they are private.
     private:
-#define AURA_4772_IMG_FIELD(c) decltype(FlatAST::c)::image_type c;
-        AURA_FLATAST_COW_COLUMNS(AURA_4772_IMG_FIELD)
-        AURA_FLATAST_COW_MAPS(AURA_4772_IMG_FIELD)
-#undef AURA_4772_IMG_FIELD
+#define AURA_IMG_FIELD(c) decltype(FlatAST::c)::image_type c;
+        AURA_FLATAST_COW_COLUMNS(AURA_IMG_FIELD)
+        AURA_FLATAST_COW_MAPS(AURA_IMG_FIELD)
+#undef AURA_IMG_FIELD
         // Issue #4772/#5312: the generation mirror is a FlatAST restore
         // input too.
         cow::ColumnImage<std::uint32_t> subtree_gen;
@@ -4931,7 +4931,7 @@ public:
         std::size_t fresh = 0;
         std::size_t total = 0;
         std::size_t content_fresh = 0;
-#define AURA_4772_CAP(c)                                                                           \
+#define AURA_CAP(c)                                                                                \
     {                                                                                              \
         std::size_t f = 0;                                                                         \
         img->c = c.capture(base ? &base->c : nullptr, &f, &total);                                 \
@@ -4943,10 +4943,10 @@ public:
             // Issue #4792: define_ver_ is in the column list; hold its leaf
             // lock across the capture so a concurrent mint cannot tear it.
             std::shared_lock<std::shared_mutex> vlock(define_ver_mtx_.mutable_get());
-            AURA_FLATAST_COW_COLUMNS(AURA_4772_CAP)
-            AURA_FLATAST_COW_MAPS(AURA_4772_CAP)
+            AURA_FLATAST_COW_COLUMNS(AURA_CAP)
+            AURA_FLATAST_COW_MAPS(AURA_CAP)
         }
-#undef AURA_4772_CAP
+#undef AURA_CAP
         {
             std::unique_lock<std::shared_mutex> wlock(subtree_gen_mtx_.mutable_get());
             const Image* gbase = subtree_gen_base_.get();
@@ -4978,13 +4978,13 @@ public:
         if (!img)
             return;
         const Image* base = image_base_.get();
-#define AURA_4772_RST(c) c.restore_from(img->c, base ? &base->c : nullptr);
+#define AURA_RST(c) c.restore_from(img->c, base ? &base->c : nullptr);
         {
             std::unique_lock<std::shared_mutex> vlock(define_ver_mtx_.mutable_get());
-            AURA_FLATAST_COW_COLUMNS(AURA_4772_RST)
-            AURA_FLATAST_COW_MAPS(AURA_4772_RST)
+            AURA_FLATAST_COW_COLUMNS(AURA_RST)
+            AURA_FLATAST_COW_MAPS(AURA_RST)
         }
-#undef AURA_4772_RST
+#undef AURA_RST
         copy_scalars_from_(*img->shell);
         // Issue #5312: the shell log was dropped at capture. The image
         // carries the records the snapshot must restore (#4729).
@@ -5016,10 +5016,10 @@ public:
     // Test / debug oracle: every mirrored column equals the image.
     [[nodiscard]] bool equals_image(const Image& img) const {
         bool ok = true;
-#define AURA_4772_EQ(c) ok = ok && c.equals_image(img.c);
-        AURA_FLATAST_COW_COLUMNS(AURA_4772_EQ)
-        AURA_FLATAST_COW_MAPS(AURA_4772_EQ)
-#undef AURA_4772_EQ
+#define AURA_EQ(c) ok = ok && c.equals_image(img.c);
+        AURA_FLATAST_COW_COLUMNS(AURA_EQ)
+        AURA_FLATAST_COW_MAPS(AURA_EQ)
+#undef AURA_EQ
         return ok && root == img.shell->root;
     }
     // Issue #4772: restore oracle — the CONTENT columns (and root) equal the
@@ -5027,22 +5027,22 @@ public:
     // restore marks the replaced defines dirty).
     [[nodiscard]] bool content_equals_image(const Image& img) const {
         bool ok = true;
-#define AURA_4772_EQ(c) ok = ok && c.equals_image(img.c);
-        AURA_FLATAST_COW_CONTENT_COLUMNS(AURA_4772_EQ)
-#undef AURA_4772_EQ
+#define AURA_EQ(c) ok = ok && c.equals_image(img.c);
+        AURA_FLATAST_COW_CONTENT_COLUMNS(AURA_EQ)
+#undef AURA_EQ
         return ok && root == img.shell->root;
     }
     // Debug: names of mirrored columns / maps that differ from the image.
     [[nodiscard]] std::string image_diff_columns(const Image& img) const {
         std::string out;
-#define AURA_4772_DIFF(c)                                                                          \
+#define AURA_DIFF(c)                                                                               \
     if (!c.equals_image(img.c)) {                                                                  \
         out += #c;                                                                                 \
         out += ' ';                                                                                \
     }
-        AURA_FLATAST_COW_COLUMNS(AURA_4772_DIFF)
-        AURA_FLATAST_COW_MAPS(AURA_4772_DIFF)
-#undef AURA_4772_DIFF
+        AURA_FLATAST_COW_COLUMNS(AURA_DIFF)
+        AURA_FLATAST_COW_MAPS(AURA_DIFF)
+#undef AURA_DIFF
         if (root != img.shell->root)
             out += "root ";
         return out;
@@ -5052,10 +5052,10 @@ public:
         if (!image_base_)
             return false;
         bool ok = true;
-#define AURA_4772_CLEAN(c) ok = ok && c.clean();
-        AURA_FLATAST_COW_COLUMNS(AURA_4772_CLEAN)
-        AURA_FLATAST_COW_MAPS(AURA_4772_CLEAN)
-#undef AURA_4772_CLEAN
+#define AURA_CLEAN(c) ok = ok && c.clean();
+        AURA_FLATAST_COW_COLUMNS(AURA_CLEAN)
+        AURA_FLATAST_COW_MAPS(AURA_CLEAN)
+#undef AURA_CLEAN
         return ok;
     }
     [[nodiscard]] const std::shared_ptr<const Image>& image_base() const noexcept {
@@ -5065,9 +5065,9 @@ public:
 private:
     [[nodiscard]] static bool is_content_column_(std::string_view name) noexcept {
         static constexpr std::string_view kContent[] = {
-#define AURA_4772_NAME(c) #c,
-            AURA_FLATAST_COW_CONTENT_COLUMNS(AURA_4772_NAME)
-#undef AURA_4772_NAME
+#define AURA_NAME(c) #c,
+            AURA_FLATAST_COW_CONTENT_COLUMNS(AURA_NAME)
+#undef AURA_NAME
         };
         for (auto n : kContent)
             if (n == name)
@@ -9087,8 +9087,8 @@ public:
         tag_arity_index_synced_stale_seq_ = 0;
         reset_dirty_node_list_empty_();
         invalidate_tag_arity_stale_log_();
-        define_index_4682_.clear();
-        define_index_sym_of_4682_.clear();
+        define_index.clear();
+        define_index_sym_of.clear();
         type_id_.clear();
         mutation_log_.clear();
         invalidation_trace_.clear();
@@ -9109,7 +9109,7 @@ public:
         let_bind_cells_.clear();
         bump_let_bind_ticket();
         root = NULL_NODE;
-        macro_view_seq_4901 = 0; // Issue #4901
+        macro_view_seq = 0; // Issue #4901
     }
 
     std::size_t size() const { return tag_.size(); }
@@ -13378,12 +13378,12 @@ public:
     }
 
     NodeId root = NULL_NODE;
-    // Issue #4901: the macro registry sequence (Evaluator::macro_seq_4901)
+    // Issue #4901: the macro registry sequence (Evaluator::macro_seq)
     // when this flat's top-level eval finished; 0 while it is still live
     // (never finished, or cleared). A macro call in a procedure body that
     // runs later, from another eval, expands with the definition that was
     // in effect then, not a redefinition made after it.
-    std::uint64_t macro_view_seq_4901 = 0;
+    std::uint64_t macro_view_seq = 0;
 
     // Issue #738: workspace-layer COW epoch mirrored from
     // WorkspaceNode::cow_epoch on switch / lazy clone.

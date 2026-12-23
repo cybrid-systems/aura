@@ -3229,7 +3229,7 @@
       {
         "module": "scripts/coverage/modules/production_pipeline_purity.py",
         "args": [],
-        "old_script": "scripts/coverage/checks/check_production_pipeline_purity_3329.py"
+        "old_script": "scripts/coverage/checks/check_production_pipeline_purity_a.py"
       },
       {
         "module": "scripts/coverage/modules/production_pure_wrap_hot_pack.py",

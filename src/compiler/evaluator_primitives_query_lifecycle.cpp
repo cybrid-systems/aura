@@ -74,8 +74,8 @@ extern "C" std::uint8_t aura_jit_fn_source_marker(std::int64_t func_id);
 extern "C" std::uint32_t aura_jit_fn_provenance(std::int64_t func_id);
 extern "C" std::uint64_t aura_jit_macro_introduced_preserved_total();
 extern "C" std::uint64_t aura_jit_macro_introduced_lost_total();
-extern "C" std::uint64_t aura_2177_aot_macro_marker_propagated_total(void);
-extern "C" std::uint64_t aura_2177_aot_macro_marker_stripped_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_propagated_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_stripped_total(void);
 extern "C" std::uint64_t aura_macro_rest_param_hygiene_total_v_read() noexcept;
 extern "C" std::uint64_t aura_macro_rest_param_hygiene_incomplete_total_v_read() noexcept;
 extern "C" std::uint64_t aura_macro_rest_gensym_serial_v_read() noexcept;
@@ -179,15 +179,15 @@ void register_query_lifecycle_macro_provenance_parts(
             // bare-int, lock-free body (zero-cost). The body is currently
             // sunk (#3175 — compiled, not registered); the gate keeps the
             // contract for any future surfacing.
-            const bool prod_4106 = aura::compiler::typed_audit::production_defaults_active();
-            std::optional<Evaluator::WorkspaceSharedLock> ws_lock_4106;
-            if (prod_4106)
-                ws_lock_4106.emplace(ev);
+            const bool prod_a = aura::compiler::typed_audit::production_defaults_active();
+            std::optional<Evaluator::WorkspaceSharedLock> ws_lock;
+            if (prod_a)
+                ws_lock.emplace(ev);
             auto* ws = ev.workspace_flat();
             if (!ws)
                 return make_void();
             aura::ast::NodeId nid = aura::ast::NULL_NODE;
-            if (prod_4106) {
+            if (prod_a) {
                 // Issue #4106: production resolves the operand before the
                 // provenance walk — a bare int is occupancy, not identity, so
                 // the #3395 stale-ref semantics apply (a recycled slot must
@@ -508,9 +508,9 @@ void register_query_lifecycle_ir_hygiene_parts(PrimRegistrar add, PairHeap& pair
         // which was JIT-only). Companion to the existing jit-* keys for
         // full AOT/JIT parity in the Agent dashboard.
         insert_kv("aot-macro-marker-propagated-total",
-                  static_cast<std::int64_t>(aura_2177_aot_macro_marker_propagated_total()));
+                  static_cast<std::int64_t>(aura_aot_macro_marker_propagated_total()));
         insert_kv("aot-macro-marker-stripped-total",
-                  static_cast<std::int64_t>(aura_2177_aot_macro_marker_stripped_total()));
+                  static_cast<std::int64_t>(aura_aot_macro_marker_stripped_total()));
         insert_kv("schema-2177", 2177);
         insert_kv("issue-2177", 2177);
         // Issue #2167: Agent hygiene-diagnostic / provenance-chain surface.

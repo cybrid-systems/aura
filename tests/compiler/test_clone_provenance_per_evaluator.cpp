@@ -102,9 +102,8 @@ void ac3260_3_soft_clone_zero_extra_hygiene() {
 void ac3260_4_stub_not_hard_zero() {
     std::println("\n--- #3260 AC4: stub process-wide atomics (not hard-zero) ---");
     const auto stub = read_file("src/compiler/aura_jit_bridge_stub.cpp");
-    CHECK(stub.find("g_1908_repin_stub_total") != std::string::npos, "3260 AC4: stub repin atomic");
-    CHECK(stub.find("g_1908_hygiene_stub_total") != std::string::npos,
-          "3260 AC4: stub hygiene atomic");
+    CHECK(stub.find("g_repin_stub_total") != std::string::npos, "3260 AC4: stub repin atomic");
+    CHECK(stub.find("g_hygiene_stub_total") != std::string::npos, "3260 AC4: stub hygiene atomic");
     CHECK(stub.find("return 0; // file-level fallback lives in full bridge only") ==
               std::string::npos,
           "3260 AC4: stub total is not hard-zero");

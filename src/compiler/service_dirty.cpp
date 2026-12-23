@@ -754,7 +754,7 @@ void CompilerService::mark_define_dirty(const std::string& name) {
         }
         for (auto& dependent : called_by_snap) {
             // Issue #4681: slot caller of a same-arity define stays valid.
-            if (slot_edge_skippable_4681_(cur, dependent, cur == name))
+            if (slot_edge_skippable(cur, dependent, cur == name))
                 continue;
             if (!visited.insert(dependent).second)
                 continue;
@@ -1296,7 +1296,7 @@ void CompilerService::invalidate_function(const std::string& name) {
 
             for (auto& dependent : it->second.called_by) {
                 // Issue #4681: slot caller of a same-arity define stays valid.
-                if (slot_edge_skippable_4681_(current, dependent, current == name))
+                if (slot_edge_skippable(current, dependent, current == name))
                     continue;
                 if (!visited.insert(dependent).second)
                     continue;
@@ -1587,7 +1587,7 @@ void CompilerService::invalidate_function(const std::string& name) {
         if (dirty_batch_depth_ > 0)
             dirty_batch_walk_epoch_ = bridge_epoch();
     } else {
-        ++dirty_batch_coalesced_4678_;
+        ++dirty_batch_coalesced_a;
     }
 
     // Issue #741: re-stamp EnvFrame version_ for live tree-walker
@@ -2003,7 +2003,7 @@ void CompilerService::invalidate_function(const std::string& name) {
         for (auto& called_name : cache_hits) {
             record_dependency(dep_name, called_name);
         }
-        note_slot_edges_4681_(dep_name);
+        note_slot_edges(dep_name);
 
         (void)bind_function_define_via_ir(ir_mod, dep_name);
     }
@@ -2193,7 +2193,7 @@ CompilerService::hybrid_node_cascade_(const std::string& root_name,
 
 std::size_t CompilerService::precompute_callee_cascade_for_partial(const std::string& name) {
     // Cleared on every entry so a prior caller's safe set cannot leak.
-    embed_safe_callees_4436_.clear();
+    embed_safe_callees.clear();
     using aura::compiler::kUnknownCalleeConeBlocks;
     using aura::compiler::dirty::cascade_mark_dirty;
     using aura::compiler::dirty::DirtySet;
@@ -2255,7 +2255,7 @@ std::size_t CompilerService::precompute_callee_cascade_for_partial(const std::st
                 // cone is scheduled. The mark does not rewrite irs. The full
                 // arm may still embed that copy.
                 if (cit->second.content_stored_this_epoch && !cit->second.abort_map_invalid)
-                    embed_safe_callees_4436_.push_back(callee);
+                    embed_safe_callees.push_back(callee);
                 cit->second.dirty = true;
                 const auto n = cit->second.mark_body_only_dirty();
                 if (n == 0)

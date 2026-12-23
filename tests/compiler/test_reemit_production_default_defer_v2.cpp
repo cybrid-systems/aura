@@ -225,7 +225,7 @@ static void ac4_query_schema() {
     CHECK(href(cs, "reemit-deferred-for-boundary-total") >= 0, "deferred key");
     CHECK(href(cs, "reemit-soft-boundary-entered-total") >= 0, "soft-enter key");
     auto snap = hot_update_registry().snapshot();
-    CHECK(snap.schema_2208 == 2208, "snapshot schema_2208");
+    CHECK(snap.schema_g == 2208, "snapshot schema_g");
     CHECK(snap.reemit_boundary_policy == 1, "snapshot policy Defer");
 }
 

@@ -260,7 +260,7 @@ int run_test_mutation_safety_snapshot_steal() {
         CHECK(efm.find("Issue #2310") != std::string::npos, "AC1: evaluator cites 2310");
         CHECK(ajb.find("aura_force_deopt_on_steal_snapshot_mismatch") != std::string::npos,
               "AC1: aura_jit_bridge.cpp C ABI");
-        CHECK(ajb.find("g_2310_force_deopt_fallback_total") != std::string::npos,
+        CHECK(ajb.find("g_force_deopt_fallback_total") != std::string::npos,
               "AC1: aura_jit_bridge.cpp file-level atomic fallback");
         CHECK(ajbh.find("aura_force_deopt_on_steal_snapshot_mismatch") != std::string::npos,
               "AC1: aura_jit_bridge.h declaration");

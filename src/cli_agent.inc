@@ -1,4 +1,4 @@
-// cli_agent_5400.inc — Issue #5400: `aura agent`.
+// cli_agent.inc — Issue #5400: `aura agent`.
 //
 // A thin launcher for the bus peer runner (lib/std/bus_agent_cli.aura).
 // The CLI owns the option surface and resolves the runner; the loop
@@ -24,7 +24,7 @@
 // scaling plan; the host measures its own CPU/memory slack and audits
 // each decision.
 
-namespace agent_cli_5400 {
+namespace cli::agent {
 
 struct Options {
     std::string role = "worker";
@@ -73,7 +73,7 @@ inline constexpr std::string_view kUsage5400 =
     "slack holds (no fixed cap). With --spawn it also starts the workers\n"
     "and audits spawn/shrink decisions.\n";
 
-inline bool parse_u64_5400(std::string_view s, std::uint64_t* out) {
+inline bool parse_u64_a(std::string_view s, std::uint64_t* out) {
     if (s.empty())
         return false;
     char* end = nullptr;
@@ -85,7 +85,7 @@ inline bool parse_u64_5400(std::string_view s, std::uint64_t* out) {
     return true;
 }
 
-inline std::optional<std::filesystem::path> runner_5400() {
+inline std::optional<std::filesystem::path> runner_c() {
     namespace fs = std::filesystem;
     std::error_code ec;
     std::vector<fs::path> roots;
@@ -114,7 +114,7 @@ inline std::optional<std::filesystem::path> runner_5400() {
 
 // Parse options. On error, *error is set and the caller returns 1;
 // --help is reported through *help so the caller prints and returns 0.
-inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::string* error) {
+inline bool parse_a(int argc, char** argv, Options* out, bool* help, std::string* error) {
     for (int i = 2; i < argc; ++i) {
         const std::string_view a(argv[i]);
         auto value = [&](const char* name, std::string* dst) {
@@ -140,7 +140,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
             std::string v;
             if (!value("--workspace", &v))
                 return false;
-            if (!parse_u64_5400(v, &out->workspace)) {
+            if (!parse_u64_a(v, &out->workspace)) {
                 *error = "--workspace must be a non-negative integer";
                 return false;
             }
@@ -151,7 +151,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
             std::string v;
             if (!value("--lease-ms", &v))
                 return false;
-            if (!parse_u64_5400(v, &out->lease_ms) || out->lease_ms == 0) {
+            if (!parse_u64_a(v, &out->lease_ms) || out->lease_ms == 0) {
                 *error = "--lease-ms must be a positive integer";
                 return false;
             }
@@ -159,7 +159,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
             std::string v;
             if (!value("--tasks", &v))
                 return false;
-            if (!parse_u64_5400(v, &out->tasks) || out->tasks == 0 || out->tasks > 64) {
+            if (!parse_u64_a(v, &out->tasks) || out->tasks == 0 || out->tasks > 64) {
                 *error = "--tasks must be between 1 and 64";
                 return false;
             }
@@ -181,7 +181,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
             std::string v;
             if (!value("--interval-ms", &v))
                 return false;
-            if (!parse_u64_5400(v, &out->interval_ms) || out->interval_ms < 50 ||
+            if (!parse_u64_a(v, &out->interval_ms) || out->interval_ms < 50 ||
                 out->interval_ms > 3600000) {
                 *error = "--interval-ms must be between 50 and 3600000";
                 return false;
@@ -190,7 +190,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
             std::string v;
             if (!value("--spawn-batch", &v))
                 return false;
-            if (!parse_u64_5400(v, &out->spawn_batch) || out->spawn_batch == 0 ||
+            if (!parse_u64_a(v, &out->spawn_batch) || out->spawn_batch == 0 ||
                 out->spawn_batch > 64) {
                 *error = "--spawn-batch must be between 1 and 64";
                 return false;
@@ -199,7 +199,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
             std::string v;
             if (!value("--drain-ms", &v))
                 return false;
-            if (!parse_u64_5400(v, &out->drain_ms) || out->drain_ms > 3600000) {
+            if (!parse_u64_a(v, &out->drain_ms) || out->drain_ms > 3600000) {
                 *error = "--drain-ms must be between 0 and 3600000";
                 return false;
             }
@@ -246,7 +246,7 @@ inline bool parse_5400(int argc, char** argv, Options* out, bool* help, std::str
 // #5422: the supervisor's execution layer. The plan comes from the host
 // (bus:supervise); this loop owns the worker processes. It is opt-in
 // (--spawn) and defaults to one-shot only in tests (--spawn-once).
-namespace spawn_5422 {
+namespace spawn_d {
 
 inline volatile std::sig_atomic_t g_stop = 0;
 
@@ -569,19 +569,19 @@ inline int run(const Options& opts, int* exit_code) {
     return *exit_code;
 }
 
-} // namespace spawn_5422
+} // namespace spawn_d
 
-} // namespace agent_cli_5400
+} // namespace cli::agent
 
 // Prepare the runner invocation. Returns the argv for rewrite(); the
 // caller exits with *exit_code when it is non-zero.
 inline std::optional<std::vector<std::string>>
-agent_argv_5400(int argc, char** argv, int* exit_code) {
-    using namespace agent_cli_5400;
+agent_argv(int argc, char** argv, int* exit_code) {
+    using namespace cli::agent;
     Options opts;
     bool help = false;
     std::string error;
-    if (!parse_5400(argc, argv, &opts, &help, &error)) {
+    if (!parse_a(argc, argv, &opts, &help, &error)) {
         std::println(std::cerr, "error: {}", error);
         std::print(std::cerr, "{}", kUsage5400);
         *exit_code = 1;
@@ -595,10 +595,10 @@ agent_argv_5400(int argc, char** argv, int* exit_code) {
     // #5422: the supervisor owns worker processes; it does not run the
     // Aura runner itself. --spawn is opt-in.
     if (opts.spawn) {
-        (void)spawn_5422::run(opts, exit_code);
+        (void)spawn_d::run(opts, exit_code);
         return std::nullopt;
     }
-    const auto runner = runner_5400();
+    const auto runner = runner_c();
     if (!runner) {
         std::println(std::cerr, "error: cannot find lib/std/bus_agent_cli.aura");
         std::println(std::cerr,

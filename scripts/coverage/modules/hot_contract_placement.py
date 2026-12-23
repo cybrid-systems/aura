@@ -67,7 +67,7 @@ def main() -> int:
     # AC5
     must("schema-2435", "AC5", q)
     must("hot-contracts-mode", "AC5", q)
-    must("hotpath_contracts_2435_active", "AC5", hh)
+    must("hotpath_contracts_active_c", "AC5", hh)
     must("2435 AC5", "AC5", test)
     must("check_domain_misc", "gate", wired_text)
     must("check_domain_misc.py", "gate", wired_text)

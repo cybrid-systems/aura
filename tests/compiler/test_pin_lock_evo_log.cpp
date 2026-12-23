@@ -8,7 +8,7 @@
 //   AC4: a record KEEP advances the tip; a later line keeps that parent
 
 #include "core/runtime_config.hh"
-#include "compiler/evo_log_4910.hh"
+#include "compiler/evo_log.hh"
 #include "core/lifetime_pin.hh"
 #include "core/resource_quota.hh"
 

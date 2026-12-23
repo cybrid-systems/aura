@@ -137,7 +137,7 @@ extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms
                     // plain segment that never reaches a safepoint. Without the
                     // certified park every collect on a fiber waited out the full
                     // STW budget (#5759) and then gave up.
-                    TwPlainPark park_5776;
+                    TwPlainPark park_c;
                     pr = ::poll(&pfd, 1, timeout_ms);
                 }
                 if (pr > 0)
@@ -170,7 +170,7 @@ extern "C" int aura_io_wait_fd(int fd, std::uint32_t want_events, int timeout_ms
             struct pollfd pfd = {fd, pevents, 0};
             int pr = 0;
             {
-                TwPlainPark park_5274;
+                TwPlainPark park_a;
                 pr = ::poll(&pfd, 1, slice_ms);
             }
             if (pr > 0)
@@ -1233,7 +1233,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 // sweep is not frozen out for the length of a slow request.
                 aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
                                                          "http-get");
-                TwPlainPark park_5274;
+                TwPlainPark park_a;
                 res = get_curl().easy_perform(curl);
             }
             if (req_headers != nullptr)
@@ -1334,7 +1334,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 aura::messaging::DensenessBodyLockWaitGuard body_http_guard;
                 // Issue #5274: the async hand-off still parks THIS body until
                 // the worker answers; certify its frames for that span.
-                TwPlainPark park_5274;
+                TwPlainPark park_a;
                 posted = aura::messaging::g_http_post_async(url_copy, body_copy, auth, timeout_sec);
             }
             // Issue #5506: an engaged result is the POST's answer - including
@@ -1416,7 +1416,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
                 // can block for 20-60 s with this body's frames live.
                 aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
                                                          "http-post");
-                TwPlainPark park_5274;
+                TwPlainPark park_a;
                 res = get_curl().easy_perform(curl);
             }
             get_curl().slist_free_all(headers);
@@ -2387,7 +2387,7 @@ void register_network_primitives(PrimRegistrar add, Evaluator& ev) {
         {
             aura::perf_obs::FiberBlockScope io_block(aura::perf_obs::BlockCategory::Io,
                                                      "http-request");
-            TwPlainPark park_5274;
+            TwPlainPark park_a;
             res = get_curl().easy_perform(curl);
         }
         if (req_headers != nullptr)

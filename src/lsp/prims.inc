@@ -11,7 +11,7 @@
 #ifndef AURA_LSP_PRIMS_INC
 #define AURA_LSP_PRIMS_INC
 
-namespace lsp_4911 {
+namespace lsp {
 
 struct PrimView {
     std::string name;
@@ -126,6 +126,6 @@ inline std::vector<std::string> prim_param_labels(const PrimView& prim) {
     return out;
 }
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_PRIMS_INC

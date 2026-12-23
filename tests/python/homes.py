@@ -311,7 +311,7 @@ HOMES: tuple[Home, ...] = (
             "lib/std/contract.aura",
             "src/compiler/mutate_type_gate.hh",
             "src/compiler/evaluator_primitives_mutate.cpp",
-            "src/compiler/evo_log_4910.hh",
+            "src/compiler/evo_log.hh",
         ),
         note=(
             "The #5253 structural half mirrored into the #5317 engine hard "

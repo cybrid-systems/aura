@@ -476,7 +476,7 @@ int run_test_soa_dirty_aware_pipeline() {
               "AC1: bridge cites #2907 sunset");
         CHECK(impls.find("run_production_soa_dirty_hot_pack") != std::string::npos,
               "AC1: production SoA dirty hot pack present");
-        CHECK(impls.find("check_production_soa_dirty_pack_2907") != std::string::npos,
+        CHECK(impls.find("check_production_soa_dirty_pack") != std::string::npos,
               "AC1: production pack inventory #2907");
         // Production pack fold lists never name SoAtoAoSBridgePass as a stage.
         CHECK(impls.find("check_pipeline_dod_compliance<SoAtoAoSBridgePass") == std::string::npos,

@@ -226,7 +226,7 @@ def main() -> int:
 
     # ── AC8: exec_jit host arm ──────────────────────────────────────
     host = _between(sv, "struct JitDeoptHostState", 'extern "C" std::int64_t aura_jit_prim_dispatch')
-    must("JitDeoptHostArm deopt_host_4600" in sv, "AC8: exec_jit arms the deopt host around the entry call")
+    must("JitDeoptHostArm deopt_host" in sv, "AC8: exec_jit arms the deopt host around the entry call")
     must(
         "resume_deopt_frame" in host and "IRContext ctx" in host,
         "AC8: host resumes through a fresh IRInterpreter frame",

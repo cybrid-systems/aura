@@ -229,8 +229,8 @@ void ac6004_channel_pure_string_creation_guard() {
     const auto msg =
         aura::test::aura_read_repo_file("src/compiler/evaluator_primitives_messaging.cpp");
     CHECK(!msg.empty(), "6004: messaging source readable");
-    const auto at = msg.find("codec.channel_recv_value_4763 = ");
-    CHECK(at != std::string::npos, "6004: channel_recv_value_4763 present");
+    const auto at = msg.find("codec.channel_recv_value = ");
+    CHECK(at != std::string::npos, "6004: channel_recv_value present");
     if (at != std::string::npos) {
         const auto win = msg.substr(at, 1400);
         const auto guard = win.find("codec_inflight_roots::CreationGuard guard;");
@@ -454,8 +454,8 @@ void ac6018_scheduler_gc_contracts() {
           "6018: idle scheduler workers no longer run fixed 4x1ms GC slices");
     CHECK(eval_flat.find("kIncRootScanChunk = 64") != std::string::npos,
           "6018: parked-fiber root scan chunk is bounded to 64 segments");
-    CHECK(eval_flat.find("should_prune_closure_stamps_6018_eval_flat()") != std::string::npos &&
-              gc.find("should_prune_closure_stamps_6018_gc()") != std::string::npos &&
+    CHECK(eval_flat.find("should_prune_closure_stamps_eval_flat()") != std::string::npos &&
+              gc.find("should_prune_closure_stamps_gc()") != std::string::npos &&
               gc.find("now - prev < 1'000'000") != std::string::npos,
           "6018: closure-stamp backstop prune is throttled");
 }

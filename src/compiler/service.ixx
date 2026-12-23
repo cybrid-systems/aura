@@ -128,10 +128,10 @@ extern "C" void aura_drop_jit_fn_native_for_define(const char* name);
 // parks the gate instead of waiting for the workspace mutex under it
 // (workspace_mtx_ <-> ir_cache_gate_ ABBA with eval-current). Strong defs
 // in aura_jit_runtime.cpp.
-extern "C" void aura_ir_gate_note_acquire_4709(std::recursive_mutex* m) noexcept;
-extern "C" void aura_ir_gate_note_release_4709(std::recursive_mutex* m) noexcept;
+extern "C" void aura_ir_gate_note_acquire(std::recursive_mutex* m) noexcept;
+extern "C" void aura_ir_gate_note_release(std::recursive_mutex* m) noexcept;
 // Issue #4709: opt this scope into parking the gate in the native drop.
-extern "C" bool aura_jit_drop_park_scope_4709(bool enable) noexcept;
+extern "C" bool aura_jit_drop_park_scope(bool enable) noexcept;
 
 // Issue #4388: cache-hit republish samples epoch + define-drop generation.
 // Strong defs in aura_jit_runtime.cpp.
@@ -163,11 +163,11 @@ extern "C" const char* aura_jit_take_depth_message(void) noexcept;
 extern "C" int aura_jit_deopt_frame_host_armed(void) noexcept;
 extern "C" std::int64_t aura_jit_exchange_native_self_id(std::int64_t self_id) noexcept;
 extern "C" void aura_jit_set_linear_env_none(void);
-extern "C" void aura_jit_tier_self_cell_swap_4682(std::int64_t* idx, std::int64_t* word) noexcept;
+extern "C" void aura_jit_tier_self_cell_swap(std::int64_t* idx, std::int64_t* word) noexcept;
 extern "C" void aura_jit_suppress_runtime_reset_this_thread(int enable) noexcept;
 
 [[nodiscard]] inline aura::diag::Diagnostic
-hygiene_expand_deny_diag_4078(const aura::ast::FlatAST* flat = nullptr) {
+hygiene_expand_deny_diag(const aura::ast::FlatAST* flat = nullptr) {
     // Issue #4876: the sentinel code is not a user-facing explanation.
     const char* why = aura_macro_hygiene_last_limit_reason_string();
     std::string reason =
@@ -340,67 +340,67 @@ struct ExecMutexWaitPublishScope {
 // blocks, and on wake-up unparks and waits for any walker still inside one
 // of its interpreters. A walker that holds the gate and finds a parked
 // exec_mtx borrows that interpreter for one binding's walk.
-static std::mutex g_exec_parked_mtx_4765;
-static std::condition_variable g_exec_parked_cv_4765;
+static std::mutex g_exec_parked_mtx;
+static std::condition_variable g_exec_parked_cv;
 struct ExecParkState4765 {
     int parked = 0;  // owner threads blocked with this exec_mtx held
     int walking = 0; // walkers currently inside the interpreter unlocked
 };
-static std::unordered_map<const std::recursive_mutex*, ExecParkState4765> g_exec_parked_4765;
+static std::unordered_map<const std::recursive_mutex*, ExecParkState4765> g_exec_parked;
 
 // Park every exec_mtx this thread holds (it is about to block).
-static bool park_exec_holds_4765() {
+static bool park_exec_holds() {
     EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
     if (t.exec_released || t.exec_holds.empty())
         return false;
-    std::scoped_lock<std::mutex> lk(g_exec_parked_mtx_4765);
+    std::scoped_lock<std::mutex> lk(g_exec_parked_mtx);
     for (auto& h : t.exec_holds)
-        ++g_exec_parked_4765[h.m].parked;
+        ++g_exec_parked[h.m].parked;
     return true;
 }
 
 // Unpark after the wait: no new walker may start, and the thread does not
 // resume the body until every walker already inside one of its
 // interpreters has left.
-static void unpark_exec_holds_4765() {
+static void unpark_exec_holds() {
     EvalMutexWaitTls& t = t_eval_mutex_wait_tls;
-    std::unique_lock<std::mutex> lk(g_exec_parked_mtx_4765);
+    std::unique_lock<std::mutex> lk(g_exec_parked_mtx);
     for (auto& h : t.exec_holds) {
-        auto it = g_exec_parked_4765.find(h.m);
-        if (it != g_exec_parked_4765.end())
+        auto it = g_exec_parked.find(h.m);
+        if (it != g_exec_parked.end())
             --it->second.parked;
     }
-    g_exec_parked_cv_4765.wait(lk, [&] {
+    g_exec_parked_cv.wait(lk, [&] {
         for (auto& h : t.exec_holds) {
-            auto it = g_exec_parked_4765.find(h.m);
-            if (it != g_exec_parked_4765.end() && it->second.walking > 0)
+            auto it = g_exec_parked.find(h.m);
+            if (it != g_exec_parked.end() && it->second.walking > 0)
                 return false;
         }
         return true;
     });
     for (auto& h : t.exec_holds) {
-        auto it = g_exec_parked_4765.find(h.m);
-        if (it != g_exec_parked_4765.end() && it->second.parked <= 0 && it->second.walking <= 0)
-            g_exec_parked_4765.erase(it);
+        auto it = g_exec_parked.find(h.m);
+        if (it != g_exec_parked.end() && it->second.parked <= 0 && it->second.walking <= 0)
+            g_exec_parked.erase(it);
     }
 }
 
 // Blocking acquisition from a thread that may hold exec mutexes (the IR
 // cache gate, or another define's exec_mtx): park while blocked.
-static void lock_park_aware_4765(std::recursive_mutex& m) {
+static void lock_park_aware(std::recursive_mutex& m) {
     if (m.try_lock())
         return;
-    if (!park_exec_holds_4765()) {
+    if (!park_exec_holds()) {
         m.lock();
         return;
     }
     m.lock();
-    unpark_exec_holds_4765();
+    unpark_exec_holds();
 }
 
-static void lock_ir_gate_body_safe_4765(std::recursive_mutex& gate) {
-    lock_park_aware_4765(gate);
-    aura_ir_gate_note_acquire_4709(&gate); // #4709 per-thread gate depth
+static void lock_ir_gate_body_safe(std::recursive_mutex& gate) {
+    lock_park_aware(gate);
+    aura_ir_gate_note_acquire(&gate); // #4709 per-thread gate depth
 }
 
 // Issue #4765: exec_mtx taken by a walker that HOLDS the IR cache gate.
@@ -419,9 +419,9 @@ struct ExecUnderGate4765 {
                 return;
             }
             {
-                std::scoped_lock<std::mutex> lk(g_exec_parked_mtx_4765);
-                auto it = g_exec_parked_4765.find(&m);
-                if (it != g_exec_parked_4765.end() && it->second.parked > 0) {
+                std::scoped_lock<std::mutex> lk(g_exec_parked_mtx);
+                auto it = g_exec_parked.find(&m);
+                if (it != g_exec_parked.end() && it->second.parked > 0) {
                     ++it->second.walking;
                     borrowed = true;
                     return;
@@ -439,15 +439,15 @@ struct ExecUnderGate4765 {
             m.unlock();
         if (borrowed) {
             {
-                std::scoped_lock<std::mutex> lk(g_exec_parked_mtx_4765);
-                auto it = g_exec_parked_4765.find(&m);
-                if (it != g_exec_parked_4765.end()) {
+                std::scoped_lock<std::mutex> lk(g_exec_parked_mtx);
+                auto it = g_exec_parked.find(&m);
+                if (it != g_exec_parked.end()) {
                     --it->second.walking;
                     if (it->second.parked <= 0 && it->second.walking <= 0)
-                        g_exec_parked_4765.erase(it);
+                        g_exec_parked.erase(it);
                 }
             }
-            g_exec_parked_cv_4765.notify_all();
+            g_exec_parked_cv.notify_all();
         }
     }
 };
@@ -457,7 +457,7 @@ struct ExecRunLock4765 {
     std::recursive_mutex& m;
     explicit ExecRunLock4765(std::recursive_mutex& run_mutex)
         : m(run_mutex) {
-        lock_park_aware_4765(run_mutex);
+        lock_park_aware(run_mutex);
     }
     ExecRunLock4765(const ExecRunLock4765&) = delete;
     ExecRunLock4765& operator=(const ExecRunLock4765&) = delete;
@@ -614,8 +614,8 @@ inline std::int64_t convert_str_for_eval(std::int64_t val, const aura::compiler:
 // the evaluator representation for a tree-walker closure call. Pairs created
 // by native code (ids at/above aura_pair_jit_base) are recursively rebuilt on
 // the evaluator pair heap; evaluator pairs below the base pass through.
-static std::int64_t jit_arg_to_eval_4681(std::int64_t val, const aura::compiler::Primitives* prims,
-                                         aura::compiler::Evaluator& ev, int depth = 0) {
+static std::int64_t jit_arg_to_eval(std::int64_t val, const aura::compiler::Primitives* prims,
+                                    aura::compiler::Evaluator& ev, int depth = 0) {
     if (prims && is_str_val(val))
         return convert_str_for_eval(val, prims);
     if (depth < 32 && aura::compiler::types::is_pair(aura::compiler::types::EvalValue{val})) {
@@ -625,8 +625,8 @@ static std::int64_t jit_arg_to_eval_4681(std::int64_t val, const aura::compiler:
             std::int64_t car = 0;
             std::int64_t cdr = 0;
             if (aura_jit_pair_car_cdr(val, &car, &cdr)) {
-                const auto ecar = jit_arg_to_eval_4681(car, prims, ev, depth + 1);
-                const auto ecdr = jit_arg_to_eval_4681(cdr, prims, ev, depth + 1);
+                const auto ecar = jit_arg_to_eval(car, prims, ev, depth + 1);
+                const auto ecdr = jit_arg_to_eval(cdr, prims, ev, depth + 1);
                 const auto pid = ev.mint_pair(aura::compiler::types::EvalValue{ecar},
                                               aura::compiler::types::EvalValue{ecdr},
                                               /*check_quota=*/false);
@@ -678,10 +678,10 @@ static void install_lock_and_topcell_hooks_for_eval(aura::compiler::Evaluator* e
             auto* evp = static_cast<aura::compiler::Evaluator*>(e);
             if (evp == nullptr || idx < 0 || static_cast<std::size_t>(idx) >= evp->cells().size())
                 return 0;
-            const auto converted = jit_arg_to_eval_4681(raw, &evp->primitives(), *evp);
+            const auto converted = jit_arg_to_eval(raw, &evp->primitives(), *evp);
             evp->store_cell_value(static_cast<std::size_t>(idx),
                                   aura::compiler::types::EvalValue{converted});
-            evp->bump_cell_store_gen_5066();
+            evp->bump_cell_store_gen();
             return 1;
         },
         static_cast<void*>(ev));
@@ -774,7 +774,7 @@ struct JitToEvalCache6009 {
     std::unordered_map<std::uint64_t, std::size_t> g_jit_idx_to_eval_idx;
 };
 inline std::unordered_map<std::uint64_t, std::size_t>&
-jit_to_eval_cache_6009(const aura::compiler::Primitives* prims) {
+jit_to_eval_cache(const aura::compiler::Primitives* prims) {
     static thread_local JitToEvalCache6009 state;
     if (state.prims != prims) {
         state.prims = prims;
@@ -797,7 +797,7 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
         return val;
     const std::string_view content_sv(content, content_len);
     auto& eval_heap = const_cast<aura::compiler::Primitives*>(prims)->string_heap();
-    auto& cache = jit_to_eval_cache_6009(prims);
+    auto& cache = jit_to_eval_cache(prims);
     // Fast path: cached JIT idx still points at same content.
     if (auto cit = cache.find(idx); cit != cache.end()) {
         auto eidx = cit->second;
@@ -813,7 +813,7 @@ inline std::int64_t convert_str_for_eval(std::int64_t val,
         cache[idx] = hit;
         return aura::compiler::types::make_string_raw_v2(static_cast<std::uint64_t>(hit));
     }
-    // Issue #6095: jit_to_eval_cache_6009 persists across requests on this
+    // Issue #6095: jit_to_eval_cache persists across requests on this
     // thread, so cached JIT->eval strings must be globally owned (never tied
     // to a transient RequestArena frame).
     aura::req_arena::GlobalAllocGuard global_jit_str_guard;
@@ -1167,7 +1167,7 @@ extern "C" std::int64_t aura_alloc_pair(std::int64_t car, std::int64_t cdr);
 extern "C" std::uint64_t aura_pair_jit_base();
 
 namespace {
-[[nodiscard]] bool jit_is_hot_prim_5723(std::string_view name) noexcept {
+[[nodiscard]] bool jit_is_hot_prim(std::string_view name) noexcept {
     return name == "ac:build" || name == "ac:find-all" || name == "ac:pattern-count" ||
            name == "ac:release!" || name == "vec:f32-pack" || name == "vec:f64-pack" ||
            name == "vec:f32-matrix" || name == "vec:f64-matrix" || name == "vec:top-k" ||
@@ -1353,7 +1353,7 @@ extern "C" int aura_jit_call_primitive_slot(std::int64_t slot, std::int64_t* arg
             return 1;
         }
     }
-    const bool is_hot = jit_is_hot_prim_5723(pname);
+    const bool is_hot = jit_is_hot_prim(pname);
     for (std::int32_t i = 0; i < nargs; ++i) {
         std::int64_t a = args[i];
         if (is_hot)
@@ -1396,7 +1396,7 @@ extern "C" int aura_jit_call_tw_closure(std::int64_t closure_val, const std::int
     eval_args.reserve(static_cast<std::size_t>(nargs));
     for (std::int32_t i = 0; i < nargs; ++i) {
         const auto raw = args ? args[i] : 0;
-        eval_args.emplace_back(jit_arg_to_eval_4681(raw, prims, *owner));
+        eval_args.emplace_back(jit_arg_to_eval(raw, prims, *owner));
     }
     const auto cid = aura::compiler::types::as_closure_id(cv);
     // Issue #6191: evaluator closure ids start at 1; tagged closure 0 is not
@@ -2445,7 +2445,7 @@ public:
         ir_define_env_bindings_.clear();
         ir_define_closure_owner_.clear();
         ir_value_cell_bindings_.clear();
-        ir_call_slots_4681_.clear(); // Issue #4681
+        ir_call_slots.clear(); // Issue #4681
         ir_disk_snapshots_.clear();
         // Issue #223 + #1258 + #1263: bump mutation_epoch_ so any stale
         // ClosureBridgeData that captured the old epoch is detected
@@ -2524,7 +2524,7 @@ public:
         ir_define_closure_owner_.clear();
         ir_value_cell_bindings_.clear();
         ir_value_define_closure_owners_.clear();
-        ir_call_slots_4681_.clear();
+        ir_call_slots.clear();
         ir_disk_snapshots_.clear();
         // compact() bumps the generation. The type cache rebuilds
         // TypeId{index, 1}, so the next job's ground check sees Dynamic
@@ -2639,12 +2639,12 @@ public:
                     // top-level value is refused by the #4513/#4618 rule,
                     // and lowering the unknown name would ConstVoid the
                     // call and drop the walk. Keep that form on the walker.
-                    bool hof_lambda_5334 = false;
+                    bool hof_lambda = false;
                     if ((head == "for-each" || head == "map") && rv.children.size() >= 2) {
                         const auto arg0 = flat.get(rv.child(1));
-                        hof_lambda_5334 = arg0.tag == aura::ast::NodeTag::Lambda;
+                        hof_lambda = arg0.tag == aura::ast::NodeTag::Lambda;
                     }
-                    if (!hof_lambda_5334 && !head.empty() &&
+                    if (!hof_lambda && !head.empty() &&
                         evaluator_.primitives().slot_for_name(std::string(head)) <
                             evaluator_.primitives().slot_count()) {
                         metrics_.tree_walker_fallback_total.fetch_add(1, std::memory_order_relaxed);
@@ -2670,8 +2670,8 @@ public:
     // callee (closure / primitive / cell holding one) keeps the existing
     // refusal: the fallback has a different cause there.
     [[nodiscard]] std::optional<aura::diag::Diagnostic>
-    noncallable_call_diag_4478(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
-                               aura::ast::NodeId root) const {
+    noncallable_call_diag(const aura::ast::FlatAST& flat, const aura::ast::StringPool& pool,
+                          aura::ast::NodeId root) const {
         if (root == aura::ast::NULL_NODE || root >= flat.size())
             return std::nullopt;
         const auto rv = flat.get(root);
@@ -2819,8 +2819,8 @@ public:
     // the shape the tree walker already produces (#4465). Without this the IR
     // entry returned the value: main printed <error> (or nothing when a later
     // form overwrote the last value) and exited 0.
-    [[nodiscard]] EvalResult file_mode_statement_error_4899(EvalResult r, ast::FlatAST& flat,
-                                                            ast::NodeId root) {
+    [[nodiscard]] EvalResult file_mode_statement_error(EvalResult r, ast::FlatAST& flat,
+                                                       ast::NodeId root) {
         // Issue #4899 follow-up: always consume the IR entry escape stamp so a
         // later eval never reads a stale one.
         const auto escaped_stmt = evaluator_.take_ir_entry_escape_stmt(&flat);
@@ -2864,7 +2864,7 @@ public:
             }
         }
         if (top_form != ast::NULL_NODE && top_form < flat.size())
-            evaluator_.set_file_resume_form_4899(loc_of(top_form));
+            evaluator_.set_file_resume_form_a(loc_of(top_form));
         auto msg = evaluator_.soft_error_message(*r);
         auto loc = evaluator_.error_location(*r);
         if (!loc) {
@@ -4907,7 +4907,7 @@ public:
         return false;
     }
     std::atomic<std::uint64_t> metrics_define_root_tag_index_hits_{0};
-    std::uint64_t linear_window_scans_skipped_4683_ = 0;
+    std::uint64_t linear_window_scans_skipped = 0;
     std::unordered_map<std::string, aura::ast::NodeId> define_root_cache_;
     const aura::ast::FlatAST* define_root_cache_owner_ = nullptr;
     std::atomic<std::uint64_t> metrics_define_root_cache_hits_{0};
@@ -5711,16 +5711,16 @@ public:
     // records the mutation-log position it is in sync with; a single
     // rebind whose log_before matches (nothing else mutated in between)
     // re-walks only that define: O(|body|) instead of O(N) + W unparses.
-    const void* dep_sync_flat_4682_ = nullptr;
-    std::uint64_t dep_sync_log_4682_ = ~std::uint64_t{0};
-    std::uint64_t dep_sync_last_id_4682_ = ~std::uint64_t{0};
-    std::uint64_t dep_graph_one_hits_4682_ = 0;
-    static std::uint64_t log_last_id_4682_(const aura::ast::FlatAST& f, std::uint64_t n) {
+    const void* dep_sync_flat = nullptr;
+    std::uint64_t dep_sync_log = ~std::uint64_t{0};
+    std::uint64_t dep_sync_last_id = ~std::uint64_t{0};
+    std::uint64_t dep_graph_one_hits = 0;
+    static std::uint64_t log_last_id(const aura::ast::FlatAST& f, std::uint64_t n) {
         const auto& log = f.all_mutations();
         return (n == 0 || n > log.size()) ? 0 : log[n - 1].mutation_id;
     }
-    std::uint64_t dep_graph_one_fallbacks_4682_ = 0;
-    void populate_dep_graph_one_4682_(const std::string& name, std::uint64_t log_before) {
+    std::uint64_t dep_graph_one_fallbacks = 0;
+    void populate_dep_graph_one(const std::string& name, std::uint64_t log_before) {
         auto* ws_flat = evaluator_.workspace_flat();
         auto* ws_pool = evaluator_.workspace_pool();
         if (!ws_flat || !ws_pool)
@@ -5729,27 +5729,27 @@ public:
         std::vector<aura::ast::NodeId> ids;
         if (sym)
             ids = ws_flat->defines_for_sym(*sym);
-        if (dep_sync_flat_4682_ != ws_flat || dep_sync_log_4682_ != log_before ||
-            dep_sync_last_id_4682_ != log_last_id_4682_(*ws_flat, log_before) || ids.size() != 1) {
-            ++dep_graph_one_fallbacks_4682_;
+        if (dep_sync_flat != ws_flat || dep_sync_log != log_before ||
+            dep_sync_last_id != log_last_id(*ws_flat, log_before) || ids.size() != 1) {
+            ++dep_graph_one_fallbacks;
             populate_dep_graph_from_workspace();
             return;
         }
-        ++dep_graph_one_hits_4682_;
-        populate_dep_graph_define_4682_(*ws_flat, *ws_pool, ids.front(),
-                                        [&](aura::ast::SymId s, const std::string&) {
-                                            return !ws_flat->defines_for_sym(s).empty();
-                                        });
-        dep_sync_log_4682_ = ws_flat->mutation_log_size();
-        dep_sync_last_id_4682_ = log_last_id_4682_(*ws_flat, dep_sync_log_4682_);
+        ++dep_graph_one_hits;
+        populate_dep_graph_define(*ws_flat, *ws_pool, ids.front(),
+                                  [&](aura::ast::SymId s, const std::string&) {
+                                      return !ws_flat->defines_for_sym(s).empty();
+                                  });
+        dep_sync_log = ws_flat->mutation_log_size();
+        dep_sync_last_id = log_last_id(*ws_flat, dep_sync_log);
     }
     // Issue #4793: ast:restore stamp path — the graph is in sync with the live log now.
     [[nodiscard]] bool restore_dep_graph_synced_() {
         auto* ws_flat = evaluator_.workspace_flat();
-        if (!ws_flat || dep_sync_flat_4682_ != ws_flat)
+        if (!ws_flat || dep_sync_flat != ws_flat)
             return false;
         const auto n = ws_flat->mutation_log_size();
-        return dep_sync_log_4682_ == n && dep_sync_last_id_4682_ == log_last_id_4682_(*ws_flat, n);
+        return dep_sync_log == n && dep_sync_last_id == log_last_id(*ws_flat, n);
     }
     // ast:restore stamp path: re-walk the restored roots whose content
     // changed, plus every Define nested under them (the full rebuild walks
@@ -5781,7 +5781,7 @@ public:
                         continue;
                     auto nv = ws_flat->get(nid);
                     if (nv.tag == aura::ast::NodeTag::Define) {
-                        populate_dep_graph_define_4682_(*ws_flat, *ws_pool, nid, is_define);
+                        populate_dep_graph_define(*ws_flat, *ws_pool, nid, is_define);
                         ++restore_dep_graph_names_walked_;
                     }
                     for (auto c : nv.children)
@@ -5795,9 +5795,9 @@ public:
         auto* ws_flat = evaluator_.workspace_flat();
         if (!ws_flat)
             return;
-        dep_sync_flat_4682_ = ws_flat;
-        dep_sync_log_4682_ = ws_flat->mutation_log_size();
-        dep_sync_last_id_4682_ = log_last_id_4682_(*ws_flat, dep_sync_log_4682_);
+        dep_sync_flat = ws_flat;
+        dep_sync_log = ws_flat->mutation_log_size();
+        dep_sync_last_id = log_last_id(*ws_flat, dep_sync_log);
     }
     void populate_dep_graph_from_workspace() {
         auto* ws_flat = evaluator_.workspace_flat();
@@ -5814,18 +5814,17 @@ public:
                 define_names.insert(std::string(ws_pool->resolve(sv.sym_id)));
         }
         for (aura::ast::NodeId id = 0; id < ws_flat->size(); ++id)
-            populate_dep_graph_define_4682_(*ws_flat, *ws_pool, id,
-                                            [&](aura::ast::SymId, const std::string& vname) {
-                                                return define_names.count(vname) != 0;
-                                            });
-        dep_sync_flat_4682_ = ws_flat;
-        dep_sync_log_4682_ = ws_flat->mutation_log_size();
-        dep_sync_last_id_4682_ = log_last_id_4682_(*ws_flat, dep_sync_log_4682_);
+            populate_dep_graph_define(*ws_flat, *ws_pool, id,
+                                      [&](aura::ast::SymId, const std::string& vname) {
+                                          return define_names.count(vname) != 0;
+                                      });
+        dep_sync_flat = ws_flat;
+        dep_sync_log = ws_flat->mutation_log_size();
+        dep_sync_last_id = log_last_id(*ws_flat, dep_sync_log);
     }
     template <class IsDefine>
-    void populate_dep_graph_define_4682_(aura::ast::FlatAST& flat_ref,
-                                         aura::ast::StringPool& pool_ref, aura::ast::NodeId id,
-                                         IsDefine&& is_define) {
+    void populate_dep_graph_define(aura::ast::FlatAST& flat_ref, aura::ast::StringPool& pool_ref,
+                                   aura::ast::NodeId id, IsDefine&& is_define) {
         IrCacheGate ir_gate(ir_cache_gate_); // #4717 shared IR/closure cache
         auto* ws_flat = &flat_ref;
         auto* ws_pool = &pool_ref;
@@ -5941,7 +5940,7 @@ public:
                 // top_env Soft-cell walk (not workspace Lambda skip alone).
                 if (ws_flat->get(v.child(0)).tag == aura::ast::NodeTag::Lambda) {
                     // Issue #4681: the define's env cell is its call slot.
-                    if (call_slots_enabled_4681_()) {
+                    if (call_slots_enabled()) {
                         auto cell = evaluator_.top_env().lookup(name);
                         bool slot_is_closure = false;
                         if (cell && types::is_cell(*cell)) {
@@ -5953,9 +5952,9 @@ public:
                                               types::is_closure(evaluator_.cells()[ci]);
                         }
                         if (slot_is_closure) {
-                            ir_call_slots_4681_[name] = types::as_cell_id(*cell);
+                            ir_call_slots[name] = types::as_cell_id(*cell);
                             auto lv = ws_flat->get(v.child(0));
-                            slot_arity_4681_[name] = static_cast<int>(lv.params.size());
+                            slot_arity[name] = static_cast<int>(lv.params.size());
                         }
                     }
                     continue;
@@ -6518,7 +6517,7 @@ public:
     // top-level lambda references lower through a live TopCellLoad. Tests
     // use it to pick the slot face vs the embed face deterministically.
     bool has_call_slot_for_test(const std::string& name) const {
-        return ir_call_slots_4681_.count(name) > 0;
+        return ir_call_slots.count(name) > 0;
     }
 
     // Issue #4528: simulate the orphan producer — erase ONLY the name's
@@ -7084,7 +7083,7 @@ public:
         std::uint32_t self_cell = UINT32_MAX; // evaluator cell the body reads for self
         // Issue #5491: position of the self cell value in the closure env of
         // a named-let loop; the native call substitutes a placeholder int.
-        std::uint32_t self_env_index_5491 = UINT32_MAX;
+        std::uint32_t self_env_index_a = UINT32_MAX;
         // Issue #5969: top-level value cells the body reads through
         // TopCellLoad. The runner samples top_bind_gen at compile time and
         // checks the compiled cells' live words when it moves. Issue #6185:
@@ -7361,7 +7360,7 @@ public:
                 lowered_n = hit->second.self_lowered;
                 if (lowered_n < job->self_calls)
                     p = nullptr;
-                if (tier_jit_trace_4682_())
+                if (tier_jit_trace())
                     std::fprintf(stderr, "[tier4682] %s cache hit\n", job->name.c_str());
             } else {
                 if (disk_cache_on) {
@@ -7373,7 +7372,7 @@ public:
                         if (p) {
                             raw_ok = true;
                             lowered_n = job->self_calls;
-                            if (tier_jit_trace_4682_())
+                            if (tier_jit_trace())
                                 std::fprintf(stderr, "[tier4682] %s object cache hit\n",
                                              job->name.c_str());
                         }
@@ -7388,7 +7387,7 @@ public:
                     jit->set_string_pool(job->string_pool.empty() ? nullptr : &job->string_pool);
                     p = jit->compile(job->fn);
                     jit->set_string_pool(nullptr);
-                    if (!p && tier_jit_trace_4682_())
+                    if (!p && tier_jit_trace())
                         std::fprintf(stderr, "[tier4682] compile fail unhandled+%llu verify+%llu\n",
                                      static_cast<unsigned long long>(
                                          jit->metrics().unhandled_opcode_count.load() - uh0),
@@ -7414,7 +7413,7 @@ public:
                 if (p && lowered_n < job->self_calls)
                     p = nullptr;
             }
-            if (tier_jit_trace_4682_())
+            if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] %s %s (raw=%d self_lowered=%llu/%llu)\n",
                              job->name.c_str(), p ? "compiled" : "refused", int(raw_ok),
                              static_cast<unsigned long long>(lowered_n),
@@ -7538,7 +7537,7 @@ public:
         bool stop_ = false;
         aura::jit::AuraJIT* host_jit_ = nullptr;
     };
-    static bool tier_jit_enabled_4682_() noexcept {
+    static bool tier_jit_enabled() noexcept {
         static const bool on = [] {
             // Default-on (#4679); AURA_TIER_JIT=0 or AURA_JIT=0 opts out
             // (#5965). --no-jit writes AURA_JIT=0 through the CLI override.
@@ -7558,7 +7557,7 @@ public:
 #endif
         return on;
     }
-    static std::uint64_t tier_jit_hot_4682_() noexcept {
+    static std::uint64_t tier_jit_hot() noexcept {
         static const std::uint64_t n = [] {
             const char* e = ::aura::config::raw(::aura::config::Key::AURA_TIER_JIT_HOT);
             if (!e || !e[0])
@@ -7573,7 +7572,7 @@ public:
         }();
         return n;
     }
-    static bool tier_jit_sync_4682_() noexcept {
+    static bool tier_jit_sync() noexcept {
         // AURA_TIER_JIT_SYNC=1: wait for the worker right after queueing
         // (deterministic tests; the compile still runs on the worker thread).
         static const bool on = [] {
@@ -7582,7 +7581,7 @@ public:
         }();
         return on;
     }
-    static bool tier_jit_trace_4682_() noexcept {
+    static bool tier_jit_trace() noexcept {
         static const bool on = [] {
             const char* e = ::aura::config::raw(::aura::config::Key::AURA_TIER_JIT_TRACE);
             return e && e[0] == '1';
@@ -7614,19 +7613,19 @@ public:
         std::shared_ptr<TierSlot4682> tier;
         // Issue #5491: named-let loop tier, keyed by IR function id. The
         // interpreted entry calls the loop closure; native_func_fn compiles
-        // that function once it is hot. ir_func_self_cell_5491 is one
+        // that function once it is hot. ir_func_self_cell is one
         // evaluator cell that a native call temporarily points at the loop
         // closure word (the CellGet rewrite reads it through TopCellLoad).
-        std::unordered_map<std::uint32_t, std::shared_ptr<TierSlot4682>> ir_func_tiers_5491;
-        std::uint32_t ir_func_self_cell_5491 = UINT32_MAX;
+        std::unordered_map<std::uint32_t, std::shared_ptr<TierSlot4682>> ir_func_tiers;
+        std::uint32_t ir_func_self_cell = UINT32_MAX;
         // Issue #5909: the self cell above is a GC pin; the registry outlives
         // this binding (and the Evaluator), so release never touches a dead
         // mutex. The unpinned cell is reclaimed by the next normal sweep.
-        std::shared_ptr<GcPinRegistry> tier_pin_registry_5491;
+        std::shared_ptr<GcPinRegistry> tier_pin_registry;
 
         ~IRDefineEnvBinding() {
-            if (ir_func_self_cell_5491 != UINT32_MAX && tier_pin_registry_5491)
-                Evaluator::unpin_gc_root_cell(tier_pin_registry_5491, ir_func_self_cell_5491);
+            if (ir_func_self_cell != UINT32_MAX && tier_pin_registry)
+                Evaluator::unpin_gc_root_cell(tier_pin_registry, ir_func_self_cell);
         }
 
         IRDefineEnvBinding(aura::ir::IRModule mod, aura::compiler::Primitives& prim,
@@ -7639,64 +7638,63 @@ public:
     // Issue #4681: memoised SymId -> lowest live Define NodeId, rebuilt from
     // the maintained tag index when the flat / its mutation log moves.
     // AURA_DEFINE_LOOKUP_INDEX=0 restores the per-name O(N) scan.
-    static bool define_lookup_enabled_4681_() noexcept {
+    static bool define_lookup_enabled() noexcept {
         static const bool on = [] {
             const char* e = ::aura::config::raw(::aura::config::Key::AURA_DEFINE_LOOKUP_INDEX);
             return !(e && e[0] == '0');
         }();
         return on;
     }
-    aura::ast::NodeId first_define_for_sym_4681_(aura::ast::FlatAST& f, aura::ast::SymId sid) {
+    aura::ast::NodeId first_define_for_sym(aura::ast::FlatAST& f, aura::ast::SymId sid) {
         // Issue #4682 step 2: persistent FlatAST define index (no per-
         // mutation memo rebuild).
         const auto ids = f.defines_for_sym(sid);
         return ids.empty() ? aura::ast::NULL_NODE : ids.front();
     }
     // Issue #4681: top-level lambda define name -> env cell (its call slot).
-    aura::compiler::CallSlotCells4681 ir_call_slots_4681_;
+    aura::compiler::CallSlotCells4681 ir_call_slots;
     // caller -> callees its last lowering reached through a slot.
-    std::unordered_map<std::string, std::unordered_set<std::string>> slot_edges_4681_;
+    std::unordered_map<std::string, std::unordered_set<std::string>> slot_edges;
     // callee -> lambda arity when its slot was registered.
-    std::unordered_map<std::string, int> slot_arity_4681_;
-    std::vector<std::string> slot_hits_scratch_4681_;
-    std::uint64_t slot_edges_skipped_4681_ = 0;
+    std::unordered_map<std::string, int> slot_arity;
+    std::vector<std::string> slot_hits_scratch;
+    std::uint64_t slot_edges_skipped = 0;
     // Called right after a lowering of `caller` that fed value_cells_for_lowering.
-    void note_slot_edges_4681_(const std::string& caller) {
-        if (!call_slots_enabled_4681_())
+    void note_slot_edges(const std::string& caller) {
+        if (!call_slots_enabled())
             return;
-        auto& set = slot_edges_4681_[caller];
+        auto& set = slot_edges[caller];
         set.clear();
-        for (auto& c : slot_hits_scratch_4681_) {
+        for (auto& c : slot_hits_scratch) {
             if (c == caller)
                 continue;
             set.insert(c);
             record_dependency(caller, c);
         }
-        slot_hits_scratch_4681_.clear();
+        slot_hits_scratch.clear();
     }
     // Current lambda arity of a workspace define; -1 when unknown / not a lambda.
-    int workspace_lambda_arity_4681_(const std::string& name) {
+    int workspace_lambda_arity(const std::string& name) {
         auto* f = evaluator_.workspace_flat();
         auto* p = evaluator_.workspace_pool();
         if (!f || !p)
             return -1;
         const auto key = f->all_mutations().size();
-        if (arity_memo_flat_4681_ == f && arity_memo_key_4681_ == key &&
-            arity_memo_name_4681_ == name)
-            return arity_memo_val_4681_;
-        const int r = workspace_lambda_arity_scan_4681_(f, p, name);
-        arity_memo_flat_4681_ = f;
-        arity_memo_key_4681_ = key;
-        arity_memo_name_4681_ = name;
-        arity_memo_val_4681_ = r;
+        if (arity_memo_flat == f && arity_memo_key == key && arity_memo_name == name)
+            return arity_memo_val;
+        const int r = workspace_lambda_arity_scan(f, p, name);
+        arity_memo_flat = f;
+        arity_memo_key = key;
+        arity_memo_name = name;
+        arity_memo_val = r;
         return r;
     }
-    const void* arity_memo_flat_4681_ = nullptr;
-    std::size_t arity_memo_key_4681_ = 0;
-    std::string arity_memo_name_4681_;
-    int arity_memo_val_4681_ = -1;
-    static int workspace_lambda_arity_scan_4681_(aura::ast::FlatAST* f, aura::ast::StringPool* p,
-                                                 const std::string& name) {
+    const void* arity_memo_flat = nullptr;
+    std::size_t arity_memo_key = 0;
+    std::string arity_memo_name;
+    int arity_memo_val = -1;
+    static int workspace_lambda_arity_scan(aura::ast::FlatAST* f, aura::ast::StringPool* p,
+                                           const std::string& name) {
         const auto sym = p->find_by_name(name);
         if (!sym)
             return -1;
@@ -7717,24 +7715,24 @@ public:
     // Issue #4681: true when `caller` reaches `callee` only through its
     // call slot and callee's signature (arity) did not change, so the
     // caller's IR stays valid and the cascade can skip it.
-    bool slot_edge_skippable_4681_(const std::string& callee, const std::string& caller,
-                                   bool callee_changed) {
-        if (!call_slots_enabled_4681_())
+    bool slot_edge_skippable(const std::string& callee, const std::string& caller,
+                             bool callee_changed) {
+        if (!call_slots_enabled())
             return false;
-        auto it = slot_edges_4681_.find(caller);
-        if (it == slot_edges_4681_.end() || it->second.count(callee) == 0)
+        auto it = slot_edges.find(caller);
+        if (it == slot_edges.end() || it->second.count(callee) == 0)
             return false;
         if (callee_changed) {
-            auto ait = slot_arity_4681_.find(callee);
-            if (ait == slot_arity_4681_.end() || ait->second < 0)
+            auto ait = slot_arity.find(callee);
+            if (ait == slot_arity.end() || ait->second < 0)
                 return false;
-            if (workspace_lambda_arity_4681_(callee) != ait->second)
+            if (workspace_lambda_arity(callee) != ait->second)
                 return false;
         }
-        ++slot_edges_skipped_4681_;
+        ++slot_edges_skipped;
         return true;
     }
-    static bool call_slots_enabled_4681_() noexcept {
+    static bool call_slots_enabled() noexcept {
         static const bool on = [] {
             // Default on since the #4681 flip; AURA_CALL_SLOTS=0 opts out.
             const char* e = ::aura::config::raw(::aura::config::Key::AURA_CALL_SLOTS);
@@ -7802,12 +7800,11 @@ public:
                                            aura::core::TransparentStringHash, std::equal_to<>>*
     value_cells_for_lowering() {
         // Issue #4681: arm call slots for the lowering this feeds.
-        aura::compiler::call_slot_cells_4681() =
-            (call_slots_enabled_4681_() && !ir_call_slots_4681_.empty()) ? &ir_call_slots_4681_
-                                                                         : nullptr;
-        slot_hits_scratch_4681_.clear();
-        aura::compiler::call_slot_hits_4681() =
-            aura::compiler::call_slot_cells_4681() ? &slot_hits_scratch_4681_ : nullptr;
+        aura::compiler::call_slot_cells() =
+            (call_slots_enabled() && !ir_call_slots.empty()) ? &ir_call_slots : nullptr;
+        slot_hits_scratch.clear();
+        aura::compiler::call_slot_hits() =
+            aura::compiler::call_slot_cells() ? &slot_hits_scratch : nullptr;
         return ir_value_cell_bindings_.empty() ? nullptr : &ir_value_cell_bindings_;
     }
 
@@ -7919,8 +7916,8 @@ public:
     // stores `dotted ? 1 : 0`). Both rest shapes carry it: the dotted
     // formal list `(lambda (a . r) ...)` and the all-args shorthand
     // `(lambda xs ...)`.
-    [[nodiscard]] static bool define_body_has_rest_param_4621(const aura::ast::FlatAST& flat,
-                                                              aura::ast::NodeId root) {
+    [[nodiscard]] static bool define_body_has_rest_param(const aura::ast::FlatAST& flat,
+                                                         aura::ast::NodeId root) {
         if (root == aura::ast::NULL_NODE || root >= flat.size() || flat.is_free_slot(root))
             return false;
         const auto v = flat.get(root);
@@ -7954,10 +7951,10 @@ public:
     // Parameters (of this or any enclosing lambda) stay local: that is the
     // #3927 LambdaBodyWalker rule, and the tree walker is the weaker face
     // for them ("unbound variable: set!: x"), so those bodies keep IR.
-    [[nodiscard]] bool define_body_sets_nonlocal_4618(const aura::ast::FlatAST& flat,
-                                                      const aura::ast::StringPool& pool,
-                                                      aura::ast::NodeId root,
-                                                      const std::string& self_name = {}) const;
+    [[nodiscard]] bool define_body_sets_nonlocal(const aura::ast::FlatAST& flat,
+                                                 const aura::ast::StringPool& pool,
+                                                 aura::ast::NodeId root,
+                                                 const std::string& self_name = {}) const;
 
     // Disk bundles must survive a round trip through the module cache. The
     // cache loader groups functions by the prefix before '#', so every
@@ -8037,7 +8034,7 @@ public:
             [this, raw = binding.get()](
                 std::uint32_t func_id, types::EvalValue self, std::span<const types::EvalValue> env,
                 std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
-            return ir_func_tier_5491_(*raw, func_id, self, env, args);
+            return ir_func_tier(*raw, func_id, self, env, args);
         };
         if (!types::is_ir_closure_id(next_ir_define_closure_id_.load(std::memory_order_acquire)))
             next_ir_define_closure_id_.store(types::make_ir_closure_id(0),
@@ -8058,8 +8055,8 @@ public:
         // status partial / ok #f in orch:run-workflow). Publish it under a
         // run-scoped key for the duration of the run; the name's previous
         // owner stays registered so the old value's closures still resolve.
-        const std::string pending_key_4904 = std::string("\x01pending-4904:") + name_str;
-        ir_value_define_closure_owners_[pending_key_4904] = binding;
+        const std::string pending_key = std::string("\x01pending-4904:") + name_str;
+        ir_value_define_closure_owners_[pending_key] = binding;
         struct PendingOwnerErase4904 {
             PendingOwnerErase4904(CompilerService* service, IrGateLock4709& gate_lock,
                                   const std::string& erase_key)
@@ -8081,12 +8078,12 @@ public:
             IrGateLock4709& gate_;
             const std::string& erase_key_;
         };
-        const PendingOwnerErase4904 pending_erase_4904{this, ir_gate, pending_key_4904};
+        const PendingOwnerErase4904 pending_erase{this, ir_gate, pending_key};
         if (ir_gate.owns_lock())
             unlock_ir_gate_(ir_gate);
         auto result = binding->interpreter->execute();
         relock_ir_gate_(ir_gate); // #4765
-        ir_value_define_closure_owners_.erase(pending_key_4904);
+        ir_value_define_closure_owners_.erase(pending_key);
         publish_ir_closure_cursor_(binding->interpreter->next_closure_id());
         if (!result)
             return false;
@@ -8140,7 +8137,7 @@ public:
     // copies the new body. Two passes when focusing the whole workspace so
     // cross-calls see a filled cache. Production keeps its own hot-update
     // path.
-    static std::size_t workspace_specialize_cap_5388() noexcept {
+    static std::size_t workspace_specialize_cap() noexcept {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_WORKSPACE_SPECIALIZE_CAP);
         if (raw == nullptr || *raw == '\0')
             return 512;
@@ -8156,7 +8153,7 @@ public:
             return;
         std::vector<std::string> names;
         if (focus.empty()) {
-            const std::size_t cap = workspace_specialize_cap_5388();
+            const std::size_t cap = workspace_specialize_cap();
             if (cap == 0)
                 return;
             for (aura::ast::NodeId id = 0; id < ws_flat->size(); ++id) {
@@ -8312,7 +8309,7 @@ public:
             [this, raw = binding.get()](
                 std::uint32_t func_id, types::EvalValue self, std::span<const types::EvalValue> env,
                 std::span<const types::EvalValue> args) -> std::optional<types::EvalValue> {
-            return ir_func_tier_5491_(*raw, func_id, self, env, args);
+            return ir_func_tier(*raw, func_id, self, env, args);
         };
         // Issue #4357: disjoint closure ids. Two defines used to both mint
         // kClosureIdHighBit, and the owner map kept only the later name, so
@@ -8395,17 +8392,17 @@ public:
 
     // Issue #4682 (6b): snapshot an eligible define body for the worker.
     // Returns null when the body is outside the pure subset.
-    std::unique_ptr<TierJob4682> tier_snapshot_4682_(
-        const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
-        const std::string& name, std::uint32_t mk_self_cell = UINT32_MAX,
-        std::uint32_t target_func_id = UINT32_MAX, std::uint32_t self_env_index = UINT32_MAX,
-        std::uint32_t env_prefix = 0, bool allow_zero_self_refs = false);
+    std::unique_ptr<TierJob4682>
+    tier_snapshot(const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
+                  const std::string& name, std::uint32_t mk_self_cell = UINT32_MAX,
+                  std::uint32_t target_func_id = UINT32_MAX,
+                  std::uint32_t self_env_index = UINT32_MAX, std::uint32_t env_prefix = 0,
+                  bool allow_zero_self_refs = false);
     // Issue #6161: tree-walker while-loop tier hook (top-level + fiber).
-    static int tw_while_hook_thunk_4682_(void* ctx, const Env* env, const void* flat,
-                                         const void* pool, std::uint32_t node_id,
-                                         std::uint64_t flat_generation);
-    int tw_while_tier_try_4682_(const Env* env, const void* flat, const void* pool,
-                                std::uint32_t node_id, std::uint64_t flat_generation);
+    static int tw_while_hook_thunk(void* ctx, const Env* env, const void* flat, const void* pool,
+                                   std::uint32_t node_id, std::uint64_t flat_generation);
+    int tw_while_tier_try(const Env* env, const void* flat, const void* pool, std::uint32_t node_id,
+                          std::uint64_t flat_generation);
 
     // Issue #4682 (6b): tree-walker tier. A workspace over the
     // specialisation cap keeps its defines as TW closures; a hot
@@ -8419,14 +8416,14 @@ public:
         std::uint64_t lifetime_version = 0;
         std::string name;
         // Issue #5760: the closure word itself, so a prune can re-ask
-        // tw_tier_self_bound_4682_ whether this entry can still run native.
+        // tw_tier_self_bound whether this entry can still run native.
         types::EvalValue fn{};
     };
     // Issue #5969: the tree-walker tier used to run only on the service's
     // constructing thread. Under serve every request body runs on a fiber
     // worker thread, so that gate meant the tier never armed. The maps and
     // slots are now per eval thread; the shared worker still compiles, and
-    // first-time lowering is serialized by tw_lower_mu_4682_.
+    // first-time lowering is serialized by tw_lower_mu.
     struct TwTierState4682 {
         std::unordered_map<std::int64_t, TwTierEntry4682> entries;
         // Issue #5760: size at which the next insert prunes entries whose
@@ -8454,7 +8451,7 @@ public:
     struct TwIneligibleKey6068 {
         const void* flat = nullptr;
         std::uint32_t body_id = 0;
-        std::uint8_t kind = 0; // 0 = top-level tw_tier_try_4682_, 1 = loop tw_loop_tier_try_4682_
+        std::uint8_t kind = 0; // 0 = top-level tw_tier_try, 1 = loop tw_loop_tier_try
         std::uint64_t lv = 0;
         std::uint64_t gen = 0;
         bool operator==(const TwIneligibleKey6068&) const = default;
@@ -8472,54 +8469,53 @@ public:
     };
     static constexpr std::size_t kTwIneligibleGlobalCap6068 = 8192;
 
-    [[nodiscard]] bool tw_ineligible_tls_hit_6068_(const void* flat, std::uint32_t body_id,
-                                                   std::uint64_t lv, std::uint64_t gen,
-                                                   std::uint8_t kind) const noexcept {
+    [[nodiscard]] bool tw_ineligible_tls_hit(const void* flat, std::uint32_t body_id,
+                                             std::uint64_t lv, std::uint64_t gen,
+                                             std::uint8_t kind) const noexcept {
         const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
         const std::size_t idx =
             TwIneligibleKeyHash6068{}(key) & (TwTierState4682::kIneligibleTlsCap6068 - 1U);
-        const auto& ts = tw_state_4682_().ineligible_tls[idx];
+        const auto& ts = tw_state().ineligible_tls[idx];
         return ts.svc == this && ts.flat == flat && ts.body_id == body_id && ts.kind == kind &&
                ts.lv == lv && ts.gen == gen;
     }
 
-    [[nodiscard]] bool tw_ineligible_global_hit_6068_(const void* flat, std::uint32_t body_id,
-                                                      std::uint64_t lv, std::uint64_t gen,
-                                                      std::uint8_t kind) const {
-        if (tw_ineligible_count_6068_.load(std::memory_order_relaxed) == 0)
+    [[nodiscard]] bool tw_ineligible_global_hit(const void* flat, std::uint32_t body_id,
+                                                std::uint64_t lv, std::uint64_t gen,
+                                                std::uint8_t kind) const {
+        if (tw_ineligible_count.load(std::memory_order_relaxed) == 0)
             return false;
         const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
         bool found = false;
         {
-            std::shared_lock<std::shared_mutex> lk(tw_ineligible_mu_6068_);
-            found = tw_ineligible_6068_.contains(key);
+            std::shared_lock<std::shared_mutex> lk(tw_ineligible_mu);
+            found = tw_ineligible.contains(key);
         }
         if (found) {
             const std::size_t idx =
                 TwIneligibleKeyHash6068{}(key) & (TwTierState4682::kIneligibleTlsCap6068 - 1U);
-            tw_state_4682_().ineligible_tls[idx] =
+            tw_state().ineligible_tls[idx] =
                 TwTierState4682::IneligibleTlsSlot6068{this, flat, body_id, kind, lv, gen};
         }
         return found;
     }
 
-    void tw_ineligible_record_6068_(const void* flat, std::uint32_t body_id, std::uint64_t lv,
-                                    std::uint64_t gen, std::uint8_t kind) {
+    void tw_ineligible_record(const void* flat, std::uint32_t body_id, std::uint64_t lv,
+                              std::uint64_t gen, std::uint8_t kind) {
         const TwIneligibleKey6068 key{flat, body_id, kind, lv, gen};
         const std::size_t idx =
             TwIneligibleKeyHash6068{}(key) & (TwTierState4682::kIneligibleTlsCap6068 - 1U);
-        tw_state_4682_().ineligible_tls[idx] =
+        tw_state().ineligible_tls[idx] =
             TwTierState4682::IneligibleTlsSlot6068{this, flat, body_id, kind, lv, gen};
-        std::unique_lock<std::shared_mutex> lk(tw_ineligible_mu_6068_);
-        if (tw_ineligible_gen_6068_ != gen ||
-            tw_ineligible_6068_.size() >= kTwIneligibleGlobalCap6068) {
-            tw_ineligible_6068_.clear();
-            tw_ineligible_gen_6068_ = gen;
+        std::unique_lock<std::shared_mutex> lk(tw_ineligible_mu);
+        if (tw_ineligible_gen != gen || tw_ineligible.size() >= kTwIneligibleGlobalCap6068) {
+            tw_ineligible.clear();
+            tw_ineligible_gen = gen;
         }
-        tw_ineligible_6068_.insert(key);
-        tw_ineligible_count_6068_.store(tw_ineligible_6068_.size(), std::memory_order_relaxed);
+        tw_ineligible.insert(key);
+        tw_ineligible_count.store(tw_ineligible.size(), std::memory_order_relaxed);
     }
-    static TwTierState4682& tw_state_4682_() {
+    static TwTierState4682& tw_state() {
         static thread_local TwTierState4682 state;
         return state;
     }
@@ -8527,13 +8523,13 @@ public:
     // Issue #5969: parse/lower the live workspace under one lock; the
     // per-thread maps are independent, but the lowering arena and type
     // registry are shared. LLVM codegen is still on the worker thread.
-    std::recursive_mutex tw_lower_mu_4682_;
+    std::recursive_mutex tw_lower_mu;
     // Issue #5969: every eval thread lazily creates the shared worker once.
-    std::mutex tw_worker_mu_4682_;
-    TierWorker4682& ensure_tier_worker_4682_() {
-        std::scoped_lock lk(tw_worker_mu_4682_);
-        if (!tier_worker_4682_)
-            tier_worker_4682_ = std::make_unique<TierWorker4682>(&jit_);
+    std::mutex tw_worker_mu;
+    TierWorker4682& ensure_tier_worker() {
+        std::scoped_lock lk(tw_worker_mu);
+        if (!tier_worker_a)
+            tier_worker_a = std::make_unique<TierWorker4682>(&jit_);
         // Issue #5969: native bodies that read a top-level value cell go
         // through aura_top_cell_get. That bridge is wired by the main JIT
         // init; file/run mode never initialized it, so the read returned 0.
@@ -8541,21 +8537,20 @@ public:
             register_jit_primitives();
             jit_initialized_ = true;
         }
-        return *tier_worker_4682_;
+        return *tier_worker_a;
     }
 
     static std::optional<types::EvalValue>
-    tw_tier_hook_thunk_4682_(void* ctx, types::EvalValue fn, std::string_view name,
-                             const void* flat, const void* pool, std::uint32_t body_id,
-                             std::uint64_t lv, EnvId env_id,
-                             std::span<const types::EvalValue> args) {
+    tw_tier_hook_thunk(void* ctx, types::EvalValue fn, std::string_view name, const void* flat,
+                       const void* pool, std::uint32_t body_id, std::uint64_t lv, EnvId env_id,
+                       std::span<const types::EvalValue> args) {
         // A teardown can clear the hook while a fiber body is between its
         // two reads; never dereference a null context (arm64 dist crash:
-        // test_agent_ask_answers, tw_tier_try_4682_+80 at si_addr=0x2a8).
+        // test_agent_ask_answers, tw_tier_try+80 at si_addr=0x2a8).
         auto* svc = static_cast<CompilerService*>(ctx);
         if (svc == nullptr)
             return std::nullopt;
-        return svc->tw_tier_try_4682_(fn, name, flat, pool, body_id, lv, env_id, args);
+        return svc->tw_tier_try(fn, name, flat, pool, body_id, lv, env_id, args);
     }
 
     static void exit_quiesce_thunk_(void* ctx) noexcept {
@@ -8569,33 +8564,32 @@ public:
     // exit. Idempotent: the tier worker refuses new jobs once stopped, so
     // a second call is a no-op.
     // Issue #6068: read-only Tier JIT counters for observability and tests.
-    [[nodiscard]] std::uint64_t tier_ineligible_stat_4682() const noexcept {
-        return tier_stats_4682_.ineligible.load(std::memory_order_relaxed);
+    [[nodiscard]] std::uint64_t tier_ineligible_stat() const noexcept {
+        return tier_stats.ineligible.load(std::memory_order_relaxed);
     }
-    [[nodiscard]] std::uint64_t tier_queued_stat_4682() const noexcept {
-        return tier_stats_4682_.queued.load(std::memory_order_relaxed);
+    [[nodiscard]] std::uint64_t tier_queued_stat() const noexcept {
+        return tier_stats.queued.load(std::memory_order_relaxed);
     }
-    void record_tw_ineligible_for_test_6068(const void* flat, std::uint32_t body_id,
-                                            std::uint64_t lv, std::uint64_t gen,
-                                            std::uint8_t kind) {
-        tw_ineligible_record_6068_(flat, body_id, lv, gen, kind);
+    void record_tw_ineligible_for_test(const void* flat, std::uint32_t body_id, std::uint64_t lv,
+                                       std::uint64_t gen, std::uint8_t kind) {
+        tw_ineligible_record(flat, body_id, lv, gen, kind);
     }
-    [[nodiscard]] bool is_tw_ineligible_for_test_6068(const void* flat, std::uint32_t body_id,
-                                                      std::uint64_t lv, std::uint64_t gen,
-                                                      std::uint8_t kind) const {
-        return tw_ineligible_tls_hit_6068_(flat, body_id, lv, gen, kind) ||
-               tw_ineligible_global_hit_6068_(flat, body_id, lv, gen, kind);
+    [[nodiscard]] bool is_tw_ineligible_for_test(const void* flat, std::uint32_t body_id,
+                                                 std::uint64_t lv, std::uint64_t gen,
+                                                 std::uint8_t kind) const {
+        return tw_ineligible_tls_hit(flat, body_id, lv, gen, kind) ||
+               tw_ineligible_global_hit(flat, body_id, lv, gen, kind);
     }
 
     void quiesce_background_workers() noexcept {
-        if (tier_worker_4682_)
-            tier_worker_4682_->stop_and_join();
+        if (tier_worker_a)
+            tier_worker_a->stop_and_join();
     }
 
-    std::unique_ptr<TierJob4682>
-    tw_tier_lower_4682_(const std::string& name, types::EvalValue self_word, TierSlot4682& slot,
-                        const void* closure_flat, const void* closure_pool,
-                        std::uint32_t closure_body_id, EnvId closure_env) {
+    std::unique_ptr<TierJob4682> tw_tier_lower(const std::string& name, types::EvalValue self_word,
+                                               TierSlot4682& slot, const void* closure_flat,
+                                               const void* closure_pool,
+                                               std::uint32_t closure_body_id, EnvId closure_env) {
         // The lowering arena / type registry are shared across eval threads;
         // serialize parse+lower. Codegen stays on the tier worker. Lock order
         // is workspace -> tier-lower (writers hold workspace unique first);
@@ -8612,9 +8606,9 @@ public:
             void release() { lock_guard.reset(); }
         } workspace_hold(evaluator_);
         workspace_hold.lock();
-        std::scoped_lock lower_lock(tw_lower_mu_4682_);
+        std::scoped_lock lower_lock(tw_lower_mu);
         const auto refuse = [&](const char* why) -> std::unique_ptr<TierJob4682> {
-            if (tier_jit_trace_4682_())
+            if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] tw %s ineligible: %s\n", name.c_str(), why);
             return nullptr;
         };
@@ -8669,7 +8663,7 @@ public:
         if (source.find("fiber:") != std::string::npos ||
             source.find("(eval") != std::string::npos || source.find("mutate") != std::string::npos)
             return refuse("not a pure self-call");
-        if (tier_jit_trace_4682_())
+        if (tier_jit_trace())
             std::fprintf(stderr, "[tier4682] tw %s source: %.300s\n", name.c_str(), source.c_str());
         std::pmr::monotonic_buffer_resource scratch;
         const auto alloc = std::pmr::polymorphic_allocator<std::byte>{&scratch};
@@ -8683,7 +8677,7 @@ public:
         // the top-level cells the walker resolves, so lowering reads one
         // private map (no cross-fiber race on the service map) and emits
         // TopCellLoad for a file-mode global.
-        auto value_cells = tw_value_cells_snapshot_4682_();
+        auto value_cells = tw_value_cells_snapshot();
         if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, name, value_cells, true,
                                                   nullptr, closure_env))
             return refuse("unresolved free name");
@@ -8693,7 +8687,7 @@ public:
                                                   &evaluator_.primitives(), nullptr, nullptr, &name,
                                                   &type_registry_, &value_cells);
         }();
-        if (tier_jit_trace_4682_()) {
+        if (tier_jit_trace()) {
             std::fprintf(stderr, "[tier4682] tw %s lowered funcs=%zu entry=%u\n", name.c_str(),
                          ir_mod.functions.size(), ir_mod.entry_function_id);
             for (const auto& f : ir_mod.functions) {
@@ -8712,30 +8706,30 @@ public:
         // index is baked into the lowered body, so a stable index keeps a
         // rebind back to an earlier body byte-identical (worker code-cache
         // hit) and stops a cell leak per recompile. Only the current top
-        // binding of `name` runs native (tw_tier_self_bound_4682_), so the
+        // binding of `name` runs native (tw_tier_self_bound), so the
         // previous closure word in the cell is dead.
         auto& cells = evaluator_.cells();
-        auto sc = tw_state_4682_().self_cell.find(name);
+        auto sc = tw_state().self_cell.find(name);
         // Issue #5909 residual: the slot is a GC pin and holds void between
         // calls, so reuse only needs a live id. Arm it for the snapshot (the
         // generated self guard compares against this word).
-        const auto sentinel = tier_self_sentinel_5909_();
-        const bool reuse = sc != tw_state_4682_().self_cell.end() &&
-                           sc->second.first < cells.size() && cells[sc->second.first] == sentinel;
-        const auto ci = reuse ? sc->second.first : alloc_tier_self_cell_5909_();
+        const auto sentinel = tier_self_sentinel();
+        const bool reuse = sc != tw_state().self_cell.end() && sc->second.first < cells.size() &&
+                           cells[sc->second.first] == sentinel;
+        const auto ci = reuse ? sc->second.first : alloc_tier_self_cell();
         types::EvalValue prev = cells[ci];
         evaluator_.pin_gc_root_cell_slot(ci);
         cells[ci] = self_word;
-        auto job = tier_snapshot_4682_(ir_mod, self_word, slot, name, ci);
+        auto job = tier_snapshot(ir_mod, self_word, slot, name, ci);
         cells[ci] = prev;
         Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), ci);
         if (job)
-            tw_state_4682_().self_cell[name] = {ci, self_word};
+            tw_state().self_cell[name] = {ci, self_word};
         return job;
     }
 
     // The top-level binding of `name` must still be this closure word.
-    bool tw_tier_self_bound_4682_(std::string_view name, types::EvalValue fnv) {
+    bool tw_tier_self_bound(std::string_view name, types::EvalValue fnv) {
         auto v = evaluator_.top_env().lookup(name);
         if (!v)
             return false;
@@ -8752,8 +8746,8 @@ public:
     // enclosing Define node. Module handlers reached through a local alias
     // (handler table lookup) still arrive with the alias call-head name; the
     // canonical Define name keys the source/self-cell/slot cache correctly.
-    std::string tw_canonical_define_name_4682_(const void* flat, const void* pool,
-                                               std::uint32_t body_id) {
+    std::string tw_canonical_define_name(const void* flat, const void* pool,
+                                         std::uint32_t body_id) {
         const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
         const auto* cp = static_cast<const aura::ast::StringPool*>(pool);
         if (cf == nullptr || cp == nullptr || body_id >= cf->size())
@@ -8779,8 +8773,8 @@ public:
     // defines must still be bound to this closure word; module-only exports
     // (not mounted in top_env) are valid while their source row is live and
     // they are not a workspace lambda define.
-    bool tw_tier_binding_ok_4682_(std::string_view name, types::EvalValue fnv) {
-        if (tw_tier_self_bound_4682_(name, fnv))
+    bool tw_tier_binding_ok(std::string_view name, types::EvalValue fnv) {
+        if (tw_tier_self_bound(name, fnv))
             return true;
         const std::string nm(name);
         if (is_workspace_lambda_define(nm))
@@ -8792,20 +8786,19 @@ public:
     // define redefined in a loop, an evo:trial rebind) once the map doubles
     // since the last prune. A queued job keeps its own shared_ptr to the
     // slot, so erasing here never frees a slot the worker still writes.
-    void tw_tier_prune_4682_() {
-        if (tw_state_4682_().entries.size() < tw_state_4682_().prune_at)
+    void tw_tier_prune() {
+        if (tw_state().entries.size() < tw_state().prune_at)
             return;
-        std::erase_if(tw_state_4682_().entries, [this](const auto& kv) {
-            return !tw_tier_binding_ok_4682_(kv.second.name, kv.second.fn);
+        std::erase_if(tw_state().entries, [this](const auto& kv) {
+            return !tw_tier_binding_ok(kv.second.name, kv.second.fn);
         });
-        tw_state_4682_().prune_at =
-            std::max(kTwTierPruneFloor4682, tw_state_4682_().entries.size() * 2);
+        tw_state().prune_at = std::max(kTwTierPruneFloor4682, tw_state().entries.size() * 2);
     }
 
     // Issue #5969: one private value-cell map per lowering. The service map
     // is rewritten by other fibers; a compile-time copy under the cache gate
     // keeps the walker and lowering on one stable view.
-    [[nodiscard]] TierValueCells4682 tw_value_cells_snapshot_4682_() {
+    [[nodiscard]] TierValueCells4682 tw_value_cells_snapshot() {
         IrCacheGate ir_gate(ir_cache_gate_);
         return ir_value_cell_bindings_;
     }
@@ -8814,10 +8807,10 @@ public:
     // the loop's IR function. The loop function takes its captured values as
     // leading args (free_vars), so the native call can supply them from the
     // live closure env instead of baking them in.
-    bool tw_loop_prepare_4682_(const aura::ast::FlatAST& live_flat,
-                               const aura::ast::StringPool& live_pool, aura::ast::NodeId loop_body,
-                               aura::ast::NodeId define_id, std::string_view loop_name,
-                               TwLoopEntry4682& e, std::uint64_t expected_generation_6044) {
+    bool tw_loop_prepare(const aura::ast::FlatAST& live_flat,
+                         const aura::ast::StringPool& live_pool, aura::ast::NodeId loop_body,
+                         aura::ast::NodeId define_id, std::string_view loop_name,
+                         TwLoopEntry4682& e, std::uint64_t expected_generation) {
         struct WorkspaceHold {
             Evaluator& ev;
             std::optional<Evaluator::WorkspaceSharedLock> lock_guard;
@@ -8830,7 +8823,7 @@ public:
             void release() { lock_guard.reset(); }
         } workspace_hold(evaluator_);
         workspace_hold.lock();
-        std::scoped_lock lower_lock(tw_lower_mu_4682_);
+        std::scoped_lock lower_lock(tw_lower_mu);
         std::string define_name;
         std::string source;
         std::uint32_t loop_body_nparams = 0;
@@ -8838,8 +8831,8 @@ public:
             auto soa_guard = live_flat.try_acquire_soa_reader_lock();
             std::shared_lock<std::shared_mutex> publish_guard(live_flat.node_slot_publish_mutex());
             auto structural_guard = live_flat.try_acquire_reader_lock();
-            if (live_flat.generation() != expected_generation_6044 ||
-                loop_body >= live_flat.size() || define_id >= live_flat.size() ||
+            if (live_flat.generation() != expected_generation || loop_body >= live_flat.size() ||
+                define_id >= live_flat.size() ||
                 live_flat.tag(loop_body) != aura::ast::NodeTag::Lambda ||
                 live_flat.tag(define_id) != aura::ast::NodeTag::Define)
                 return false;
@@ -8859,9 +8852,9 @@ public:
         if (!pr.success || pr.root == aura::ast::NULL_NODE)
             return false;
         flat.root = pr.root;
-        if (define_body_sets_nonlocal_4618(flat, pool, pr.root, define_name))
+        if (define_body_sets_nonlocal(flat, pool, pr.root, define_name))
             return false;
-        auto value_cells = tw_value_cells_snapshot_4682_();
+        auto value_cells = tw_value_cells_snapshot();
         if (workspace_lambda_free_name_unresolved(flat, pool, pr.root, define_name, value_cells,
                                                   true, nullptr, NULL_ENV_ID))
             return false;
@@ -8895,7 +8888,7 @@ public:
         e.free_vars = std::move(free_vars);
         e.func_id = fid;
         e.module = std::make_shared<aura::ir::IRModule>(std::move(mod));
-        if (tier_jit_trace_4682_())
+        if (tier_jit_trace())
             std::println(stderr, "[tier4682] loop {}.{} prepared func={} env={} self={}",
                          define_name, std::string(loop_name), e.func_id, e.free_vars.size(),
                          e.self_index);
@@ -8905,18 +8898,18 @@ public:
     // Issue #5969: native tier for a hot named-let loop closure. The body is
     // one function; env values are read raw (the self binding stays a cell)
     // and passed as the leading args on every call.
-    std::optional<types::EvalValue> tw_loop_tier_try_4682_(types::EvalValue fnv,
-                                                           std::string_view name, const void* flat,
-                                                           const void* pool, std::uint32_t body_id,
-                                                           std::uint64_t lv, EnvId env_id,
-                                                           std::span<const types::EvalValue> args) {
+    std::optional<types::EvalValue> tw_loop_tier_try(types::EvalValue fnv, std::string_view name,
+                                                     const void* flat, const void* pool,
+                                                     std::uint32_t body_id, std::uint64_t lv,
+                                                     EnvId env_id,
+                                                     std::span<const types::EvalValue> args) {
         if (name.empty() || env_id == NULL_ENV_ID || flat == nullptr || pool == nullptr)
             return std::nullopt;
         const std::uint64_t bind_gen = evaluator_.top_bind_generation();
-        if (tw_ineligible_tls_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/1) ||
-            tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/1)) {
+        if (tw_ineligible_tls_hit(flat, body_id, lv, bind_gen, /*kind=*/1) ||
+            tw_ineligible_global_hit(flat, body_id, lv, bind_gen, /*kind=*/1)) {
             if (types::is_closure(fnv))
-                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
             return std::nullopt;
         }
         const auto* cf = static_cast<const aura::ast::FlatAST*>(flat);
@@ -8924,7 +8917,7 @@ public:
         // Issue #6044: this walk can run on a stale workspace closure whose
         // FlatAST is concurrently mutated by mutate:rebind / eval-current.
         // Snapshot the parent/tag walk under the same workspace + FlatAST
-        // reader locks tw_tier_lower_4682_ uses before touching SoA columns;
+        // reader locks tw_tier_lower uses before touching SoA columns;
         // the previous lock-free walk could read a torn vector and pass an
         // arbitrary NodeId into unparse/lowering.
         aura::ast::NodeId loop_lambda = aura::ast::NULL_NODE;
@@ -8949,9 +8942,9 @@ public:
             }
             if (loop_lambda == aura::ast::NULL_NODE || loop_lambda >= cf->size() ||
                 cf->tag(loop_lambda) != aura::ast::NodeTag::Lambda) {
-                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                tw_ineligible_record(flat, body_id, lv, bind_gen, /*kind=*/1);
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
                 return std::nullopt;
             }
             auto cur = loop_lambda;
@@ -8965,9 +8958,9 @@ public:
                 cur = cf->parent_of(cur);
             }
             if (def == aura::ast::NULL_NODE) {
-                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                tw_ineligible_record(flat, body_id, lv, bind_gen, /*kind=*/1);
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
                 return std::nullopt;
             }
         }
@@ -8976,31 +8969,31 @@ public:
         const auto raw_self = evaluator_.lookup_raw_by_name_chain(env_id, name);
         if (!raw_self || !types::is_cell(*raw_self)) {
             if (types::is_closure(fnv))
-                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
             return std::nullopt;
         }
         auto& cells = evaluator_.cells();
         const auto self_cell = types::as_cell_id(*raw_self);
         if (self_cell >= cells.size() || cells[self_cell] != fnv) {
             if (types::is_closure(fnv))
-                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
             return std::nullopt;
         }
         TwLoopKey4682 key{flat, def, lv, std::string(name)};
-        if (tw_state_4682_().loops.size() >= 256)
-            tw_state_4682_().loops.clear(); // bounded: one entry per hot loop body
-        auto [it, inserted] = tw_state_4682_().loops.try_emplace(key);
+        if (tw_state().loops.size() >= 256)
+            tw_state().loops.clear(); // bounded: one entry per hot loop body
+        auto [it, inserted] = tw_state().loops.try_emplace(key);
         auto& e = it->second;
         if (inserted) {
-            if (!tw_loop_prepare_4682_(*cf, *cp, loop_lambda, def, name, e, flat_generation)) {
+            if (!tw_loop_prepare(*cf, *cp, loop_lambda, def, name, e, flat_generation)) {
                 e.func_id = UINT32_MAX;
                 e.module.reset();
-                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                tw_ineligible_record(flat, body_id, lv, bind_gen, /*kind=*/1);
             }
         }
         if (!e.module || e.func_id == UINT32_MAX) {
             if (types::is_closure(fnv))
-                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
             return std::nullopt;
         }
         if (!e.slot)
@@ -9017,17 +9010,16 @@ public:
             // for the intrinsic loop shape (explicit small thresholds stay
             // exact); sync tests remain immediate for deterministic traces.
             const auto call_no = slot.calls.fetch_add(1, std::memory_order_relaxed) + 1;
-            const auto hot = tier_jit_hot_4682_();
+            const auto hot = tier_jit_hot();
             const auto loop_hot = hot < 4 ? hot : std::uint64_t{4};
-            if (!tier_jit_sync_4682_() && call_no < loop_hot)
+            if (!tier_jit_sync() && call_no < loop_hot)
                 return std::nullopt;
-            const auto sentinel = tier_self_sentinel_5909_();
-            const auto mk_cell = alloc_tier_self_cell_5909_();
+            const auto sentinel = tier_self_sentinel();
+            const auto mk_cell = alloc_tier_self_cell();
             cells[mk_cell] = fnv;
             const std::string nm = "__tier5969__" + std::string(name);
-            auto job =
-                tier_snapshot_4682_(*e.module, fnv, slot, nm, mk_cell, e.func_id, e.self_index,
-                                    static_cast<std::uint32_t>(e.free_vars.size()));
+            auto job = tier_snapshot(*e.module, fnv, slot, nm, mk_cell, e.func_id, e.self_index,
+                                     static_cast<std::uint32_t>(e.free_vars.size()));
             if (job) {
                 // The loop closure word stays pinned for the slot's life; a
                 // sweep between two native calls must not reclaim the cell.
@@ -9040,11 +9032,11 @@ public:
                 job != nullptr && job->self_calls > 0 && slot.self_cell != UINT32_MAX;
             if (!shape_ok) {
                 slot.state.store(3, std::memory_order_release);
-                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/1);
+                tw_ineligible_record(flat, body_id, lv, bind_gen, /*kind=*/1);
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
-                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_()) {
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
+                tier_stats.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace()) {
                     if (!job)
                         std::fprintf(stderr, "[tier4682] loop %s ineligible: snapshot refused\n",
                                      name.data());
@@ -9067,13 +9059,13 @@ public:
             }
             job->slot = e.slot;
             slot.state.store(1, std::memory_order_release);
-            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
-            if (tier_jit_trace_4682_())
+            tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace())
                 std::println(stderr, "[tier4682] loop {} queued as {}", std::string(name),
                              job->name);
-            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
-            if (tier_jit_sync_4682_())
-                tier_worker_4682_->drain();
+            ensure_tier_worker().enqueue(std::move(job), tier_stats);
+            if (tier_jit_sync())
+                tier_worker_a->drain();
             if (!slot.fn.load(std::memory_order_acquire))
                 return std::nullopt;
         }
@@ -9104,14 +9096,14 @@ public:
             native_args.push_back(a);
         if (native_args.size() != slot.arg_count)
             return std::nullopt;
-        return tier_run_native_4682_(slot, fnv, native_args);
+        return tier_run_native(slot, fnv, native_args);
     }
 
-    std::optional<types::EvalValue> tw_tier_try_4682_(types::EvalValue fnv, std::string_view name,
-                                                      const void* flat, const void* pool,
-                                                      std::uint32_t body_id, std::uint64_t lv,
-                                                      EnvId env_id,
-                                                      std::span<const types::EvalValue> args) {
+    std::optional<types::EvalValue> tw_tier_try(types::EvalValue fnv, std::string_view name,
+                                                const void* flat, const void* pool,
+                                                std::uint32_t body_id, std::uint64_t lv,
+                                                EnvId env_id,
+                                                std::span<const types::EvalValue> args) {
         // Issue #5969: no service-thread gate. A serve request body runs on
         // a fiber worker thread; the tier state is per eval thread and the
         // worker queue is shared, so every thread can tier its own slots.
@@ -9127,9 +9119,9 @@ public:
             std::uint64_t gen = 0;
             std::shared_ptr<TierSlot4682> slot;
         };
-        static thread_local std::array<TwFast4682, 64> tw_fast_4682;
+        static thread_local std::array<TwFast4682, 64> tw_fast;
         const std::uint64_t bind_gen = evaluator_.top_bind_generation();
-        auto& fast = tw_fast_4682[fnv.val & 63u];
+        auto& fast = tw_fast[fnv.val & 63u];
         auto maybe_upgrade_tier2 = [&](TierSlot4682& s, const std::shared_ptr<TierSlot4682>& sp) {
             if (s.tier.load(std::memory_order_acquire) >= 2 ||
                 s.upgrading.load(std::memory_order_acquire))
@@ -9151,7 +9143,7 @@ public:
                 return;
             }
             s.force_tier2.store(true, std::memory_order_release);
-            auto job = tw_tier_lower_4682_(std::string(name), fnv, s, flat, pool, body_id, env_id);
+            auto job = tw_tier_lower(std::string(name), fnv, s, flat, pool, body_id, env_id);
             s.force_tier2.store(false, std::memory_order_release);
             if (!job) {
                 s.upgrading.store(false, std::memory_order_release);
@@ -9159,27 +9151,27 @@ public:
             }
             job->slot = sp;
             adaptive::trace_event("recompile", name);
-            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
-            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
-            if (tier_jit_sync_4682_() && tier_worker_4682_)
-                tier_worker_4682_->drain();
+            tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
+            ensure_tier_worker().enqueue(std::move(job), tier_stats);
+            if (tier_jit_sync() && tier_worker_a)
+                tier_worker_a->drain();
         };
         if (fast.slot && fast.fn == fnv.val && fast.flat == flat && fast.body == body_id &&
             fast.lv == lv && fast.gen == bind_gen) {
             const int fast_state = fast.slot->state.load(std::memory_order_acquire);
             if (fast_state == 3) {
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
                 return std::nullopt;
             }
             if (fast.slot->fn.load(std::memory_order_acquire)) {
                 maybe_upgrade_tier2(*fast.slot, fast.slot);
-                return tier_run_native_4682_(*fast.slot, fnv, args);
+                return tier_run_native(*fast.slot, fnv, args);
             }
         }
-        if (tw_ineligible_tls_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
+        if (tw_ineligible_tls_hit(flat, body_id, lv, bind_gen, /*kind=*/0)) {
             if (types::is_closure(fnv))
-                evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
             return std::nullopt;
         }
         // Issue #6181: a closure reached through a local alias / handler table
@@ -9189,22 +9181,22 @@ public:
         // name already names this exact top-level binding (every ordinary
         // define call), skip the workspace/FlatAST lock scan: a concurrent
         // rebind otherwise pays it for every freshly minted closure.
-        if (!tw_tier_self_bound_4682_(name, fnv)) {
-            static thread_local std::unordered_map<std::uint64_t, std::string> tw_canon_6181;
-            auto cit = tw_canon_6181.find(fnv.val);
+        if (!tw_tier_self_bound(name, fnv)) {
+            static thread_local std::unordered_map<std::uint64_t, std::string> tw_canon;
+            auto cit = tw_canon.find(fnv.val);
             std::string canonical;
-            if (cit == tw_canon_6181.end()) {
-                canonical = tw_canonical_define_name_4682_(flat, pool, body_id);
+            if (cit == tw_canon.end()) {
+                canonical = tw_canonical_define_name(flat, pool, body_id);
                 if (canonical.empty())
                     canonical = std::string(name);
-                if (tw_canon_6181.size() >= 4096)
-                    tw_canon_6181.clear();
-                tw_canon_6181.emplace(fnv.val, canonical);
+                if (tw_canon.size() >= 4096)
+                    tw_canon.clear();
+                tw_canon.emplace(fnv.val, canonical);
             } else {
                 canonical = cit->second;
             }
-            if (!canonical.empty() && canonical != name && tw_tier_binding_ok_4682_(canonical, fnv))
-                return tw_tier_try_4682_(fnv, canonical, flat, pool, body_id, lv, env_id, args);
+            if (!canonical.empty() && canonical != name && tw_tier_binding_ok(canonical, fnv))
+                return tw_tier_try(fnv, canonical, flat, pool, body_id, lv, env_id, args);
         }
         // Issue #5969: a named-let loop closure is not a top-level binding.
         // Its body is compiled as one function whose captured values are
@@ -9214,23 +9206,22 @@ public:
         // map, and the live flat is only read by unparse, not mutated.
         // Issue #5760: closure words come from a monotonic id allocator, so
         // every fresh closure is a new key. Only the current top binding of
-        // `name` can ever run native (tw_tier_self_bound_4682_ below), so a
+        // `name` can ever run native (tw_tier_self_bound below), so a
         // closure that is not one - a named-let `loop` or a per-call lambda
         // reaching the hook through its call-head name (#5491) - gets no
         // entry at all. Before this, each such closure left an entry and a
         // TierSlot behind for the life of the service (~980 B per evo:trial).
-        auto it = tw_state_4682_().entries.find(fnv.val);
-        if (it == tw_state_4682_().entries.end()) {
-            if (!tw_tier_binding_ok_4682_(name, fnv)) {
+        auto it = tw_state().entries.find(fnv.val);
+        if (it == tw_state().entries.end()) {
+            if (!tw_tier_binding_ok(name, fnv)) {
                 std::string canonical;
-                canonical = tw_canonical_define_name_4682_(flat, pool, body_id);
-                if (!canonical.empty() && canonical != name &&
-                    tw_tier_binding_ok_4682_(canonical, fnv))
-                    return tw_tier_try_4682_(fnv, canonical, flat, pool, body_id, lv, env_id, args);
-                return tw_loop_tier_try_4682_(fnv, name, flat, pool, body_id, lv, env_id, args);
+                canonical = tw_canonical_define_name(flat, pool, body_id);
+                if (!canonical.empty() && canonical != name && tw_tier_binding_ok(canonical, fnv))
+                    return tw_tier_try(fnv, canonical, flat, pool, body_id, lv, env_id, args);
+                return tw_loop_tier_try(fnv, name, flat, pool, body_id, lv, env_id, args);
             }
-            tw_tier_prune_4682_();
-            it = tw_state_4682_().entries.try_emplace(fnv.val).first;
+            tw_tier_prune();
+            it = tw_state().entries.try_emplace(fnv.val).first;
         }
         auto& e = it->second;
         if (!e.slot || e.flat != flat || e.body_id != body_id || e.lifetime_version != lv ||
@@ -9243,12 +9234,12 @@ public:
             e.fn = fnv;
         }
         if (!e.name.empty()) {
-            auto live = tw_state_4682_().live_name.find(e.name);
-            if (live == tw_state_4682_().live_name.end()) {
-                tw_state_4682_().live_name.emplace(e.name, fnv.val);
+            auto live = tw_state().live_name.find(e.name);
+            if (live == tw_state().live_name.end()) {
+                tw_state().live_name.emplace(e.name, fnv.val);
             } else if (live->second != fnv.val) {
-                auto old = tw_state_4682_().entries.find(live->second);
-                if (old != tw_state_4682_().entries.end()) {
+                auto old = tw_state().entries.find(live->second);
+                if (old != tw_state().entries.end()) {
                     const int state = old->second.slot
                                           ? old->second.slot->state.load(std::memory_order_acquire)
                                           : 0;
@@ -9270,7 +9261,7 @@ public:
                     if (state == 2 && old->second.slot)
                         old->second.slot->state.store(3, std::memory_order_release);
                     if (state != 1)
-                        tw_state_4682_().entries.erase(old);
+                        tw_state().entries.erase(old);
                 }
                 live->second = fnv.val;
             }
@@ -9281,28 +9272,28 @@ public:
             if (const int tier_state = slot.state.load(std::memory_order_acquire);
                 tier_state != 0) {
                 if (tier_state == 3 && types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
                 return std::nullopt;
             }
-            if (tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
+            if (tw_ineligible_global_hit(flat, body_id, lv, bind_gen, /*kind=*/0)) {
                 slot.state.store(3, std::memory_order_release);
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
                 return std::nullopt;
             }
             // Issue #6102: promote at the same call threshold on cold and
             // warm runs; promoting at call 1 from a hot seed compiled from
             // pre-feedback IR missed the object stored by the warmed cold run.
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot())
                 return std::nullopt;
-            if (tw_ineligible_global_hit_6068_(flat, body_id, lv, bind_gen, /*kind=*/0)) {
+            if (tw_ineligible_global_hit(flat, body_id, lv, bind_gen, /*kind=*/0)) {
                 slot.state.store(3, std::memory_order_release);
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
                 return std::nullopt;
             }
             const std::string nm(name);
-            auto job = tw_tier_lower_4682_(nm, fnv, slot, flat, pool, body_id, env_id);
+            auto job = tw_tier_lower(nm, fnv, slot, flat, pool, body_id, env_id);
             // Issue #5951: a non-recursive hot closure has self_calls == 0 and
             // no private self cell. Accept exactly that shape; a body that
             // references a self cell without a counted self-call is not the
@@ -9313,11 +9304,11 @@ public:
                                    (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
-                tw_ineligible_record_6068_(flat, body_id, lv, bind_gen, /*kind=*/0);
+                tw_ineligible_record(flat, body_id, lv, bind_gen, /*kind=*/0);
                 if (types::is_closure(fnv))
-                    evaluator_.note_tw_tier_ineligible_5838(types::as_closure_id(fnv));
-                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_()) {
+                    evaluator_.note_tw_tier_ineligible(types::as_closure_id(fnv));
+                tier_stats.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace()) {
                     if (!job)
                         std::fprintf(stderr, "[tier4682] tw %s ineligible: snapshot refused\n",
                                      nm.c_str());
@@ -9363,25 +9354,24 @@ public:
             }
             job->slot = slot_ref;
             slot.state.store(1, std::memory_order_release);
-            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
-            if (tier_jit_trace_4682_())
+            tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] tw %s queued as %s\n", nm.c_str(),
                              job->name.c_str());
-            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
-            if (tier_jit_sync_4682_())
-                tier_worker_4682_->drain();
+            ensure_tier_worker().enqueue(std::move(job), tier_stats);
+            if (tier_jit_sync())
+                tier_worker_a->drain();
         }
-        if (!slot.fn.load(std::memory_order_acquire) || !tw_tier_binding_ok_4682_(name, fnv))
+        if (!slot.fn.load(std::memory_order_acquire) || !tw_tier_binding_ok(name, fnv))
             return std::nullopt;
         maybe_upgrade_tier2(slot, slot_ref);
         fast = TwFast4682{static_cast<std::uint64_t>(fnv.val), flat,    body_id, lv,
                           evaluator_.top_bind_generation(),    slot_ref};
-        return tier_run_native_4682_(slot, fnv, args);
+        return tier_run_native(slot, fnv, args);
     }
 
-    std::optional<types::EvalValue> tier_try_native_4682_(IRDefineEnvBinding& b,
-                                                          const std::string& name,
-                                                          std::span<const types::EvalValue> args) {
+    std::optional<types::EvalValue> tier_try_native(IRDefineEnvBinding& b, const std::string& name,
+                                                    std::span<const types::EvalValue> args) {
         if (!b.tier)
             b.tier = std::make_shared<TierSlot4682>();
         auto& slot = *b.tier;
@@ -9392,7 +9382,7 @@ public:
             // Issue #6102: promote at the same call threshold on cold and
             // warm runs; promoting at call 1 from a hot seed compiled from
             // pre-feedback IR missed the object stored by the warmed cold run.
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot())
                 return std::nullopt;
             // Issue #4682: the IR body names its own recursion with a
             // MakeClosure of its function id, so the snapshot needs a private
@@ -9400,19 +9390,18 @@ public:
             // top-cell load (same one-self-cell-per-name contract as the
             // walker path). A stable index keeps a rebind back to an earlier
             // body byte-identical; only the current top binding runs native
-            // (tw_tier_self_bound_4682_).
+            // (tw_tier_self_bound).
             auto& cells = evaluator_.cells();
-            auto cell_row = tw_state_4682_().self_cell.find(name);
-            const auto sentinel = tier_self_sentinel_5909_();
-            const bool cell_reuse = cell_row != tw_state_4682_().self_cell.end() &&
+            auto cell_row = tw_state().self_cell.find(name);
+            const auto sentinel = tier_self_sentinel();
+            const bool cell_reuse = cell_row != tw_state().self_cell.end() &&
                                     cell_row->second.first < cells.size() &&
                                     cells[cell_row->second.first] == sentinel;
-            const auto self_cell =
-                cell_reuse ? cell_row->second.first : alloc_tier_self_cell_5909_();
+            const auto self_cell = cell_reuse ? cell_row->second.first : alloc_tier_self_cell();
             types::EvalValue cell_prev = cells[self_cell];
             evaluator_.pin_gc_root_cell_slot(self_cell);
             cells[self_cell] = b.bound_closure;
-            auto job = tier_snapshot_4682_(b.module, b.bound_closure, slot, name, self_cell);
+            auto job = tier_snapshot(b.module, b.bound_closure, slot, name, self_cell);
             cells[self_cell] = cell_prev;
             Evaluator::unpin_gc_root_cell(evaluator_.gc_pin_registry(), self_cell);
             // Issue #5951: non-recursive hot defines have no self-call and no
@@ -9424,8 +9413,8 @@ public:
                                    (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
                 slot.state.store(3, std::memory_order_release);
-                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_()) {
+                tier_stats.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace()) {
                     if (!job)
                         std::fprintf(stderr, "[tier4682] %s ineligible: snapshot refused\n",
                                      name.c_str());
@@ -9450,21 +9439,21 @@ public:
                 }
                 return std::nullopt;
             }
-            tw_state_4682_().self_cell[name] = {self_cell, b.bound_closure};
+            tw_state().self_cell[name] = {self_cell, b.bound_closure};
             job->slot = b.tier;
             slot.state.store(1, std::memory_order_release);
-            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
-            if (tier_jit_trace_4682_())
+            tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] %s queued as %s\n", name.c_str(),
                              job->name.c_str());
-            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
-            if (tier_jit_sync_4682_())
-                tier_worker_4682_->drain();
+            ensure_tier_worker().enqueue(std::move(job), tier_stats);
+            if (tier_jit_sync())
+                tier_worker_a->drain();
             fn = slot.fn.load(std::memory_order_acquire);
             if (!fn)
                 return std::nullopt;
         }
-        return tier_run_native_4682_(slot, b.bound_closure, args);
+        return tier_run_native(slot, b.bound_closure, args);
     }
 
     // Issue #5909 residual: define-tier self cells are scratch slots. They
@@ -9473,12 +9462,9 @@ public:
     // sweep may reclaim the slot while idle; the next call detects that and
     // allocates a fresh one instead of writing into a reused id.
     static constexpr std::int64_t kTierSelfSentinel5909 = 0x7f5909;
-    static types::EvalValue tier_self_sentinel_5909_() {
-        return types::make_int(kTierSelfSentinel5909);
-    }
-    std::uint32_t alloc_tier_self_cell_5909_() {
-        return static_cast<std::uint32_t>(
-            evaluator_.alloc_scratch_cell(tier_self_sentinel_5909_()));
+    static types::EvalValue tier_self_sentinel() { return types::make_int(kTierSelfSentinel5909); }
+    std::uint32_t alloc_tier_self_cell() {
+        return static_cast<std::uint32_t>(evaluator_.alloc_scratch_cell(tier_self_sentinel()));
     }
 
     // Issue #5749/#5986: native pair allocation uses the JIT pair heap
@@ -9486,14 +9472,14 @@ public:
     // equal?/hash primitives read pairs_. Convert a returned JIT pair graph back
     // into evaluator pairs before handing it to the caller TW/IR frame. The
     // walk is iterative (long list spines) and memoizes shared/cyclic nodes.
-    types::EvalValue tier_convert_jit_pairs_4682_(types::EvalValue root) {
+    types::EvalValue tier_convert_jit_pairs(types::EvalValue root) {
         const std::uint64_t jit_base = aura_pair_jit_base();
         const auto is_jit_pair = [&](types::EvalValue v) {
             return types::is_pair(v) && types::as_pair_idx(v) >= jit_base;
         };
         if (!is_jit_pair(root))
             return root;
-        static thread_local int conv_depth_4682 = 0;
+        static thread_local int conv_depth = 0;
         struct ConvDepthGuard4682 {
             int& depth;
             explicit ConvDepthGuard4682(int& d) noexcept
@@ -9503,7 +9489,7 @@ public:
             ~ConvDepthGuard4682() { --depth; }
             ConvDepthGuard4682(const ConvDepthGuard4682&) = delete;
             ConvDepthGuard4682& operator=(const ConvDepthGuard4682&) = delete;
-        } conv_depth_guard_4682{conv_depth_4682};
+        } conv_depth_guard{conv_depth};
         // Issue #6161: the common loop/state shape is a proper JIT list, often
         // with 1e5-2e6 nodes. Converting it through two per-node hash maps
         // dominated W2 build and W4 wallN; convert the spine as one bulk
@@ -9639,11 +9625,11 @@ public:
                                     // Nested list/state value (e.g. W4's acc
                                     // chain): convert it with the same fast
                                     // path; bound recursion for exotic trees.
-                                    if (conv_depth_4682 >= 16) {
+                                    if (conv_depth >= 16) {
                                         shallow_ok = false;
                                         break;
                                     }
-                                    outer_cars.push_back(tier_convert_jit_pairs_4682_(car_v));
+                                    outer_cars.push_back(tier_convert_jit_pairs(car_v));
                                     car_inner.push_back(kDirect);
                                     cur = types::EvalValue{cdr_raw};
                                     continue;
@@ -9864,9 +9850,8 @@ public:
     // Issue #4682 (6b): run a published native body. Exact: any guard
     // exit, self-cell change or non-scalar result returns nullopt and the
     // caller re-runs the (pure) body on its own interpreter.
-    std::optional<types::EvalValue> tier_run_native_4682_(TierSlot4682& slot,
-                                                          types::EvalValue self_word,
-                                                          std::span<const types::EvalValue> args) {
+    std::optional<types::EvalValue> tier_run_native(TierSlot4682& slot, types::EvalValue self_word,
+                                                    std::span<const types::EvalValue> args) {
         // Issue #5747: a prologue deopt retires the body (state 3). Check it
         // before the published fn so a deep non-tail recursion cannot retry
         // the native path at every interpreter level after the 2048-frame
@@ -9943,7 +9928,7 @@ public:
         // closure word would retain its captured environment). Arm it for the
         // duration of this call and restore it on every return path.
         auto& self_cells = evaluator_.cells();
-        const auto sentinel = tier_self_sentinel_5909_();
+        const auto sentinel = tier_self_sentinel();
         auto self_cell_id = slot.self_cell;
         bool manage_self_cell = false;
         if (self_cell_id == UINT32_MAX || slot.self_cell_owned) {
@@ -10023,21 +10008,21 @@ public:
         std::int64_t self_idx =
             slot.self_cell == UINT32_MAX ? -1 : static_cast<std::int64_t>(slot.self_cell);
         std::int64_t self_w = self_word.val;
-        aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
+        aura_jit_tier_self_cell_swap(&self_idx, &self_w);
         // Issue #6185: a non-tail mutual recursion reaches the tier entry
         // again through the evaluator bridge. Native frames have no tail-call
         // elimination across that bridge, so a cycle (a closure already active
         // on this thread) must retire this body and let the interpreter/IR
         // path (which replaces its frame on a tail call) run the program.
-        static thread_local std::array<std::int64_t, 64> active_native_4682{};
-        static thread_local std::uint32_t active_native_n_4682 = 0;
-        for (std::uint32_t ai = 0; ai < active_native_n_4682; ++ai) {
-            if (active_native_4682[ai] == self_word.val) {
+        static thread_local std::array<std::int64_t, 64> active_native{};
+        static thread_local std::uint32_t active_native_n = 0;
+        for (std::uint32_t ai = 0; ai < active_native_n; ++ai) {
+            if (active_native[ai] == self_word.val) {
                 slot.state.store(3, std::memory_order_release);
                 return std::nullopt;
             }
         }
-        if (active_native_n_4682 >= active_native_4682.size()) {
+        if (active_native_n >= active_native.size()) {
             slot.state.store(3, std::memory_order_release);
             return std::nullopt;
         }
@@ -10054,7 +10039,7 @@ public:
             ActiveNative4682(const ActiveNative4682&) = delete;
             ActiveNative4682& operator=(const ActiveNative4682&) = delete;
         };
-        const ActiveNative4682 active_native_guard(&active_native_4682[0], &active_native_n_4682,
+        const ActiveNative4682 active_native_guard(&active_native[0], &active_native_n,
                                                    self_word.val);
         const std::int64_t prev_self = aura_jit_exchange_native_self_id(self_word.val);
         const std::int64_t raw = fn(locals, slot.arg_count);
@@ -10062,7 +10047,7 @@ public:
         if (is_str_val(raw))
             aura_jit_string_pool_touch(raw);
         (void)aura_jit_exchange_native_self_id(prev_self);
-        aura_jit_tier_self_cell_swap_4682(&self_idx, &self_w);
+        aura_jit_tier_self_cell_swap(&self_idx, &self_w);
         const bool deopted = aura_jit_take_prologue_deopt_sentinel() != 0;
         types::EvalValue rv(raw);
         // Issue #5747: a float result is a boxed immediate word; bool/void
@@ -10079,18 +10064,18 @@ public:
             if (deopted)
                 slot.state.store(3, std::memory_order_release);
             aura_jit_ret_root_clear();
-            tier_stats_4682_.fallbacks.fetch_add(1, std::memory_order_relaxed);
+            tier_stats.fallbacks.fetch_add(1, std::memory_order_relaxed);
             return std::nullopt;
         }
-        if (tier_jit_trace_4682_() && !slot.traced_native) {
+        if (tier_jit_trace() && !slot.traced_native) {
             slot.traced_native = true;
             std::println(stderr, "[tier4682] {} native call ok", slot.debug_name);
         }
-        tier_stats_4682_.native_calls.fetch_add(1, std::memory_order_relaxed);
+        tier_stats.native_calls.fetch_add(1, std::memory_order_relaxed);
         metrics_.closure_tier_native_calls.fetch_add(1, std::memory_order_relaxed);
         // A JIT pair or JIT string must not escape into the evaluator's heap.
         if (types::is_pair(rv) && types::as_pair_idx(rv) >= aura_pair_jit_base())
-            rv = tier_convert_jit_pairs_4682_(rv);
+            rv = tier_convert_jit_pairs(rv);
         else if (types::is_string(rv))
             rv = types::EvalValue(convert_str_for_eval(rv.val, &evaluator_.primitives()));
         // Issue #6140: rv has been bridged to evaluator storage; release the
@@ -10105,20 +10090,20 @@ public:
     // 2-function module, free vars in the env) once it is hot and runs the
     // native body with env + user args. Any guard failure falls back to the
     // interpreter (nullopt).
-    std::optional<types::EvalValue> ir_func_tier_5491_(IRDefineEnvBinding& b, std::uint32_t func_id,
-                                                       types::EvalValue self_word,
-                                                       std::span<const types::EvalValue> env,
-                                                       std::span<const types::EvalValue> args) {
+    std::optional<types::EvalValue> ir_func_tier(IRDefineEnvBinding& b, std::uint32_t func_id,
+                                                 types::EvalValue self_word,
+                                                 std::span<const types::EvalValue> env,
+                                                 std::span<const types::EvalValue> args) {
         // AURA_TIER_JIT=0 opts out of every native tier, including this
         // per-function hook (the TW hook and the define-tier dispatch are
         // gated the same way).
-        if (!tier_jit_enabled_4682_())
+        if (!tier_jit_enabled())
             return std::nullopt;
         if (func_id == b.module.entry_function_id || func_id >= b.module.functions.size())
             return std::nullopt;
         if (env.size() + args.size() > 16)
             return std::nullopt;
-        auto& slotp = b.ir_func_tiers_5491[func_id];
+        auto& slotp = b.ir_func_tiers[func_id];
         if (!slotp)
             slotp = std::make_shared<TierSlot4682>();
         auto& slot = *slotp;
@@ -10126,7 +10111,7 @@ public:
         if (!fn) {
             if (slot.state.load(std::memory_order_acquire) != 0)
                 return std::nullopt;
-            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot_4682_())
+            if (slot.calls.fetch_add(1, std::memory_order_relaxed) + 1 < tier_jit_hot())
                 return std::nullopt;
             // A named-let loop reads its self closure out of a cell in the
             // closure env; a top-level define names its own recursion with
@@ -10149,35 +10134,34 @@ public:
             // One private evaluator cell carries the closure word for the
             // duration of a native call (the self guard reads it).
             auto& cells = evaluator_.cells();
-            if (b.ir_func_self_cell_5491 == UINT32_MAX) {
+            if (b.ir_func_self_cell == UINT32_MAX) {
                 // Issue #5909: this cell has no Env binding, so it must be a
                 // GC pin. A bare push_back let the next sweep reuse the slot
                 // under a live native call (fiber:join then read the clobbered
                 // value: void / another closure).
-                b.ir_func_self_cell_5491 =
+                b.ir_func_self_cell =
                     static_cast<std::uint32_t>(evaluator_.pin_gc_root_cell(types::EvalValue{}));
-                b.tier_pin_registry_5491 = evaluator_.gc_pin_registry();
+                b.tier_pin_registry = evaluator_.gc_pin_registry();
             }
-            if (b.ir_func_self_cell_5491 >= cells.size())
+            if (b.ir_func_self_cell >= cells.size())
                 return std::nullopt;
             // The snapshot requires the private cell to already hold this
             // closure word (the direct self-call guard compares against it).
-            const types::EvalValue cell_prev = cells[b.ir_func_self_cell_5491];
-            cells[b.ir_func_self_cell_5491] = self_word;
+            const types::EvalValue cell_prev = cells[b.ir_func_self_cell];
+            cells[b.ir_func_self_cell] = self_word;
             char nm[48];
             std::snprintf(nm, sizeof(nm), "__tier5491__irfn#%u", func_id);
-            auto job =
-                tier_snapshot_4682_(b.module, self_word, slot, nm, b.ir_func_self_cell_5491,
-                                    func_id, self_env, static_cast<std::uint32_t>(env.size()));
+            auto job = tier_snapshot(b.module, self_word, slot, nm, b.ir_func_self_cell, func_id,
+                                     self_env, static_cast<std::uint32_t>(env.size()));
             const bool self_shape_ok =
                 job != nullptr && ((job->self_calls == 0 && slot.self_cell == UINT32_MAX &&
                                     !job->makes_ref && !job->zero_self_unsafe) ||
                                    (job->self_calls > 0 && slot.self_cell != UINT32_MAX));
             if (!self_shape_ok) {
-                cells[b.ir_func_self_cell_5491] = cell_prev;
+                cells[b.ir_func_self_cell] = cell_prev;
                 slot.state.store(3, std::memory_order_release);
-                tier_stats_4682_.ineligible.fetch_add(1, std::memory_order_relaxed);
-                if (tier_jit_trace_4682_()) {
+                tier_stats.ineligible.fetch_add(1, std::memory_order_relaxed);
+                if (tier_jit_trace()) {
                     std::fprintf(stderr, "[tier4682] %s ineligible (%s shape)\n", nm,
                                  self_env == UINT32_MAX ? "define" : "named-let");
                     // Issue #5988: name the concrete shape limitation.
@@ -10197,15 +10181,15 @@ public:
                 }
                 return std::nullopt;
             }
-            slot.self_env_index_5491 = self_env;
+            slot.self_env_index_a = self_env;
             job->slot = slotp;
             slot.state.store(1, std::memory_order_release);
-            tier_stats_4682_.queued.fetch_add(1, std::memory_order_relaxed);
-            if (tier_jit_trace_4682_())
+            tier_stats.queued.fetch_add(1, std::memory_order_relaxed);
+            if (tier_jit_trace())
                 std::fprintf(stderr, "[tier4682] %s queued as %s\n", nm, job->name.c_str());
-            ensure_tier_worker_4682_().enqueue(std::move(job), tier_stats_4682_);
-            if (tier_jit_sync_4682_())
-                tier_worker_4682_->drain();
+            ensure_tier_worker().enqueue(std::move(job), tier_stats);
+            if (tier_jit_sync())
+                tier_worker_a->drain();
             fn = slot.fn.load(std::memory_order_acquire);
             if (!fn)
                 return std::nullopt;
@@ -10216,16 +10200,16 @@ public:
         std::vector<types::EvalValue> native_args;
         native_args.reserve(env.size() + args.size());
         for (std::size_t i = 0; i < env.size(); ++i)
-            native_args.push_back(i == slot.self_env_index_5491 ? types::make_int(0) : env[i]);
+            native_args.push_back(i == slot.self_env_index_a ? types::make_int(0) : env[i]);
         for (const auto& a : args)
             native_args.push_back(a);
         auto& cells = evaluator_.cells();
-        const auto sc = b.ir_func_self_cell_5491;
+        const auto sc = b.ir_func_self_cell;
         if (sc >= cells.size())
             return std::nullopt;
         types::EvalValue prev = cells[sc];
         cells[sc] = self_word;
-        auto out = tier_run_native_4682_(slot, self_word, native_args);
+        auto out = tier_run_native(slot, self_word, native_args);
         cells[sc] = prev;
         return out;
     }
@@ -11566,10 +11550,10 @@ private:
     // Issue #4436: callers a full relower refused because the bundle copied
     // a callee whose v2 row is still dirty. One retry at the end of the peel.
     // Not a metric and not a query key.
-    std::vector<std::string> embed_refused_4436_;
+    std::vector<std::string> embed_refused;
     // Callees precompute marked that were already clean and content-stored.
     // The scheduling mark does not rewrite irs. Not a metric or a query key.
-    std::vector<std::string> embed_safe_callees_4436_;
+    std::vector<std::string> embed_safe_callees;
 
     void note_macro_ir_attrs_from_module(const aura::ir::IRModule& mod) {
         for (const auto& fn : mod.functions) {
@@ -12533,17 +12517,17 @@ private:
     //     Issue #4765: the registry walks DO wait for exec_mtx under the
     //     gate, so a nested dispatch can find the gate held by a walker that
     //     waits for this body's exec_mtx. Gate waits park the waiter's
-    //     exec_mtx holds (lock_ir_gate_body_safe_4765) and walkers take
+    //     exec_mtx holds (lock_ir_gate_body_safe) and walkers take
     //     exec_mtx through ExecUnderGate4765, which borrows a parked one.
     //   * recursive: relower_* / store_define_v2 / bind_* nest arbitrarily
     //     deep inside one another.
     mutable std::recursive_mutex ir_cache_gate_;
     // Issue #4765: every gate acquisition parks this thread's exec_mtx holds
-    // while it waits (see lock_ir_gate_body_safe_4765).
+    // while it waits (see lock_ir_gate_body_safe).
     // Issue #4709: RAII for the gate on the relock sites. Unlike
     // std::unique_lock<std::recursive_mutex>, whose dtor would unlock
     // without pairing the per-thread depth, every release here pairs
-    // lock_ir_gate_body_safe_4765, so park() sees the exact depth.
+    // lock_ir_gate_body_safe, so park() sees the exact depth.
     struct IrGateLock4709 {
         std::recursive_mutex& m;
         bool owns = false;
@@ -12556,7 +12540,7 @@ private:
         ~IrGateLock4709() {
             if (owns) {
                 m.unlock();
-                aura_ir_gate_note_release_4709(&m);
+                aura_ir_gate_note_release(&m);
             }
         }
         void adopt() { owns = true; } // #4765: relock parked the gate already
@@ -12566,11 +12550,11 @@ private:
                 return;
             m.unlock();
             owns = false;
-            aura_ir_gate_note_release_4709(&m);
+            aura_ir_gate_note_release(&m);
         }
     };
     void relock_ir_gate_(IrGateLock4709& g) const {
-        lock_ir_gate_body_safe_4765(ir_cache_gate_);
+        lock_ir_gate_body_safe(ir_cache_gate_);
         g.adopt();
     }
     // Issue #4709: pair the manual gate releases with the per-thread depth
@@ -12580,7 +12564,7 @@ private:
         std::recursive_mutex& m;
         explicit IrCacheGate(std::recursive_mutex& gm)
             : m(gm) {
-            lock_ir_gate_body_safe_4765(gm);
+            lock_ir_gate_body_safe(gm);
         }
         IrCacheGate(const IrCacheGate&) = delete;
         IrCacheGate& operator=(const IrCacheGate&) = delete;
@@ -12588,7 +12572,7 @@ private:
         IrCacheGate& operator=(IrCacheGate&&) = delete;
         ~IrCacheGate() {
             m.unlock();
-            aura_ir_gate_note_release_4709(&m); // #4709
+            aura_ir_gate_note_release(&m); // #4709
         }
     };
 
@@ -12612,16 +12596,16 @@ private:
                        aura::core::TransparentStringHash, std::equal_to<>>
         retired_tw_closure_order_;
     // Issue #4682 (6b): tier stats + worker (worker joins in its dtor).
-    TierStats4682 tier_stats_4682_;
-    std::unique_ptr<TierWorker4682> tier_worker_4682_;
+    TierStats4682 tier_stats;
+    std::unique_ptr<TierWorker4682> tier_worker_a;
     // Issue #6161: hot while-loop tier table (guarded by its own leaf mutex).
-    std::mutex tw_while_mu_4682_;
-    std::unordered_map<TwWhileKey4682, TwWhileEntry4682, TwWhileKeyHash4682> tw_while_4682_;
+    std::mutex tw_while_mu;
+    std::unordered_map<TwWhileKey4682, TwWhileEntry4682, TwWhileKeyHash4682> tw_while;
     // Issue #6068: cross-thread global ineligible body cache.
-    mutable std::shared_mutex tw_ineligible_mu_6068_;
-    std::uint64_t tw_ineligible_gen_6068_ = 0;
-    std::unordered_set<TwIneligibleKey6068, TwIneligibleKeyHash6068> tw_ineligible_6068_;
-    std::atomic<std::size_t> tw_ineligible_count_6068_{0};
+    mutable std::shared_mutex tw_ineligible_mu;
+    std::uint64_t tw_ineligible_gen = 0;
+    std::unordered_set<TwIneligibleKey6068, TwIneligibleKeyHash6068> tw_ineligible;
+    std::atomic<std::size_t> tw_ineligible_count{0};
     // Issue #4357: next id for bind_function_define_via_ir. Starts at the
     // high-bit base; each persistent interpreter consumes a disjoint span.
     // Issue #4717: atomic + max-publisher. Dispatch runs a body with the
@@ -12633,7 +12617,7 @@ private:
 
     // Issue #4895: true when an argument's source text contains a
     // closure-building form head token (lambda / define / delay ...).
-    [[nodiscard]] static bool arg_text_builds_closure_4895_(std::string_view s) noexcept {
+    [[nodiscard]] static bool arg_text_builds_closure(std::string_view s) noexcept {
         static constexpr std::string_view kHeads[] = {
             "lambda", "\xCE\xBB",    "case-lambda",  "named-lambda",  "define",
             "delay",  "delay-force", "make-promise", "make-parameter"};
@@ -12678,7 +12662,7 @@ private:
     // ("eval_flat: invalid closure"). Seeding turns any remaining escape of
     // an expression-interpreter closure into a located invalid-closure
     // error instead of a silent call to the wrong procedure.
-    void seed_eval_interp_closure_cursor_4895_(aura::compiler::IRInterpreter& interp) noexcept {
+    void seed_eval_interp_closure_cursor(aura::compiler::IRInterpreter& interp) noexcept {
         interp.set_next_closure_id(next_ir_define_closure_id_.load(std::memory_order_acquire));
         interp.set_shared_closure_cursor(&next_ir_define_closure_id_);
     }
@@ -12746,10 +12730,9 @@ private:
     // Issue #4815: run a closure owned by a retained value-define
     // interpreter (see bind_value_define_via_ir). Same locking as
     // run_pinned_ir_closure_ (exec_mtx, IR cache gate released by caller).
-    PinnedRun4717 run_value_define_closure_4815_(const std::shared_ptr<IRDefineEnvBinding>& b,
-                                                 ClosureId cid,
-                                                 std::span<const types::EvalValue> args,
-                                                 types::EvalValue* out) {
+    PinnedRun4717 run_value_define_closure(const std::shared_ptr<IRDefineEnvBinding>& b,
+                                           ClosureId cid, std::span<const types::EvalValue> args,
+                                           types::EvalValue* out) {
         if (!b || !b->interpreter)
             return PinnedRun4717::Failed;
         auto* interp = b->interpreter.get();
@@ -13111,7 +13094,7 @@ private:
     // twice is carried once.
     //
     // Returns the number of duplicate functions removed.
-    std::size_t hash_cons_module_functions_4630(aura::ir::IRModule& mod) {
+    std::size_t hash_cons_module_functions(aura::ir::IRModule& mod) {
         auto& fns = mod.functions;
         if (fns.size() < 2)
             return 0;
@@ -13328,14 +13311,14 @@ private:
         // Issue #4681: name-independent window; one per restamp batch.
         if (dirty_batch_depth_ > 0) {
             if (dirty_batch_finalize_done_) {
-                ++dirty_batch_coalesced_4678_;
+                ++dirty_batch_coalesced_a;
                 return;
             }
             dirty_batch_finalize_done_ = true;
         }
         if (boundary_prep_depth_ > 0) {
             if (boundary_finalize_done_) {
-                ++dirty_batch_coalesced_4678_;
+                ++dirty_batch_coalesced_a;
                 return;
             }
             boundary_finalize_done_ = true;
@@ -13345,15 +13328,14 @@ private:
         // no linear root is live -> the scans below cannot find anything;
         // each walks every closure / EnvFrame (O(W) per rebind). The
         // epoch bump, root sync and release fence still run.
-        const auto lin_snap_4683 = aura::core::lifetime::linear_root_snapshot();
-        const bool skip_linear_scans_4683 = !linear_rt::state_ever_written() &&
-                                            lin_snap_4683.live_count == 0 &&
-                                            lin_snap_4683.pin_total == 0;
-        if (skip_linear_scans_4683)
-            ++linear_window_scans_skipped_4683_;
+        const auto lin_snap = aura::core::lifetime::linear_root_snapshot();
+        const bool skip_linear_scans =
+            !linear_rt::state_ever_written() && lin_snap.live_count == 0 && lin_snap.pin_total == 0;
+        if (skip_linear_scans)
+            ++linear_window_scans_skipped;
         // Full scan (not only_if_moved): after invalidate every linear
         // capture must revalidate before apply is allowed again.
-        if (!skip_linear_scans_4683) {
+        if (!skip_linear_scans) {
             (void)evaluator_.scan_live_closures_for_linear_captures(/*mark_invalid=*/true,
                                                                     /*only_if_moved=*/false);
             (void)evaluator_.linear_post_mutate_enforce_all();
@@ -13364,7 +13346,7 @@ private:
         aura_set_linear_ownership_epoch(ep);
         metrics_.linear_ownership_epoch_bumps_total.fetch_add(1, std::memory_order_relaxed);
 
-        if (!skip_linear_scans_4683) {
+        if (!skip_linear_scans) {
             (void)evaluator_.run_linear_gc_root_audit(Evaluator::kLinearGcRootAuditInvalidate);
             // Issue #2197: post-GC-window linear×type provenance revalidate (R6).
             // Soft = metric-only incomplete; Strict = hard-fail + force-audit arm.
@@ -13569,11 +13551,11 @@ public:
         // Issue #5636: arenas are still constructed here. No-op unless
         // AURA_ALLOC_TRACE=1.
         evaluator_.alloc_trace_dump();
-        evaluator_.set_tw_tier_hook_4682(nullptr, nullptr);
-        evaluator_.set_tw_while_tier_hook_4682(nullptr, nullptr);
+        evaluator_.set_tw_tier_hook(nullptr, nullptr);
+        evaluator_.set_tw_while_tier_hook(nullptr, nullptr);
         evaluator_.set_exit_quiesce_hook(nullptr, nullptr);
-        if (tier_worker_4682_)
-            tier_worker_4682_->drain();
+        if (tier_worker_a)
+            tier_worker_a->drain();
         // Issue #4377: drop the boundary-exit hook before teardown.
         pop_ir_cache_boundary_restamp(this);
         // Issue #3394: drain outstanding thread-backend fiber workers
@@ -15235,7 +15217,7 @@ public:
     std::atomic<bool> dirty_batch_hotswap_audit_done_ = false;  // #4680
     std::atomic<bool> dirty_batch_rate_sampled_ = false;        // #4681
     std::atomic<std::uint64_t> dirty_batch_walk_epoch_ = ~0ull; // #4680
-    std::uint64_t dirty_batch_coalesced_4678_ = 0;
+    std::uint64_t dirty_batch_coalesced_a = 0;
     void set_dirty_batch(bool begin) noexcept {
         if (begin) {
             if (dirty_batch_depth_.fetch_add(1, std::memory_order_acq_rel) == 0) {
@@ -15255,15 +15237,15 @@ public:
             dirty_batch_linear_scan_done_ = false;
         }
     }
-    [[nodiscard]] std::uint64_t dirty_batch_coalesced_4678() const noexcept {
-        return dirty_batch_coalesced_4678_;
+    [[nodiscard]] std::uint64_t dirty_batch_coalesced() const noexcept {
+        return dirty_batch_coalesced_a;
     }
     void prepare_unified_invalidation_pre_cascade_(const std::string& name) {
         aura::compiler::phase_stats::Scope phase_pre_audit(aura::compiler::phase_stats::PreAudit);
         if (dirty_batch_depth_ > 0) {
             if (dirty_batch_pre_done_) {
                 on_compiler_invalidate_gc_coordination(name);
-                ++dirty_batch_coalesced_4678_;
+                ++dirty_batch_coalesced_a;
                 return;
             }
             dirty_batch_pre_done_ = true;
@@ -15271,7 +15253,7 @@ public:
         if (boundary_prep_depth_ > 0) {
             if (boundary_prep_done_) {
                 on_compiler_invalidate_gc_coordination(name);
-                ++dirty_batch_coalesced_4678_;
+                ++dirty_batch_coalesced_a;
                 return;
             }
             boundary_prep_done_ = true;
@@ -15300,7 +15282,7 @@ public:
                 metrics_.unified_invalidation_protocol_total.fetch_add(1,
                                                                        std::memory_order_relaxed);
                 invalidate_bridge_for(name);
-                ++dirty_batch_coalesced_4678_;
+                ++dirty_batch_coalesced_a;
                 return;
             }
             dirty_batch_epoch_done_ = true;
@@ -15996,7 +15978,7 @@ public:
     // It used to be counted at workspace_mtx_ (waiters_now / peak /
     // contended / wait ns), which the hold-budget probes and #4085 read; the
     // wait moved here, the accounting moves with it.
-    [[nodiscard]] Evaluator::MutationLockHandle enter_mutation_lock_5472() noexcept {
+    [[nodiscard]] Evaluator::MutationLockHandle enter_mutation_lock() noexcept {
         using lock_order::Level;
         using lock_order::OrderedUniqueLock;
         if (lock_order::is_held(Level::Mutate))
@@ -16159,7 +16141,7 @@ public:
         // Issue #4680: name-independent audit; once per dirty batch.
         if (dirty_batch_depth_ > 0) {
             if (dirty_batch_hotswap_audit_done_) {
-                ++dirty_batch_coalesced_4678_;
+                ++dirty_batch_coalesced_a;
                 return;
             }
             dirty_batch_hotswap_audit_done_ = true;

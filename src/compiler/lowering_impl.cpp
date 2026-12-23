@@ -31,11 +31,11 @@ namespace aura::compiler {
 // and resumes on another worker must see its own cells, and a sibling lower
 // on the same worker must not adopt them. Both live in the running fiber's
 // context (the scratch vector itself is owned by CompilerService).
-const CallSlotCells4681*& call_slot_cells_4681() noexcept {
+const CallSlotCells4681*& call_slot_cells() noexcept {
     return reinterpret_cast<const CallSlotCells4681*&>(
         aura::core::fiber_ctx::active().lower_call_slot_cells);
 }
-std::vector<std::string>*& call_slot_hits_4681() noexcept {
+std::vector<std::string>*& call_slot_hits() noexcept {
     return reinterpret_cast<std::vector<std::string>*&>(
         aura::core::fiber_ctx::active().lower_call_slot_hits);
 }
@@ -49,7 +49,7 @@ using namespace aura::ast;
 // and records propagated=1; nullptr current_flat is an invariant, not
 // "stripped". Forward-declared so lowering can call it without
 // aura_jit_bridge.h.
-extern "C" void aura_2177_record_aot_marker_propagated(int propagated) noexcept;
+extern "C" void aura_record_aot_marker_propagated(int propagated) noexcept;
 
 // Issue #684: thread-local snapshot of the last dual-emit lower.
 static thread_local LowerSoAEmitSnapshot g_last_soa_snapshot;
@@ -695,7 +695,7 @@ lower_flat_set(LoweringState& state, const FlatAST& flat, StringPool& pool, Node
             if (vc_it != state.value_cells->end())
                 return static_cast<std::uint32_t>(vc_it->second);
         }
-        if (const auto* slots = call_slot_cells_4681()) {
+        if (const auto* slots = call_slot_cells()) {
             auto sit = slots->find(key);
             if (sit != slots->end())
                 return static_cast<std::uint32_t>(sit->second);
@@ -1255,7 +1255,7 @@ static std::uint32_t lower_flat_lambda(
         const auto m = state.current_flat->marker(v.id);
         state.module.functions[fid].marker = static_cast<std::uint8_t>(m);
         if (m == aura::ast::SyntaxMarker::MacroIntroduced)
-            aura_2177_record_aot_marker_propagated(1);
+            aura_record_aot_marker_propagated(1);
     }
     // Store bridge data for tree-walker compatibility
     if (state.current_flat && state.current_pool) {
@@ -1440,10 +1440,10 @@ static std::uint32_t lower_flat_variable(
         }
     }
     // Issue #4681: call slot - live read of the define's cell.
-    if (const auto* slots = call_slot_cells_4681()) {
+    if (const auto* slots = call_slot_cells()) {
         auto sit = slots->find(name);
         if (sit != slots->end()) {
-            if (auto* hits = call_slot_hits_4681())
+            if (auto* hits = call_slot_hits())
                 hits->push_back(std::string(name));
             auto slot = state.alloc_local();
             state.emit(IROpcode::TopCellLoad, slot, static_cast<std::uint32_t>(sit->second));

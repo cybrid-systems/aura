@@ -626,7 +626,7 @@ namespace {
     // Issue #6070: pure, side-effect-free primitives that are safe to invoke via
     // Op::Primitive + Op::Call from a tier-JIT native frame. On any deopt or
     // error return, whole-function re-run on the interpreter is idempotent.
-    bool tier_pure_prim_safe_6070(std::string_view name) {
+    bool tier_pure_prim_safe(std::string_view name) {
         static const std::unordered_set<std::string_view> kPure = {
             "abs",
             "inexact->exact",
@@ -724,7 +724,7 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_4682_(
+std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot(
     const aura::ir::IRModule& mod, types::EvalValue self_word, TierSlot4682& slot,
     const std::string& name, std::uint32_t mk_self_cell, std::uint32_t target_func_id,
     std::uint32_t self_env_index, std::uint32_t env_prefix, bool allow_zero_self_refs) {
@@ -732,8 +732,8 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
     using Op = aura::ir::IROpcode;
     // Issue #5491: under the tier trace, name the structural refusal. The
     // per-opcode refusal is named by the default arm of the scan below.
-    const auto tier_refuse_4682 = [&](const char* why) -> std::unique_ptr<TierJob4682> {
-        if (tier_jit_trace_4682_()) {
+    const auto tier_refuse = [&](const char* why) -> std::unique_ptr<TierJob4682> {
+        if (tier_jit_trace()) {
             std::fprintf(stderr, "[tier4682] %s ineligible: %s", name.c_str(), why);
             std::fputc(10, stderr);
         }
@@ -751,23 +751,23 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
             if (f.id == target_func_id)
                 fnp = &f;
         if (!fnp)
-            return tier_refuse_4682("named-let target function not found");
+            return tier_refuse("named-let target function not found");
     } else {
         for (const auto& f : mod.functions) {
             if (f.id == mod.entry_function_id)
                 continue;
             if (fnp)
-                return tier_refuse_4682("more than one body (nested lambdas): out of scope");
+                return tier_refuse("more than one body (nested lambdas): out of scope");
             fnp = &f;
         }
         if (!fnp)
-            return tier_refuse_4682("no body");
+            return tier_refuse("no body");
         if (!fnp->free_vars.empty())
-            return tier_refuse_4682("free variables (closure env)");
+            return tier_refuse("free variables (closure env)");
     }
     if (fnp->local_count == 0 || fnp->arg_count > fnp->local_count || fnp->marker == 1 ||
         fnp->blocks.empty())
-        return tier_refuse_4682("locals/args/marker/blocks");
+        return tier_refuse("locals/args/marker/blocks");
     const auto& f = *fnp;
     // Issue #5491: the named-let loop reads its own closure out of an env
     // cell (CellGet of a slot loaded from Arg(self_env_index)). Locate that
@@ -781,7 +781,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
             }
         }
         if (self_env_slot == UINT32_MAX || mk_self_cell == UINT32_MAX)
-            return tier_refuse_4682("named-let self env arg not found");
+            return tier_refuse("named-let self env arg not found");
     }
     std::uint32_t self_cell = UINT32_MAX;
     std::uint64_t self_calls = 0;
@@ -802,7 +802,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
     for (const auto& blk : f.blocks) {
         for (const auto& in : blk.instructions) {
             if (in.source_marker == 1)
-                return tier_refuse_4682("macro-introduced source marker");
+                return tier_refuse("macro-introduced source marker");
             switch (in.opcode) {
                 case Op::Nop:
                 case Op::ConstI64:
@@ -833,10 +833,10 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                     break;
                 case Op::TopCellLoad:
                     if (in.operands[0] >= f.local_count)
-                        return tier_refuse_4682("TopCellLoad destination slot out of range");
+                        return tier_refuse("TopCellLoad destination slot out of range");
                     if (mk_self_cell != UINT32_MAX && in.operands[1] == mk_self_cell) {
                         if (self_cell != UINT32_MAX && self_cell != in.operands[1])
-                            return tier_refuse_4682("multiple self cells");
+                            return tier_refuse("multiple self cells");
                         self_cell = in.operands[1];
                         self_slot[in.operands[0]] = 1;
                     } else {
@@ -873,7 +873,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                     // value can escape the native frame without a self cell.
                     if (in.operands[0] >= f.local_count || in.operands[1] >= f.local_count ||
                         in.operands[2] >= f.local_count)
-                        return tier_refuse_4682("HashRef slot out of range");
+                        return tier_refuse("HashRef slot out of range");
                     job_zero_self_unsafe = true;
                     break;
                 case Op::PrimCall: {
@@ -917,7 +917,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                         case PrimId::VectorRef:
                             break;
                         default:
-                            return tier_refuse_4682("PrimCall outside the pure subset");
+                            return tier_refuse("PrimCall outside the pure subset");
                     }
                     break;
                 }
@@ -932,7 +932,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                     if (mk_self_cell == UINT32_MAX || in.operands[1] != f.id ||
                         in.operands[2] != 0 || in.operands[0] >= f.local_count ||
                         (self_cell != UINT32_MAX && self_cell != mk_self_cell))
-                        return tier_refuse_4682(
+                        return tier_refuse(
                             "MakeClosure is not the guarded self closure (or slot out of range)");
                     self_cell = mk_self_cell;
                     self_slot[in.operands[0]] = 1;
@@ -940,21 +940,21 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                 case Op::NewCell:
                     job_zero_self_unsafe = true;
                     if (in.operands[0] >= f.local_count)
-                        return tier_refuse_4682("NewCell destination slot out of range");
+                        return tier_refuse("NewCell destination slot out of range");
                     local_cell[in.operands[0]] = 1;
                     break;
                 case Op::CellSet:
                     job_zero_self_unsafe = true;
                     if (in.operands[0] >= f.local_count || local_cell[in.operands[0]] == 0 ||
                         in.operands[1] >= f.local_count)
-                        return tier_refuse_4682("CellSet outside a function-local cell");
+                        return tier_refuse("CellSet outside a function-local cell");
                     break;
                 case Op::TopCellStore:
                     // Issue #6181: nonlocal set! of a top-level value cell.
                     // The native tier calls the evaluator TopCellStore bridge
                     // (arena promotion + SATB/card barriers + workspace seal).
                     if (in.operands[1] >= f.local_count)
-                        return tier_refuse_4682("TopCellStore value slot out of range");
+                        return tier_refuse("TopCellStore value slot out of range");
                     break;
                 case Op::CellGet:
                     job_zero_self_unsafe = true;
@@ -964,30 +964,29 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                     // function is a plain local-cell read.
                     if (self_env_slot != UINT32_MAX && in.operands[1] == self_env_slot) {
                         if (in.operands[0] >= f.local_count)
-                            return tier_refuse_4682(
-                                "named-let self CellGet destination out of range");
+                            return tier_refuse("named-let self CellGet destination out of range");
                         self_cell = mk_self_cell;
                         self_slot[in.operands[0]] = 1;
                         break;
                     }
                     if (in.operands[0] >= f.local_count || in.operands[1] >= f.local_count ||
                         local_cell[in.operands[1]] == 0)
-                        return tier_refuse_4682("CellGet outside a function-local cell");
+                        return tier_refuse("CellGet outside a function-local cell");
                     break;
                 case Op::ConstString:
                     if (in.operands[0] >= f.local_count ||
                         in.operands[1] >= mod.string_pool.size() || in.operands[2] > 2)
-                        return tier_refuse_4682("ConstString operand out of range");
+                        return tier_refuse("ConstString operand out of range");
                     has_const_string = true;
                     break;
                 case Op::Primitive: {
                     if (in.operands[0] >= f.local_count ||
                         in.operands[1] >= evaluator_.primitives().slot_count())
-                        return tier_refuse_4682("Primitive slot out of range");
+                        return tier_refuse("Primitive slot out of range");
                     const std::string& pname =
                         evaluator_.primitives().name_for_slot(in.operands[1]);
-                    if (!tier_pure_prim_safe_6070(pname)) {
-                        if (tier_jit_trace_4682_()) {
+                    if (!tier_pure_prim_safe(pname)) {
+                        if (tier_jit_trace()) {
                             std::fprintf(stderr, "[tier4682] %s ineligible: Primitive %s\n",
                                          name.c_str(), pname.c_str());
                         }
@@ -1014,16 +1013,16 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
                         static_cast<std::uint64_t>(in.operands[1]) + in.operands[2] <=
                             f.local_count)
                         break;
-                    return tier_refuse_4682("Call slot/arg range out of range");
+                    return tier_refuse("Call slot/arg range out of range");
                 case Op::Apply:
                     // Issue #6181: generic closure apply (map/filter callbacks).
                     if (in.operands[0] >= f.local_count || in.operands[2] >= f.local_count ||
                         static_cast<std::uint64_t>(in.operands[0]) + in.operands[1] >=
                             f.local_count)
-                        return tier_refuse_4682("Apply slot/arg range out of range");
+                        return tier_refuse("Apply slot/arg range out of range");
                     break;
                 default:
-                    if (tier_jit_trace_4682_()) {
+                    if (tier_jit_trace()) {
                         std::fprintf(stderr, "[tier4682] %s ineligible: opcode %u at block %zu",
                                      name.c_str(), static_cast<unsigned>(in.opcode),
                                      static_cast<std::size_t>(&blk - f.blocks.data()));
@@ -1070,7 +1069,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
     // the direct self-call guard would miss and leave native code.
     if (self_cell != UINT32_MAX) {
         if (self_cell >= evaluator_.cells().size() || evaluator_.cells()[self_cell] != self_word)
-            return tier_refuse_4682("self cell does not hold this closure word");
+            return tier_refuse("self cell does not hold this closure word");
     }
     auto job = std::make_unique<TierJob4682>();
     // Issue #6026: attach the IR/TW feedback profile before promotion.
@@ -1135,7 +1134,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
     const auto bandit_outcome = tier_bandit::global_router().route(
         bandit_fn_key, bandit_features, tier_decision.promote && tier_decision.target_tier == 2);
     if (!force_t2 && bandit_outcome.startup_skipped)
-        return tier_refuse_4682("bandit: startup-once function routed to FastBaseline");
+        return tier_refuse("bandit: startup-once function routed to FastBaseline");
     const bool bandit_wants_offload =
         bandit_outcome.decision == tier_bandit::TierDecision::AsyncLlvmOffload;
     job->adaptive_key.tier =
@@ -1281,7 +1280,7 @@ std::unique_ptr<CompilerService::TierJob4682> CompilerService::tier_snapshot_468
     }
     // Issue #6030: tier2 profile-driven constant specialization. Only
     // immediate fixnum constants are folded into machine code; entry guards
-    // in tier_run_native_4682_ verify them and fall back to the interpreter.
+    // in tier_run_native verify them and fall back to the interpreter.
     // A tier2 unit forced by a cold-start cache hit can reach its first
     // compile after a single feedback sample (the native tier hook bypasses
     // feedback_enter_call once a body is compiled). Specializing on that one

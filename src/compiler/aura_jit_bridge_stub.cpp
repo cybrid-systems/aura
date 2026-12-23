@@ -424,8 +424,8 @@ aura_jit_exchange_native_self_id(std::int64_t) noexcept {
     return -1;
 }
 extern "C" __attribute__((weak)) void aura_jit_suppress_runtime_reset_this_thread(int) noexcept {}
-extern "C" __attribute__((weak)) void aura_jit_tier_self_cell_swap_4682(std::int64_t*,
-                                                                        std::int64_t*) noexcept {}
+extern "C" __attribute__((weak)) void aura_jit_tier_self_cell_swap(std::int64_t*,
+                                                                   std::int64_t*) noexcept {}
 // Issue #4600 §3 (phase 3): light links never OSR (no host, no stats) —
 // interpreted tail loops keep running in the drain.
 extern "C" __attribute__((weak)) int
@@ -1348,9 +1348,9 @@ extern "C" __attribute__((weak)) std::uint64_t aura_epoch_residual_merged_heal_t
 // (light bundles without the production bridge TU). Mirror the
 // production counter atomics + accessor contract so tests that
 // don't link aura_jit_bridge.cpp still compile and link.
-static std::atomic<std::uint64_t> g_2693_soft_fuse_fallback_total_stub{0};
-static std::atomic<std::uint64_t> g_2693_consecutive_dirty_total_stub{0};
-static std::atomic<int> g_2693_soft_fuse_k_stub{3};
+static std::atomic<std::uint64_t> g_soft_fuse_fallback_total_stub{0};
+static std::atomic<std::uint64_t> g_consecutive_dirty_total_stub{0};
+static std::atomic<int> g_soft_fuse_k_stub{3};
 // Issue #2712: Soft fuse heal total (production in aura_jit_bridge.cpp).
 extern "C" __attribute__((weak)) std::uint64_t
 aura_epoch_invariant_soft_fuse_heal_total_v_read(void) {
@@ -1362,19 +1362,19 @@ aura_epoch_invariant_soft_fuse_heal_no_owner_total_v_read(void) {
     return 0;
 }
 extern "C" __attribute__((weak)) std::uint64_t aura_epoch_invariant_soft_fuse_total_v_read(void) {
-    return g_2693_soft_fuse_fallback_total_stub.load(std::memory_order_relaxed);
+    return g_soft_fuse_fallback_total_stub.load(std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) std::uint64_t
 aura_epoch_invariant_consecutive_dirty_total_v_read(void) {
-    return g_2693_consecutive_dirty_total_stub.load(std::memory_order_relaxed);
+    return g_consecutive_dirty_total_stub.load(std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) int aura_epoch_invariant_soft_fuse_k_default(void) {
-    return g_2693_soft_fuse_k_stub.load(std::memory_order_relaxed);
+    return g_soft_fuse_k_stub.load(std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) void aura_set_epoch_invariant_soft_fuse_k(int k) {
     if (k < 0)
         k = 0;
-    g_2693_soft_fuse_k_stub.store(k, std::memory_order_relaxed);
+    g_soft_fuse_k_stub.store(k, std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) int aura_get_epoch_invariant_soft_fuse_k(void) {
     return aura_epoch_invariant_soft_fuse_k_default();
@@ -1387,20 +1387,19 @@ extern "C" __attribute__((weak)) void
 aura_bump_live_closure_must_deopt_kept_total(std::uint64_t /*n*/) {}
 
 // Issue #2177: AOT macro marker propagation counters (full impl in bridge).
-static std::atomic<std::uint64_t> g_2177_aot_macro_marker_propagated_stub{0};
-static std::atomic<std::uint64_t> g_2177_aot_macro_marker_stripped_stub{0};
-extern "C" __attribute__((weak)) std::uint64_t aura_2177_aot_macro_marker_propagated_total(void) {
-    return g_2177_aot_macro_marker_propagated_stub.load(std::memory_order_relaxed);
+static std::atomic<std::uint64_t> g_aot_macro_marker_propagated_stub{0};
+static std::atomic<std::uint64_t> g_aot_macro_marker_stripped_stub{0};
+extern "C" __attribute__((weak)) std::uint64_t aura_aot_macro_marker_propagated_total(void) {
+    return g_aot_macro_marker_propagated_stub.load(std::memory_order_relaxed);
 }
-extern "C" __attribute__((weak)) std::uint64_t aura_2177_aot_macro_marker_stripped_total(void) {
-    return g_2177_aot_macro_marker_stripped_stub.load(std::memory_order_relaxed);
+extern "C" __attribute__((weak)) std::uint64_t aura_aot_macro_marker_stripped_total(void) {
+    return g_aot_macro_marker_stripped_stub.load(std::memory_order_relaxed);
 }
-extern "C" __attribute__((weak)) void
-aura_2177_record_aot_marker_propagated(int propagated) noexcept {
+extern "C" __attribute__((weak)) void aura_record_aot_marker_propagated(int propagated) noexcept {
     if (propagated)
-        g_2177_aot_macro_marker_propagated_stub.fetch_add(1, std::memory_order_relaxed);
+        g_aot_macro_marker_propagated_stub.fetch_add(1, std::memory_order_relaxed);
     else
-        g_2177_aot_macro_marker_stripped_stub.fetch_add(1, std::memory_order_relaxed);
+        g_aot_macro_marker_stripped_stub.fetch_add(1, std::memory_order_relaxed);
 }
 
 // Issue #1996: clear batch-deopt target (symmetric to set stub above).
@@ -1514,9 +1513,9 @@ extern "C" __attribute__((weak)) int aura_hot_update_reemit_provider_wired(void)
     return 0;
 }
 
-extern "C" __attribute__((weak)) void aura_1637_note_steal_restore_fallback(void) {}
-extern "C" __attribute__((weak)) void aura_1637_note_compact_restore_fallback(void) {}
-extern "C" __attribute__((weak)) void aura_1637_note_hot_swap_restore_fallback(void) {}
+extern "C" __attribute__((weak)) void aura_note_steal_restore_fallback(void) {}
+extern "C" __attribute__((weak)) void aura_note_compact_restore_fallback(void) {}
+extern "C" __attribute__((weak)) void aura_note_hot_swap_restore_fallback(void) {}
 
 // Issue #2810 / #3260: light-link dual-write path. Strong aura_jit_bridge.cpp
 // overrides this when the full bridge is linked. When only the light stub
@@ -1524,18 +1523,18 @@ extern "C" __attribute__((weak)) void aura_1637_note_hot_swap_restore_fallback(v
 // trampoline (strong when aura_test_objects is linked; weak no-op otherwise).
 // Issue #3260 Bug 3: process-wide atomics so stub-linked totals are not a
 // hard-zero indistinguishable from "no clones" (full bridge overrides).
-static std::atomic<std::uint64_t> g_1908_repin_stub_total{0};
-static std::atomic<std::uint64_t> g_1908_hygiene_stub_total{0};
+static std::atomic<std::uint64_t> g_repin_stub_total{0};
+static std::atomic<std::uint64_t> g_hygiene_stub_total{0};
 extern "C" int aura_evaluator_bump_macro_provenance_repin_on_steal(void* ev_ptr) noexcept;
 extern "C" __attribute__((weak)) void
 aura_bump_macro_provenance_repin_on_steal_total(std::uint64_t n) {
     if (n != 0)
-        g_1908_repin_stub_total.fetch_add(n, std::memory_order_relaxed);
+        g_repin_stub_total.fetch_add(n, std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) void
 aura_bump_hygiene_violation_prevented_on_boundary_total(std::uint64_t n) {
     if (n != 0)
-        g_1908_hygiene_stub_total.fetch_add(n, std::memory_order_relaxed);
+        g_hygiene_stub_total.fetch_add(n, std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) int
 aura_macro_provenance_repin_on_steal(void* ev_ptr, std::uint64_t /*cloned_marker*/,
@@ -1548,11 +1547,11 @@ aura_macro_provenance_repin_on_steal(void* ev_ptr, std::uint64_t /*cloned_marker
     return aura_evaluator_bump_macro_provenance_repin_on_steal(ev_ptr) ? 2 : 1;
 }
 extern "C" __attribute__((weak)) std::uint64_t aura_macro_provenance_repin_on_steal_total(void) {
-    return g_1908_repin_stub_total.load(std::memory_order_relaxed);
+    return g_repin_stub_total.load(std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) std::uint64_t
 aura_hygiene_violation_prevented_on_boundary_total(void) {
-    return g_1908_hygiene_stub_total.load(std::memory_order_relaxed);
+    return g_hygiene_stub_total.load(std::memory_order_relaxed);
 }
 // Issue #2810: weak no-ops when fiber-mutation TU not linked.
 // Strong definitions in evaluator_fiber_mutation.cpp override these.

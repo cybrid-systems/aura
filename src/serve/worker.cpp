@@ -598,7 +598,7 @@ bool WorkerThread::try_steal_from(WorkerThread* victim) {
                 else if (score < 150)
                     ads_score.steal_score_bucket_100_149.fetch_add(1, std::memory_order_relaxed);
                 else if (score < 200)
-                    ads_score.steal_score_bucket_150_199.fetch_add(1, std::memory_order_relaxed);
+                    ads_score.steal_score_bucket.fetch_add(1, std::memory_order_relaxed);
                 else
                     ads_score.steal_score_bucket_200p.fetch_add(1, std::memory_order_relaxed);
             }

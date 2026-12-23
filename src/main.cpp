@@ -693,7 +693,7 @@ static std::size_t character_literal_length(std::string_view src, std::size_t i)
 // fiber:spawn / agent value define that is not IR-lowerable); a procedure
 // define `(define (f ...) ...)` / `(define f (lambda ...))` and every plain
 // expression stay on ForceSoa exactly as before #4865.
-static bool is_value_define_form_4892(std::string_view f) {
+static bool is_value_define_form(std::string_view f) {
     auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
     constexpr std::string_view kDef = "(define";
     if (f.size() <= kDef.size() || f.substr(0, kDef.size()) != kDef || !ws(f[kDef.size()]))
@@ -720,7 +720,7 @@ static bool is_value_define_form_4892(std::string_view f) {
 // Issue #4892 (string_ref_walk_4320 bench regression): textual guard for the Begin-wrap below. A
 // top-level form that creates a closure or a fiber / agent / scope task is
 // left on the unwrapped #4865 path.
-static bool form_builds_closure_or_task_4892(std::string_view f) {
+static bool form_builds_closure_or_task(std::string_view f) {
     for (std::string_view k : {"lambda", "\xCE\xBB" /* λ */, "fiber:", "orch:", "agent", "spawn",
                                "thread", "future", "delay", "call/cc", "call-with"}) {
         if (f.find(k) != std::string_view::npos)
@@ -734,7 +734,7 @@ static bool form_builds_closure_or_task_4892(std::string_view f) {
 // made the macro registration a nested form, so later top-level forms saw
 // `cannot call` / `unbound variable`. Decide on the form's head symbol (not a
 // "(define " prefix): any def* head, plus the module/import/macro forms.
-static bool form_head_is_definitional_4893(std::string_view f) {
+static bool form_head_is_definitional(std::string_view f) {
     auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
     if (f.empty() || f[0] != '(')
         return false;
@@ -758,7 +758,7 @@ static bool form_head_is_definitional_4893(std::string_view f) {
 // Issue #4893: name bound by a top-level user macro definition
 // (`(defmacro (m x) ...)`, `(define-hygienic-macro[*] (m a b) ...)`, or the
 // `(defmacro m ...)` symbol spelling); empty for any other form.
-static std::string user_macro_def_name_4893(std::string_view f) {
+static std::string user_macro_def_name(std::string_view f) {
     auto ws = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
     std::string_view rest;
     for (std::string_view k : {"(defmacro", "(define-hygienic-macro*", "(define-hygienic-macro"}) {
@@ -782,7 +782,7 @@ static std::string user_macro_def_name_4893(std::string_view f) {
 // form that calls a user macro must keep the #4865 per-form face (Allow, no
 // Begin-wrap): the ForceSoa IR route lowers the call as an ordinary
 // application (`cannot call: m`) instead of expanding it.
-static bool form_mentions_symbol_4893(std::string_view f, std::string_view name) {
+static bool form_mentions_symbol(std::string_view f, std::string_view name) {
     if (name.empty())
         return false;
     auto delim = [](char c) {
@@ -808,7 +808,7 @@ static bool form_mentions_symbol_4893(std::string_view f, std::string_view name)
 // Issue #4916 / #4918: the program file given on the command line is the
 // entry file. Its diagnostics read "main.aura:L:C" and "./x" requires in
 // it resolve against its directory (not the cwd).
-static void register_entry_file_4916(const char* path, std::string content) {
+static void register_entry_file(const char* path, std::string content) {
     std::string p(path);
     // #4936: canonical() is realpath(3) without the malloc'd buffer.
     std::error_code ec;
@@ -822,8 +822,8 @@ static void register_entry_file_4916(const char* path, std::string content) {
 // that called into it ("at helper.aura:4:4 <- main.aura:4:2"), so a call chain
 // across files is not reduced to the innermost frame. The entry position is
 // the head of that top-level form.
-static void print_module_backtrace_4916(const aura::diag::SourceLocation& err, std::uint32_t line,
-                                        std::uint32_t col, std::string_view form_text) {
+static void print_module_backtrace(const aura::diag::SourceLocation& err, std::uint32_t line,
+                                   std::uint32_t col, std::string_view form_text) {
     if (!err.valid() || err.file_id == 0 || line == 0)
         return;
     const auto entry = aura::diag::display_source_path(aura::diag::source_file_path(0));
@@ -835,9 +835,8 @@ static void print_module_backtrace_4916(const aura::diag::SourceLocation& err, s
 }
 
 // Same, for a whole-program run: `at` is the stamped top-level form.
-static void print_module_backtrace_at_4916(const aura::diag::SourceLocation& err,
-                                           const aura::diag::SourceLocation& at,
-                                           std::string_view src) {
+static void print_module_backtrace_at(const aura::diag::SourceLocation& err,
+                                      const aura::diag::SourceLocation& at, std::string_view src) {
     if (!at.valid() || at.file_id != 0)
         return;
     std::size_t off = 0;
@@ -847,10 +846,10 @@ static void print_module_backtrace_at_4916(const aura::diag::SourceLocation& err
     off += at.column > 0 ? at.column - 1 : 0;
     if (off > src.size())
         return;
-    print_module_backtrace_4916(err, at.line, at.column, src.substr(off));
+    print_module_backtrace(err, at.line, at.column, src.substr(off));
 }
 
-static aura::diag::SourceLocation per_form_error_value_location_4899(std::string_view form) {
+static aura::diag::SourceLocation per_form_error_value_location(std::string_view form) {
     return aura::diag::SourceLocation{1u, (!form.empty() && form[0] == '(') ? 2u : 1u, 0};
 }
 
@@ -871,9 +870,9 @@ struct TopLevelForm4865 {
 // every location the parser records (this form's, and those of procedures
 // it defines that fail in a later form) file-absolute, so force-soa reports
 // the same line:col as the whole-program faces.
-static std::string positioned_form_4908(std::uint32_t line, std::uint32_t column,
-                                        std::string_view prefix, std::string_view text,
-                                        std::string_view suffix) {
+static std::string positioned_form(std::uint32_t line, std::uint32_t column,
+                                   std::string_view prefix, std::string_view text,
+                                   std::string_view suffix) {
     std::string out(static_cast<std::size_t>(line > 0 ? line - 1 : 0), '\n');
     out.append(static_cast<std::size_t>(column > 0 ? column - 1 : 0), ' ');
     out += prefix;
@@ -886,14 +885,14 @@ static std::string positioned_form_4908(std::uint32_t line, std::uint32_t column
 // user asked for the project face - `aura run` chdirs to the project root
 // and sets this. A plain `aura file.aura` / `aura --load f` must never let
 // the working directory (or the file's own directory) choose its sandbox.
-static bool g_trust_project_5501 = false;
+static bool g_trust_project = false;
 
 // Issue #4912: `preset = "dev"` from ./aura.toml, and only on the trusted
 // project face. Issue #5501: the entry file's own aura.toml is never read -
 // running someone's file must not import their capability choice. Only that
 // one key is read; anything else is ignored.
-static std::string read_toml_preset_4912([[maybe_unused]] const std::string& entry_path) {
-    if (!g_trust_project_5501)
+static std::string read_toml_preset([[maybe_unused]] const std::string& entry_path) {
+    if (!g_trust_project)
         return {};
     const std::vector<std::filesystem::path> candidates{std::filesystem::path("aura.toml")};
     for (const auto& c : candidates) {
@@ -924,7 +923,7 @@ static std::string read_toml_preset_4912([[maybe_unused]] const std::string& ent
 
 // Issue #5501: the ci preset's write root must stay inside the project.
 // An absolute path or a ".." component would turn ci into unscoped write.
-static bool trusted_out_dir_5501(std::string_view out) {
+static bool trusted_out_dir(std::string_view out) {
     const std::filesystem::path p{std::string(out)};
     if (p.is_absolute())
         return false;
@@ -936,7 +935,7 @@ static bool trusted_out_dir_5501(std::string_view out) {
 }
 
 // Issue #4913: one flat `key = "value"` from an aura.toml.
-static std::string read_toml_key_4913(const std::filesystem::path& toml, std::string_view key) {
+static std::string read_toml_key(const std::filesystem::path& toml, std::string_view key) {
     std::ifstream in(toml);
     std::string line;
     while (in && std::getline(in, line)) {
@@ -959,7 +958,7 @@ static std::string read_toml_key_4913(const std::filesystem::path& toml, std::st
 }
 
 // Issue #4913: the nearest directory at or above `start` holding aura.toml.
-static std::optional<std::filesystem::path> find_project_root_4913(std::filesystem::path start) {
+static std::optional<std::filesystem::path> find_project_root(std::filesystem::path start) {
     std::error_code ec;
     start = std::filesystem::weakly_canonical(std::filesystem::absolute(start, ec), ec);
     for (auto p = start;; p = p.parent_path()) {
@@ -970,7 +969,7 @@ static std::optional<std::filesystem::path> find_project_root_4913(std::filesyst
     }
 }
 
-static std::string sh_quote_4913(std::string_view s) {
+static std::string sh_quote(std::string_view s) {
     std::string out = "'";
     for (const char c : s) {
         if (c == '\'')
@@ -982,12 +981,12 @@ static std::string sh_quote_4913(std::string_view s) {
     return out;
 }
 
-static std::string slurp_4913(const std::filesystem::path& p) {
+static std::string slurp_a(const std::filesystem::path& p) {
     std::ifstream in(p, std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-#include "cli_templates_4913.inc"
+#include "cli_templates.inc"
 
 #ifndef AURA_BUILD_VERSION
 #define AURA_BUILD_VERSION "dev"
@@ -997,7 +996,7 @@ static std::string slurp_4913(const std::filesystem::path& p) {
 // a release build (`X.Y.Z`) uses its own tag; nightly and local builds use
 // `nightly` (published on every main push, unlike `latest`, which exists only
 // once a release does).
-static std::string project_channel_4913() {
+static std::string project_channel() {
     const std::string_view v(AURA_BUILD_VERSION);
     int dots = 0;
     bool ok = !v.empty();
@@ -1009,29 +1008,29 @@ static std::string project_channel_4913() {
     }
     return ok && dots == 2 && v.front() != '.' && v.back() != '.' ? std::string(v) : "nightly";
 }
-#include "cli_evo_4910.inc"
+#include "cli_evo.inc"
 // Issue #5397: `aura bus-repro FILE` — re-run a KEEP's admission
 // decision from its reproduction package, offline.
-#include "cli_bus_repro_5397.inc"
+#include "cli_bus_repro.inc"
 // Issue #5400: `aura agent` — a bus peer runner for planner/worker/
 // supervisor, with a deterministic mock model for CI.
-#include "cli_agent_5400.inc"
+#include "cli_agent.inc"
 // Issue #5263: the formatter is included first — the language server's
-// formatting handlers call cli_fmt_5263::reindent() directly (one C++
+// formatting handlers call cli_fmt::reindent() directly (one C++
 // interface, no shell out, no new Aura primitive).
 #include "cli_fmt.inc" // Issue #5263: --fmt scanner / conservative reindent
-#include "cli_lsp_4911.inc"
-#include "cli_subset_c_5574.inc"    // Issue #5574: --emit-c --no-runtime
-#include "cli_migrate_if_5752.inc"  // Issue #5752: --migrate-if (#5676 migration)
-#include "cli_migrate_std_5814.inc" // Issue #5814: --migrate-std (leaving std forwards)
+#include "cli_lsp.inc"
+#include "cli_subset_c.inc"    // Issue #5574: --emit-c --no-runtime
+#include "cli_migrate_if.inc"  // Issue #5752: --migrate-if (#5676 migration)
+#include "cli_migrate_std.inc" // Issue #5814: --migrate-std (leaving std forwards)
 
 // Write one template's files under dir, substituting {{name}} / {{channel}}.
 // Returns the file count, or -1 after printing the write error.
-static int write_template_4913(std::string_view tpl, const std::filesystem::path& dir,
-                               std::string_view name) {
+static int write_template(std::string_view tpl, const std::filesystem::path& dir,
+                          std::string_view name) {
     namespace fs = std::filesystem;
     std::error_code ec;
-    const auto channel = project_channel_4913();
+    const auto channel = project_channel();
     std::string ident(name);
     for (char& c : ident)
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
@@ -1039,7 +1038,7 @@ static int write_template_4913(std::string_view tpl, const std::filesystem::path
     if (!ident.empty() && ident.front() >= '0' && ident.front() <= '9')
         ident.insert(0, 1, '_');
     int n = 0;
-    for (const auto& f : kTemplates4913) {
+    for (const auto& f : kTemplateFiles) {
         if (f.tpl != tpl)
             continue;
         std::string body(f.body);
@@ -1064,17 +1063,17 @@ static int write_template_4913(std::string_view tpl, const std::filesystem::path
 }
 
 // Temporary project for `aura demo`; removed on exit.
-static std::string g_demo_dir_4913;
-static void cleanup_demo_4913() {
-    if (!g_demo_dir_4913.empty()) {
+static std::string g_demo_dir;
+static void cleanup_demo() {
+    if (!g_demo_dir.empty()) {
         std::error_code ec;
-        std::filesystem::remove_all(g_demo_dir_4913, ec);
+        std::filesystem::remove_all(g_demo_dir, ec);
     }
 }
 
 // Materialise a template outside the user's tree so `aura demo` runs the
 // same source as `aura new <tpl> && aura run`.
-static std::optional<std::filesystem::path> make_demo_4913(std::string_view tpl) {
+static std::optional<std::filesystem::path> make_demo(std::string_view tpl) {
     namespace fs = std::filesystem;
     std::error_code ec;
     const auto dir =
@@ -1082,18 +1081,18 @@ static std::optional<std::filesystem::path> make_demo_4913(std::string_view tpl)
     if (ec)
         return std::nullopt;
     fs::remove_all(dir, ec);
-    if (write_template_4913(tpl, dir, "demo") < 0)
+    if (write_template(tpl, dir, "demo") < 0)
         return std::nullopt;
-    g_demo_dir_4913 = dir.string();
-    std::atexit(cleanup_demo_4913);
+    g_demo_dir = dir.string();
+    std::atexit(cleanup_demo);
     return dir;
 }
 
 // `aura new [app|evolve|evolve-moo|agent|package|native-package] <dir>`;
 // `--template NAME` is the same as the positional template.
-static int aura_new_4913(int argc, char** argv) {
+static int aura_new(int argc, char** argv) {
     auto known = [](std::string_view t) {
-        for (const auto& f : kTemplates4913)
+        for (const auto& f : kTemplateFiles)
             if (f.tpl == t)
                 return true;
         return false;
@@ -1139,7 +1138,7 @@ static int aura_new_4913(int argc, char** argv) {
     auto name = fs::weakly_canonical(fs::absolute(dir, ec), ec).filename().string();
     if (name.empty())
         name = "aura-project";
-    const int n = write_template_4913(tpl, fs::path(dir), name);
+    const int n = write_template(tpl, fs::path(dir), name);
     if (n < 0)
         return 1;
     std::println("created {} ({} template, {} files)", dir, tpl, n);
@@ -1147,7 +1146,7 @@ static int aura_new_4913(int argc, char** argv) {
     return 0;
 }
 
-static bool caps_flag_with_value_4913(std::string_view a) {
+static bool caps_flag_with_value(std::string_view a) {
     return a == "--preset" || a == "--grant" || a == "--deny" || a == "--allow" ||
            a == "--fiber-backend" || a == "--fiber-threads";
 }
@@ -1156,7 +1155,7 @@ static bool caps_flag_with_value_4913(std::string_view a) {
 // The test child is the application, so the package's own code is allowed
 // exactly what that package declares. preset prod rejects --grant, and a
 // caller-supplied --grant is left alone. self-evo has no grant token.
-static std::string package_test_grant_4913(const std::filesystem::path& root) {
+static std::string package_test_grant(const std::filesystem::path& root) {
     std::ifstream input(root / "aura.toml");
     if (!input)
         return {};
@@ -1186,8 +1185,8 @@ static std::string package_test_grant_4913(const std::filesystem::path& root) {
 
 // `aura test [--update] [options] [tests/x.aura …]`: run each test with
 // cwd = project root and compare its stdout with the .golden beside it.
-static int aura_test_4913(const std::filesystem::path& root, const std::vector<std::string>& opts,
-                          const std::vector<std::string>& picks, bool update) {
+static int aura_test_a(const std::filesystem::path& root, const std::vector<std::string>& opts,
+                       const std::vector<std::string>& picks, bool update) {
     namespace fs = std::filesystem;
     std::error_code ec;
     std::vector<fs::path> tests;
@@ -1253,7 +1252,7 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
             preset_prod = true;
     }
     if (!caller_grant && !preset_prod) {
-        std::string grant = package_test_grant_4913(root);
+        std::string grant = package_test_grant(root);
         if (!grant.empty()) {
             child_opts.push_back("--grant");
             child_opts.push_back(std::move(grant));
@@ -1264,25 +1263,25 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
         const auto& t = tests[i];
         const auto out_p = tmp / std::format("{}.out", i);
         const auto err_p = tmp / std::format("{}.err", i);
-        std::string cmd = sh_quote_4913(self) + " --quiet";
+        std::string cmd = sh_quote(self) + " --quiet";
         for (const auto& o : child_opts)
-            cmd += " " + sh_quote_4913(o);
-        cmd += " " + sh_quote_4913(t.string()) + " </dev/null >" + sh_quote_4913(out_p.string()) +
-               " 2>" + sh_quote_4913(err_p.string());
+            cmd += " " + sh_quote(o);
+        cmd += " " + sh_quote(t.string()) + " </dev/null >" + sh_quote(out_p.string()) + " 2>" +
+               sh_quote(err_p.string());
         const auto t0 = std::chrono::steady_clock::now();
         const int st = std::system(cmd.c_str());
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                             std::chrono::steady_clock::now() - t0)
                             .count();
         const int rc = st == -1 ? -1 : WEXITSTATUS(st);
-        const std::string got = slurp_4913(out_p);
+        const std::string got = slurp_a(out_p);
         auto golden = t;
         golden.replace_extension(".golden");
         std::string why;
         if (update && rc == 0) {
             std::ofstream(golden, std::ios::binary) << got;
         } else if (fs::exists(golden, ec)) {
-            const std::string want = slurp_4913(golden);
+            const std::string want = slurp_a(golden);
             if (got != want) {
                 std::size_t line = 1, k = 0;
                 while (k < got.size() && k < want.size() && got[k] == want[k])
@@ -1305,7 +1304,7 @@ static int aura_test_4913(const std::filesystem::path& root, const std::vector<s
         }
         ++failed;
         std::println("FAIL {} — {}", t.string(), why);
-        std::istringstream err(slurp_4913(err_p));
+        std::istringstream err(slurp_a(err_p));
         std::string l;
         for (int shown = 0; shown < 8 && std::getline(err, l); ++shown)
             std::println("    {}", l);
@@ -1525,14 +1524,14 @@ inline constexpr SubHelp4935 kSubHelp4935[] = {
     {"help", "show help for a command", "usage: aura help [command|--all]\n"},
 };
 
-static const SubHelp4935* find_sub_4935(std::string_view n) {
+static const SubHelp4935* find_sub(std::string_view n) {
     for (const auto& h : kSubHelp4935)
         if (h.name == n)
             return &h;
     return nullptr;
 }
 
-static void print_top_help_4935() {
+static void print_top_help() {
     std::println("aura {} — an AI-native Lisp", AURA_BUILD_VERSION);
     std::println("");
     std::println("usage: aura <command> [args]     project commands");
@@ -1560,7 +1559,7 @@ static void print_top_help_4935() {
     std::println("'aura help <command>' for details; 'aura help --all' for every option.");
 }
 
-static std::size_t edit_distance_4935(std::string_view a, std::string_view b) {
+static std::size_t edit_distance_a(std::string_view a, std::string_view b) {
     std::vector<std::size_t> row(b.size() + 1);
     for (std::size_t j = 0; j <= b.size(); ++j)
         row[j] = j;
@@ -1579,7 +1578,7 @@ static std::size_t edit_distance_4935(std::string_view a, std::string_view b) {
 
 // Issue #5245: `aura config` — the typed AURA_* table and the values this
 // process resolved, printed from the table the runtime itself parses.
-static const char* config_kind_name_5245(::aura::config::Kind k) {
+static const char* config_kind_name(::aura::config::Kind k) {
     using ::aura::config::Kind;
     switch (k) {
         case Kind::Flag:
@@ -1600,7 +1599,7 @@ static const char* config_kind_name_5245(::aura::config::Kind k) {
     return "text";
 }
 
-static std::string config_escape_5245(std::string_view s) {
+static std::string config_escape(std::string_view s) {
     std::string out;
     out.reserve(s.size() + 2);
     for (const char c : s) {
@@ -1611,7 +1610,7 @@ static std::string config_escape_5245(std::string_view s) {
     return out;
 }
 
-static int cmd_config_5245(int argc, char* argv[]) {
+static int cmd_config(int argc, char* argv[]) {
     bool json = false;
     bool only_set = false;
     for (int i = 2; i < argc; ++i) {
@@ -1621,11 +1620,11 @@ static int cmd_config_5245(int argc, char* argv[]) {
         else if (a == "--set")
             only_set = true;
         else if (a == "--help" || a == "-h") {
-            std::print("{}", find_sub_4935("config")->usage);
+            std::print("{}", find_sub("config")->usage);
             return 0;
         } else {
             std::println(std::cerr, "error: unknown option '{}'", a);
-            std::print(std::cerr, "{}", find_sub_4935("config")->usage);
+            std::print(std::cerr, "{}", find_sub("config")->usage);
             return 2;
         }
     }
@@ -1640,12 +1639,12 @@ static int cmd_config_5245(int argc, char* argv[]) {
         if (json) {
             std::println(
                 R"({{"name":"{}","type":"{}","default":"{}","set":{},"value":"{}","doc":"{}"}})",
-                e.name, config_kind_name_5245(e.kind), config_escape_5245(e.default_value),
-                set ? "true" : "false", config_escape_5245(v ? v : ""), config_escape_5245(e.doc));
+                e.name, config_kind_name(e.kind), config_escape(e.default_value),
+                set ? "true" : "false", config_escape(v ? v : ""), config_escape(e.doc));
             continue;
         }
-        std::println("{:<46} {:<9} {:<8} {}", e.name, config_kind_name_5245(e.kind),
-                     set ? "yes" : "no", set ? v : std::string_view("(default)"));
+        std::println("{:<46} {:<9} {:<8} {}", e.name, config_kind_name(e.kind), set ? "yes" : "no",
+                     set ? v : std::string_view("(default)"));
     }
     return 0;
 }
@@ -1654,27 +1653,27 @@ static int cmd_config_5245(int argc, char* argv[]) {
 // finishes itself (new, test); otherwise rewrites argv for the normal path
 // (run → `aura [opts] <entry>`, soft/caps + --load → the file face, which the
 // #4908 gate holds to the same semantics as --load).
-static std::vector<std::string> g_front_args_4913;
-static std::vector<char*> g_front_argv_4913;
+static std::vector<std::string> g_front_args;
+static std::vector<char*> g_front_argv;
 // Issue #4911: `aura repl [FILE]` — REPL even on a pipe, FILE pre-:load'ed.
-static bool g_repl_4911 = false;
-static std::string g_repl_file_4911;
-static std::optional<int> front_door_4913(int& argc, char**& argv) {
+static bool g_repl = false;
+static std::string g_repl_file;
+static std::optional<int> front_door(int& argc, char**& argv) {
     if (argc < 2)
         return std::nullopt;
     auto rewrite = [&](std::vector<std::string> args) {
-        g_front_args_4913 = std::move(args);
-        g_front_argv_4913.clear();
-        for (auto& s : g_front_args_4913)
-            g_front_argv_4913.push_back(s.data());
-        g_front_argv_4913.push_back(nullptr);
-        argc = static_cast<int>(g_front_args_4913.size());
-        argv = g_front_argv_4913.data();
+        g_front_args = std::move(args);
+        g_front_argv.clear();
+        for (auto& s : g_front_args)
+            g_front_argv.push_back(s.data());
+        g_front_argv.push_back(nullptr);
+        argc = static_cast<int>(g_front_args.size());
+        argv = g_front_argv.data();
     };
     const std::string_view sub(argv[1]);
     // Issue #5245: read-only environment/config dump.
     if (sub == "config")
-        return cmd_config_5245(argc, argv);
+        return cmd_config(argc, argv);
     // Issue #4934: `aura --version` / `-V` → "aura <version> (<git sha>)".
     // AURA_BUILD_VERSION is `nightly`, `X.Y.Z` (release tag) or `dev`.
     if (sub == "--version" || sub == "-V") {
@@ -1683,7 +1682,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
     }
     // Issue #4935: help never falls through to a command's side effects.
     if (sub == "--help" || sub == "-h" || (sub == "help" && argc == 2)) {
-        print_top_help_4935();
+        print_top_help();
         return 0;
     }
     // #5559: `aura doctor` is the C compiler probe, not a project command.
@@ -1697,10 +1696,10 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             return std::nullopt;
         }
         if (what == "--help" || what == "-h") {
-            std::print("{}", find_sub_4935("help")->usage);
+            std::print("{}", find_sub("help")->usage);
             return 0;
         }
-        if (const auto* h = find_sub_4935(what)) {
+        if (const auto* h = find_sub(what)) {
             std::print("{}", h->usage);
             return 0;
         }
@@ -1708,7 +1707,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         std::println(std::cerr, "hint: 'aura --help' lists the commands");
         return 1;
     }
-    if (const auto* h = find_sub_4935(sub)) {
+    if (const auto* h = find_sub(sub)) {
         for (int i = 2; i < argc; ++i) {
             const std::string_view a(argv[i]);
             if (a == "--")
@@ -1728,7 +1727,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             const SubHelp4935* best = nullptr;
             std::size_t bd = 3;
             for (const auto& h : kSubHelp4935)
-                if (const auto d = edit_distance_4935(sub, h.name); d < bd)
+                if (const auto d = edit_distance_a(sub, h.name); d < bd)
                     bd = d, best = &h;
             if (best)
                 std::println(std::cerr, "hint: did you mean 'aura {}'?", best->name);
@@ -1739,14 +1738,14 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
     }
     if (sub == "agent") {
         int code = 0;
-        auto args = agent_argv_5400(argc, argv, &code);
+        auto args = agent_argv(argc, argv, &code);
         if (!args)
             return code;
         rewrite(std::move(*args));
         return std::nullopt;
     }
     if (sub == "new")
-        return aura_new_4913(argc, argv);
+        return aura_new(argc, argv);
     if (sub == "demo") {
         if (argc > 3) {
             std::println(std::cerr, "usage: aura demo [evolve|agent]");
@@ -1759,7 +1758,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
                          "hint: evolve (KEEP / ROLLBACK worldline) or agent (two roles)");
             return 1;
         }
-        const auto dir = make_demo_4913(tpl);
+        const auto dir = make_demo(tpl);
         if (!dir)
             return 1;
         std::error_code ec;
@@ -1774,9 +1773,9 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return std::nullopt;
     }
     if (sub == "evo")
-        return aura_evo_4910(argc, argv);
+        return aura_evo(argc, argv);
     if (sub == "bus-repro")
-        return aura_bus_repro_5397(argc, argv);
+        return aura_bus_repro(argc, argv);
     if (sub == "index")
         return aura::cli::run_index_command(argc, argv);
     if (sub == "cache")
@@ -1784,7 +1783,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
     if (aura::cli::is_package_command(sub)) {
         std::error_code pkg_cmd_ec;
         const auto pkg_cmd_cwd = std::filesystem::current_path(pkg_cmd_ec);
-        const auto pkg_cmd_root = find_project_root_4913(pkg_cmd_cwd);
+        const auto pkg_cmd_root = find_project_root(pkg_cmd_cwd);
         if (!pkg_cmd_root) {
             std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                          pkg_cmd_cwd.string());
@@ -1805,7 +1804,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         }
         std::error_code vendor_ec;
         const auto vendor_cwd = std::filesystem::current_path(vendor_ec);
-        const auto vendor_root = find_project_root_4913(vendor_cwd);
+        const auto vendor_root = find_project_root(vendor_cwd);
         if (!vendor_root) {
             std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                          vendor_cwd.string());
@@ -1863,7 +1862,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         }
         std::error_code publish_ec;
         const auto publish_cwd = std::filesystem::current_path(publish_ec);
-        const auto publish_root = find_project_root_4913(publish_cwd);
+        const auto publish_root = find_project_root(publish_cwd);
         if (!publish_root) {
             std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                          publish_cwd.string());
@@ -1935,7 +1934,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return 0;
     }
     if (sub == "pkg") {
-        const auto* pkg_help = find_sub_4935("pkg");
+        const auto* pkg_help = find_sub("pkg");
         auto usage = [&]() {
             std::print(std::cerr, "{}", pkg_help->usage);
             return 1;
@@ -1967,7 +1966,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             } else {
                 std::error_code lint_ec;
                 const auto lint_cwd = std::filesystem::current_path(lint_ec);
-                const auto found = find_project_root_4913(lint_cwd);
+                const auto found = find_project_root(lint_cwd);
                 if (!found) {
                     std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                                  lint_cwd.string());
@@ -1992,7 +1991,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         }
         std::error_code pkg_ec;
         const auto pkg_cwd = std::filesystem::current_path(pkg_ec);
-        const auto pkg_root = find_project_root_4913(pkg_cwd);
+        const auto pkg_root = find_project_root(pkg_cwd);
         if (action == "doctor") {
             // Issue #5818: works outside a project too.
             bool doctor_json = false;
@@ -2131,16 +2130,16 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         return usage();
     }
     if (sub == "lsp")
-        return aura_lsp_4911();
+        return aura_lsp();
     if (sub == "repl") {
         // `aura repl [--preset P|--grant C|--deny C|…] [FILE]`: options pass
         // through to the normal parser; FILE is :load'ed by the REPL itself.
-        g_repl_4911 = true;
+        g_repl = true;
         std::vector<std::string> args{argv[0]};
         for (int i = 2; i < argc; ++i) {
             const std::string_view a(argv[i]);
             if (!a.starts_with("-")) {
-                g_repl_file_4911 = argv[i];
+                g_repl_file = argv[i];
                 continue;
             }
             args.emplace_back(a);
@@ -2163,11 +2162,11 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             } else if (a == "--frozen") {
                 want_frozen = true;
             } else if (a == "--deny-std-leaving") {
-                cli_migrate_std_5814::deny_std_leaving();
+                cli_migrate_std::deny_std_leaving();
             } else if (!a.empty() && a[0] == '-') {
                 quiet = quiet || a == "--quiet";
                 opts.emplace_back(a);
-                if (caps_flag_with_value_4913(a) && i + 1 < argc)
+                if (caps_flag_with_value(a) && i + 1 < argc)
                     opts.emplace_back(argv[++i]);
             } else {
                 pos.emplace_back(a);
@@ -2177,7 +2176,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         const auto cwd = fs::current_path(ec);
         const fs::path start =
             (sub == "run" && !pos.empty()) ? fs::absolute(pos[0], ec).parent_path() : cwd;
-        const auto root = find_project_root_4913(start);
+        const auto root = find_project_root(start);
         if (!root) {
             std::println(std::cerr, "error: no aura.toml in {} or any parent directory",
                          start.string());
@@ -2198,7 +2197,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         // Issue #5501: the project face is the one place aura.toml may pick
         // the preset (the user pointed at this project). A single-file run
         // stays on the Restricted default.
-        g_trust_project_5501 = true;
+        g_trust_project = true;
         // Module paths are project-root relative: (require "lib/x").
         std::string ap = root->string();
         if (const char* old = ::aura::config::raw(::aura::config::Key::AURA_PATH); old && *old)
@@ -2233,14 +2232,14 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         if (want_frozen)
             ::setenv("AURA_PKG_FROZEN", "1", 1);
         if (sub == "test")
-            return aura_test_4913(*root, opts, abs_pos, update);
+            return aura_test_a(*root, opts, abs_pos, update);
         // Issue #4910: a project run keeps its worldline in .aura/evo/log.jsonl
         // (aura evo log / report read it). AURA_EVO_LOG= (empty) turns it off.
         if (!::aura::config::raw(::aura::config::Key::AURA_EVO_LOG)) {
             ::setenv("AURA_EVO_LOG", (*root / ".aura" / "evo" / "log.jsonl").c_str(), 1);
             ::aura::config::reload(); // Issue #5245: same single-parse snapshot
         }
-        std::string entry = abs_pos.empty() ? read_toml_key_4913(toml, "entry") : abs_pos[0];
+        std::string entry = abs_pos.empty() ? read_toml_key(toml, "entry") : abs_pos[0];
         if (entry.empty())
             entry = "main.aura";
         if (!abs_pos.empty())
@@ -2251,7 +2250,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             return 1;
         }
         if (!quiet) {
-            const auto out = read_toml_key_4913(toml, "out");
+            const auto out = read_toml_key(toml, "out");
             std::println(std::cerr, "aura: project={} entry={}{}", root->string(), entry,
                          out.empty() ? std::string() : " out=" + (*root / out).string());
         }
@@ -2273,7 +2272,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
             args.emplace_back(a);
             continue;
         }
-        if (caps_flag_with_value_4913(a) && i + 1 < argc) {
+        if (caps_flag_with_value(a) && i + 1 < argc) {
             args.emplace_back(a);
             args.emplace_back(argv[++i]);
             continue;
@@ -2296,7 +2295,7 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
         const char* sb = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
         const char* ev = ::aura::config::raw(::aura::config::Key::AURA_PRESET);
         const bool off = sb && std::string_view(sb) == "off";
-        if (!off && ((ev && *ev) || !read_toml_preset_4912(argv[2]).empty())) {
+        if (!off && ((ev && *ev) || !read_toml_preset(argv[2]).empty())) {
             for (int j = 2; j < argc; ++j)
                 args.emplace_back(argv[j]);
             rewrite(std::move(args));
@@ -2308,13 +2307,13 @@ static std::optional<int> front_door_4913(int& argc, char**& argv) {
 // Issue #4908: a producer location the evaluator really recorded. 1:1 of the
 // root source is the "no location" stamp (an `error` call without a
 // recorded producer), not the first column of the file.
-template <class OptLoc> static bool recorded_loc_4908(const OptLoc& el) {
+template <class OptLoc> static bool recorded_loc(const OptLoc& el) {
     if (!el || !el->valid())
         return false;
     return el->file_id != 0 || el->line != 1 || el->column != 1;
 }
 
-static std::vector<TopLevelForm4865> split_top_level_forms_4865(std::string_view src) {
+static std::vector<TopLevelForm4865> split_top_level_forms_a(std::string_view src) {
     // Issue #4869: reader-aware top-level form split. The caller has already
     // parsed the whole source successfully, so this only has to find form
     // boundaries under the reader's lexical rules: strings with escapes,
@@ -3155,7 +3154,7 @@ struct OneshotLaunch {
     int status = -1;
     std::string all_input;
     bool source_from_argv = false;
-    bool stop_first_4909 = false;
+    bool stop_first = false;
     // Issue #5919: file/`aura run` may ask for scheduler fibers instead of
     // the one-OS-thread-per-fiber fallback. Default (false) is the
     // historical thread backend.
@@ -3163,20 +3162,20 @@ struct OneshotLaunch {
     // Issue #5919: positive cap on live thread-backend fibers; 0 unlimited.
     int fiber_threads = 0;
     bool soft_launch = false;
-    bool soft_explicit_4912 = false;
+    bool soft_explicit = false;
     std::uint16_t soft_extra = 0;
-    std::string preset_4912;
-    bool quiet_4912 = false;
-    bool grant_seen_4912 = false;
-    std::uint16_t deny_bits_4912 = 0;
+    std::string preset_a;
+    bool quiet_a = false;
+    bool grant_seen_a = false;
+    std::uint16_t deny_bits = 0;
     std::string soft_allow_list;
     // Issue #5885: mutate:rebind is not the Mutate bit. soft_without_mutate
     // is prod's network grant (Read|Network, no Mutate).
-    bool rebind_grant_5885 = false;
-    bool soft_without_mutate_5885 = false;
+    bool rebind_grant = false;
+    bool soft_without_mutate = false;
     // Issue #5943: --strict-types runs the static gate before any form
     // (exit 4 on errors) and enables the runtime boundary contracts.
-    bool strict_types_5943 = false;
+    bool strict_types = false;
 };
 
 // Issue #4575 / #4912: mint the soft session and print the one caps line.
@@ -3186,8 +3185,8 @@ struct OneshotLaunch {
 // Bump Mutation epoch when it is still 0 so require_effect's hard-face
 // peek has a join key (same as enter_soft_session). The posture row is
 // the audit of the grant itself; each later allow joins it by reason.
-static void arm_rebind_grant_5885(const OneshotLaunch& launch) {
-    if (!launch.rebind_grant_5885)
+static void arm_rebind_grant_a(const OneshotLaunch& launch) {
+    if (!launch.rebind_grant)
         return;
     if (::aura::core::current_mutation_epoch() == 0)
         ::aura::core::bump_mutation_epoch();
@@ -3197,25 +3196,25 @@ static void arm_rebind_grant_5885(const OneshotLaunch& launch) {
 
 static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
                                       const OneshotLaunch& launch) {
-    arm_rebind_grant_5885(launch);
+    arm_rebind_grant_a(launch);
     bool soft_launch = launch.soft_launch;
     // Issue #4912: a preset under AURA_SANDBOX=off has nothing to grant.
-    if (soft_launch && !launch.soft_explicit_4912 && cs.evaluator().effect_sandbox_mode() == 0) {
+    if (soft_launch && !launch.soft_explicit && cs.evaluator().effect_sandbox_mode() == 0) {
         soft_launch = false;
-        if (!launch.quiet_4912)
+        if (!launch.quiet_a)
             std::println(std::cerr, "aura: preset={} sandbox=off (every capability)",
-                         launch.preset_4912.empty() ? "custom" : launch.preset_4912);
+                         launch.preset_a.empty() ? "custom" : launch.preset_a);
     }
     if (!soft_launch) {
         // No preset banner was printed (fold only names a preset). Say
         // what the narrow grant opened.
-        if (launch.rebind_grant_5885 && launch.preset_4912.empty() && !launch.quiet_4912)
+        if (launch.rebind_grant && launch.preset_a.empty() && !launch.quiet_a)
             std::println(std::cerr,
                          "aura: preset=custom sandbox=restricted caps=read,mutate:rebind");
         return 0;
     }
     const auto session =
-        cs.evaluator().enter_soft_session(launch.soft_extra, !launch.soft_without_mutate_5885);
+        cs.evaluator().enter_soft_session(launch.soft_extra, !launch.soft_without_mutate);
     if (!session.active) {
         const char* word = "restricted";
         if (cs.evaluator().effect_sandbox_mode() == 2)
@@ -3236,11 +3235,11 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
         std::format("aura: sandbox=restricted, soft auto-grant: mutate(tenant={}, ws={}) "
                     "token=soft-auto-grant",
                     session.tenant, session.workspace_id);
-    if (!launch.preset_4912.empty() || launch.grant_seen_4912 || launch.deny_bits_4912 != 0) {
+    if (!launch.preset_a.empty() || launch.grant_seen_a || launch.deny_bits != 0) {
         // Issue #4912: one line naming the effective capability set.
         using aura::core::capability::Effect;
         std::string caps =
-            launch.soft_without_mutate_5885 ? std::string("read") : std::string("mutate,read");
+            launch.soft_without_mutate ? std::string("read") : std::string("mutate,read");
         const std::pair<Effect, const char*> names[] = {{Effect::Write, "write"},
                                                         {Effect::Ffi, "ffi"},
                                                         {Effect::Exec, "exec"},
@@ -3255,17 +3254,17 @@ static int apply_oneshot_soft_session(aura::compiler::CompilerService& cs,
                     caps += aura::compiler::security::write_scope_label();
                 }
             }
-        if (launch.rebind_grant_5885)
+        if (launch.rebind_grant)
             caps += ",mutate:rebind";
         line = std::format("aura: preset={} sandbox=restricted caps={} (tenant={}, ws={})",
-                           launch.preset_4912.empty() ? "custom" : launch.preset_4912, caps,
+                           launch.preset_a.empty() ? "custom" : launch.preset_a, caps,
                            session.tenant, session.workspace_id);
     } else if (!launch.soft_allow_list.empty()) {
         line.push_back(' ');
         line += "allow=";
         line += launch.soft_allow_list;
     }
-    if (!launch.quiet_4912)
+    if (!launch.quiet_a)
         std::println(std::cerr, "{}", line);
     return 0;
 }
@@ -4208,7 +4207,7 @@ static int aot_refuse_unimplemented_call(std::string_view user_source, const std
 // Returns 0 when nothing is refused, 4 when an effect is denied.
 // Issue #5766: the name of the first top-level-looking (defmacro ...) in
 // program text outside strings and comments, or "" when there is none.
-static std::string find_legacy_defmacro_5766(std::string_view text) {
+static std::string find_legacy_defmacro(std::string_view text) {
     bool in_str = false;
     for (std::size_t i = 0; i < text.size(); ++i) {
         const char c = text[i];
@@ -4726,7 +4725,7 @@ static PgoProfileRead pgo_read_profile(const std::string& path, std::uint64_t so
 // Without this, a five-line program that calls one std function lowers the
 // whole module (std/list was ~4.9 MB of C). Non-define top-level forms are
 // kept, so macros and module-level side effects stay.
-static void collect_identifiers_5683(std::string_view text, std::unordered_set<std::string>& out) {
+static void collect_identifiers(std::string_view text, std::unordered_set<std::string>& out) {
     std::size_t i = 0;
     const auto ident = [](char c) {
         return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-' ||
@@ -4766,8 +4765,8 @@ static void collect_identifiers_5683(std::string_view text, std::unordered_set<s
     }
 }
 
-static std::string prune_unused_prelude_defines_5683(const std::string& program,
-                                                     std::size_t user_begin) {
+static std::string prune_unused_prelude_defines(const std::string& program,
+                                                std::size_t user_begin) {
     struct Form {
         std::size_t begin = 0;
         std::size_t end = 0;
@@ -4856,7 +4855,7 @@ static std::string prune_unused_prelude_defines_5683(const std::string& program,
         return program;
 
     std::unordered_set<std::string> needed;
-    collect_identifiers_5683(std::string_view(program).substr(user_begin), needed);
+    collect_identifiers(std::string_view(program).substr(user_begin), needed);
     // Issue #5766: code the program loads or evaluates at run time (load,
     // eval, a nested require) may call any std define, and nothing here can
     // see its text: keep the whole prelude.
@@ -4868,8 +4867,8 @@ static std::string prune_unused_prelude_defines_5683(const std::string& program,
     // its names are roots like the user's own.
     for (const auto& form : forms)
         if (!form.define)
-            collect_identifiers_5683(
-                std::string_view(program).substr(form.begin, form.end - form.begin), needed);
+            collect_identifiers(std::string_view(program).substr(form.begin, form.end - form.begin),
+                                needed);
     bool changed = true;
     while (changed) {
         changed = false;
@@ -4877,8 +4876,8 @@ static std::string prune_unused_prelude_defines_5683(const std::string& program,
             if (!form.define || form.keep || !needed.contains(form.name))
                 continue;
             form.keep = true;
-            collect_identifiers_5683(
-                std::string_view(program).substr(form.begin, form.end - form.begin), needed);
+            collect_identifiers(std::string_view(program).substr(form.begin, form.end - form.begin),
+                                needed);
             changed = true;
         }
     }
@@ -4902,8 +4901,8 @@ static std::string prune_unused_prelude_defines_5683(const std::string& program,
 
 static int emit_c_translation(int argc, char** argv) {
     // Issue #5574: the no-runtime subset has its own checker and emitter.
-    if (cli_subset_c_5574::wants_no_runtime(argc, argv))
-        return cli_subset_c_5574::run(argc, argv);
+    if (cli_subset_c::wants_no_runtime(argc, argv))
+        return cli_subset_c::run(argc, argv);
     EmitArgs spec;
     if (const int parsed = parse_emit_args(argc, argv, spec); parsed != 0)
         return parsed;
@@ -5013,7 +5012,7 @@ static int emit_c_translation(int argc, char** argv) {
     std::uint32_t prefix_lines = 0;
     if (user_is_suffix) {
         // Issue #5683: keep only the inlined std defines the program reaches.
-        input = prune_unused_prelude_defines_5683(input, input.size() - user_body.size());
+        input = prune_unused_prelude_defines(input, input.size() - user_body.size());
         const auto prefix_len = input.size() - user_body.size();
         const auto prefix_end =
             input.begin() + static_cast<std::string::difference_type>(prefix_len);
@@ -5027,7 +5026,7 @@ static int emit_c_translation(int argc, char** argv) {
     // user's own) expands at run time and has no IR, so eval_ir would run the
     // whole program on the walker and then find no module. Refuse before
     // anything runs, and name the macro and the modes that do work.
-    if (const auto at = find_legacy_defmacro_5766(input); !at.empty()) {
+    if (const auto at = find_legacy_defmacro(input); !at.empty()) {
         std::println(std::cerr,
                      "error: cannot emit C with the runtime: '{}' is a defmacro, which expands "
                      "at run time and has no IR; run the file with aura, --jit or --ir, or "
@@ -5389,7 +5388,7 @@ static void print_denseness_usage(const char*, std::ostream& out = std::cerr) {
 // re-runs the failing form on the IR path (every display / set! twice).
 // Take the form-by-form face from the start for such programs so the call
 // is lowered to IR and the recursion lives on the heap.
-static std::string_view toplevel_form_head_5334(std::string_view f) {
+static std::string_view toplevel_form_head(std::string_view f) {
     const auto is_ws = [](char c) { return c == 32 || c == 9 || c == 13 || c == 10; };
     std::size_t s = 0;
     while (s < f.size() && is_ws(f[s]))
@@ -5403,14 +5402,14 @@ static std::string_view toplevel_form_head_5334(std::string_view f) {
     return f.substr(0, e);
 }
 
-static bool is_toplevel_hof_5334(std::string_view form) {
-    const auto head = toplevel_form_head_5334(form);
+static bool is_toplevel_hof(std::string_view form) {
+    const auto head = toplevel_form_head(form);
     return head == "for-each" || head == "map";
 }
 
-static bool oneshot_toplevel_hof_5334(const std::string& all_input) {
-    for (const auto& tf : split_top_level_forms_4865(all_input)) {
-        if (is_toplevel_hof_5334(tf.text))
+static bool oneshot_toplevel_hof(const std::string& all_input) {
+    for (const auto& tf : split_top_level_forms_a(all_input)) {
+        if (is_toplevel_hof(tf.text))
             return true;
     }
     return false;
@@ -5420,7 +5419,7 @@ static bool oneshot_toplevel_hof_5334(const std::string& all_input) {
 // caller should keep the single cs.eval path. force_face takes the same
 // form-by-form route without the env var (Issue #5334).
 static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std::string& all_input,
-                                  bool stop_first_4909, bool force_face = false,
+                                  bool stop_first, bool force_face = false,
                                   bool allow_walker = false) {
     {
         const char* strict_env2 = ::aura::config::raw(::aura::config::Key::AURA_PIPELINE_STRICT);
@@ -5450,21 +5449,21 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                 return 1;
             }
             std::string last_out;
-            bool last_closure_4908 = false; // Issue #4908: see below
+            bool last_closure = false; // Issue #4908: see below
             bool any_error = false;
-            std::vector<std::string> user_macros_4893;
-            for (auto& tf : split_top_level_forms_4865(all_input)) {
+            std::vector<std::string> user_macros;
+            for (auto& tf : split_top_level_forms_a(all_input)) {
                 const std::string& form = tf.text;
                 bool uses_user_macro = false;
-                for (const auto& m : user_macros_4893) {
-                    if (form_mentions_symbol_4893(form, m)) {
+                for (const auto& m : user_macros) {
+                    if (form_mentions_symbol(form, m)) {
                         uses_user_macro = true;
                         break;
                     }
                 }
-                if (auto mname = user_macro_def_name_4893(form); !mname.empty())
-                    user_macros_4893.push_back(std::move(mname));
-                const bool value_define = is_value_define_form_4892(form) || uses_user_macro;
+                if (auto mname = user_macro_def_name(form); !mname.empty())
+                    user_macros.push_back(std::move(mname));
+                const bool value_define = is_value_define_form(form) || uses_user_macro;
                 // Issue #4893: a macro / record / syntax definition registers in
                 // the evaluator's expander tables, which the IR does not lower.
                 // Under ForceSoa the walker escape is blocked and the
@@ -5472,7 +5471,7 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                 // call` / `unbound variable`). Give every definitional form
                 // other than a plain procedure define the #4865 Allow face.
                 const bool special_define =
-                    form_head_is_definitional_4893(form) && !form.starts_with("(define ") &&
+                    form_head_is_definitional(form) && !form.starts_with("(define ") &&
                     !form.starts_with("(define\n") && !form.starts_with("(define\t") &&
                     !form.starts_with("(begin");
                 aura::compiler::set_tree_walker_fallback_policy(
@@ -5490,11 +5489,11 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                 // exact #4865 face (their bodies must see live top-level
                 // cells; the walker shortcut is what gives them that).
                 const bool wrap_begin = !allow_walker && !value_define && !form.empty() &&
-                                        form[0] == '(' && !form_head_is_definitional_4893(form) &&
-                                        !is_toplevel_hof_5334(form) &&
-                                        !form_builds_closure_or_task_4892(form);
+                                        form[0] == '(' && !form_head_is_definitional(form) &&
+                                        !is_toplevel_hof(form) &&
+                                        !form_builds_closure_or_task(form);
                 constexpr std::string_view kBeginPrefix4892 = "(begin ";
-                auto fr = cs.eval(positioned_form_4908(
+                auto fr = cs.eval(positioned_form(
                     tf.line, tf.column, wrap_begin ? kBeginPrefix4892 : std::string_view{}, form,
                     wrap_begin ? std::string_view{")"} : std::string_view{}));
                 bool loc_absolute = true; // Issue #4908: positioned eval
@@ -5519,10 +5518,10 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                     // producer location file-absolute (an earlier define's
                     // body included), so keep it on every face.
                     const auto el = cs.evaluator().error_location(*fr);
-                    if (recorded_loc_4908(el))
+                    if (recorded_loc(el))
                         d.location = *el;
                     else {
-                        d.location = per_form_error_value_location_4899(form);
+                        d.location = per_form_error_value_location(form);
                         loc_absolute = false;
                     }
                     fr = std::unexpected(std::move(d));
@@ -5555,7 +5554,7 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                     ctx.append(static_cast<std::size_t>(tf.column - 1), ' ');
                     ctx += form;
                     std::println(std::cerr, "error: {}", fr.error().format_with_source(ctx));
-                    print_module_backtrace_4916(loc, tf.line, tf.column, form); // #4916
+                    print_module_backtrace(loc, tf.line, tf.column, form); // #4916
                     any_error = true;
                     // Issue #4876: a refused user macro is fatal, as on the
                     // whole-program face. Running on printed a cascade of
@@ -5563,11 +5562,11 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                     // later use of the macro the deny never registered.
                     if (fr.error().message.find("macro-self-evo not granted") != std::string::npos)
                         break;
-                    if (stop_first_4909) { // Issue #4909: first error stops a file
+                    if (stop_first) { // Issue #4909: first error stops a file
                         // The value of the form before the error is not the
                         // program's value: print nothing (the default face).
                         last_out.clear();
-                        last_closure_4908 = false;
+                        last_closure = false;
                         break;
                     }
                     continue;
@@ -5580,12 +5579,12 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
                 // every form's value warned for an intermediate
                 // (eval-current) / lambda value the whole-program face never
                 // prints. Defer a top-level closure to the end.
-                last_closure_4908 = !is_void(*fr) && aura::compiler::types::is_closure(*fr);
-                last_out = is_void(*fr) || last_closure_4908 ? std::string{} : fmt_val(*fr, cs);
+                last_closure = !is_void(*fr) && aura::compiler::types::is_closure(*fr);
+                last_out = is_void(*fr) || last_closure ? std::string{} : fmt_val(*fr, cs);
                 if (value_define || special_define)
                     cs.sync_soft_export_cells_for_ir();
             }
-            if (last_closure_4908) {
+            if (last_closure) {
                 std::println(std::cerr, "⚠ program returned an uncalled function");
                 last_out = "#<procedure>";
             }
@@ -5597,17 +5596,18 @@ static int eval_oneshot_force_soa(aura::compiler::CompilerService& cs, const std
     return -1;
 }
 
-static int fold_oneshot_capabilities(
-    OneshotLaunch& out, std::string& all_input, bool source_from_argv, bool from_file_4909,
-    bool keep_going_4909, bool& soft_launch, std::uint16_t& soft_extra, std::string& preset_4912,
-    bool quiet_4912, bool grant_seen_4912, std::uint16_t deny_bits_4912, bool deny_mutate_4912,
-    bool preset_bad_4912, bool soft_allow_bad, const std::string& soft_allow_bad_tok,
-    std::vector<std::string>& write_dirs_4912, bool& write_unscoped_4912,
-    std::string& entry_path_4912, std::string& soft_allow_list, bool rebind_grant_5885,
-    bool broad_grant_5885) {
-    const bool stop_first_4909 = from_file_4909 && !keep_going_4909;
-    if (preset_bad_4912) {
-        std::println(std::cerr, "error: unknown --preset '{}'", preset_4912);
+static int fold_oneshot_capabilities(OneshotLaunch& out, std::string& all_input,
+                                     bool source_from_argv, bool from_file_a, bool keep_going,
+                                     bool& soft_launch, std::uint16_t& soft_extra,
+                                     std::string& preset_a, bool quiet_a, bool grant_seen_a,
+                                     std::uint16_t deny_bits, bool deny_mutate_a, bool preset_bad_a,
+                                     bool soft_allow_bad, const std::string& soft_allow_bad_tok,
+                                     std::vector<std::string>& write_dirs, bool& write_unscoped,
+                                     std::string& entry_path_a, std::string& soft_allow_list,
+                                     bool rebind_grant, bool broad_grant_a) {
+    const bool stop_first = from_file_a && !keep_going;
+    if (preset_bad_a) {
+        std::println(std::cerr, "error: unknown --preset '{}'", preset_a);
         std::println(std::cerr, "hint: --preset dev | ci | prod");
         out.status = 1;
         return 1;
@@ -5632,17 +5632,16 @@ static int fold_oneshot_capabilities(
     // Issue #4911: the REPL is a development face, so it defaults to dev
     // (:reload needs mutate). Issue #5501: it no longer imports the preset
     // of a FILE argument's directory.
-    if (preset_4912.empty()) {
+    if (preset_a.empty()) {
         if (const char* ev = ::aura::config::raw(::aura::config::Key::AURA_PRESET); ev && *ev)
-            preset_4912 = ev;
+            preset_a = ev;
         else
-            preset_4912 = read_toml_preset_4912(entry_path_4912);
-        if (preset_4912.empty() && g_repl_4911)
-            preset_4912 = "dev";
-        if (!preset_4912.empty() && preset_4912 != "dev" && preset_4912 != "ci" &&
-            preset_4912 != "prod") {
+            preset_a = read_toml_preset(entry_path_a);
+        if (preset_a.empty() && g_repl)
+            preset_a = "dev";
+        if (!preset_a.empty() && preset_a != "dev" && preset_a != "ci" && preset_a != "prod") {
             std::println(std::cerr, "error: unknown preset '{}' (AURA_PRESET / aura.toml)",
-                         preset_4912);
+                         preset_a);
             std::println(std::cerr, "hint: dev | ci | prod");
             out.status = 1;
             return 1;
@@ -5650,15 +5649,15 @@ static int fold_oneshot_capabilities(
     }
     // Issue #5885 / #5904: prod rejects write / mutate / exec. mutate:rebind,
     // network|net, and ffi are the grants that stay closed around them.
-    if (preset_4912 == "prod" && broad_grant_5885) {
+    if (preset_a == "prod" && broad_grant_a) {
         std::println(std::cerr, "error: --preset prod takes no --grant (it is the Restricted "
                                 "default)");
         std::println(std::cerr, "hint: prod accepts only mutate:rebind, network|net, and ffi");
         out.status = 1;
         return 1;
     }
-    const bool soft_explicit_4912 = soft_launch;
-    if (preset_4912 == "dev" || preset_4912 == "ci") {
+    const bool soft_explicit = soft_launch;
+    if (preset_a == "dev" || preset_a == "ci") {
         soft_launch = true;
         soft_extra = static_cast<std::uint16_t>(
             soft_extra | static_cast<std::uint16_t>(aura::core::capability::Effect::Write));
@@ -5666,12 +5665,11 @@ static int fold_oneshot_capabilities(
     // Issue #4912: ci = host paths read-only, Write only under the project's
     // out directory (aura.toml `out`, default out/; `aura run` runs from the
     // project root). dev / a bare `--grant write` keep Write on every path.
-    if (preset_4912 == "ci") {
+    if (preset_a == "ci") {
         // Issue #5501: `out` comes from the same trusted aura.toml that
         // supplied the preset (aura run), and must stay under the project.
-        auto out_dir =
-            g_trust_project_5501 ? read_toml_key_4913("aura.toml", "out") : std::string{};
-        if (!out_dir.empty() && !trusted_out_dir_5501(out_dir)) {
+        auto out_dir = g_trust_project ? read_toml_key("aura.toml", "out") : std::string{};
+        if (!out_dir.empty() && !trusted_out_dir(out_dir)) {
             std::println(std::cerr,
                          "error: aura.toml out = \"{}\" must be a relative path inside the "
                          "project (no absolute path, no '..')",
@@ -5679,58 +5677,57 @@ static int fold_oneshot_capabilities(
             out.status = 1;
             return 1;
         }
-        write_dirs_4912.push_back(out_dir.empty() ? std::string("out") : out_dir);
+        write_dirs.push_back(out_dir.empty() ? std::string("out") : out_dir);
     }
-    if (preset_4912 == "dev")
-        write_unscoped_4912 = true;
-    if (!write_unscoped_4912 && !write_dirs_4912.empty())
-        aura::compiler::security::set_write_scope(write_dirs_4912);
-    const std::uint16_t network_ffi_bits_5904 = static_cast<std::uint16_t>(
+    if (preset_a == "dev")
+        write_unscoped = true;
+    if (!write_unscoped && !write_dirs.empty())
+        aura::compiler::security::set_write_scope(write_dirs);
+    const std::uint16_t network_ffi_bits = static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
         static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
     // A lone mutate:rebind must not start the full soft session (#5885).
     // network/ffi outside prod still do: `--grant network,ffi` keeps
     // Mutate|Read|Network|Ffi.
-    if (preset_4912 != "prod" && (broad_grant_5885 || (soft_extra & network_ffi_bits_5904) != 0))
+    if (preset_a != "prod" && (broad_grant_a || (soft_extra & network_ffi_bits) != 0))
         soft_launch = true;
-    soft_extra = static_cast<std::uint16_t>(soft_extra & ~deny_bits_4912);
-    if (deny_mutate_4912) {
+    soft_extra = static_cast<std::uint16_t>(soft_extra & ~deny_bits);
+    if (deny_mutate_a) {
         soft_launch = false;
-        rebind_grant_5885 = false;
+        rebind_grant = false;
     }
-    bool soft_without_mutate_5885 = false;
-    const std::uint16_t prod_session_bits_5904 = static_cast<std::uint16_t>(
+    bool soft_without_mutate = false;
+    const std::uint16_t prod_session_bits = static_cast<std::uint16_t>(
         static_cast<std::uint16_t>(aura::core::capability::Effect::Network) |
         static_cast<std::uint16_t>(aura::core::capability::Effect::Ffi));
-    if (preset_4912 == "prod" && !broad_grant_5885 && (soft_extra & prod_session_bits_5904) != 0) {
+    if (preset_a == "prod" && !broad_grant_a && (soft_extra & prod_session_bits) != 0) {
         soft_launch = true;
-        soft_without_mutate_5885 = true;
+        soft_without_mutate = true;
     }
-    if (!soft_launch && !preset_4912.empty() && !quiet_4912) {
+    if (!soft_launch && !preset_a.empty() && !quiet_a) {
         std::string caps = "read";
-        if (rebind_grant_5885)
+        if (rebind_grant)
             caps += ",mutate:rebind";
-        if (rebind_grant_5885)
-            std::println(std::cerr, "aura: preset={} sandbox=restricted caps={}", preset_4912,
-                         caps);
+        if (rebind_grant)
+            std::println(std::cerr, "aura: preset={} sandbox=restricted caps={}", preset_a, caps);
         else
             std::println(std::cerr, "aura: preset={} sandbox=restricted caps=read (default)",
-                         preset_4912);
+                         preset_a);
     }
 
     out.all_input = std::move(all_input);
     out.source_from_argv = source_from_argv;
-    out.stop_first_4909 = stop_first_4909;
+    out.stop_first = stop_first;
     out.soft_launch = soft_launch;
-    out.soft_explicit_4912 = soft_explicit_4912;
+    out.soft_explicit = soft_explicit;
     out.soft_extra = soft_extra;
-    out.preset_4912 = std::move(preset_4912);
-    out.quiet_4912 = quiet_4912;
-    out.grant_seen_4912 = grant_seen_4912;
-    out.deny_bits_4912 = deny_bits_4912;
+    out.preset_a = std::move(preset_a);
+    out.quiet_a = quiet_a;
+    out.grant_seen_a = grant_seen_a;
+    out.deny_bits = deny_bits;
     out.soft_allow_list = std::move(soft_allow_list);
-    out.rebind_grant_5885 = rebind_grant_5885;
-    out.soft_without_mutate_5885 = soft_without_mutate_5885;
+    out.rebind_grant = rebind_grant;
+    out.soft_without_mutate = soft_without_mutate;
     return 0;
 }
 
@@ -5745,8 +5742,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     // error (one diagnostic, rc=1) instead of running the rest of the file
     // into a cascade of follow-on errors. --keep-going / AURA_KEEP_GOING=1
     // restores the run-every-form contract (#4460/#4467). -e / stdin keep it.
-    bool from_file_4909 = false;
-    bool keep_going_4909 = [] {
+    bool from_file_a = false;
+    bool keep_going = [] {
         const char* v = ::aura::config::raw(::aura::config::Key::AURA_KEEP_GOING);
         if (!v)
             return false;
@@ -5763,12 +5760,12 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     std::string soft_allow_bad_tok;
     // Issue #5885: mutate:rebind is not the Mutate bit. broad_grant is
     // any other --grant token (write, network, the bare mutate, …).
-    bool rebind_grant_5885 = false;
-    bool broad_grant_5885 = false;
+    bool rebind_grant = false;
+    bool broad_grant_a = false;
     // Issue #4912: `write:<dir>/` grants Write under <dir> only; a bare
     // `write` (or the dev preset) is every path and wins over the scope.
-    std::vector<std::string> write_dirs_4912;
-    bool write_unscoped_4912 = false;
+    std::vector<std::string> write_dirs;
+    bool write_unscoped = false;
     auto take_allow = [&](std::string_view list) {
         using aura::core::capability::Effect;
         std::size_t p = 0;
@@ -5787,11 +5784,11 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             if (tok.empty())
                 continue;
             if (tok == "mutate") { // Issue #4912: always part of a soft/preset session
-                broad_grant_5885 = true;
+                broad_grant_a = true;
                 continue;
             }
             if (tok == "mutate:rebind") { // Issue #5885: one primitive, not Effect::Mutate
-                rebind_grant_5885 = true;
+                rebind_grant = true;
                 continue;
             }
             std::uint16_t bit = 0;
@@ -5799,10 +5796,10 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 bit = static_cast<std::uint16_t>(Effect::Ffi);
             else if (tok == "write") {
                 bit = static_cast<std::uint16_t>(Effect::Write);
-                write_unscoped_4912 = true;
+                write_unscoped = true;
             } else if (tok.starts_with("write:") && tok.size() > 6) {
                 bit = static_cast<std::uint16_t>(Effect::Write);
-                write_dirs_4912.emplace_back(tok.substr(6));
+                write_dirs.emplace_back(tok.substr(6));
             } else if (tok == "exec" || tok == "shell")
                 bit = static_cast<std::uint16_t>(Effect::Exec);
             else if (tok == "network" || tok == "net")
@@ -5820,7 +5817,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             // Every other extra (write, exec, read) stays broad and prod
             // rejects it.
             if (tok != "network" && tok != "net" && tok != "ffi")
-                broad_grant_5885 = true;
+                broad_grant_a = true;
             soft_extra = static_cast<std::uint16_t>(soft_extra | bit);
             if (!soft_allow_list.empty())
                 soft_allow_list.push_back(',');
@@ -5830,14 +5827,14 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     // Issue #4912: capability presets. `--preset dev|ci|prod` (or
     // AURA_PRESET, or `preset = "..."` in ./aura.toml) picks the session;
     // `--grant` / `--deny` adjust it; `--quiet` drops the caps banner.
-    std::string preset_4912;
-    bool preset_bad_4912 = false;
-    bool quiet_4912 = false;
-    bool strict_types_5943 = false;
-    bool grant_seen_4912 = false;
-    bool deny_mutate_4912 = false;
-    std::uint16_t deny_bits_4912 = 0;
-    std::string entry_path_4912;
+    std::string preset_a;
+    bool preset_bad_a = false;
+    bool quiet_a = false;
+    bool strict_types = false;
+    bool grant_seen_a = false;
+    bool deny_mutate_a = false;
+    std::uint16_t deny_bits = 0;
+    std::string entry_path_a;
     // Issue #5919: `--fiber-backend=scheduler|thread|auto` selects the
     // file/`aura run` fiber backend; `--fiber-threads=N` caps the thread
     // fallback (AURA_FIBER_THREADS is the env form).
@@ -5846,7 +5843,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
     bool fiber_backend_env_seen = false;
     bool fiber_backend_env_auto = false;
     bool fiber_threads_seen = false;
-    auto take_deny_4912 = [&](std::string_view list) {
+    auto take_deny = [&](std::string_view list) {
         using aura::core::capability::Effect;
         std::size_t p = 0;
         while (p < list.size()) {
@@ -5862,15 +5859,15 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             if (tok.empty())
                 continue;
             if (tok == "mutate")
-                deny_mutate_4912 = true;
+                deny_mutate_a = true;
             else if (tok == "ffi")
-                deny_bits_4912 |= static_cast<std::uint16_t>(Effect::Ffi);
+                deny_bits |= static_cast<std::uint16_t>(Effect::Ffi);
             else if (tok == "write")
-                deny_bits_4912 |= static_cast<std::uint16_t>(Effect::Write);
+                deny_bits |= static_cast<std::uint16_t>(Effect::Write);
             else if (tok == "exec" || tok == "shell")
-                deny_bits_4912 |= static_cast<std::uint16_t>(Effect::Exec);
+                deny_bits |= static_cast<std::uint16_t>(Effect::Exec);
             else if (tok == "network" || tok == "net")
-                deny_bits_4912 |= static_cast<std::uint16_t>(Effect::Network);
+                deny_bits |= static_cast<std::uint16_t>(Effect::Network);
             else {
                 soft_allow_bad = true;
                 soft_allow_bad_tok = std::string(tok);
@@ -5878,8 +5875,8 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             }
         }
     };
-    auto flag_value_4912 = [&](int& i, std::string_view a, std::string_view name,
-                               std::string_view& out) -> bool {
+    auto flag_value_a = [&](int& i, std::string_view a, std::string_view name,
+                            std::string_view& out) -> bool {
         if (a == name) {
             if (i + 1 >= argc)
                 return false;
@@ -5894,37 +5891,37 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             std::string_view a(argv[i]);
             if (a == "--error-format" || a.starts_with("--error-format=")) {
                 std::string_view v;
-                if (flag_value_4912(i, a, "--error-format", v))
+                if (flag_value_a(i, a, "--error-format", v))
                     g_diag_json = (v == "json");
                 continue;
             }
             if (a == "--quiet") { // Issue #4912
-                quiet_4912 = true;
+                quiet_a = true;
                 continue;
             }
             if (a == "--strict-types") { // Issue #5943
-                strict_types_5943 = true;
+                strict_types = true;
                 continue;
             }
             if (a == "--preset" || a.starts_with("--preset=")) { // Issue #4912
                 std::string_view v;
-                if (!flag_value_4912(i, a, "--preset", v) ||
+                if (!flag_value_a(i, a, "--preset", v) ||
                     (v != "dev" && v != "ci" && v != "prod")) {
-                    preset_bad_4912 = true;
-                    preset_4912 = std::string(v);
+                    preset_bad_a = true;
+                    preset_a = std::string(v);
                     break;
                 }
-                preset_4912 = std::string(v);
+                preset_a = std::string(v);
                 continue;
             }
             if (a == "--grant" || a.starts_with("--grant=")) { // Issue #4912
                 std::string_view v;
-                if (!flag_value_4912(i, a, "--grant", v)) {
+                if (!flag_value_a(i, a, "--grant", v)) {
                     soft_allow_bad = true;
                     soft_allow_bad_tok = "--grant";
                     break;
                 }
-                grant_seen_4912 = true;
+                grant_seen_a = true;
                 take_allow(v);
                 if (soft_allow_bad)
                     break;
@@ -5932,12 +5929,12 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             }
             if (a == "--deny" || a.starts_with("--deny=")) { // Issue #4912
                 std::string_view v;
-                if (!flag_value_4912(i, a, "--deny", v)) {
+                if (!flag_value_a(i, a, "--deny", v)) {
                     soft_allow_bad = true;
                     soft_allow_bad_tok = "--deny";
                     break;
                 }
-                take_deny_4912(v);
+                take_deny(v);
                 if (soft_allow_bad)
                     break;
                 continue;
@@ -5986,12 +5983,12 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 continue;
             }
             if (a == "--keep-going") { // Issue #4909
-                keep_going_4909 = true;
+                keep_going = true;
                 continue;
             }
             if (a == "--fiber-backend" || a.starts_with("--fiber-backend=")) {
                 std::string_view v;
-                if (!flag_value_4912(i, a, "--fiber-backend", v)) {
+                if (!flag_value_a(i, a, "--fiber-backend", v)) {
                     std::println(std::cerr, "error: --fiber-backend requires a value");
                     std::println(std::cerr, "hint: --fiber-backend scheduler | thread | auto");
                     out.status = 2;
@@ -6017,7 +6014,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             }
             if (a == "--fiber-threads" || a.starts_with("--fiber-threads=")) {
                 std::string_view v;
-                if (!flag_value_4912(i, a, "--fiber-threads", v)) {
+                if (!flag_value_a(i, a, "--fiber-threads", v)) {
                     std::println(std::cerr, "error: --fiber-threads requires a count");
                     std::println(std::cerr, "hint: --fiber-threads N (0 = unlimited)");
                     out.status = 2;
@@ -6045,7 +6042,7 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                 continue;
             }
             if (a == "--deny-std-leaving") { // Issue #5814
-                cli_migrate_std_5814::deny_std_leaving();
+                cli_migrate_std::deny_std_leaving();
                 continue;
             }
             // Health / worker flags may appear before denseness source args.
@@ -6123,13 +6120,13 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
                                   std::istreambuf_iterator<char>());
             // Issue #4916: exactly one program file is the entry file.
             if (!source_from_argv) {
-                register_entry_file_4916(argv[i], file_text);
-                entry_path_4912 = argv[i];
+                register_entry_file(argv[i], file_text);
+                entry_path_a = argv[i];
             } else
                 aura::diag::set_entry_source_file(0);
             all_input += file_text;
             source_from_argv = true;
-            from_file_4909 = true;
+            from_file_a = true;
         }
     }
     // Issue #5919: AURA_FIBER_THREADS is the env spelling of the thread cap;
@@ -6156,24 +6153,23 @@ static OneshotLaunch parse_oneshot_launch(int argc, char** argv) {
             }
         }
     }
-    if (fold_oneshot_capabilities(out, all_input, source_from_argv, from_file_4909, keep_going_4909,
-                                  soft_launch, soft_extra, preset_4912, quiet_4912, grant_seen_4912,
-                                  deny_bits_4912, deny_mutate_4912, preset_bad_4912, soft_allow_bad,
-                                  soft_allow_bad_tok, write_dirs_4912, write_unscoped_4912,
-                                  entry_path_4912, soft_allow_list, rebind_grant_5885,
-                                  broad_grant_5885) != 0)
+    if (fold_oneshot_capabilities(out, all_input, source_from_argv, from_file_a, keep_going,
+                                  soft_launch, soft_extra, preset_a, quiet_a, grant_seen_a,
+                                  deny_bits, deny_mutate_a, preset_bad_a, soft_allow_bad,
+                                  soft_allow_bad_tok, write_dirs, write_unscoped, entry_path_a,
+                                  soft_allow_list, rebind_grant, broad_grant_a) != 0)
         return out;
     // Issue #6017: service preset (`--preset prod`) defaults to the bounded
     // scheduler M:N backend so `std/webhook` / `std/websocket` connection
     // fibers do not become one OS thread each. Explicit --fiber-backend or
     // AURA_FIBER_BACKEND (including thread) still wins.
 #if AURA_HAVE_EPOLL
-    if (!g_repl_4911 && out.preset_4912 == "prod" &&
+    if (!g_repl && out.preset_a == "prod" &&
         (fiber_backend_auto || fiber_backend_env_auto ||
          (!fiber_backend_seen && !fiber_backend_env_seen)))
         out.fiber_backend_scheduler = true;
 #endif
-    out.strict_types_5943 = strict_types_5943;
+    out.strict_types = strict_types;
     return out;
 }
 
@@ -6436,8 +6432,8 @@ static std::optional<std::vector<std::string>> split_oneshot_forms(const std::st
 
 static void recover_oneshot_eval_error(aura::compiler::CompilerService& cs,
                                        const std::string& all_input,
-                                       std::vector<std::string>& exprs, bool stop_first_4909,
-                                       bool& err, const aura::diag::Diagnostic& eval_error) {
+                                       std::vector<std::string>& exprs, bool stop_first, bool& err,
+                                       const aura::diag::Diagnostic& eval_error) {
     // The single pass already ran every form before the failing one
     // (display, set!, set-code). Re-walking those forms repeats side
     // effects and, after set-code, rebuilds closures so later calls
@@ -6598,13 +6594,12 @@ static void recover_oneshot_eval_error(aura::compiler::CompilerService& cs,
         if (resume_at > 0 && resume_at <= exprs.size() &&
             anchors[resume_at - 1].offset != std::string::npos) {
             const auto& a = anchors[resume_at - 1];
-            print_module_backtrace_4916(
-                shown.location, a.line, a.col,
-                std::string_view(all_input).substr(a.offset)); // Issue #4916
+            print_module_backtrace(shown.location, a.line, a.col,
+                                   std::string_view(all_input).substr(a.offset)); // Issue #4916
         }
         err = true;
         file_resume = true;
-        if (stop_first_4909) // Issue #4909: first error stops a file
+        if (stop_first) // Issue #4909: first error stops a file
             resume_at = exprs.size();
     }
     for (std::size_t i = resume_at; !macro_deny && i < exprs.size(); ++i) {
@@ -6632,14 +6627,14 @@ static void recover_oneshot_eval_error(aura::compiler::CompilerService& cs,
                 if (!emit_diag_json(d, all_input))
                     std::println(std::cerr, "error: {}", d.format_with_source(all_input));
                 g_run_exit_code = exit_code_for_kind(d.kind);
-                print_module_backtrace_4916(d.location, anchors[i].line, anchors[i].col, e);
+                print_module_backtrace(d.location, anchors[i].line, anchors[i].col, e);
             } else {
                 if (!emit_diag_json(r2.error(), e))
                     std::println(std::cerr, "error: {}", r2.error().format_with_source(e));
                 g_run_exit_code = exit_code_for_kind(r2.error().kind);
             }
             err = true;
-            if (stop_first_4909) // Issue #4909: first error stops a file
+            if (stop_first) // Issue #4909: first error stops a file
                 break;
             // Issue #4875: a reader/parse error means the source at this
             // point could not be read, so later-looking forms are not a
@@ -6683,7 +6678,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // `aura repl` — one soft session, one std prelude, one preset default.
     // Non-TTY stays the oneshot pipe (#2322), so gate on the terminal.
     if (argc == 1 && ::isatty(STDIN_FILENO))
-        g_repl_4911 = true;
+        g_repl = true;
 
     const OneshotLaunch launch = parse_oneshot_launch(argc, argv);
     if (launch.status >= 0)
@@ -6693,11 +6688,11 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     const bool scheduler_backend = launch.fiber_backend_scheduler;
     std::string all_input = std::move(launch.all_input);
     const bool source_from_argv = launch.source_from_argv;
-    const bool stop_first_4909 = launch.stop_first_4909;
+    const bool stop_first = launch.stop_first;
     bool soft_launch = launch.soft_launch;
     const std::uint16_t soft_extra = launch.soft_extra;
-    const std::string& preset_4912 = launch.preset_4912;
-    const bool quiet_4912 = launch.quiet_4912;
+    const std::string& preset_a = launch.preset_a;
+    const bool quiet_a = launch.quiet_a;
     aura::compiler::CompilerService cs;
     ::aura::boot_timing::mark_evaluator_ready();
     // Issue #4864: the oneshot file / expression face is the SAME script face
@@ -6764,29 +6759,29 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // while preserving interactive TTY behavior unchanged.
     // Issue #2767: never enter interactive REPL when -e / file supplied.
     bool interactive = (argc == 1) && ::isatty(STDIN_FILENO) && !source_from_argv;
-    if ((interactive || g_repl_4911) && scheduler_backend) {
+    if ((interactive || g_repl) && scheduler_backend) {
         std::println(std::cerr, "error: --fiber-backend=scheduler runs a file or -e program, "
                                 "not an interactive REPL");
         std::println(std::cerr, "hint: --fiber-backend thread for the REPL");
         return 2;
     }
-    if (interactive || g_repl_4911) {
+    if (interactive || g_repl) {
         // Issue #4911: `aura repl` honours the preset / grants like a file run.
-        if (g_repl_4911)
-            arm_rebind_grant_5885(launch);
-        if (g_repl_4911 && soft_launch && cs.evaluator().effect_sandbox_mode() != 0) {
+        if (g_repl)
+            arm_rebind_grant_a(launch);
+        if (g_repl && soft_launch && cs.evaluator().effect_sandbox_mode() != 0) {
             const auto st =
-                cs.evaluator().enter_soft_session(soft_extra, !launch.soft_without_mutate_5885);
-            if (!quiet_4912) {
+                cs.evaluator().enter_soft_session(soft_extra, !launch.soft_without_mutate);
+            if (!quiet_a) {
                 const char* caps = "refused";
                 if (st.active)
-                    caps = launch.soft_without_mutate_5885 ? "read" : "mutate,read";
+                    caps = launch.soft_without_mutate ? "read" : "mutate,read";
                 std::println(std::cerr, "aura: repl preset={} soft auto-grant: {}",
-                             preset_4912.empty() ? "custom" : preset_4912, caps);
+                             preset_a.empty() ? "custom" : preset_a, caps);
             }
         }
         aura::Repl repl(cs);
-        if (g_repl_4911) {
+        if (g_repl) {
             // Interactive input can name any std binding (assq, string-join,
             // …), so load the full prelude a file run would load lazily.
             if (auto pre = cs.eval("(require \"std/list\" all:)(require \"std/string\" all:)"
@@ -6795,8 +6790,8 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
                 std::println(std::cerr, "aura: repl std prelude failed: {}",
                              pre.error().format_with_source("prelude"));
         }
-        if (!g_repl_file_4911.empty())
-            repl.load(g_repl_file_4911);
+        if (!g_repl_file.empty())
+            repl.load(g_repl_file);
         repl.run();
         return 0;
     }
@@ -6825,7 +6820,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // Issue #5894: prod grants mutate:rebind and refuses set-code, so a
     // file / -e / --load program has to enter the rebind workspace here.
     // The install is audited. set-code and mutate:set-body stay denied.
-    if (launch.rebind_grant_5885)
+    if (launch.rebind_grant)
         (void)cs.evaluator().adopt_loaded_source_workspace(all_input);
 
     auto oneshot_forms = split_oneshot_forms(all_input);
@@ -6886,7 +6881,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
     // Issue #5943: --strict-types runs the static gate before any top-level
     // form executes. A type error prints the diagnostics and exits 4
     // (static bucket); the runtime boundary contracts then default on.
-    if (launch.strict_types_5943) {
+    if (launch.strict_types) {
         cs.evaluator().set_strict_runtime_types(true);
         auto tc = cs.typecheck_full(all_input);
         if (tc.has_errors) {
@@ -6906,8 +6901,8 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
                     ::aura::core::end_startup_phase();
             }
         } entry_eval_end_guard{&cs};
-        if (const int forced = eval_oneshot_force_soa(cs, all_input, stop_first_4909,
-                                                      oneshot_toplevel_hof_5334(all_input));
+        if (const int forced =
+                eval_oneshot_force_soa(cs, all_input, stop_first, oneshot_toplevel_hof(all_input));
             forced >= 0) {
             forced_status = forced;
             return;
@@ -6916,7 +6911,7 @@ static aura::compiler::CliExitStatus run_oneshot_or_file(int argc, char** argv, 
             if (!is_void(*r))
                 std::println("{}", fmt_val(*r, cs));
         } else {
-            recover_oneshot_eval_error(cs, all_input, exprs, stop_first_4909, err, r.error());
+            recover_oneshot_eval_error(cs, all_input, exprs, stop_first, err, r.error());
         }
     };
     // Issue #6107: the startup phase covers evaluator/stdio/module bootstrap;
@@ -7103,9 +7098,8 @@ static int run_cli_serve_async_bench(int argc, char** argv, int num_workers) {
     std::string file_path = (argc > 2) ? argv[2] : "tests/bench.aura";
     // Issue #4916: same "file:line:col" face as --load (#4856 parity).
     if (std::ifstream bf(file_path); bf)
-        register_entry_file_4916(
-            file_path.c_str(),
-            std::string((std::istreambuf_iterator<char>(bf)), std::istreambuf_iterator<char>()));
+        register_entry_file(file_path.c_str(), std::string((std::istreambuf_iterator<char>(bf)),
+                                                           std::istreambuf_iterator<char>()));
     aura::serve::run_serve_async_bench(file_path, num_workers);
     return aura::serve::serve_async_bench_failed() ? 1 : 0;
 #else
@@ -7125,7 +7119,7 @@ struct CliToolProgram5171 {
     std::string text;
 };
 
-static bool cli_tool_path_shaped_5171(std::string_view a) {
+static bool cli_tool_path_shaped(std::string_view a) {
     if (a.empty())
         return false;
     // A source form is never a missing path, even when it contains a slash.
@@ -7137,7 +7131,7 @@ static bool cli_tool_path_shaped_5171(std::string_view a) {
     return a.ends_with(".aura") || a.ends_with(".scm") || a.ends_with(".ss");
 }
 
-static CliToolProgram5171 cli_tool_program_5171(const char* arg) {
+static CliToolProgram5171 cli_tool_program(const char* arg) {
     CliToolProgram5171 out;
     const std::filesystem::path path(arg);
     std::error_code ec;
@@ -7153,7 +7147,7 @@ static CliToolProgram5171 cli_tool_program_5171(const char* arg) {
         out.text.assign(std::istreambuf_iterator<char>(in), {});
         return out;
     }
-    if (cli_tool_path_shaped_5171(arg)) {
+    if (cli_tool_path_shaped(arg)) {
         out.missing = true;
         out.path = arg;
         return out;
@@ -7162,14 +7156,14 @@ static CliToolProgram5171 cli_tool_program_5171(const char* arg) {
     return out;
 }
 
-static int cli_tool_missing_5171(const CliToolProgram5171& prog) {
+static int cli_tool_missing(const CliToolProgram5171& prog) {
     std::println(std::cerr, "error: cannot read {}", prog.path);
     return 1;
 }
 
 // Defined with the other #5170 helpers. --ir needs it to tell a capability
 // flag from the program token.
-static int cli_leading_option_5170(std::string_view a);
+static int cli_leading_option(std::string_view a);
 
 // Issue #5675: an error value at the top level is a failed run, and the
 // user needs the same located diagnostic the file face prints instead of
@@ -7205,7 +7199,7 @@ static int run_cli_ir(int argc, char** argv) {
         const std::string_view a(argv[i]);
         if (a == "--ir")
             continue;
-        const int skip = cli_leading_option_5170(a);
+        const int skip = cli_leading_option(a);
         if (skip == 2) {
             cap_args.emplace_back(argv[i]);
             if (i + 1 < argc)
@@ -7257,9 +7251,9 @@ static int run_cli_ir(int argc, char** argv) {
     std::string source = launch.all_input;
     if (source.empty()) {
         if (program) {
-            const CliToolProgram5171 prog = cli_tool_program_5171(program);
+            const CliToolProgram5171 prog = cli_tool_program(program);
             if (prog.missing)
-                return cli_tool_missing_5171(prog);
+                return cli_tool_missing(prog);
             source = prog.text;
         } else {
             std::ostringstream buf;
@@ -7556,9 +7550,9 @@ static int run_cli_query(int argc, char** argv) {
     aura::ast::FlatAST flat(alloc);
     std::string input;
     if (argc > 3) {
-        const CliToolProgram5171 prog = cli_tool_program_5171(argv[3]);
+        const CliToolProgram5171 prog = cli_tool_program(argv[3]);
         if (prog.missing)
-            return cli_tool_missing_5171(prog);
+            return cli_tool_missing(prog);
         input = prog.text;
     } else {
         std::getline(std::cin, input);
@@ -7662,32 +7656,32 @@ struct TypecheckSegment5250 {
     std::size_t offset = 0; // byte where this file starts in the combined text
 };
 
-static void typecheck_collect_5250(const std::string& path, std::vector<std::string>& order,
-                                   std::unordered_set<std::string>& seen, int depth = 0) {
+static void typecheck_collect(const std::string& path, std::vector<std::string>& order,
+                              std::unordered_set<std::string>& seen, int depth = 0) {
     if (depth > 32 || !seen.insert(path).second)
         return;
-    if (auto text = lsp_4911::read_file(path))
-        for (auto& r : lsp_4911::find_requires(*text))
-            if (auto dep = lsp_4911::resolve(path, r.spec))
-                typecheck_collect_5250(*dep, order, seen, depth + 1);
+    if (auto text = lsp::read_file(path))
+        for (auto& r : lsp::find_requires(*text))
+            if (auto dep = lsp::resolve(path, r.spec))
+                typecheck_collect(*dep, order, seen, depth + 1);
     order.push_back(path);
 }
 
 // "" when the entry file has nothing to follow (the caller keeps the old
 // single-file face byte for byte).
-static std::string typecheck_combined_5250(const std::string& entry,
-                                           std::vector<TypecheckSegment5250>& segs) {
+static std::string typecheck_combined(const std::string& entry,
+                                      std::vector<TypecheckSegment5250>& segs) {
     std::vector<std::string> order;
     std::unordered_set<std::string> seen;
-    typecheck_collect_5250(entry, order, seen);
+    typecheck_collect(entry, order, seen);
     if (order.size() <= 1)
         return {};
     std::string combined;
     int line = 1;
     std::size_t offset = 0;
     for (auto& path : order) {
-        auto text = lsp_4911::read_file(path).value_or("");
-        for (auto& r : lsp_4911::find_requires(text))
+        auto text = lsp::read_file(path).value_or("");
+        for (auto& r : lsp::find_requires(text))
             for (std::size_t i = r.begin; i < r.end; ++i)
                 if (text[i] != '\n')
                     text[i] = ' ';
@@ -7706,9 +7700,9 @@ static int run_cli_typecheck(int argc, char** argv) {
     std::string input;
     std::string entry;
     if (argc > 2) {
-        const CliToolProgram5171 prog = cli_tool_program_5171(argv[2]);
+        const CliToolProgram5171 prog = cli_tool_program(argv[2]);
         if (prog.missing)
-            return cli_tool_missing_5171(prog);
+            return cli_tool_missing(prog);
         input = prog.text;
         if (prog.from_file)
             entry = prog.path;
@@ -7721,7 +7715,7 @@ static int run_cli_typecheck(int argc, char** argv) {
     // old single-file output byte for byte (cli_tool_file.py pins it).
     std::vector<TypecheckSegment5250> segs;
     if (!entry.empty()) {
-        if (auto combined = typecheck_combined_5250(entry, segs); !combined.empty())
+        if (auto combined = typecheck_combined(entry, segs); !combined.empty())
             input = std::move(combined);
         else
             segs.clear();
@@ -7821,9 +7815,9 @@ static int run_cli_auto_fix(int argc, char** argv) {
     aura::ast::FlatAST flat(alloc);
     std::string input;
     if (argc > 2) {
-        const CliToolProgram5171 prog = cli_tool_program_5171(argv[2]);
+        const CliToolProgram5171 prog = cli_tool_program(argv[2]);
         if (prog.missing)
-            return cli_tool_missing_5171(prog);
+            return cli_tool_missing(prog);
         input = prog.text;
     } else {
         std::getline(std::cin, input);
@@ -7868,9 +7862,9 @@ static int run_cli_fmt(int argc, char** argv) {
 
     if (program) {
         // Issue #5171: same file-or-source rule as --typecheck.
-        const CliToolProgram5171 prog = cli_tool_program_5171(program);
+        const CliToolProgram5171 prog = cli_tool_program(program);
         if (prog.missing)
-            return cli_tool_missing_5171(prog);
+            return cli_tool_missing(prog);
         input = prog.text;
         if (prog.from_file)
             in_path = prog.path;
@@ -7908,11 +7902,11 @@ static int run_cli_fmt(int argc, char** argv) {
     } else {
         // Same gate as the language server's formatting request.
         std::string err;
-        if (!cli_fmt_5263::parses(input, &err)) {
+        if (!cli_fmt::parses(input, &err)) {
             std::println(std::cerr, "parse error{}", err.empty() ? "" : ": " + err);
             return 1;
         }
-        source = cli_fmt_5263::reindent(input);
+        source = cli_fmt::reindent(input);
     }
 
     if (check_only) {
@@ -8150,7 +8144,7 @@ static int run_cli_jit_session(int argc, char** argv) {
             const std::string_view a(argv[i]);
             if (a == "--jit-session")
                 continue;
-            const int skip = cli_leading_option_5170(a);
+            const int skip = cli_leading_option(a);
             if (skip == 2) {
                 cap_args.emplace_back(argv[i]);
                 if (i + 1 < argc)
@@ -8351,7 +8345,7 @@ static int run_cli_jit(int argc, char** argv) {
             profile_out = std::string(a.substr(14));
             continue;
         }
-        const int skip = cli_leading_option_5170(a);
+        const int skip = cli_leading_option(a);
         if (skip == 2) {
             cap_args.emplace_back(argv[i]);
             if (i + 1 < argc)
@@ -8421,9 +8415,9 @@ static int run_cli_jit(int argc, char** argv) {
     } else if (program) {
         // Issue #5235: a positional that names a file is read as a file,
         // the same rule --typecheck and --ir already follow.
-        const CliToolProgram5171 prog = cli_tool_program_5171(program);
+        const CliToolProgram5171 prog = cli_tool_program(program);
         if (prog.missing)
-            return cli_tool_missing_5171(prog);
+            return cli_tool_missing(prog);
         input = prog.text;
         if (prog.from_file)
             source_path = prog.path;
@@ -8480,8 +8474,7 @@ static int run_cli_jit(int argc, char** argv) {
             if (module_forms.empty() || module_forms.back() != '\n')
                 module_forms.push_back('\n');
             std::string combined = module_forms + user_body;
-            jit_input =
-                prune_unused_prelude_defines_5683(combined, combined.size() - user_body.size());
+            jit_input = prune_unused_prelude_defines(combined, combined.size() - user_body.size());
         } else {
             std::string prelude = build_lazy_oneshot_std_prelude(input);
             if (!prelude.empty()) {
@@ -8585,7 +8578,7 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
         return 1;
     }
     std::string content((std::istreambuf_iterator<char>(f)), {});
-    register_entry_file_4916(argv[2], content);
+    register_entry_file(argv[2], content);
     aura::compiler::CompilerService cs;
     // Issue #4848: --load is the script/denseness face, not the
     // production serve pipeline. The pack default (Forbidden) vetoed
@@ -8649,8 +8642,8 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
         // for what the IR path can express).
         aura::compiler::set_tree_walker_fallback_policy(
             aura::compiler::TreeWalkerFallbackPolicy::Allow);
-        for (auto& tf : split_top_level_forms_4865(content)) {
-            auto r = cs.eval(positioned_form_4908(tf.line, tf.column, {}, tf.text, {}));
+        for (auto& tf : split_top_level_forms_a(content)) {
+            auto r = cs.eval(positioned_form(tf.line, tf.column, {}, tf.text, {}));
             bool loc_absolute = true; // Issue #4908: positioned eval
             // Issue #4899 follow-up: a top-level form's error value is a
             // located diagnostic, as on the whole-program --load face
@@ -8659,10 +8652,10 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
             if (r && aura::compiler::types::is_error(*r) && !aura::compiler::types::is_string(*r)) {
                 aura::diag::Diagnostic d{cs.evaluator().error_value_kind(*r),
                                          cs.evaluator().soft_error_message(*r)};
-                if (auto el = cs.evaluator().error_location(*r); recorded_loc_4908(el))
+                if (auto el = cs.evaluator().error_location(*r); recorded_loc(el))
                     d.location = *el; // #4916 module file / #4908 absolute
                 else {
-                    d.location = per_form_error_value_location_4899(tf.text);
+                    d.location = per_form_error_value_location(tf.text);
                     loc_absolute = false;
                 }
                 r = std::unexpected(std::move(d));
@@ -8682,7 +8675,7 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
                 ctx.append(static_cast<std::size_t>(tf.column - 1), ' ');
                 ctx += tf.text;
                 std::println(std::cerr, "error: {}", d.format_with_source(ctx));
-                print_module_backtrace_4916(d.location, tf.line, tf.column, tf.text);
+                print_module_backtrace(d.location, tf.line, tf.column, tf.text);
                 return 1;
             }
         }
@@ -8693,8 +8686,8 @@ static aura::compiler::CliExitStatus run_cli_load(char** argv) {
     auto result = cs.eval(content);
     if (!result) {
         std::println(std::cerr, "error: {}", result.error().format_with_source(content));
-        print_module_backtrace_at_4916(result.error().location, cs.evaluator().file_resume_form(),
-                                       content);
+        print_module_backtrace_at(result.error().location, cs.evaluator().file_resume_form(),
+                                  content);
         return 1;
     }
     if (!is_void(*result))
@@ -9027,7 +9020,7 @@ static CliPrep prepare_cli_runtime(int& argc, char** argv) {
 // modes, not "must be argv[1]". Options (--preset, --grant, --deny, --quiet)
 // may precede them. Two modes is an error; the old chain kept argv[1] and
 // dropped the other without a word.
-static bool cli_tool_mode_5170(std::string_view a) {
+static bool cli_tool_mode(std::string_view a) {
     // Issue #5673: --jit sits beside --ir in the help and must accept the
     // same leading --preset/--grant/--deny/--quiet options.
     return a == "--serve" || a == "--inspect" || a == "--dump-ir" || a == "--typecheck" ||
@@ -9035,8 +9028,8 @@ static bool cli_tool_mode_5170(std::string_view a) {
            a == "--doctor" || a == "--jit" || a == "--jit-session";
 }
 
-static bool cli_dispatch_mode_5170(std::string_view a) {
-    return cli_tool_mode_5170(a) || a == "--serve-async" || a == "--concurrent-metrics" ||
+static bool cli_dispatch_mode(std::string_view a) {
+    return cli_tool_mode(a) || a == "--serve-async" || a == "--concurrent-metrics" ||
            a == "--serve-async-bench" || a == "--query-and-fix" || a == "--auto-fix" ||
            a == "--fmt" || a == "--unparse" || a == "--write" || a == "--cache" ||
            a == "--cache-open" || a == "--strategy" || a == "--hot-swap" || a == "--jit-session" ||
@@ -9047,7 +9040,7 @@ static bool cli_dispatch_mode_5170(std::string_view a) {
 
 // 0 = not one of the options that may sit in front of a tool mode.
 // 1 = drop this token. 2 = drop this token and the following value.
-static int cli_leading_option_5170(std::string_view a) {
+static int cli_leading_option(std::string_view a) {
     if (a == "--quiet" || a == "--no-arena" || a == "--keep-going" || a == "--strict-types" ||
         a.starts_with("--preset=") || a.starts_with("--grant=") || a.starts_with("--deny=") ||
         a.starts_with("--worker-threads=") || a.starts_with("--health-port="))
@@ -9062,7 +9055,7 @@ static int cli_leading_option_5170(std::string_view a) {
 // off argv[1]) runs. --serve keeps the options; its launcher parses them.
 // The other modes take a positional in argv[2], so the options are removed
 // instead of being read as the program.
-static int normalize_tool_mode_5170(int& argc, char** argv) {
+static int normalize_tool_mode(int& argc, char** argv) {
     struct Hit {
         int index = -1;
         std::string_view name;
@@ -9071,14 +9064,14 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
     int count = 0;
     for (int i = 1; i < argc; ++i) {
         const std::string_view a(argv[i]);
-        const int skip = cli_leading_option_5170(a);
+        const int skip = cli_leading_option(a);
         if (skip == 2 && i + 1 < argc) {
             ++i;
             continue;
         }
         if (skip == 1)
             continue;
-        if (!cli_tool_mode_5170(a))
+        if (!cli_tool_mode(a))
             continue;
         if (count == 0)
             first = Hit{i, a};
@@ -9095,7 +9088,7 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
         return 0;
     if (argc > 1) {
         const std::string_view head(argv[1]);
-        if (head != first.name && cli_dispatch_mode_5170(head)) {
+        if (head != first.name && cli_dispatch_mode(head)) {
             std::println(std::cerr, "error: conflicting modes '{}' and '{}'", head, first.name);
             std::println(std::cerr, "hint: 'aura --help' for usage");
             return 1;
@@ -9116,7 +9109,7 @@ static int normalize_tool_mode_5170(int& argc, char** argv) {
     int dst = 2;
     for (int i = 2; i < argc; ++i) {
         const std::string_view a(argv[i]);
-        const int skip = cli_leading_option_5170(a);
+        const int skip = cli_leading_option(a);
         if (skip == 2) {
             if (i + 1 < argc)
                 ++i;
@@ -9211,7 +9204,7 @@ static int aura_main(int argc, char* argv[]) {
     aura::core::install_fatal_signal_handlers();
 
     // Issue #4913: aura new / run / test / help and `soft --load`.
-    if (auto rc = front_door_4913(argc, argv))
+    if (auto rc = front_door(argc, argv))
         return *rc;
 
     const CliPrep prep = prepare_cli_runtime(argc, argv);
@@ -9224,7 +9217,7 @@ static int aura_main(int argc, char* argv[]) {
 
     // Issue #5170: `aura --preset dev --serve` is the same mode as
     // `aura --serve --preset dev`. Two tool modes name the conflict.
-    if (const int mode_rc = normalize_tool_mode_5170(argc, argv); mode_rc != 0)
+    if (const int mode_rc = normalize_tool_mode(argc, argv); mode_rc != 0)
         return mode_rc;
 
     // ── --serve-async: fiber-based async JSON-line protocol ─
@@ -9301,12 +9294,12 @@ static int aura_main(int argc, char* argv[]) {
     // ── --migrate-if: rewrite (if C T E1 E2 ...) for #5676 (#5752) ─
     // Usage: ./aura --migrate-if [--write] PATH...
     if (argc > 1 && std::string_view(argv[1]) == "--migrate-if")
-        return cli_migrate_if_5752::run(argc, argv);
+        return cli_migrate_if::run(argc, argv);
 
     // ── --migrate-std: rewrite require "std/<moved>" (#5814) ─
     // Usage: ./aura --migrate-std [--write] PATH...
     if (argc > 1 && std::string_view(argv[1]) == "--migrate-std")
-        return cli_migrate_std_5814::run(argc, argv);
+        return cli_migrate_std::run(argc, argv);
 
     // ── --write: write stdin content to file ──────────────────────
     // Usage: ./aura --write <file>

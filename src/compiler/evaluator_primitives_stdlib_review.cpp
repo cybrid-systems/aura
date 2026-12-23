@@ -362,7 +362,7 @@ void RegSplitParts::register_self_evo_pipeline_primitives(Evaluator& ev, Metrics
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(955)},
-                {"active", make_int(m ? load_u64(m, m->bugfix_batch_941_967_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->bugfix_batch_active) : 1)},
                 {"ir-cache-evictions",
                  make_int(m ? load_u64(m, m->ir_cache_v2_evictions_total) : 0)},
                 {"session-unregisters",
@@ -462,7 +462,7 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(985)},
-                {"active", make_int(m ? load_u64(m, m->production_hardening_985_1013_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_hardening_active_a) : 1)},
                 {"specjit-evictions",
                  make_int(m ? load_u64(m, m->cache_specjit_evictions_total) : 0)},
                 {"shape-evictions", make_int(m ? load_u64(m, m->cache_shape_evictions_total) : 0)},
@@ -498,7 +498,7 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1014)},
-                {"active", make_int(m ? load_u64(m, m->production_stability_1014_1046_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_stability_active) : 1)},
                 {"rebind-fail-returns",
                  make_int(m ? load_u64(m, m->rebind_validation_fail_returns_total) : 0)},
                 {"sandbox-admin-denials",
@@ -550,7 +550,7 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1047)},
-                {"active", make_int(m ? load_u64(m, m->production_safety_1047_1071_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_safety_active) : 1)},
                 {"hw-coercion-empty-str-fixed",
                  make_int(m ? load_u64(m, m->hw_coercion_empty_str_fixed) : 1)},
                 {"mutation-history-void-fixed",
@@ -576,7 +576,7 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1072)},
-                {"active", make_int(m ? load_u64(m, m->production_hardening_1072_1096_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_hardening_active) : 1)},
                 {"http-shell-injection-fixed",
                  make_int(m ? load_u64(m, m->http_shell_injection_fixed) : 1)},
                 {"recovery-pct-clamped", make_int(m ? load_u64(m, m->recovery_pct_clamped) : 1)},
@@ -605,7 +605,7 @@ void RegSplitParts::register_production_hardening_primitives(Evaluator& ev, Metr
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1097)},
-                {"active", make_int(m ? load_u64(m, m->production_safety_1097_1122_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_safety_active_a) : 1)},
                 {"eval-async-heap-result",
                  make_int(m ? load_u64(m, m->eval_async_heap_result) : 1)},
                 {"const-fold-bool-tag-fixed",
@@ -634,7 +634,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1123)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1123_1140_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active) : 1)},
                 {"equal-zero-nil-fixed", make_int(m ? load_u64(m, m->equal_zero_nil_fixed) : 1)},
                 {"format-void-on-error", make_int(m ? load_u64(m, m->format_void_on_error) : 1)},
                 {"term-metric-double-count-fixed",
@@ -658,7 +658,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1144)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1144_1148_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_a) : 1)},
                 {"flat-hash-insert-helper",
                  make_int(m ? load_u64(m, m->flat_hash_insert_helper) : 1)},
                 {"selfevo-hyg-dirty-wired",
@@ -680,7 +680,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1158)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1158_1176_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_b) : 1)},
                 {"math-int64-ub-fixed", make_int(m ? load_u64(m, m->math_int64_ub_fixed) : 1)},
                 {"http-get-no-shell", make_int(m ? load_u64(m, m->http_get_no_shell) : 1)},
                 {"git-stage-no-shell", make_int(m ? load_u64(m, m->git_stage_no_shell) : 1)},
@@ -702,7 +702,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1177)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1177_1201_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_c) : 1)},
                 {"ffi-hot-path-scaffold", make_int(m ? load_u64(m, m->ffi_hot_path_scaffold) : 1)},
                 {"zero-copy-framebuffer-supported",
                  make_int(m ? load_u64(m, m->zero_copy_framebuffer_supported) : 1)},
@@ -753,7 +753,7 @@ void RegSplitParts::register_open_issue_sweep_primitives(Evaluator& ev, MetricsF
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1202)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1202_1228_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_d) : 1)},
                 {"parallel-orch-scaffold",
                  make_int(m ? load_u64(m, m->parallel_orch_scaffold) : 1)},
                 {"self-healing-hooks-active",
@@ -898,7 +898,7 @@ void RegSplitParts::register_lifetime_pin_primitives(Evaluator& ev, MetricsFn me
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1229)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1229_1240_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_e) : 1)},
                 {"ffi-opaque-tracking-hardened",
                  make_int(m ? load_u64(m, m->ffi_opaque_tracking_hardened) : 1)},
                 {"stdlib-hotpath-eda-ffi-dashboard",
@@ -938,7 +938,7 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
                 static_cast<std::int64_t>(aura::compiler::soa_view::kSoaViewEnforcementPhase);
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1241)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1241_1245_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_f) : 1)},
                 {"soa-view-concept-enforced",
                  make_int(m ? load_u64(m, m->soa_view_concept_enforced) : 1)},
                 {"arena-shrink-tier-hardened",
@@ -1052,7 +1052,7 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
             }
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1246)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1246_1250_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_g) : 1)},
                 {"runtime-reflect-bridge-guard",
                  make_int(m ? load_u64(m, m->runtime_reflect_bridge_guard) : 1)},
                 {"runtime-reflect-mutated-schema-checks",
@@ -1078,7 +1078,7 @@ void RegSplitParts::register_production_sweep_a_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1251)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1251_1255_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_h) : 1)},
                 {"mark-dirty-bounds-enforced",
                  make_int(m ? load_u64(m, m->mark_dirty_bounds_enforced) : 1)},
                 {"rollback-compaction-path",
@@ -1114,7 +1114,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1256)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1256_1260_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_i) : 1)},
                 {"gc-safepoint-mutation-metrics",
                  make_int(m ? load_u64(m, m->gc_safepoint_mutation_metrics) : 1)},
                 {"workspace-auto-remapped",
@@ -1147,7 +1147,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
                 // #1625: nested-lambda per-block targeted dirty (lineage 1261|1505)
                 {"schema", make_int(1625)},
                 {"issue", make_int(1625)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1261_1265_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_j) : 1)},
                 {"dep-graph-defuse-bumps",
                  make_int(m ? load_u64(m, m->dep_graph_defuse_version_bumps) : 0)},
                 {"dep-graph-nested-lambda-full-dirty",
@@ -1216,7 +1216,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1266)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1266_1270_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_k) : 1)},
                 {"inline-call-lambda-params-copied",
                  make_int(m ? load_u64(m, m->inline_call_lambda_params_copied) : 0)},
                 {"set-body-define-value-extracted",
@@ -1241,7 +1241,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1271)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1271_1275_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_l) : 1)},
                 {"aot-hot-update-atomic-rollback",
                  make_int(m ? load_u64(m, m->aot_hot_update_atomic_rollback) : 0)},
                 {"aot-reemit-dirty-skeleton",
@@ -1271,7 +1271,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1276)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1276_1280_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_m) : 1)},
                 {"reflect-nested-struct-scaffold",
                  make_int(m ? load_u64(m, m->reflect_nested_struct_scaffold) : 1)},
                 {"reflect-runtime-schema-hooks",
@@ -1302,7 +1302,7 @@ void RegSplitParts::register_production_sweep_b_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1281)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1281_1285_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_n) : 1)},
                 {"children-topology-rollback-fidelity",
                  make_int(m ? load_u64(m, m->children_topology_rollback_fidelity) : 1)},
                 {"children-topology-rollback-count",
@@ -1518,7 +1518,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1286)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1286_1290_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_o) : 1)},
                 {"invalidate-per-block-dirty-active",
                  make_int(m ? load_u64(m, m->invalidate_per_block_dirty_active) : 1)},
                 {"invalidate-per-block-dirty-total",
@@ -1547,7 +1547,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1291)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1291_1295_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_p) : 1)},
                 {"fiber-spawn-fid-holder-fixed",
                  make_int(m ? load_u64(m, m->fiber_spawn_fid_holder_fixed) : 1)},
                 {"workspace-delete-pointer-refresh",
@@ -1574,7 +1574,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1296)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1296_1300_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_q) : 1)},
                 {"custom-predicate-registry-mutex",
                  make_int(m ? load_u64(m, m->custom_predicate_registry_mutex) : 1)},
                 {"inline-max-slot-includes-params",
@@ -1597,7 +1597,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1301)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1301_1305_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_r) : 1)},
                 {"mutation-log-compact-on-rollback",
                  make_int(m ? load_u64(m, m->mutation_log_compact_on_rollback) : 1)},
                 {"jit-arena-env-bounds-check",
@@ -1627,7 +1627,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1306)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1306_1310_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_s) : 1)},
                 {"jit-string-pool-mutex", make_int(m ? load_u64(m, m->jit_string_pool_mutex) : 1)},
                 {"jit-float-pool-mutex", make_int(m ? load_u64(m, m->jit_float_pool_mutex) : 1)},
                 {"jit-last-module-aot-lock",
@@ -1648,7 +1648,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1311)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1311_1315_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_t) : 1)},
                 {"cow-boundary-pins-mutex",
                  make_int(m ? load_u64(m, m->cow_boundary_pins_mutex) : 1)},
                 {"jit-runtime-setters-locked",
@@ -1711,7 +1711,7 @@ void RegSplitParts::register_production_sweep_c_primitives(Evaluator& ev, Metric
             }
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1316)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1316_1320_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_u) : 1)},
                 // #1316
                 {"render-stable-hot-path",
                  make_int(m ? load_u64(m, m->render_stable_hot_path_active) : 1)},
@@ -1794,7 +1794,7 @@ void RegSplitParts::register_stats_alias_primitives(Evaluator& ev, MetricsFn met
             }
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1321)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1321_1324_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_v) : 1)},
                 // #1321
                 {"hotpath-contracts-expanded",
                  make_int(m ? load_u64(m, m->hotpath_contracts_expanded) : 1)},
@@ -1894,7 +1894,7 @@ void RegSplitParts::register_stats_alias_primitives(Evaluator& ev, MetricsFn met
             auto* m = metrics();
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1325)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1325_1330_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_w) : 1)},
                 // #1325 META
                 {"prim-surface-reduction-plan",
                  make_int(m ? load_u64(m, m->prim_surface_reduction_plan_active) : 1)},
@@ -1972,7 +1972,7 @@ void RegSplitParts::register_production_sweep_d_primitives(Evaluator& ev, Metric
             }
             std::vector<std::pair<std::string, EvalValue>> kv = {
                 {"schema", make_int(1336)},
-                {"active", make_int(m ? load_u64(m, m->production_sweep_1336_1348_active) : 1)},
+                {"active", make_int(m ? load_u64(m, m->production_sweep_active_x) : 1)},
                 // #1336
                 {"incremental-tc-selective-active",
                  make_int(m ? load_u64(m, m->incremental_tc_selective_active) : 1)},

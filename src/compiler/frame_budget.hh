@@ -413,7 +413,7 @@ struct Snapshot {
     std::int64_t cached_agent_health = 100;
     std::int64_t cached_agent_action = kActionOptimizeOk;
     std::int64_t forced_agent_action = -1;
-    int schema_2218 = kPresentGuardianIssue;
+    int schema_h = kPresentGuardianIssue;
 };
 
 [[nodiscard]] inline Snapshot snapshot() noexcept {
@@ -441,7 +441,7 @@ struct Snapshot {
     s.cached_agent_health = m.cached_agent_health.load(std::memory_order_relaxed);
     s.cached_agent_action = m.cached_agent_action.load(std::memory_order_relaxed);
     s.forced_agent_action = m.forced_agent_action.load(std::memory_order_relaxed);
-    s.schema_2218 = kPresentGuardianIssue;
+    s.schema_h = kPresentGuardianIssue;
     return s;
 }
 

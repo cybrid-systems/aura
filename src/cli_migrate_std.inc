@@ -16,7 +16,7 @@
 //   aura --migrate-std --write PATH...  rewrite the files in place
 //
 // A PATH that is a directory is searched recursively for *.aura files.
-namespace cli_migrate_std_5814 {
+namespace cli_migrate_std {
 
 inline void deny_std_leaving() { ::setenv("AURA_STD_LEAVING", "deny", 1); }
 
@@ -132,7 +132,7 @@ namespace detail {
         [[nodiscard]] std::size_t atom_end(std::size_t i) const {
             while (i < n_ && !delimiter(s_[i])) {
                 if (s_[i] == '|') {
-                    i = cli_fmt_5263::fmt_skip_pipe_symbol(s_, i);
+                    i = cli_fmt::fmt_skip_pipe_symbol(s_, i);
                     continue;
                 }
                 ++i;
@@ -147,7 +147,7 @@ namespace detail {
             if (c == '(' || c == '[')
                 return list(i, code, depth);
             if (c == '"')
-                return cli_fmt_5263::fmt_skip_string(s_, i);
+                return cli_fmt::fmt_skip_string(s_, i);
             if (c == '\'' || c == '`') {
                 const auto next = atmosphere(i + 1);
                 return next < n_ ? datum(next, false, depth + 1) : n_;
@@ -160,7 +160,7 @@ namespace detail {
                 return next < n_ ? datum(next, true, depth + 1) : n_;
             }
             if (c == '#' && i + 1 < n_ && s_[i + 1] == '\\')
-                return cli_fmt_5263::fmt_skip_character(s_, i);
+                return cli_fmt::fmt_skip_character(s_, i);
             if (c == '#' && i + 1 < n_ && s_[i + 1] == '(')
                 return list(i + 1, false, depth);
             if (c == '|')
@@ -550,7 +550,7 @@ inline int run(int argc, char** argv) {
         if (hit.text.empty() && !hit.sites.empty())
             continue;
         std::string err;
-        if (!cli_fmt_5263::parses(hit.text, &err)) {
+        if (!cli_fmt::parses(hit.text, &err)) {
             const auto shown = aura::diag::display_source_path(hit.path.lexically_normal().string());
             std::println(std::cerr, "error: {}: not rewritten, it still does not parse: {}", shown,
                          err);
@@ -570,4 +570,4 @@ inline int run(int argc, char** argv) {
     return failed ? 1 : 0;
 }
 
-} // namespace cli_migrate_std_5814
+} // namespace cli_migrate_std

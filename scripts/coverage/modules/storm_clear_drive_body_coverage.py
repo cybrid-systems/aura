@@ -23,7 +23,7 @@ AC5: Storm re-entry mid-pass → skip + skipped_reentered (existing
      not-check, only the skip counter advances under re-entry).
 AC6: src-aligned test (extend test_exhausted_min_dirty_reemit)
      + coverage gate (this linter + build.py cmd_storm_clear_drive_
-     body_coverage). schema_2669 / issue_2669 sentinels wired in
+     body_coverage). schema_m / case_i sentinels wired in
      snapshot + external API structs.
 
 Default: non-strict (exit 0, prints coverage summary). Use --strict
@@ -120,8 +120,8 @@ def main() -> int:
     if hh_text:
         for key in (
             "reemit_storm_clear_health_pass_reemit_driven_total",
-            "schema_2669",
-            "issue_2669",
+            "schema_m",
+            "case_i",
         ):
             if key not in hh_text:
                 failures.append(f"AC6: header missing {key} (Snapshot + external API)")

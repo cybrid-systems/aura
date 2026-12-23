@@ -827,9 +827,9 @@ std::size_t aura::compiler::Evaluator::restamp_pinned_stable_refs() noexcept {
         // atomic_batch_pinning + template-respect site (paired #1646 +
         // adds the 2 #1649 distinct counter pair). All honor
         // Evaluator::yield_hook_evaluator() null fallback per #1908.
-        if (auto* ev_1649 = aura::compiler::Evaluator::yield_hook_evaluator()) {
-            ev_1649->bump_mutate_template_marker_propagated_total();
-            ev_1649->bump_atomic_batch_hygiene_violation_prevented_total();
+        if (auto* ev_e = aura::compiler::Evaluator::yield_hook_evaluator()) {
+            ev_e->bump_mutate_template_marker_propagated_total();
+            ev_e->bump_atomic_batch_hygiene_violation_prevented_total();
         }
     }
     if (boundary_refreshed > 0)
@@ -936,8 +936,8 @@ aura::compiler::Evaluator::ensure_valid_or_refresh(aura::ast::FlatAST::StableNod
     // Issue #1647: paired legacy + per-CompilerMetrics bump at the
     // validate_or_refresh success path (refresh-success counter,
     // distinct from stable_ref_auto_pin_total which counts pin-time).
-    if (auto* ev_1647 = aura::compiler::Evaluator::yield_hook_evaluator()) {
-        ev_1647->bump_cross_boundary_auto_refresh_success_total();
+    if (auto* ev_d = aura::compiler::Evaluator::yield_hook_evaluator()) {
+        ev_d->bump_cross_boundary_auto_refresh_success_total();
     }
     aura::core::provenance::record_ensure_valid_success();
     return view;
@@ -2028,22 +2028,22 @@ namespace {
     // Covered iff the only AST mutations since the previous outermost flush on
     // this flat are rebinds that already dirtied their define + caller cone
     // (one contiguous mutation-log range). Always advances the flush anchor.
-    bool consume_cone_cover_4682(Evaluator& ev) {
+    bool consume_cone_cover(Evaluator& ev) {
         auto* flat = ev.workspace_flat();
-        const bool cover_valid = ev.cone_cover_valid_4682_.exchange(false);
+        const bool cover_valid = ev.cone_cover_valid.exchange(false);
         const std::uint64_t log_now = flat ? flat->mutation_log_size() : 0;
-        const bool same_flat = ev.cone_flush_flat_4682_ == flat;
-        const std::uint64_t last_flush = ev.cone_flush_log_4682_;
-        ev.cone_flush_flat_4682_ = flat;
-        ev.cone_flush_log_4682_ = log_now;
+        const bool same_flat = ev.cone_flush_flat == flat;
+        const std::uint64_t last_flush = ev.cone_flush_log;
+        ev.cone_flush_flat = flat;
+        ev.cone_flush_log = log_now;
         return cover_valid && same_flat && flat &&
-               ev.cone_cover_begin_4682_.load(std::memory_order_relaxed) == last_flush &&
-               ev.cone_cover_end_4682_.load(std::memory_order_relaxed) == log_now;
+               ev.cone_cover_begin.load(std::memory_order_relaxed) == last_flush &&
+               ev.cone_cover_end.load(std::memory_order_relaxed) == log_now;
     }
     // Counts a skipped #1274 mark-all; returns `covered`.
-    bool cone_skip_4682(Evaluator& ev, bool covered) {
+    bool cone_skip(Evaluator& ev, bool covered) {
         if (covered)
-            ev.cone_cover_skip_4682_count_.fetch_add(1, std::memory_order_relaxed);
+            ev.cone_cover_skip_count.fetch_add(1, std::memory_order_relaxed);
         return covered;
     }
 } // namespace
@@ -2081,7 +2081,7 @@ void Evaluator::flush_mutation_boundary() {
             // Issue #4357: one-line Soft rebind already stamped this define.
             // Issue #3918: heap guards leave the bit false. Yield still has
             // the real checkpoint; the exit fence uses the bit.
-            const bool covered = consume_cone_cover_4682(*this); // #4682
+            const bool covered = consume_cone_cover(*this); // #4682
             if (!rebind_light_path()) {
                 bool ast_mutated = outermost_ast_mutated_;
                 if (!stack.back().exit_fence && workspace_flat_) {
@@ -2089,7 +2089,7 @@ void Evaluator::flush_mutation_boundary() {
                     ast_mutated = frame.lightweight ||
                                   workspace_flat_->mutation_log_size() > frame.mutation_log_size;
                 }
-                if (ast_mutated && !cone_skip_4682(*this, covered))
+                if (ast_mutated && !cone_skip(*this, covered))
                     mark_all_defines_dirty_fn_();
             }
             if (auto* m = static_cast<CompilerMetrics*>(compiler_metrics())) {
@@ -3069,15 +3069,15 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
     // rehydrate so green stamps do not publish empty live_goal_count when
     // a prior outermost success persisted a snapshot.
     {
-        const auto steal_rebind_report_2854 = aura::compiler::last_ownership_rebind_report_v_read();
-        const bool steal_rebind_fail_2854 =
-            steal_rebind_report_2854.had_rebind && !steal_rebind_report_2854.rebind_ok;
+        const auto steal_rebind_report = aura::compiler::last_ownership_rebind_report_v_read();
+        const bool steal_rebind_fail =
+            steal_rebind_report.had_rebind && !steal_rebind_report.rebind_ok;
         // Issue #2910: rehydrate if live table empty under production persist,
         // then freeze CS goal truth (prefer non-empty live_goal_count on green).
         // Issue #3232: rehydrate consults abort_authority_blocks_rehydrate
         // (nested AbortAuthorityHold) — steal cannot mix persist onto an
         // in-flight dual-topology abort.
-        typed_audit::ProofGoalTruth steal_goal_truth_2910{};
+        typed_audit::ProofGoalTruth steal_goal_truth{};
         std::size_t steal_reh_n = 0;
         bool steal_persist_on = false;
         typed_audit::clear_stamp_last_look_tc();
@@ -3090,9 +3090,9 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
                 steal_reh_n = tc->constraint_system().rehydrate_occurrence_from_persist(0);
             }
             const auto& goals = tc->constraint_system().occurrence_goals_for_test();
-            steal_goal_truth_2910.live_goal_count = static_cast<std::uint64_t>(goals.size());
-            steal_goal_truth_2910.from_cs = true;
-            steal_goal_truth_2910.fingerprint_overflow =
+            steal_goal_truth.live_goal_count = static_cast<std::uint64_t>(goals.size());
+            steal_goal_truth.from_cs = true;
+            steal_goal_truth.fingerprint_overflow =
                 goals.size() > typed_audit::kProofGoalFingerprintMaxGoals;
             if (!goals.empty()) {
                 std::uint64_t hmix = ::aura::compiler::hash::kFnvOffsetBasis;
@@ -3105,14 +3105,14 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
                         hmix, g.var.index, g.refined.index, g.predicate_cond_node,
                         g.source_mutation_id, g.epoch);
                 }
-                steal_goal_truth_2910.goal_fingerprint = (hmix != 0) ? hmix : 1;
+                steal_goal_truth.goal_fingerprint = (hmix != 0) ? hmix : 1;
             }
         }
         // Issue #3032: successful rehydrate re-binds EnvFrame/occurrence
         // fingerprint before any new green stamp.
-        if (steal_reh_n > 0 && steal_goal_truth_2910.live_goal_count > 0) {
-            typed_audit::note_rehydrate_success_bind(steal_goal_truth_2910.live_goal_count,
-                                                     steal_goal_truth_2910.goal_fingerprint);
+        if (steal_reh_n > 0 && steal_goal_truth.live_goal_count > 0) {
+            typed_audit::note_rehydrate_success_bind(steal_goal_truth.live_goal_count,
+                                                     steal_goal_truth.goal_fingerprint);
             (void)unified_restamp_after_boundary(UnifiedRestampSite::StealComplete);
         }
         // Issue #2981: same-txn bind — steal rehydrate miss + empty CS
@@ -3120,49 +3120,47 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
         // force_reason 11. Prefer CS truth. Soft: helper false.
         // Issue #3032: treat persist-on + still-empty after rehydrate as
         // a miss even when the #2704 face was not yet latched.
-        const bool steal_reh_miss = steal_persist_on && steal_goal_truth_2910.live_goal_count == 0;
-        const bool hard_3032 = typed_audit::production_defaults_active() ||
-                               typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
-        if (steal_reh_miss && hard_3032)
+        const bool steal_reh_miss = steal_persist_on && steal_goal_truth.live_goal_count == 0;
+        const bool hard_a = typed_audit::production_defaults_active() ||
+                            typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
+        if (steal_reh_miss && hard_a)
             typed_audit::note_occurrence_empty_after_fence(true);
-        const bool empty_fence_2981 = typed_audit::occurrence_empty_after_fence_blocks_proof(
-                                          steal_goal_truth_2910.live_goal_count) ||
-                                      (steal_reh_miss && hard_3032);
+        const bool empty_fence = typed_audit::occurrence_empty_after_fence_blocks_proof(
+                                     steal_goal_truth.live_goal_count) ||
+                                 (steal_reh_miss && hard_a);
         // Issue #3346 AC2: refuse steal success stamp if mid_abort_authority
         // is outstanding for this mid across rehydrate → rebind → stamp.
-        const bool steal_abort_outstanding_3346 =
+        const bool steal_abort_outstanding =
             typed_audit::mid_abort_authority_outstanding(typed_audit::join_audit_and_se_mid(0));
-        if (steal_abort_outstanding_3346)
+        if (steal_abort_outstanding)
             typed_audit::g_mid_abort_authority_mismatch_total.fetch_add(1,
                                                                         std::memory_order_relaxed);
         // Issue #3778: steal join mid joins SSOT under production/Full —
         // never invent defuse_version_ as the Agent join key. Soft/Off
-        // still load defuse into steal_stamp_mid_3778 (#2717). Issue
+        // still load defuse into steal_stamp_mid (#2717). Issue
         // #4564 does not pass that mid as the proof epoch.
-        const bool steal_hard_3778 =
-            typed_audit::production_defaults_active() ||
-            typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
-        const std::uint64_t steal_stamp_mid_3778 =
-            steal_hard_3778 ? typed_audit::join_audit_and_se_mid(0)
-                            : defuse_version_.load(std::memory_order_acquire);
+        const bool steal_hard = typed_audit::production_defaults_active() ||
+                                typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
+        const std::uint64_t steal_stamp_mid = steal_hard
+                                                  ? typed_audit::join_audit_and_se_mid(0)
+                                                  : defuse_version_.load(std::memory_order_acquire);
         // Issue #4564: proof epoch slot is the Mutation epoch.
-        // steal_stamp_mid_3778 stays the #3778 session join mid;
+        // steal_stamp_mid stays the #3778 session join mid;
         // the builder stamps audit_mid from the TLS boundary note.
-        (void)steal_stamp_mid_3778;
-        const auto steal_epoch_4564 = ::aura::core::current_mutation_epoch();
-        if (steal_rebind_fail_2854 || empty_fence_2981 || steal_abort_outstanding_3346) {
+        (void)steal_stamp_mid;
+        const auto steal_epoch = ::aura::core::current_mutation_epoch();
+        if (steal_rebind_fail || empty_fence || steal_abort_outstanding) {
             (void)typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
-                steal_epoch_4564,
-                /*would_allow_commit=*/false, /*linear_ok=*/false,
-                steal_goal_truth_2910.live_goal_count, steal_goal_truth_2910.goal_fingerprint,
-                steal_goal_truth_2910.from_cs,
-                empty_fence_2981               ? 11u
-                : steal_abort_outstanding_3346 ? 16u
-                                               : static_cast<std::uint32_t>(-1));
-            if (empty_fence_2981)
+                steal_epoch,
+                /*would_allow_commit=*/false, /*linear_ok=*/false, steal_goal_truth.live_goal_count,
+                steal_goal_truth.goal_fingerprint, steal_goal_truth.from_cs,
+                empty_fence               ? 11u
+                : steal_abort_outstanding ? 16u
+                                          : static_cast<std::uint32_t>(-1));
+            if (empty_fence)
                 typed_audit::g_type_linear_proof_reject_empty_after_fence_total.fetch_add(
                     1, std::memory_order_relaxed);
-            if (steal_rebind_fail_2854) {
+            if (steal_rebind_fail) {
                 typed_audit::g_type_linear_proof_reject_after_rebind_fail_total.fetch_add(
                     1, std::memory_order_relaxed);
                 if (auto* sm = static_cast<CompilerMetrics*>(compiler_metrics()))
@@ -3178,14 +3176,14 @@ void Evaluator::complete_post_join_linear_enforcement(void* joined_fiber_void) n
                 aura_aot_record_deopt_on_steal();
             }
         } else {
-            const auto steal_proof_3346 =
+            const auto steal_proof =
                 typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
-                    steal_epoch_4564,
+                    steal_epoch,
                     /*would_allow_commit=*/true, /*linear_ok=*/true,
-                    steal_goal_truth_2910.live_goal_count, steal_goal_truth_2910.goal_fingerprint,
-                    steal_goal_truth_2910.from_cs);
+                    steal_goal_truth.live_goal_count, steal_goal_truth.goal_fingerprint,
+                    steal_goal_truth.from_cs);
             // Issue #3346 AC1: last-look inside the builder can still reject.
-            if (!steal_proof_3346.would_allow_commit) {
+            if (!steal_proof.would_allow_commit) {
                 typed_audit::publish_type_linear_proof_outcome(
                     typed_audit::kTypeLinearProofOutcomeReject);
                 if (typed_audit::invalidate_fast_path_on_rehydrate_miss()) {
@@ -4449,12 +4447,12 @@ extern "C" int aura_evaluator_mailbox_linear_check(std::uint64_t from_fiber, std
 // (void* signature). Bump bridge fallback counters then drive the real
 // restore via yield_hook_evaluator() / optional ev_ptr cast. Bridge no
 // longer defines the same C names (duplicate-symbol with #1746 rebuilds).
-extern "C" void aura_1637_note_steal_restore_fallback(void);
-extern "C" void aura_1637_note_compact_restore_fallback(void);
-extern "C" void aura_1637_note_hot_swap_restore_fallback(void);
+extern "C" void aura_note_steal_restore_fallback(void);
+extern "C" void aura_note_compact_restore_fallback(void);
+extern "C" void aura_note_hot_swap_restore_fallback(void);
 
 extern "C" void aura_evaluator_post_steal_panic_restore(void* ev_ptr) {
-    aura_1637_note_steal_restore_fallback();
+    aura_note_steal_restore_fallback();
     auto* ev = static_cast<Evaluator*>(ev_ptr);
     if (!ev)
         ev = Evaluator::yield_hook_evaluator();
@@ -4465,7 +4463,7 @@ extern "C" void aura_evaluator_post_steal_panic_restore(void* ev_ptr) {
 }
 
 extern "C" void aura_evaluator_post_compact_panic_restore(void* ev_ptr) {
-    aura_1637_note_compact_restore_fallback();
+    aura_note_compact_restore_fallback();
     auto* ev = static_cast<Evaluator*>(ev_ptr);
     if (!ev)
         ev = Evaluator::yield_hook_evaluator();
@@ -4476,7 +4474,7 @@ extern "C" void aura_evaluator_post_compact_panic_restore(void* ev_ptr) {
 }
 
 extern "C" void aura_evaluator_hot_swap_panic_restore(void* ev_ptr) {
-    aura_1637_note_hot_swap_restore_fallback();
+    aura_note_hot_swap_restore_fallback();
     auto* ev = static_cast<Evaluator*>(ev_ptr);
     if (!ev)
         ev = Evaluator::yield_hook_evaluator();

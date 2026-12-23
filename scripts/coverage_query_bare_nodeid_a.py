@@ -160,7 +160,7 @@ def main() -> int:
         "AC3 non-refresh rule (#3661)",
         prov,
     )
-    must("prod_4106 && !ev.allow_query_stable_ref_export(nid)", "AC3 #3287 torn gate", prov)
+    must("prod_a && !ev.allow_query_stable_ref_export(nid)", "AC3 #3287 torn gate", prov)
 
     # ── AC4: reaches production resolve before the walk ──────────────────
     rea = window(qdef, 'add_hidden(\n        "query:reaches"', 'add_hidden(\n        "query:effects"', "AC4 reaches")

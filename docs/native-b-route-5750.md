@@ -54,7 +54,7 @@ the active path; B stays design-only.
 - No whole-module wiring, no B code on main.
 - No moving deopt into the per-binding tier.
 - No replacement of the integer named-let C++ loop
-  (`try_named_let_int_loop_5066`) without a new benchmark.
+  (`try_named_let_int_loop`) without a new benchmark.
 
 ## Migration sketch (for when B starts)
 

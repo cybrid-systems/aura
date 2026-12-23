@@ -1,6 +1,6 @@
 ; lib/std/bus_agent_cli.aura — the `aura agent` runner (#5400)
 ;
-; The CLI (src/cli_agent_5400.inc) parses the options into AURA_AGENT_*
+; The CLI (src/cli_agent.inc) parses the options into AURA_AGENT_*
 ; environment variables and runs this file. The loop lives here so it
 ; uses the same std/bus and std/llm a user script would:
 ;

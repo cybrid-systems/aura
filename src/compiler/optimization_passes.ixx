@@ -225,10 +225,10 @@ inline std::size_t sweep_production_hot_residual_castops(aura::ir::IRFunction& f
 // hard density face (hard env OR production) arm the existing #3699 /
 // #2459 density gate reject so the mutate commit fails closed. Soft /
 // Off: face disarmed — observe-only, zero extra, commit may succeed.
-inline std::size_t verify_residual_undermark_post_peel_4172(std::vector<aura::ir::IRFunction>& irs,
-                                                            bool want_partial,
-                                                            const aura::core::TypeRegistry* reg,
-                                                            std::uint64_t epoch = 0) noexcept {
+inline std::size_t verify_residual_undermark_post_peel(std::vector<aura::ir::IRFunction>& irs,
+                                                       bool want_partial,
+                                                       const aura::core::TypeRegistry* reg,
+                                                       std::uint64_t epoch = 0) noexcept {
     if (!aura::compiler::typed_audit::production_hard_face_active())
         return 0; // Soft / Off: verification face disarmed (#4172 Soft observe).
     if (!aura::compiler::dirty::residual_castop_undermark_pending())

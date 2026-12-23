@@ -107,7 +107,7 @@ using types::make_vector;
 using types::make_void;
 
 // Issue #4778: defined in evaluator_primitives_workspace.cpp.
-void workspace_driver_release_fiber_4778(std::uint64_t fiber_id) noexcept;
+void workspace_driver_release_fiber(std::uint64_t fiber_id) noexcept;
 
 namespace {
 
@@ -170,7 +170,7 @@ namespace {
 // Issue #4778: the fiber body running on this thread (scheduler fiber id or
 // CLI thread-backend body id), 0 on the host. Read by the workspace driver
 // claim in evaluator_primitives_workspace.cpp.
-std::int64_t fiber_body_id_4778() noexcept {
+std::int64_t fiber_body_id() noexcept {
     return current_fiber_body_id();
 }
 
@@ -178,7 +178,7 @@ std::int64_t fiber_body_id_4778() noexcept {
 // The CLI thread backend does not set g_current_fiber, so aura_fiber_current_id
 // stays 0 there; this reads the same id the cancel safepoint uses.
 extern "C" int aura_fiber_body_active() noexcept {
-    return fiber_body_id_4778() != 0 ? 1 : 0;
+    return fiber_body_id() != 0 ? 1 : 0;
 }
 
 // Issue #5716: non-destructive peek and destructive take of pending fiber
@@ -1115,7 +1115,7 @@ namespace {
                 // swapcontext under a real boundary). Keep the timeout and
                 // the 50 ms cancellation cadence; an untimed wait here is
                 // the #5921 whole-worker stall.
-                TwPlainPark park_5274; // Issue #5274: certified park across the wait
+                TwPlainPark park_a; // Issue #5274: certified park across the wait
                 std::unique_lock ul(ch.mtx);
                 bool host_timed_out = false;
                 while (!(ch.closed || !ch.queue.empty())) {
@@ -1220,7 +1220,7 @@ namespace {
                 // before the host wait so the peer is not stuck on
                 // workspace_mtx_ (#5274).
                 (void)aura_mutation_hold_release_before_block();
-                TwPlainPark park_5274; // Issue #5274: certified park across the wait
+                TwPlainPark park_a; // Issue #5274: certified park across the wait
                 std::unique_lock ul(ch.mtx);
                 ch.cv.wait(ul, [&]() {
                     if (ch.closed)
@@ -1378,9 +1378,9 @@ constexpr auto kChannelDatumKind4763 = static_cast<ChannelMessage::Kind>(2);
 // channel:recv parts. The lambdas only name the evaluator, so the codec is
 // rebuilt per registration and never outlives it.
 struct MessagingChannelCodec {
-    std::function<bool(const EvalValue&, std::string&, std::string&)> channel_encode_4763;
-    std::function<EvalValue(const std::string&)> channel_decode_4763;
-    std::function<EvalValue(ChannelMessage&&)> channel_recv_value_4763;
+    std::function<bool(const EvalValue&, std::string&, std::string&)> channel_encode;
+    std::function<EvalValue(const std::string&)> channel_decode;
+    std::function<EvalValue(ChannelMessage&&)> channel_recv_value;
 };
 
 MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
@@ -1399,8 +1399,8 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
     constexpr int kChannelDatumMaxDepth4763 = 256;
     constexpr std::size_t kChannelDatumMaxNodes4763 = 4'000'000;
     MessagingChannelCodec codec;
-    codec.channel_encode_4763 = [&ev](const EvalValue& root, std::string& out,
-                                      std::string& why) -> bool {
+    codec.channel_encode = [&ev](const EvalValue& root, std::string& out,
+                                 std::string& why) -> bool {
         auto vref = ev.primitives_.lookup("vector-ref");
         auto vlen = ev.primitives_.lookup("vector-length");
         std::size_t nodes = 0;
@@ -1543,7 +1543,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
         };
         return enc(enc, root, 0);
     };
-    codec.channel_decode_4763 = [&ev](const std::string& in) -> EvalValue {
+    codec.channel_decode = [&ev](const std::string& in) -> EvalValue {
         // Issue #5294: every value this decode creates is rooted until the
         // TOP-LEVEL decode returns. The mints below charge the reclaim
         // window, so a mark can fire mid-build; without the roots it frees
@@ -1676,8 +1676,8 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
             return result;
         }
     };
-    const auto channel_decode_4763 = codec.channel_decode_4763;
-    codec.channel_recv_value_4763 = [&ev, channel_decode_4763](ChannelMessage&& msg) -> EvalValue {
+    const auto channel_decode = codec.channel_decode;
+    codec.channel_recv_value = [&ev, channel_decode](ChannelMessage&& msg) -> EvalValue {
         if (msg.kind == kChannelDatumKind4763) {
             // Issue #5294: publish_frame already rooted every cons, string and
             // hash this payload names. publish_result would replace that set
@@ -1685,7 +1685,7 @@ MessagingChannelCodec RegSplitParts::messaging_channel_codec(Evaluator& ev) {
             // between the inner cons and the outer cons then wiped the inner
             // pair (the list arrived as (1 ())) or released the key string
             // (hash-ref of "tag" missed while hash-length stayed 1).
-            return channel_decode_4763(msg.text);
+            return channel_decode(msg.text);
         }
         // Issue #6004: hold the codec registry lock across the mint and
         // publish_result so a concurrent sweep cannot sample the string
@@ -2905,8 +2905,8 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                 }
             }
             auto* self = aura::serve::g_current_fiber;
-            aura::perf_obs::FiberBlockScope block_scope_5720(
-                aura::perf_obs::BlockCategory::Blocking, "fiber:sleep");
+            aura::perf_obs::FiberBlockScope block_scope_a(aura::perf_obs::BlockCategory::Blocking,
+                                                          "fiber:sleep");
             const auto wake =
                 std::chrono::steady_clock::now() + std::chrono::milliseconds(as_int(a[0]));
             for (;;) {
@@ -2941,7 +2941,7 @@ void RegSplitParts::register_messaging_fiber_lifecycle_primitives(PrimRegistrar 
                     self->set_state(aura::serve::FiberState::Running);
                 } else {
                     {
-                        TwPlainPark park_5274; // #5274: certified park across the blocking wait
+                        TwPlainPark park_a; // #5274: certified park across the blocking wait
                         // For 1 ms polls sleep_until the exact deadline: a
                         // sleep_for(ceil) iteration that wakes a few us early
                         // ran a second 1 ms sleep (~2.9 ms wall per call).
@@ -3066,7 +3066,7 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
             ~PendingBodyRootRelease() {
                 aura_fiber_release_pending_body(ev, fid);
                 // Issue #4778: a joined body no longer drives a worldline.
-                workspace_driver_release_fiber_4778(fid);
+                workspace_driver_release_fiber(fid);
             }
         };
         const PendingBodyRootRelease pending_body_root_release{
@@ -3242,7 +3242,7 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
             // down for as long as the join blocks (the #5274 shape), so the
             // body's allocations are never reclaimed while it runs. Declared
             // before the lock guard so the mutex is released before unpark.
-            TwPlainPark park_5729;
+            TwPlainPark park_b;
             std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
             // Issue #4708: the wait is cancellation-aware -- a cancelled
             // joiner returns the catchable condition instead of sitting on
@@ -3303,7 +3303,7 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                 // Issue #5729: same certified park as the fallback branch
                 // above: a plain CLI main thread joining a thread-backend
                 // fiber must not block that fiber's file-heap sweeps.
-                TwPlainPark park_5729;
+                TwPlainPark park_b;
                 ev.release_cli_spawn_gate_on_owner_thread();
                 std::unique_lock<std::mutex> lock(s_fiber_results_mtx);
                 // Issue #4708: the wait is cancellation-aware -- a cancelled
@@ -3326,11 +3326,11 @@ void RegSplitParts::register_messaging_fiber_join_primitive(PrimRegistrar add, E
                     if (st == std::cv_status::timeout && !is_ready() &&
                         ev.tw_blocked_wait_reclaim_due()) {
                         lock.unlock();
-                        park_5729.unpark();
+                        park_b.unpark();
                         aura_tw_blocked_wait_keep_pairs_begin();
                         ev.reclaim_tw_at_blocked_wait();
                         aura_tw_blocked_wait_keep_pairs_end();
-                        park_5729.repark();
+                        park_b.repark();
                         lock.lock();
                     }
                 }
@@ -3631,7 +3631,7 @@ namespace {
             if (!fiber || !channel_can_park_fiber()) {
                 if (check_cancel && !channel_can_park_fiber())
                     (void)aura_mutation_hold_release_before_block();
-                TwPlainPark park_5274;
+                TwPlainPark park_a;
                 while (m.locked) {
                     if (check_cancel && fiber &&
                         fiber_cancel_take(static_cast<std::int64_t>(fiber->id())))
@@ -3688,8 +3688,8 @@ namespace {
 
 void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Evaluator& ev,
                                                           const MessagingChannelCodec& codec) {
-    const auto& channel_encode_4763 = codec.channel_encode_4763;
-    const auto& channel_recv_value_4763 = codec.channel_recv_value_4763;
+    const auto& channel_encode = codec.channel_encode;
+    const auto& channel_recv_value = codec.channel_recv_value;
     // (channel:create [buffer-size]) — Create a new channel
     // Returns channel-id (fixnum) or error.
     // buffer-size defaults to 0 (rendezvous/synchronous).
@@ -3736,7 +3736,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
     // Blocks if buffer full (buffered) or until a recv is posted (rendezvous).
     // Issue #2483: buffer_size==0 must NOT short-circuit the wait predicate
     // (that made send non-blocking and let the queue grow unboundedly).
-    add("channel:send", [&ev, channel_encode_4763](std::span<const EvalValue> a) -> EvalValue {
+    add("channel:send", [&ev, channel_encode](std::span<const EvalValue> a) -> EvalValue {
         if (a.size() < 2 || !is_int(a[0]))
             return make_bool(false);
         // Issue #5714: write barrier — promote values escaping across channels.
@@ -3760,7 +3760,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             // (at any depth) is still rejected loudly.
             std::string why;
             std::string bytes;
-            if (is_closure(a[1]) || !channel_encode_4763(a[1], bytes, why))
+            if (is_closure(a[1]) || !channel_encode(a[1], bytes, why))
                 return make_primitive_error(
                     ev.string_heap_, ev.error_values_,
                     std::string("channel:send: unsupported payload type (") +
@@ -3793,8 +3793,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (!channel_can_park_fiber())
             (void)aura_mutation_hold_release_before_block();
         if (fiber && channel_can_park_fiber()) {
-            aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
-                                                             "channel:send");
+            aura::perf_obs::FiberBlockScope block_scope_a(aura::perf_obs::BlockCategory::Channel,
+                                                          "channel:send");
             ChannelView view{
                 &ch, ch.mtx, ch.cv, ch.queue, ch.buffer_size, ch.waiting_receivers, ch.closed};
             bool cancelled = false;
@@ -3804,9 +3804,9 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                                                     ev.primitive_error_counter_ptr());
             return make_bool(sent);
         }
-        aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
-                                                         "channel:send");
-        TwPlainPark park_5274; // Issue #5274: certified park across the wait
+        aura::perf_obs::FiberBlockScope block_scope_a(aura::perf_obs::BlockCategory::Channel,
+                                                      "channel:send");
+        TwPlainPark park_a; // Issue #5274: certified park across the wait
         std::unique_lock ul(ch.mtx);
         ch.cv.wait(ul, [&]() {
             if (ch.closed)
@@ -3833,7 +3833,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
     // timeout it returns #f when the deadline passes first (#5921): a long
     // wait must not pin the scheduler worker when the caller went through
     // the host (non-parkable) wait.
-    add("channel:recv", [&ev, channel_recv_value_4763](std::span<const EvalValue> a) -> EvalValue {
+    add("channel:recv", [&ev, channel_recv_value](std::span<const EvalValue> a) -> EvalValue {
         if (a.empty() || !is_int(a[0]))
             return make_string(0);
         std::optional<std::int64_t> timeout_ms;
@@ -3864,8 +3864,8 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (!channel_can_park_fiber())
             (void)aura_mutation_hold_release_before_block();
         if (fiber && channel_can_park_fiber()) {
-            aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
-                                                             "channel:recv");
+            aura::perf_obs::FiberBlockScope block_scope_a(aura::perf_obs::BlockCategory::Channel,
+                                                          "channel:recv");
             ChannelView view{
                 &ch, ch.mtx, ch.cv, ch.queue, ch.buffer_size, ch.waiting_receivers, ch.closed};
             bool cancelled = false;
@@ -3879,7 +3879,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
             if (!msg)
                 return make_string(0); // channel closed
             // Issue #4744: an immediate payload is returned as itself.
-            return channel_recv_value_4763(std::move(*msg));
+            return channel_recv_value(std::move(*msg));
         }
         // Issue #5274: certifiably parked for the wait only. The bracket
         // promises this segment is stable (no EvalValue traffic). Decoding
@@ -3890,9 +3890,9 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         bool got_msg = false;
         bool timed_out = false;
         {
-            aura::perf_obs::FiberBlockScope block_scope_5720(aura::perf_obs::BlockCategory::Channel,
-                                                             "channel:recv");
-            TwPlainPark park_5274;
+            aura::perf_obs::FiberBlockScope block_scope_a(aura::perf_obs::BlockCategory::Channel,
+                                                          "channel:recv");
+            TwPlainPark park_a;
             std::unique_lock ul(ch.mtx);
             // Issue #2483: announce waiting receiver so rendezvous send can proceed.
             ++ch.waiting_receivers;
@@ -3940,9 +3940,9 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                 // fiber:join and (ms:int).
                 if (!(ch.closed || !ch.queue.empty()) && ev.tw_blocked_wait_reclaim_due()) {
                     ul.unlock();
-                    park_5274.unpark();
+                    park_a.unpark();
                     ev.reclaim_tw_at_blocked_wait();
-                    park_5274.repark();
+                    park_a.repark();
                     ul.lock();
                 }
             }
@@ -3959,7 +3959,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
         if (!got_msg)
             return timed_out ? make_bool(false) : make_string(0);
         // Issue #4744: an immediate payload is returned as itself.
-        return channel_recv_value_4763(std::move(msg));
+        return channel_recv_value(std::move(msg));
     });
 
     // (channel:try-recv channel-id) — Non-blocking receive.
@@ -3968,34 +3968,33 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
     // (#5161), so (if (channel:try-recv c) ...) does not treat "nothing
     // waiting" as a message. Blocking channel:recv still returns "" when
     // the channel is closed.
-    add("channel:try-recv",
-        [&ev, channel_recv_value_4763](std::span<const EvalValue> a) -> EvalValue {
-            if (a.empty() || !is_int(a[0]))
+    add("channel:try-recv", [&ev, channel_recv_value](std::span<const EvalValue> a) -> EvalValue {
+        if (a.empty() || !is_int(a[0]))
+            return make_bool(false);
+        std::size_t ch_id = 0;
+        if (!channel_id::decode(as_int(a[0]), ch_id))
+            return make_bool(false);
+        std::shared_ptr<Evaluator::Channel> ch_ptr;
+        {
+            std::scoped_lock lk(ev.channels_mtx_);
+            if (ch_id >= ev.channels_.size() || !ev.channels_[ch_id])
                 return make_bool(false);
-            std::size_t ch_id = 0;
-            if (!channel_id::decode(as_int(a[0]), ch_id))
-                return make_bool(false);
-            std::shared_ptr<Evaluator::Channel> ch_ptr;
-            {
-                std::scoped_lock lk(ev.channels_mtx_);
-                if (ch_id >= ev.channels_.size() || !ev.channels_[ch_id])
-                    return make_bool(false);
-                ch_ptr = ev.channels_[ch_id];
-            }
-            auto& ch = *ch_ptr;
-            std::unique_lock ul(ch.mtx);
-            if (ch.queue.empty())
-                return make_bool(false);
-            auto msg = std::move(ch.queue.front());
-            ch.queue.pop_front();
-            aura_channel_note_queue_mutated(&ch);
-            ul.unlock();
-            ch.cv.notify_all(); // wake blocked senders (full buffer / next rendezvous)
-            // Issue #4700: wake a parked fiber sender — the buffer slot is free.
-            channel_wake_waiters(&ch, /*sender=*/true);
-            // Issue #4744: an immediate payload is returned as itself.
-            return channel_recv_value_4763(std::move(msg));
-        });
+            ch_ptr = ev.channels_[ch_id];
+        }
+        auto& ch = *ch_ptr;
+        std::unique_lock ul(ch.mtx);
+        if (ch.queue.empty())
+            return make_bool(false);
+        auto msg = std::move(ch.queue.front());
+        ch.queue.pop_front();
+        aura_channel_note_queue_mutated(&ch);
+        ul.unlock();
+        ch.cv.notify_all(); // wake blocked senders (full buffer / next rendezvous)
+        // Issue #4700: wake a parked fiber sender — the buffer slot is free.
+        channel_wake_waiters(&ch, /*sender=*/true);
+        // Issue #4744: an immediate payload is returned as itself.
+        return channel_recv_value(std::move(msg));
+    });
 
     // (channel:close channel-id) — Close a channel
     // Wakes all waiters; subsequent recv returns empty string.
@@ -4231,7 +4230,7 @@ void RegSplitParts::register_messaging_channel_primitives(PrimRegistrar add, Eva
                     channel_park_fiber(fiber, park_ms);
                 } else {
                     std::unique_lock lock(c->m);
-                    TwPlainPark park_5274;
+                    TwPlainPark park_a;
                     while (!waiter->notified) {
                         if (fiber && fiber_cancel_take(static_cast<std::int64_t>(fiber->id()))) {
                             reason = 2;

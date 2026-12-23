@@ -40,8 +40,8 @@ using aura::compiler::types::make_int;
 using aura::compiler::types::make_string;
 using aura::compiler::types::tag_low2_hot;
 using aura::compiler::types::value_classify_call_count;
-using aura::compiler::types::value_tag_hotpath_2259_wired;
-using aura::compiler::types::value_tag_hotpath_ban_2616_wired;
+using aura::compiler::types::value_tag_hotpath_ban_wired;
+using aura::compiler::types::value_tag_hotpath_wired;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
@@ -186,12 +186,12 @@ static void ac5_source_cite() {
     const auto flat = read_file("src/compiler/evaluator_eval_flat.cpp");
     CHECK(tags.find("#2616") != std::string::npos, "AC5: value_tags cites #2616");
     CHECK(tags.find("#2259") != std::string::npos, "AC5: lineage #2259");
-    CHECK(tags.find("value_tag_hotpath_ban_2616_wired") != std::string::npos, "AC5: wired flag");
+    CHECK(tags.find("value_tag_hotpath_ban_wired") != std::string::npos, "AC5: wired flag");
     CHECK(flat.find("#2616") != std::string::npos ||
               flat.find("classify_eval_value_tag") != std::string::npos,
           "AC5: eval_flat cites ban / pure is_*");
-    CHECK(value_tag_hotpath_ban_2616_wired.load() == 1, "AC5: ban wired live");
-    CHECK(value_tag_hotpath_2259_wired.load() == 1, "AC5: 2259 lineage wired");
+    CHECK(value_tag_hotpath_ban_wired.load() == 1, "AC5: ban wired live");
+    CHECK(value_tag_hotpath_wired.load() == 1, "AC5: 2259 lineage wired");
     CompilerService cs;
     CHECK(href(cs, "schema-2259") == 2259, "AC5: schema-2259 retained");
     CHECK(href(cs, "schema-2616") == 2616, "AC5: schema-2616");

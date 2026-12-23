@@ -676,7 +676,7 @@ static void ac2842_2_fingerprint_differs_on_content_change() {
           "AC2: empty goals → count 0 and fingerprint 0");
     // densify stamp sites pass freeze helper (source-cite).
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
-    CHECK(emb.find("densify_goal_truth_2842") != std::string::npos ||
+    CHECK(emb.find("densify_goal_truth") != std::string::npos ||
               emb.find("freeze_proof_goal_truth_from_type_checker") != std::string::npos,
           "AC2: densify stamp freezes goal truth");
 }
@@ -2290,9 +2290,9 @@ static void ac4030_2_last_look_recover_fail_still_note() {
     const auto emb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto persist_fn = emb.find("extern \"C\" void aura_outermost_success_persist_occurrence");
     const auto last_look = emb.find("stamp_last_look_rejected()", persist_fn);
-    const auto note_ll = emb.find("note_3440_restore();", last_look);
+    const auto note_ll = emb.find("note_restore();", last_look);
     const auto recover = emb.find("ensure_occurrence_commit_or_recover()", last_look);
-    const auto note_rec = emb.find("note_3440_restore();", recover);
+    const auto note_rec = emb.find("note_restore();", recover);
     const auto grant4030 = emb.find("Issue #4030", recover);
     CHECK(last_look != std::string::npos && note_ll != std::string::npos &&
               recover != std::string::npos && note_rec != std::string::npos &&

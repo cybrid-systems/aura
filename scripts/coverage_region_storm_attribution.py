@@ -11,7 +11,7 @@
 #
 #  AC1: per-bit first-armed watermark (end-append array + stamp at the
 #       force-arm fetch_or + aggregate merge; no re-stamp while set),
-#       published via the registry snapshot (schema_3636 tail).
+#       published via the registry snapshot (schema_x tail).
 #  AC2: soft storm attributes the cause mask + falls through with a region
 #       scope; candidates in attributed bits defer, non-intersecting
 #       proceed; critical bypass per-candidate; hard ceiling early-return
@@ -43,7 +43,7 @@ TEST = "tests/compiler/test_hot_update_cascade_dirty_reemit.cpp"
 REQUIRED: tuple[tuple[str, str, str], ...] = (
     (HH, r"region_force_first_armed_ms_\[64\]", "3636 AC1: per-bit watermark array (end-append)"),
     (HH, r"note_throttle_cause_mask", "3636 AC2: cause-mask setter declared"),
-    (HH, r"schema_3636 = 3636", "3636 AC1: snapshot tail schema_3636"),
+    (HH, r"schema_x = 3636", "3636 AC1: snapshot tail schema_x"),
     (CPP, r"Issue\s+#3636", "3636 AC1: watermark impl cites #3636"),
     (CPP, r"note_force_bits_armed\(prev_mask, new_mask\)", "3636 AC1: force-arm site stamps watermark"),
     (CPP, r"max_region_force_age_ms", "3636 AC1: max-age accessor"),

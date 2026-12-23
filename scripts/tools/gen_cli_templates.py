@@ -1,8 +1,8 @@
-"""Embed tpl/<template>/** as src/cli_templates_4913.inc (raw strings).
+"""Embed tpl/<template>/** as src/cli_templates.inc (raw strings).
 
 Usage:
-  python3 scripts/tools/gen_cli_templates_4913.py <templates-dir> <out.inc>
-  python3 scripts/tools/gen_cli_templates_4913.py <templates-dir> <out.inc> --check
+  python3 scripts/tools/gen_cli_templates.py <templates-dir> <out.inc>
+  python3 scripts/tools/gen_cli_templates.py <templates-dir> <out.inc> --check
       # exit 1 if <out.inc> differs from what would be generated
 
 The --check mode is what the fast gate runs: the .inc is a build artifact of
@@ -22,12 +22,12 @@ def render(src: pathlib.Path) -> str:
     """The exact text of the embedded template table for src."""
     lines = [
         "// Generated from the `aura new` templates (#4913). Edit the templates, not this file.",
-        "struct TemplateFile4913 {",
+        "struct TemplateFile {",
         "    std::string_view tpl;",
         "    std::string_view path;",
         "    std::string_view body;",
         "};",
-        "inline constexpr TemplateFile4913 kTemplates4913[] = {",
+        "inline constexpr TemplateFile kTemplateFiles[] = {",
     ]
     for t in TEMPLATES:
         for f in sorted((src / t).rglob("*")):
@@ -63,7 +63,7 @@ def main() -> int:
         if current != content:
             print(f"Embedded CLI templates are stale: {out}", file=sys.stderr)
             print(
-                f"Run: python3 scripts/tools/gen_cli_templates_4913.py {args.src} {args.out}",
+                f"Run: python3 scripts/tools/gen_cli_templates.py {args.src} {args.out}",
                 file=sys.stderr,
             )
             return 1

@@ -1,10 +1,10 @@
 // Generated from the `aura new` templates (#4913). Edit the templates, not this file.
-struct TemplateFile4913 {
+struct TemplateFile {
     std::string_view tpl;
     std::string_view path;
     std::string_view body;
 };
-inline constexpr TemplateFile4913 kTemplates4913[] = {
+inline constexpr TemplateFile kTemplateFiles[] = {
     {"app", ".gitignore", R"AURA(out/
 )AURA"},
     {"app", "README.md", R"AURA(# {{name}}

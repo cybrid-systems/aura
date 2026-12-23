@@ -34,13 +34,13 @@ This linter is the regression guard for `#3158`:
   * ALL_ABORT_SITES — evaluator_mutation_boundary.cpp calls
     `restore_or_clear_occurrence_to_entry` from 3 abort sites + persist-reject
     #3687 (reuse, not a second Occurrence log),
-    paired with `note_3158_occurrence_abort_restore` (production/Full
-    path) + `note_3158_occurrence_abort_observe` (Soft / Off path, 3 sites).
+    paired with `note_occurrence_abort_restore` (production/Full
+    path) + `note_occurrence_abort_observe` (Soft / Off path, 3 sites).
 
   * COUNTERS — typed_mutation_audit.h declares
-    `g_3158_occurrence_abort_restore_total`,
-    `g_3158_occurrence_abort_restore_goals_total`,
-    `g_3158_occurrence_abort_observe_total` + `note_*` helpers +
+    `g_occurrence_abort_restore_total`,
+    `g_occurrence_abort_restore_goals_total`,
+    `g_occurrence_abort_observe_total` + `note_*` helpers +
     `occurrence_3158_abort_*_v_read` accessors.
 
   * NO_SECOND_MODEL — reuses live `occurrence_goals_` table (no parallel
@@ -145,57 +145,57 @@ REQUIRED_PATTERNS = (
         EVALUATOR_MUTATION_BOUNDARY_CPP,
     ),
     (
-        "note_3158_occurrence_abort_restore call present in boundary cpp",
-        re.compile(r"note_3158_occurrence_abort_restore\s*\("),
+        "note_occurrence_abort_restore call present in boundary cpp",
+        re.compile(r"note_occurrence_abort_restore\s*\("),
         5,
         EVALUATOR_MUTATION_BOUNDARY_CPP,
     ),
     (
-        "note_3158_occurrence_abort_observe call present in boundary cpp",
-        re.compile(r"note_3158_occurrence_abort_observe\s*\(\s*\)"),
+        "note_occurrence_abort_observe call present in boundary cpp",
+        re.compile(r"note_occurrence_abort_observe\s*\(\s*\)"),
         4,
         EVALUATOR_MUTATION_BOUNDARY_CPP,
     ),
     # --- AC4: new counters + helpers in typed_mutation_audit.h ---
     (
-        "g_3158_occurrence_abort_restore_total counter declared",
-        re.compile(r"std::atomic<std::uint64_t>\s+g_3158_occurrence_abort_restore_total"),
+        "g_occurrence_abort_restore_total counter declared",
+        re.compile(r"std::atomic<std::uint64_t>\s+g_occurrence_abort_restore_total"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),
     (
-        "g_3158_occurrence_abort_restore_goals_total counter declared",
-        re.compile(r"std::atomic<std::uint64_t>\s+g_3158_occurrence_abort_restore_goals_total"),
+        "g_occurrence_abort_restore_goals_total counter declared",
+        re.compile(r"std::atomic<std::uint64_t>\s+g_occurrence_abort_restore_goals_total"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),
     (
-        "g_3158_occurrence_abort_observe_total counter declared",
-        re.compile(r"std::atomic<std::uint64_t>\s+g_3158_occurrence_abort_observe_total"),
+        "g_occurrence_abort_observe_total counter declared",
+        re.compile(r"std::atomic<std::uint64_t>\s+g_occurrence_abort_observe_total"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),
     (
-        "note_3158_occurrence_abort_restore helper present",
-        re.compile(r"inline\s+void\s+note_3158_occurrence_abort_restore\s*\([^)]*goals_dropped[^)]*\)"),
+        "note_occurrence_abort_restore helper present",
+        re.compile(r"inline\s+void\s+note_occurrence_abort_restore\s*\([^)]*goals_dropped[^)]*\)"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),
     (
-        "note_3158_occurrence_abort_observe helper present",
-        re.compile(r"inline\s+void\s+note_3158_occurrence_abort_observe\s*\(\s*\)"),
+        "note_occurrence_abort_observe helper present",
+        re.compile(r"inline\s+void\s+note_occurrence_abort_observe\s*\(\s*\)"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),
     (
-        "occurrence_3158_abort_restore_total_v_read accessor present",
-        re.compile(r"occurrence_3158_abort_restore_total_v_read"),
+        "occurrence_abort_restore_total_v_read accessor present",
+        re.compile(r"occurrence_abort_restore_total_v_read"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),
     (
-        "occurrence_3158_abort_observe_total_v_read accessor present",
-        re.compile(r"occurrence_3158_abort_observe_total_v_read"),
+        "occurrence_abort_observe_total_v_read accessor present",
+        re.compile(r"occurrence_abort_observe_total_v_read"),
         1,
         TYPED_MUTATION_AUDIT_H,
     ),

@@ -96,17 +96,17 @@ static std::string fmt_val(const EvalValue& v, aura::compiler::CompilerService& 
 namespace {
 
     // Issue #5506: the one serve scheduler the async http-post completion posts to.
-    static aura::serve::Scheduler* g_async_offload_sched_5506 = nullptr;
+    static aura::serve::Scheduler* g_async_offload_sched = nullptr;
 
     // Issue #5507: the stdin deque, the eof flag and the session map are shared by
     // the stdin fiber and the session fibers (each on an arbitrary worker). Every
     // access below takes the matching mutex; no lock is held across a yield or a
     // service call.
-    static std::mutex g_serve_stdin_mu_5507;
-    static std::mutex g_serve_sessions_mu_5507;
+    static std::mutex g_serve_stdin_mu;
+    static std::mutex g_serve_sessions_mu;
 
-    static bool stdin_eof_read_5507(bool* eof) {
-        std::lock_guard<std::mutex> lk(g_serve_stdin_mu_5507);
+    static bool stdin_eof_read(bool* eof) {
+        std::lock_guard<std::mutex> lk(g_serve_stdin_mu);
         return eof != nullptr && *eof;
     }
 
@@ -277,10 +277,9 @@ static std::string http_post_in_process(const std::string& url, const std::strin
 // neither return a result the worker has not written nor fall through to the
 // synchronous POST. BlockingIO keeps the stdin broadcast from requeueing the
 // park in the first place.
-static std::optional<std::string> http_post_async_wait_5506(const std::string& url,
-                                                            const std::string& body,
-                                                            const std::string& auth,
-                                                            long timeout_sec) {
+static std::optional<std::string> http_post_async_wait(const std::string& url,
+                                                       const std::string& body,
+                                                       const std::string& auth, long timeout_sec) {
     auto* fiber = aura::serve::g_current_fiber;
     if (!fiber)
         return std::nullopt;
@@ -516,7 +515,7 @@ static void load_soft_session_prelude(aura::compiler::CompilerService& cs) {
 // #4264 AC3 source-count gate pins definition + 3 call sites. Call through
 // this alias so the anchored symbol count stays 4.
 using SoftSessionPreludeFn = void (*)(aura::compiler::CompilerService&);
-static SoftSessionPreludeFn soft_session_prelude_4887 = &load_soft_session_prelude;
+static SoftSessionPreludeFn soft_session_prelude = &load_soft_session_prelude;
 
 
 namespace {
@@ -546,7 +545,7 @@ namespace {
 
     std::string take_session_line(std::deque<std::string>& stdin_lines, std::string_view sid) {
         // Issue #5507: the stdin fiber pushes from another worker.
-        std::lock_guard<std::mutex> lk(g_serve_stdin_mu_5507);
+        std::lock_guard<std::mutex> lk(g_serve_stdin_mu);
         for (auto it = stdin_lines.begin(); it != stdin_lines.end(); ++it) {
             if (!line_for_session(*it, sid))
                 continue;
@@ -566,7 +565,7 @@ namespace {
     // its worker directly once the line is in the deque.
     void wake_waiting_session_fibers(SessionMap& sessions, Scheduler& sched) {
         // Issue #5507: the map is shared with the session fibers.
-        std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+        std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
         for (auto& [id, sess] : sessions) {
             (void)id;
             Fiber* f = sess ? sess->fiber : nullptr;
@@ -646,7 +645,7 @@ namespace {
                 auto s = line.find_first_not_of(" \t\r\n");
                 if (s != std::string::npos && line[s] != ';') {
                     {
-                        std::lock_guard<std::mutex> lk(g_serve_stdin_mu_5507);
+                        std::lock_guard<std::mutex> lk(g_serve_stdin_mu);
                         stdin_lines.push_back(std::move(line));
                     }
                     pushed = true;
@@ -675,7 +674,7 @@ namespace {
                 ::epoll_ctl(sched.epoll_fd(), EPOLL_CTL_DEL, STDIN_FILENO, nullptr);
 #endif
                 {
-                    std::lock_guard<std::mutex> lk(g_serve_stdin_mu_5507);
+                    std::lock_guard<std::mutex> lk(g_serve_stdin_mu);
                     stdin_eof = true;
                 }
                 wake_waiting_session_fibers(sessions, sched);
@@ -711,7 +710,7 @@ namespace {
             // its construction republish the global stats impl table.
             const bool prev_suppress = aura::compiler::set_stats_registration_suppressed(true);
             aura::compiler::CompilerService private_snapshot;
-            soft_session_prelude_4887(private_snapshot);
+            soft_session_prelude(private_snapshot);
             eval_async_snapshot =
                 std::make_shared<const aura::offload::SnapshotInput>(aura::offload::SnapshotInput{
                     private_snapshot.evaluator().authoritative_workspace_source(), 0});
@@ -876,16 +875,16 @@ namespace {
         // ahead of yield (EPOLLET: write-before-park loses the edge). Always
         // drain eventfd after wake so a leftover counter cannot confuse the next
         // wait on this denseness fiber / recycled wake path.
-        g_async_offload_sched_5506 = &sched;
+        g_async_offload_sched = &sched;
         aura::messaging::g_post_offload_completion = [](std::uint64_t fiber_id,
                                                         std::uint64_t wait_gen) {
-            if (g_async_offload_sched_5506 != nullptr)
-                g_async_offload_sched_5506->post_offload_completion(fiber_id, wait_gen);
+            if (g_async_offload_sched != nullptr)
+                g_async_offload_sched->post_offload_completion(fiber_id, wait_gen);
         };
         aura::messaging::g_http_post_async = [](const std::string& url, const std::string& body,
                                                 const std::string& auth,
                                                 long timeout_sec) -> std::optional<std::string> {
-            return http_post_async_wait_5506(url, body, auth, timeout_sec);
+            return http_post_async_wait(url, body, auth, timeout_sec);
         };
     }
 
@@ -1046,7 +1045,7 @@ namespace {
         while (sess.active) {
             std::string sl = take_session_line(stdin_lines, nsid);
             if (sl.empty()) {
-                if (stdin_eof_read_5507(&stdin_eof))
+                if (stdin_eof_read(&stdin_eof))
                     break;
                 // Issue #4079 / #5538: second look under the stdin lock, then
                 // park with no deadline. The reader's hand-off either
@@ -1199,7 +1198,7 @@ namespace {
                 }
 
                 // Nothing to do
-                if (stdin_eof_read_5507(&stdin_eof))
+                if (stdin_eof_read(&stdin_eof))
                     break;
                 // Issue #4079: epoll wakes this fiber before the
                 // stdin reader pushes. Park only after a second
@@ -1343,7 +1342,7 @@ namespace {
                                      json_escape(sid));
                         std::fflush(stdout);
                     } else if ([&] {
-                                   std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+                                   std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
                                    return sessions.count(name) > 0;
                                }()) {
                         // Already exists — ok (sync-style activate)
@@ -1370,7 +1369,7 @@ namespace {
                     // Session here — its fiber holds a Session&.
                     std::string body;
                     {
-                        std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+                        std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
                         body.reserve(64 + sessions.size() * 16);
                         body += "{\"session\":\"";
                         body += json_escape(sid);
@@ -1402,7 +1401,7 @@ namespace {
                 if (!target.empty() && !data.empty()) {
                     Session* target_sess = nullptr;
                     {
-                        std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+                        std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
                         auto it = sessions.find(target);
                         if (it != sessions.end() && it->second && it->second->active)
                             target_sess = it->second.get();
@@ -1536,7 +1535,7 @@ void run_serve_async(int num_workers) {
     auto cs_for = [&sessions,
                    soft_shared_graph](Session& sess) -> aura::compiler::CompilerService& {
         if (soft_shared_graph) {
-            std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+            std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
             return sessions.at("default")->service;
         }
         return sess.service;
@@ -1565,7 +1564,7 @@ void run_serve_async(int num_workers) {
     auto emplace_named_session = [&](const std::string& name) -> bool {
         Session* ns = nullptr;
         {
-            std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+            std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
             if (sessions.count(name) > 0)
                 return false;
             auto [it, created] = sessions.try_emplace(name, std::make_unique<Session>());
@@ -1577,7 +1576,7 @@ void run_serve_async(int num_workers) {
         ns->service.set_session_id(name);
         ns->service.set_workspace_tree(shared_workspace_tree);
         if (soft_shared_graph) {
-            std::lock_guard<std::mutex> lk(g_serve_sessions_mu_5507);
+            std::lock_guard<std::mutex> lk(g_serve_sessions_mu);
             aura::compiler::CompilerService::register_session(name,
                                                               &sessions.at("default")->service);
             // Soft alias — do not register an extra GC root for the unused CS.
@@ -1744,16 +1743,16 @@ void install_script_scheduler_bridges(Scheduler& sched, bool pin_spawn_to_one_wo
     // ahead of yield (EPOLLET: write-before-park loses the edge). Always
     // drain eventfd after wake so a leftover counter cannot confuse the next
     // wait on this denseness fiber / recycled wake path.
-    g_async_offload_sched_5506 = &sched;
+    g_async_offload_sched = &sched;
     aura::messaging::g_post_offload_completion = [](std::uint64_t fiber_id,
                                                     std::uint64_t wait_gen) {
-        if (g_async_offload_sched_5506 != nullptr)
-            g_async_offload_sched_5506->post_offload_completion(fiber_id, wait_gen);
+        if (g_async_offload_sched != nullptr)
+            g_async_offload_sched->post_offload_completion(fiber_id, wait_gen);
     };
     aura::messaging::g_http_post_async = [](const std::string& url, const std::string& body,
                                             const std::string& auth,
                                             long timeout_sec) -> std::optional<std::string> {
-        return http_post_async_wait_5506(url, body, auth, timeout_sec);
+        return http_post_async_wait(url, body, auth, timeout_sec);
     };
 }
 
@@ -1768,7 +1767,7 @@ void uninstall_script_scheduler_bridges() {
     aura::messaging::g_reset_scheduler_metrics = nullptr;
     aura::messaging::g_post_offload_completion = nullptr;
     aura::messaging::g_http_post_async = nullptr;
-    g_async_offload_sched_5506 = nullptr;
+    g_async_offload_sched = nullptr;
     aura::offload::uninstall_ext_offload_park();
     aura::offload::OffloadService::instance().stop();
 }

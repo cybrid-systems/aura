@@ -81,7 +81,7 @@ def main() -> int:
     must("ac3260_3_soft_clone_zero_extra_hygiene", "AC3 test", test)
     must("was_violation=0", "AC3 clone comment", me)
 
-    must("g_1908_repin_stub_total", "AC4 stub atomic", stub)
+    must("g_repin_stub_total", "AC4 stub atomic", stub)
     must("ac3260_4_stub_not_hard_zero", "AC4 test", test)
     if "return 0; // file-level fallback lives in full bridge only" in stub:
         fails.append("AC4: stub total still hard-zero")

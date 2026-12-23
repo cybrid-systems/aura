@@ -355,7 +355,7 @@ bool fiber_cow_overlay_capture_set(Evaluator& ev, std::string_view name, const E
 // an RMW is not serialized against it (minimal scope, see #4761).
 namespace {
 
-    std::mutex& atomic_rmw_mutex_4761() {
+    std::mutex& atomic_rmw_mutex() {
         static std::mutex m;
         return m;
     }
@@ -365,7 +365,7 @@ namespace {
         std::vector<std::unique_ptr<std::atomic<std::int64_t>>> cells;
     };
 
-    AtomicCounters4761& atomic_counters_4761() {
+    AtomicCounters4761& atomic_counters() {
         static ::aura::core::immortal<AtomicCounters4761>
             c; // never destroyed: outlives fiber threads
         return *c;
@@ -582,7 +582,7 @@ void RegSplitParts::register_fiber_overlay_primitives(
                             // so request-arena values are promoted out before exit,
                             // SATB/card barriers fire, and '() is recorded.
                             ev.store_cell_value(static_cast<std::size_t>(old_ci), value);
-                            ev.bump_cell_store_gen_5066();
+                            ev.bump_cell_store_gen();
                             return;
                         }
                     }
@@ -610,7 +610,7 @@ void RegSplitParts::register_fiber_overlay_primitives(
                         ev.store_cell_value(static_cast<std::size_t>(ci), rooted_value.get());
                     }
                     ev.top_env().bind(name, make_cell(ci));
-                    ev.bump_cell_store_gen_5066();
+                    ev.bump_cell_store_gen();
                 },
                 // #4715 follow-up: provenance record, appended under the registry
                 // lock so the audit trail lands in commit order.
@@ -683,13 +683,13 @@ void RegSplitParts::register_fiber_atomic_primitives(
     // Issue #4761: atomic read-modify-write primitives (see the note above
     // register_fiber_cow_primitives). Defined here: the evaluator fields are
     // reachable only from this friend entry point.
-    auto atomic_err_4761 = [](Evaluator& ev, std::string msg) -> EvalValue {
+    auto atomic_err = [](Evaluator& ev, std::string msg) -> EvalValue {
         return make_primitive_error(ev.string_heap_, ev.error_values_, std::move(msg),
                                     ev.primitive_error_counter_ptr());
     };
 
-    auto atomic_apply_4761 = [](Evaluator& ev, EvalValue fn,
-                                std::span<const EvalValue> args) -> std::optional<EvalValue> {
+    auto atomic_apply = [](Evaluator& ev, EvalValue fn,
+                           std::span<const EvalValue> args) -> std::optional<EvalValue> {
         if (is_cell(fn)) {
             const auto ci = as_cell_id(fn);
             if (ci >= ev.cells_.size())
@@ -708,8 +708,8 @@ void RegSplitParts::register_fiber_atomic_primitives(
     };
 
     // Counter handle: (%atomic-counter . index).
-    auto atomic_counter_index_4761 = [](Evaluator& ev,
-                                        const EvalValue& v) -> std::optional<std::size_t> {
+    auto atomic_counter_index = [](Evaluator& ev,
+                                   const EvalValue& v) -> std::optional<std::size_t> {
         if (!is_pair(v))
             return std::nullopt;
         std::scoped_lock slock(ev.alloc_storage_lock_);
@@ -730,38 +730,37 @@ void RegSplitParts::register_fiber_atomic_primitives(
     };
 
     add("atomic:update!",
-        [&ev, atomic_err_4761, atomic_apply_4761](std::span<const EvalValue> a) -> EvalValue {
+        [&ev, atomic_err, atomic_apply](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 2)
-                return atomic_err_4761(ev, "atomic:update!: expected (atomic:update! name f)");
+                return atomic_err(ev, "atomic:update!: expected (atomic:update! name f)");
             const std::string name = overlay_arg_name(ev.string_heap_, a[0]);
             if (name.empty())
-                return atomic_err_4761(ev, "atomic:update!: name must be a string or symbol");
+                return atomic_err(ev, "atomic:update!: name must be a string or symbol");
             auto bound = ev.top_env().lookup(name);
             if (!bound || !is_cell(*bound) || as_cell_id(*bound) >= ev.cells_.size())
-                return atomic_err_4761(ev, "atomic:update!: " + name +
-                                               " is not a top-level define (define it first)");
+                return atomic_err(ev, "atomic:update!: " + name +
+                                          " is not a top-level define (define it first)");
             const auto ci = as_cell_id(*bound);
             for (int attempt = 0; attempt < kAtomicMaxRetries4761; ++attempt) {
                 EvalValue old;
                 {
-                    std::scoped_lock lk(atomic_rmw_mutex_4761());
+                    std::scoped_lock lk(atomic_rmw_mutex());
                     old = ev.cells_.load_slot(CellSlotId::from_size(ci));
                 }
                 const EvalValue arg[1] = {old};
-                auto nv = atomic_apply_4761(ev, a[1], arg);
+                auto nv = atomic_apply(ev, a[1], arg);
                 if (!nv)
-                    return atomic_err_4761(ev,
-                                           "atomic:update!: f is not a procedure of one argument");
+                    return atomic_err(ev, "atomic:update!: f is not a procedure of one argument");
                 if (is_error(*nv))
                     return *nv;
                 // Issue #5998: promote escaping request-arena values before
-                // taking atomic_rmw_mutex_4761() so the RMW lock never nests
+                // taking atomic_rmw_mutex() so the RMW lock never nests
                 // over arena_promote_value (hash_tables_mtx_ / alloc_storage_lock_).
                 ev.prepare_cell_store_arena(ci, *nv, "atomic-update");
                 bool committed = false;
                 bool workspace_root = false;
                 {
-                    std::scoped_lock lk(atomic_rmw_mutex_4761());
+                    std::scoped_lock lk(atomic_rmw_mutex());
                     if (ev.cells_.load_slot(CellSlotId::from_size(ci)) == old) {
                         workspace_root = ev.commit_cell_store_barriers(ci, *nv);
                         committed = true;
@@ -770,24 +769,24 @@ void RegSplitParts::register_fiber_atomic_primitives(
                 if (committed) {
                     if (workspace_root)
                         ev.seal_workspace_value(*nv);
-                    ev.bump_cell_store_gen_5066();
+                    ev.bump_cell_store_gen();
                     return *nv;
                 }
                 std::this_thread::yield();
             }
-            return atomic_err_4761(ev, "atomic:update!: too much contention on " + name);
+            return atomic_err(ev, "atomic:update!: too much contention on " + name);
         });
 
     add("atomic:hash-update!",
-        [&ev, atomic_err_4761, atomic_apply_4761](std::span<const EvalValue> a) -> EvalValue {
+        [&ev, atomic_err, atomic_apply](std::span<const EvalValue> a) -> EvalValue {
             if (a.size() < 3 || !is_hash(a[0]))
-                return atomic_err_4761(
+                return atomic_err(
                     ev, "atomic:hash-update!: expected (atomic:hash-update! hash key f [default])");
             auto ref = ev.primitives_.lookup("hash-ref");
             auto has = ev.primitives_.lookup("hash-has-key?");
             auto set = ev.primitives_.lookup("hash-set!");
             if (!ref || !has || !set)
-                return atomic_err_4761(ev, "atomic:hash-update!: hash primitives unavailable");
+                return atomic_err(ev, "atomic:hash-update!: hash primitives unavailable");
             const bool has_default = a.size() >= 4;
             auto read = [&](bool& present) -> EvalValue {
                 present = is_bool((*has)({a[0], a[1]})) && as_bool((*has)({a[0], a[1]}));
@@ -797,20 +796,20 @@ void RegSplitParts::register_fiber_atomic_primitives(
                 EvalValue old;
                 bool present = false;
                 {
-                    std::scoped_lock lk(atomic_rmw_mutex_4761());
+                    std::scoped_lock lk(atomic_rmw_mutex());
                     old = read(present);
                 }
                 if (!present && !has_default)
-                    return atomic_err_4761(ev, "atomic:hash-update!: key not found and no default");
+                    return atomic_err(ev, "atomic:hash-update!: key not found and no default");
                 const EvalValue arg[1] = {old};
-                auto nv = atomic_apply_4761(ev, a[2], arg);
+                auto nv = atomic_apply(ev, a[2], arg);
                 if (!nv)
-                    return atomic_err_4761(
-                        ev, "atomic:hash-update!: f is not a procedure of one argument");
+                    return atomic_err(ev,
+                                      "atomic:hash-update!: f is not a procedure of one argument");
                 if (is_error(*nv))
                     return *nv;
                 {
-                    std::scoped_lock lk(atomic_rmw_mutex_4761());
+                    std::scoped_lock lk(atomic_rmw_mutex());
                     bool now_present = false;
                     const EvalValue cur = read(now_present);
                     if (now_present == present && (!present || cur == old)) {
@@ -820,17 +819,17 @@ void RegSplitParts::register_fiber_atomic_primitives(
                 }
                 std::this_thread::yield();
             }
-            return atomic_err_4761(ev, "atomic:hash-update!: too much contention");
+            return atomic_err(ev, "atomic:hash-update!: too much contention");
         });
 
-    add("atomic:counter", [&ev, atomic_err_4761](std::span<const EvalValue> a) -> EvalValue {
+    add("atomic:counter", [&ev, atomic_err](std::span<const EvalValue> a) -> EvalValue {
         std::int64_t init = 0;
         if (!a.empty()) {
             if (!is_int(a[0]))
-                return atomic_err_4761(ev, "atomic:counter: initial value must be an integer");
+                return atomic_err(ev, "atomic:counter: initial value must be an integer");
             init = as_int(a[0]);
         }
-        auto& c = atomic_counters_4761();
+        auto& c = atomic_counters();
         std::size_t idx = 0;
         {
             std::unique_lock lk(c.mu);
@@ -844,24 +843,24 @@ void RegSplitParts::register_fiber_atomic_primitives(
         return types::make_pair(pid);
     });
 
-    auto counter_op = [&ev, atomic_err_4761, atomic_counter_index_4761](
-                          std::span<const EvalValue> a, std::string_view who,
-                          bool add_mode) -> EvalValue {
+    auto counter_op = [&ev, atomic_err, atomic_counter_index](std::span<const EvalValue> a,
+                                                              std::string_view who,
+                                                              bool add_mode) -> EvalValue {
         if (a.empty())
-            return atomic_err_4761(ev, std::string(who) + ": expected a counter");
-        auto idx = atomic_counter_index_4761(ev, a[0]);
+            return atomic_err(ev, std::string(who) + ": expected a counter");
+        auto idx = atomic_counter_index(ev, a[0]);
         if (!idx)
-            return atomic_err_4761(ev, std::string(who) + ": not an atomic:counter");
+            return atomic_err(ev, std::string(who) + ": not an atomic:counter");
         std::int64_t delta = 1;
         if (add_mode && a.size() >= 2) {
             if (!is_int(a[1]))
-                return atomic_err_4761(ev, std::string(who) + ": delta must be an integer");
+                return atomic_err(ev, std::string(who) + ": delta must be an integer");
             delta = as_int(a[1]);
         }
-        auto& c = atomic_counters_4761();
+        auto& c = atomic_counters();
         std::shared_lock lk(c.mu);
         if (*idx >= c.cells.size())
-            return atomic_err_4761(ev, std::string(who) + ": stale counter");
+            return atomic_err(ev, std::string(who) + ": stale counter");
         auto& cell = *c.cells[*idx];
         if (!add_mode)
             return make_int(cell.load(std::memory_order_seq_cst));

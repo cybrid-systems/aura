@@ -1,4 +1,4 @@
-// cli_bus_repro_5397.inc — Issue #5397: `aura bus-repro FILE`.
+// cli_bus_repro.inc — Issue #5397: `aura bus-repro FILE`.
 //
 // The reproduction package of a KEEP is one JSON line per worldline (the
 // `bus:repro` verb emits it). This command re-runs the admission
@@ -14,7 +14,7 @@
 
 #include "bus/gate.hh"
 
-namespace bus_repro_5397 {
+namespace bus_repro {
 
 // One package: the evidence five-tuple, the held-out windows, the
 // policy snapshot and the verdict the coordinator recorded.
@@ -39,8 +39,8 @@ struct Package {
 // The JSON is ours: a flat object of numbers and one array of numbers.
 // The evo log's parser reads a whole line, so the package is read the
 // same way.
-static bool field_u64(const evo_cli_4910::J& obj, const char* name, std::uint64_t* out) {
-    const evo_cli_4910::J* v = obj.get(name);
+static bool field_u64(const evo_cli::J& obj, const char* name, std::uint64_t* out) {
+    const evo_cli::J* v = obj.get(name);
     if (v == nullptr)
         return false;
     // The numbers are exact integers; parse the raw text so a 62-bit
@@ -56,7 +56,7 @@ static bool field_u64(const evo_cli_4910::J& obj, const char* name, std::uint64_
     return true;
 }
 
-static bool parse_package(const evo_cli_4910::J& obj, Package* out) {
+static bool parse_package(const evo_cli::J& obj, Package* out) {
     if (!field_u64(obj, "worldline", &out->worldline))
         return false;
     out->have_five = field_u64(obj, "baseline_gen", &out->baseline_gen) &&
@@ -72,10 +72,10 @@ static bool parse_package(const evo_cli_4910::J& obj, Package* out) {
         return false;
     if (!field_u64(obj, "control", &out->control))
         return false;
-    const evo_cli_4910::J* wins = obj.get("windows");
-    if (wins == nullptr || wins->t != evo_cli_4910::J::T::Arr)
+    const evo_cli::J* wins = obj.get("windows");
+    if (wins == nullptr || wins->t != evo_cli::J::T::Arr)
         return false;
-    for (const evo_cli_4910::J& w : wins->arr) {
+    for (const evo_cli::J& w : wins->arr) {
         char* end = nullptr;
         const long long value = std::strtoll(w.raw.c_str(), &end, 10);
         if (end == w.raw.c_str())
@@ -84,7 +84,7 @@ static bool parse_package(const evo_cli_4910::J& obj, Package* out) {
         // in a u64 slot as two's complement.
         out->windows.push_back(static_cast<std::uint64_t>(value));
     }
-    const evo_cli_4910::J* pol = obj.get("policy");
+    const evo_cli::J* pol = obj.get("policy");
     if (pol == nullptr)
         return false;
     if (!field_u64(*pol, "threshold_ppm", &out->policy.threshold_ppm))
@@ -105,7 +105,7 @@ static bool parse_package(const evo_cli_4910::J& obj, Package* out) {
     out->policy.budget_window = static_cast<std::uint32_t>(budget_window);
     out->policy.tighten_factor = static_cast<std::uint32_t>(tighten);
     out->policy.version = version;
-    const evo_cli_4910::J* ver = obj.get("verdict");
+    const evo_cli::J* ver = obj.get("verdict");
     if (ver == nullptr)
         return false;
     // #5397: the package says whether the coordinator recorded a
@@ -257,9 +257,9 @@ static int run(int argc, char** argv) {
         if (line.find_first_not_of(" \t\r") == std::string::npos)
             continue;
         ++total;
-        evo_cli_4910::Parser ps{line};
-        const evo_cli_4910::J value = ps.value();
-        if (!ps.ok || value.t != evo_cli_4910::J::T::Obj) {
+        evo_cli::Parser ps{line};
+        const evo_cli::J value = ps.value();
+        if (!ps.ok || value.t != evo_cli::J::T::Obj) {
             ++malformed;
             continue;
         }
@@ -290,10 +290,10 @@ static int run(int argc, char** argv) {
     return failed == 0 ? 0 : 1;
 }
 
-} // namespace bus_repro_5397
+} // namespace bus_repro
 
 // The evo log's JSON reader is reused to parse the package.
-static int aura_bus_repro_5397(int argc, char** argv) {
-    using namespace evo_cli_4910;
-    return bus_repro_5397::run(argc, argv);
+static int aura_bus_repro(int argc, char** argv) {
+    using namespace evo_cli;
+    return bus_repro::run(argc, argv);
 }

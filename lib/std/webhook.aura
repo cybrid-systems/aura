@@ -984,15 +984,15 @@
                                    method b bp bs m)))
             (loop (cdr ps) (car r2) (cadr r2) (caddr r2) (cadddr r2))))))))
 
-(define (wh-sort-routes-6022 ms)
+(define (wh-sort-routes ms)
   (if (or (null? ms) (null? (cdr ms)))
     ms
     (let ((pivot (car ms)))
       (let part ((xs (cdr ms)) (lo (list)) (hi (list)))
         (if (null? xs)
-          (append (wh-sort-routes-6022 lo)
+          (append (wh-sort-routes lo)
                   (list pivot)
-                  (wh-sort-routes-6022 hi))
+                  (wh-sort-routes hi))
           (if (< (hash-ref (car xs) "index" 0) (hash-ref pivot "index" 0))
             (part (cdr xs) (cons (car xs) lo) hi)
             (part (cdr xs) lo (cons (car xs) hi))))))))
@@ -1010,7 +1010,7 @@
                          #f (list) -1 (list))))
     (hash "route" (car r)
           "params" (wh-params->hash (cadr r))
-          "matched" (wh-sort-routes-6022 (cadddr r)))))
+          "matched" (wh-sort-routes (cadddr r)))))
 
 (define (wh-allow matched)
   (let loop ((ms matched) (acc (list)))

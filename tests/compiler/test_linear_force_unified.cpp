@@ -218,7 +218,7 @@ static void ac6_source_and_schema() {
     CHECK(aud.find("Authority table") != std::string::npos ||
               aud.find("force_linear_rollback") != std::string::npos,
           "AC6: audit header authority table");
-    CHECK(aud.find("linear_force_unified_2545") != std::string::npos, "AC6: unified flag field");
+    CHECK(aud.find("linear_force_unified_a") != std::string::npos, "AC6: unified flag field");
 
     CompilerService cs;
     CHECK(cs.eval("(+ 1 1)").has_value(), "warm");

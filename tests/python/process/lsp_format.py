@@ -1,7 +1,7 @@
 """Formatting cases for aura lsp (#5263).
 
 textDocument/formatting and textDocument/rangeFormatting call the same C++
-formatter as aura --fmt (cli_fmt_5263::reindent), so the editor and the CLI
+formatter as aura --fmt (cli_fmt::reindent), so the editor and the CLI
 must produce byte-identical text. These cases drive the real binary over
 framed stdio and apply the TextEdits it returns.
 

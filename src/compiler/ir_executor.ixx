@@ -279,7 +279,7 @@ public:
     void set_shared_closure_cursor(std::atomic<std::uint64_t>* c) noexcept {
         shared_closure_cursor_ = c;
     }
-    [[nodiscard]] std::uint64_t mint_closure_id_4764() noexcept {
+    [[nodiscard]] std::uint64_t mint_closure_id() noexcept {
         aura::perf_obs::record_alloc(aura::perf_obs::AllocType::Closure, 96);
         if (shared_closure_cursor_ == nullptr)
             return next_closure_id_++;
@@ -549,7 +549,7 @@ private:
     // leave the entry as error values (#4899); this no longer rewrites them
     // into diagnostics, so an expression-position refusal stays a value.
     [[nodiscard]] std::optional<aura::diag::Diagnostic>
-    effect_deny_diagnostic_4896_(const EvalValue& v) const;
+    effect_deny_diagnostic(const EvalValue& v) const;
 
     // Per-function escape maps & inter-procedural summaries from IR escape analysis.
     // escape_maps_[func_id][slot]: 0=NoEscape, 1=Escape, 2=FiberLocal (#5735).

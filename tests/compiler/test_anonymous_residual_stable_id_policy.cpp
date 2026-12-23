@@ -2769,8 +2769,7 @@ static void ac2980_4_standalone_preserved() {
           "AC4: #2668 event walk preserved");
     CHECK(dtor.find("aura_residual_live_closure_remount_tick") != std::string::npos,
           "AC4: BoundaryExit residual still standalone");
-    CHECK(br.find("aura_2693_soft_fuse_record") != std::string::npos,
-          "AC4: Soft fuse K path unchanged");
+    CHECK(br.find("aura_soft_fuse_record") != std::string::npos, "AC4: Soft fuse K path unchanged");
 }
 
 static void ac2980_5_query_keys() {

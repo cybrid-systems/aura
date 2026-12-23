@@ -42,7 +42,7 @@ CONTRACT_ROWS = [
             r"Issue #2246",
             r"cross_fn_indirect_hits",
             r"unresolved_callee_hits",
-            r"is_unresolved_callish_for_2246",
+            r"is_unresolved_callish_for",
             r"IROpcode::Apply",
         ],
     },
@@ -148,7 +148,7 @@ def self_test() -> int:
         "if (ins.opcode == aura::ir::IROpcode::Apply) {\n"
         "    ++result.cross_fn_indirect_hits;\n"
         "}\n"
-        "if (is_unresolved_callish_for_2246(ins)) {\n"
+        "if (is_unresolved_callish_for(ins)) {\n"
         "    ++result.unresolved_callee_hits;\n"
         "}\n"
     )

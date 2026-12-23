@@ -17,7 +17,7 @@
 //   aura --migrate-if --write PATH...  rewrite the files in place
 //
 // A PATH that is a directory is searched recursively for *.aura files.
-namespace cli_migrate_if_5752 {
+namespace cli_migrate_if {
 
 struct Site {
     std::size_t line = 0;
@@ -141,7 +141,7 @@ namespace detail {
         [[nodiscard]] std::size_t atom_end(std::size_t i) const {
             while (i < n_ && !delimiter(s_[i])) {
                 if (s_[i] == '|') {
-                    i = cli_fmt_5263::fmt_skip_pipe_symbol(s_, i);
+                    i = cli_fmt::fmt_skip_pipe_symbol(s_, i);
                     continue;
                 }
                 ++i;
@@ -158,7 +158,7 @@ namespace detail {
             if (c == '(' || c == '[')
                 return list(i, code, depth);
             if (c == '"')
-                return cli_fmt_5263::fmt_skip_string(s_, i);
+                return cli_fmt::fmt_skip_string(s_, i);
             if (c == '\'' || c == '`') {
                 const auto next = atmosphere(i + 1);
                 return next < n_ ? datum(next, false, depth + 1) : n_;
@@ -171,7 +171,7 @@ namespace detail {
                 return next < n_ ? datum(next, true, depth + 1) : n_;
             }
             if (c == '#' && i + 1 < n_ && s_[i + 1] == '\\')
-                return cli_fmt_5263::fmt_skip_character(s_, i);
+                return cli_fmt::fmt_skip_character(s_, i);
             if (c == '#' && i + 1 < n_ && s_[i + 1] == '(')
                 return list(i + 1, false, depth);
             if (c == '|')
@@ -320,7 +320,7 @@ inline int run(int argc, char** argv) {
         // inserts (begin ...), so a file that does not parse afterwards had
         // another problem the user has to see first.
         std::string err;
-        if (!cli_fmt_5263::parses(res.text, &err)) {
+        if (!cli_fmt::parses(res.text, &err)) {
             std::println(std::cerr, "error: {}: not rewritten, it still does not parse: {}", shown,
                          err);
             failed = true;
@@ -343,4 +343,4 @@ inline int run(int argc, char** argv) {
     return (!write && total > 0) ? 1 : 0;
 }
 
-} // namespace cli_migrate_if_5752
+} // namespace cli_migrate_if

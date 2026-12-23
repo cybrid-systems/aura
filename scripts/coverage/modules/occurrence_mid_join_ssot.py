@@ -63,8 +63,8 @@ def main() -> int:
         persist = mb.find("aura_outermost_success_persist_occurrence(ev_", pre)
     if persist < 0:
         persist = mb.find("aura_outermost_success_persist_occurrence(ev_")
-    densify = mb.find("densify_stamp_mid_3778")
-    steal = efm.find("steal_stamp_mid_3778")
+    densify = mb.find("densify_stamp_mid")
+    steal = efm.find("steal_stamp_mid")
 
     must("Issue #3778", "AC1 cite", mb)
     must("kOccurrenceMidJoinSsotIssue = 3778", "AC1 stamp", tma)
@@ -81,31 +81,32 @@ def main() -> int:
         )
         # #3780 WAL + #3472 vacuous mid==0 skip sit between join SSOT and persist.
         persist_win = mb[persist - 5200 : persist + 200]
-        must("hard_3778", "AC1 mid==0 refuse gate", persist_win)
+        must("hard_b", "AC1 mid==0 refuse gate", persist_win)
         must("join_audit_and_se_mid(0)", "AC1 persist join", persist_win)
         must("session_mid_at_enter_", "AC1 session mid", persist_win)
         # Production refuse must not fall through to defuse as join mid.
         must("mid == 0", "AC1 mid==0 refuse", persist_win)
         must("kTypeLinearProofOutcomeReject", "AC1 refuse reject face", persist_win)
 
-    must("densify_stamp_mid_3778", "AC2 densify stamp", mb)
-    must("steal_stamp_mid_3778", "AC2 steal stamp", efm)
+    must("densify_stamp_mid", "AC2 densify stamp", mb)
+    must("steal_stamp_mid", "AC2 steal stamp", efm)
     if densify >= 0:
-        # densify_join_mid_3778 / densify_hard sit just above densify_stamp_mid_3778
+        # densify_join_mid / densify_hard sit just above densify_stamp_mid
         dwin = mb[max(0, densify - 500) : densify + 1200]
-        must("densify_hard_3778", "AC2 densify hard face", dwin)
+        must("densify_hard", "AC2 densify hard face", dwin)
         must("session_mid_at_enter_", "AC2 densify session", dwin)
         must("join_audit_and_se_mid", "AC2 densify join", dwin)
     if steal >= 0:
         swin = efm[steal - 250 : steal + 500]
-        must("steal_hard_3778", "AC2 steal hard face", swin)
+        must("steal_hard", "AC2 steal hard face", swin)
         must("join_audit_and_se_mid(0)", "AC2 steal join", swin)
 
     # Soft: Soft observe still allowed when join mid is 0 (persist) /
     # densify Soft still may load defuse for observe stamp.
-    must("!hard_3778 && mid == 0", "AC3 Soft persist observe", mb)
-    must("densify_hard_3778 ? densify_join_mid_3778", "AC3 Soft densify defuse", mb)
-    must("steal_hard_3778 ? typed_audit::join_audit_and_se_mid(0)", "AC3 Soft steal defuse", efm)
+    must("!hard_b && mid == 0", "AC3 Soft persist observe", mb)
+    must("densify_hard ? densify_join_mid", "AC3 Soft densify defuse", mb)
+    norm_efm = "".join(efm.split())
+    must("steal_hard?typed_audit::join_audit_and_se_mid(0)", "AC3 Soft steal defuse", norm_efm)
 
     must("check_domain_core", "AC4 prev linter", wired_text)
     must("check_domain_misc", "AC4 wiring", wired_text)

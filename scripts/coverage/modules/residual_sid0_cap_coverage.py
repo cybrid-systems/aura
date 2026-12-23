@@ -137,10 +137,10 @@ def main() -> int:
             failures.append("AC2: residual branch closing brace not found")
         else:
             block_body = runtime_text[residual_block.end() : block_end]
-            if "cap_2638" not in block_body:
+            if "cap_e" not in block_body:
                 failures.append("AC2: cap check not inside residual branch body")
-            if "cur_backfill >= cap_2638" not in block_body:
-                failures.append("AC1: cap check condition `cur_backfill >= cap_2638` not found in residual branch")
+            if "cur_backfill >= cap_e" not in block_body:
+                failures.append("AC1: cap check condition `cur_backfill >= cap_e` not found in residual branch")
 
     # AC1: bump hook strong def in bridge.cpp + weak stubs in stub.cpp
     must_present(

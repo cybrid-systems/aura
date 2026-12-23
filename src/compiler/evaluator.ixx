@@ -1179,8 +1179,8 @@ public:
         , binding_index_(other.binding_index_)
         , bindings_symid_(other.bindings_symid_)
         , symid_index_(other.symid_index_)
-        , rekey_memo_4682_{other.rekey_memo_4682_[0], other.rekey_memo_4682_[1]}
-        , rekey_memo_next_4682_(other.rekey_memo_next_4682_)
+        , rekey_memo{other.rekey_memo[0], other.rekey_memo[1]}
+        , rekey_memo_next(other.rekey_memo_next)
         , bindings_linear_ownership_state_(other.bindings_linear_ownership_state_)
         , owner_(other.owner_)
         , workspace_root_(other.workspace_root_)
@@ -1206,9 +1206,9 @@ public:
         binding_index_ = other.binding_index_;
         bindings_symid_ = other.bindings_symid_;
         symid_index_ = other.symid_index_;
-        rekey_memo_4682_[0] = other.rekey_memo_4682_[0];
-        rekey_memo_4682_[1] = other.rekey_memo_4682_[1];
-        rekey_memo_next_4682_ = other.rekey_memo_next_4682_;
+        rekey_memo[0] = other.rekey_memo[0];
+        rekey_memo[1] = other.rekey_memo[1];
+        rekey_memo_next = other.rekey_memo_next;
         bindings_linear_ownership_state_ = other.bindings_linear_ownership_state_;
         owner_ = other.owner_;
         workspace_root_ = other.workspace_root_;
@@ -1238,9 +1238,8 @@ public:
         , binding_index_(std::move(other.binding_index_))
         , bindings_symid_(std::move(other.bindings_symid_))
         , symid_index_(std::move(other.symid_index_))
-        , rekey_memo_4682_{std::move(other.rekey_memo_4682_[0]),
-                           std::move(other.rekey_memo_4682_[1])}
-        , rekey_memo_next_4682_(other.rekey_memo_next_4682_)
+        , rekey_memo{std::move(other.rekey_memo[0]), std::move(other.rekey_memo[1])}
+        , rekey_memo_next(other.rekey_memo_next)
         , bindings_linear_ownership_state_(std::move(other.bindings_linear_ownership_state_))
         , owner_(other.owner_)
         , workspace_root_(other.workspace_root_)
@@ -1266,9 +1265,9 @@ public:
         binding_index_ = std::move(other.binding_index_);
         bindings_symid_ = std::move(other.bindings_symid_);
         symid_index_ = std::move(other.symid_index_);
-        rekey_memo_4682_[0] = std::move(other.rekey_memo_4682_[0]);
-        rekey_memo_4682_[1] = std::move(other.rekey_memo_4682_[1]);
-        rekey_memo_next_4682_ = other.rekey_memo_next_4682_;
+        rekey_memo[0] = std::move(other.rekey_memo[0]);
+        rekey_memo[1] = std::move(other.rekey_memo[1]);
+        rekey_memo_next = other.rekey_memo_next;
         bindings_linear_ownership_state_ = std::move(other.bindings_linear_ownership_state_);
         owner_ = other.owner_;
         workspace_root_ = other.workspace_root_;
@@ -1766,8 +1765,8 @@ private:
         std::uint64_t epoch = 0;
         std::vector<aura::ast::SymId> syms;
     };
-    RekeyMemo4682 rekey_memo_4682_[2];
-    std::uint8_t rekey_memo_next_4682_ = 0;
+    RekeyMemo4682 rekey_memo[2];
+    std::uint8_t rekey_memo_next = 0;
     // Issue #1539: parallel linear ownership SoA (same length as
     // bindings_symid_). Copied into EnvFrame by alloc_env_frame_from_env.
     std::vector<std::uint8_t> bindings_linear_ownership_state_;
@@ -1840,9 +1839,9 @@ public:
         capture_index_.reset();
         pool_.store(nullptr, std::memory_order_release);
         pool_epoch_.store(0, std::memory_order_release);
-        rekey_memo_4682_[0] = {};
-        rekey_memo_4682_[1] = {};
-        rekey_memo_next_4682_ = 0;
+        rekey_memo[0] = {};
+        rekey_memo[1] = {};
+        rekey_memo_next = 0;
         name_mirror_deferred_ = false;
     }
 };
@@ -1896,20 +1895,20 @@ export namespace linear_rt {
     // (live-closure capture scan, enforce_all, GC-root audit, provenance
     // revalidate) cannot find anything and the linear+GC window skips
     // them. AURA_LINEAR_AUDIT_ALWAYS=1 forces the scans.
-    inline std::atomic<bool> g_state_ever_written_4683{false};
+    inline std::atomic<bool> g_state_ever_written{false};
     inline void note_state_written(std::uint8_t st) noexcept {
         if (st != Untracked)
-            g_state_ever_written_4683.store(true, std::memory_order_release);
+            g_state_ever_written.store(true, std::memory_order_release);
     }
     inline void note_state_written() noexcept {
-        g_state_ever_written_4683.store(true, std::memory_order_release);
+        g_state_ever_written.store(true, std::memory_order_release);
     }
     inline bool state_ever_written() noexcept {
         static const bool always = [] {
             const char* e = ::aura::config::raw(::aura::config::Key::AURA_LINEAR_AUDIT_ALWAYS);
             return e && e[0] == '1';
         }();
-        return always || g_state_ever_written_4683.load(std::memory_order_acquire);
+        return always || g_state_ever_written.load(std::memory_order_acquire);
     }
 } // namespace linear_rt
 
@@ -3675,7 +3674,7 @@ namespace primitives_detail {
 
 void defuse_index_destroy(void** slot);
 void defuse_index_invalidate(void* slot) noexcept;
-export bool run_defuse_index_6120_self_test(std::string& report);
+export bool run_defuse_index_self_test(std::string& report);
 
 // Workspace layering (P13) — shared by workspace-tree TU + workspace primitives TU.
 export struct WorkspaceNode {
@@ -4347,20 +4346,20 @@ public:
                                                       const void* pool, std::uint32_t body_id,
                                                       std::uint64_t lifetime_version, EnvId env_id,
                                                       std::span<const EvalValue> args);
-    void set_tw_tier_hook_4682(TwTierHookFn fn, void* ctx) noexcept {
+    void set_tw_tier_hook(TwTierHookFn fn, void* ctx) noexcept {
         // Issue #4715 crash follow-up: a fiber body reads these two fields one
         // after the other (evaluator_eval_flat), so install must publish the
         // context BEFORE the entry point and a clear must drop the entry
         // point BEFORE the context. ~CompilerService used to null the context
         // first, leaving a window where a body saw a live fn with a null ctx
-        // and the thunk dereferenced null (SIGSEGV in tw_tier_try_4682_, arm64
+        // and the thunk dereferenced null (SIGSEGV in tw_tier_try, arm64
         // dist: test_agent_ask_answers).
         if (fn != nullptr) {
-            tw_tier_ctx_4682_ = ctx;
-            tw_tier_hook_4682_ = fn;
+            tw_tier_ctx_a = ctx;
+            tw_tier_hook = fn;
         } else {
-            tw_tier_hook_4682_ = nullptr;
-            tw_tier_ctx_4682_ = nullptr;
+            tw_tier_hook = nullptr;
+            tw_tier_ctx_a = nullptr;
         }
     }
     // Issue #6161: native tier for hot top-level / fiber `while` loops.
@@ -4370,21 +4369,21 @@ public:
     // retired for this (flat, node, generation).
     using TwWhileTierHookFn = int (*)(void* ctx, const Env* env, const void* flat, const void* pool,
                                       std::uint32_t node_id, std::uint64_t flat_generation);
-    void set_tw_while_tier_hook_4682(TwWhileTierHookFn fn, void* ctx) noexcept {
-        // Same publish/clear order as set_tw_tier_hook_4682: a fiber body
+    void set_tw_while_tier_hook(TwWhileTierHookFn fn, void* ctx) noexcept {
+        // Same publish/clear order as set_tw_tier_hook: a fiber body
         // reads the pair without a lock.
         if (fn != nullptr) {
-            tw_while_tier_ctx_4682_ = ctx;
-            tw_while_tier_hook_4682_ = fn;
+            tw_while_tier_ctx = ctx;
+            tw_while_tier_hook = fn;
         } else {
-            tw_while_tier_hook_4682_ = nullptr;
-            tw_while_tier_ctx_4682_ = nullptr;
+            tw_while_tier_hook = nullptr;
+            tw_while_tier_ctx = nullptr;
         }
     }
     // Issue #5838: record that a closure id is permanently ineligible for
-    // TW tier-up (state == 3 in CompilerService::tw_tier_try_4682_) so hot
+    // TW tier-up (state == 3 in CompilerService::tw_tier_try) so hot
     // call sites bypass the tier hook after the initial probe.
-    void note_tw_tier_ineligible_5838(std::uint64_t closure_id) noexcept;
+    void note_tw_tier_ineligible(std::uint64_t closure_id) noexcept;
     // Issue #4705: a hard process exit does NOT unwind the stack, so the
     // owning CompilerService is never destroyed and its background
     // workers are never joined. The tier-JIT worker then keeps running
@@ -4394,7 +4393,7 @@ public:
     // calls quiesce_before_exit() before std::exit().
     using ExitQuiesceFn = void (*)(void* ctx) noexcept;
     void set_exit_quiesce_hook(ExitQuiesceFn fn, void* ctx) noexcept {
-        // Same publish/clear order as set_tw_tier_hook_4682: ctx first on
+        // Same publish/clear order as set_tw_tier_hook: ctx first on
         // install, fn first on clear.
         if (fn != nullptr) {
             exit_quiesce_ctx_ = ctx;
@@ -5570,20 +5569,20 @@ public:
     [[nodiscard]] bool is_registered_macro(std::string_view name) const {
         return macros_.find(name) != macros_.end();
     }
-    // Issue #4901: registry sequence for FlatAST::macro_view_seq_4901.
-    [[nodiscard]] std::uint64_t macro_seq_4901() const noexcept {
-        return macro_seq_4901_.load(std::memory_order_acquire);
+    // Issue #4901: registry sequence for FlatAST::macro_view_seq.
+    [[nodiscard]] std::uint64_t macro_seq() const noexcept {
+        return macro_seq_a.load(std::memory_order_acquire);
     }
     // Issue #4901: record the definition just stored in macros_[name].
-    void note_macro_def_4901(const std::string& name) {
+    void note_macro_def(const std::string& name) {
         auto it = macros_.find(name);
         if (it == macros_.end() || !(it->second.hygienic || it->second.preserved))
             return;
-        auto& hist = macro_history_4901_[name];
+        auto& hist = macro_history[name];
         constexpr std::size_t kMaxHist = 32;
         if (hist.size() >= kMaxHist)
             hist.erase(hist.begin());
-        const auto seq = macro_seq_4901_.fetch_add(1, std::memory_order_acq_rel) + 1;
+        const auto seq = macro_seq_a.fetch_add(1, std::memory_order_acq_rel) + 1;
         hist.push_back(MacroHist4901{seq, std::make_shared<MacroDef>(it->second)});
     }
     // Issue #4901: the definition a call in flat `f` expands with. A flat
@@ -5592,18 +5591,18 @@ public:
     // a redefinition after it must not change what the procedure does. Null
     // means "use the live definition": the flat is still live, the live
     // definition is its own, or nothing was registered before its pin.
-    [[nodiscard]] std::shared_ptr<MacroDef> pinned_macro_def_4901(std::string_view name,
-                                                                  const aura::ast::FlatAST* f,
-                                                                  const MacroDef& live) const {
-        if (f == nullptr || f->macro_view_seq_4901 == 0 || live.flat == f ||
+    [[nodiscard]] std::shared_ptr<MacroDef> pinned_macro_def(std::string_view name,
+                                                             const aura::ast::FlatAST* f,
+                                                             const MacroDef& live) const {
+        if (f == nullptr || f->macro_view_seq == 0 || live.flat == f ||
             !(live.hygienic || live.preserved))
             return nullptr;
-        auto it = macro_history_4901_.find(name);
-        if (it == macro_history_4901_.end())
+        auto it = macro_history.find(name);
+        if (it == macro_history.end())
             return nullptr;
         std::shared_ptr<MacroDef> best;
         for (const auto& h : it->second) {
-            if (h.seq > f->macro_view_seq_4901)
+            if (h.seq > f->macro_view_seq)
                 break;
             best = h.def;
         }
@@ -5619,7 +5618,7 @@ public:
         ir_entry_escape_flat_ = flat;
         ir_entry_escape_node_ = node;
     }
-    void set_file_resume_form_4899(const aura::diag::SourceLocation& l) noexcept {
+    void set_file_resume_form_a(const aura::diag::SourceLocation& l) noexcept {
         set_file_resume_form(l);
     }
     [[nodiscard]] std::uint32_t take_ir_entry_escape_stmt(const void* flat) noexcept {
@@ -5761,7 +5760,7 @@ public:
     // (nested boundary — the enclosing boundary's cascade re-lowers).
     void push_post_mutate_incremental_cascade(std::uint64_t mutation_log_begin,
                                               bool defer_relower = false) noexcept;
-    std::uint64_t cascade_relower_deferred_4678_ = 0;
+    std::uint64_t cascade_relower_deferred = 0;
     // Issue #2812: enqueue define name for post-Guard BFS invalidate.
     void enqueue_cascade_bfs_invalidate(std::string name) noexcept;
     // Issue #2812: drain pending BFS invalidates (after workspace unlock).
@@ -5800,10 +5799,10 @@ public:
     // the rationale.
     std::function<void()> repopulate_workspace_dep_graph_fn_ = nullptr;
     // Issue #4682 step 2: single-define repopulate (falls back to full).
-    std::function<void(const std::string&, std::uint64_t)> repopulate_dep_graph_one_fn_4682_;
-    void set_repopulate_dep_graph_one_fn_4682(
-        std::function<void(const std::string&, std::uint64_t)> fn) {
-        repopulate_dep_graph_one_fn_4682_ = std::move(fn);
+    std::function<void(const std::string&, std::uint64_t)> repopulate_dep_graph_one_fn;
+    void
+    set_repopulate_dep_graph_one_fn(std::function<void(const std::string&, std::uint64_t)> fn) {
+        repopulate_dep_graph_one_fn = std::move(fn);
     }
     void set_repopulate_workspace_dep_graph_fn(std::function<void()> fn) {
         repopulate_workspace_dep_graph_fn_ = std::move(fn);
@@ -8574,7 +8573,7 @@ public:
     [[nodiscard]] bool try_init_delegated_call_env(const Closure& closure_ref, Env& target_env);
     // Issue #5521: drop this Evaluator's thread-local call-env memo so a
     // later Evaluator reused at the same address cannot hit it.
-    void drop_call_env_memo_5521() noexcept;
+    void drop_call_env_memo() noexcept;
     // Issue #4350 / #5654: lazily-built shared capture snapshot keyed by
     // capture frame id. Linear frames get one too: the indexes are a
     // pure function of the binding vectors. The call-env fast path
@@ -9744,8 +9743,8 @@ public:
     // TopCellStore share this generation. TW set! bumps it through the
     // same method; an IR store must bump it too or a TW loop keeps its
     // free-variable snapshot and reads the pre-store value.
-    void bump_cell_store_gen_5066() noexcept;
-    [[nodiscard]] std::uint64_t cell_store_gen_5066() const noexcept;
+    void bump_cell_store_gen() noexcept;
+    [[nodiscard]] std::uint64_t cell_store_gen() const noexcept;
     // Late-bound IR global: the tree walker dereferences a define cell at
     // use time; top-ref must do the same or it returns <cell[N]>.
     [[nodiscard]] std::optional<types::EvalValue> lookup_top_deref(std::string_view name) const {
@@ -9936,8 +9935,8 @@ private:
     // apply_closure split. out is set only when the bool is true.
     [[nodiscard]] std::optional<EvalValue>
     apply_closure_tw(ClosureId cid, std::span<const EvalValue> args, Closure& cl_copy,
-                     const aura::ast::FlatAST* snap_flat_4765,
-                     const aura::ast::StringPool* snap_pool_4765, CompilerMetrics* metrics);
+                     const aura::ast::FlatAST* snap_flat, const aura::ast::StringPool* snap_pool,
+                     CompilerMetrics* metrics);
     [[nodiscard]] bool apply_closure_must_deopt(ClosureId cid, std::span<const EvalValue> args,
                                                 Closure& cl_copy, CompilerMetrics* metrics,
                                                 std::optional<EvalValue>& out);
@@ -9946,8 +9945,8 @@ private:
                                                    std::optional<EvalValue>& out);
     [[nodiscard]] std::optional<EvalValue>
     apply_closure_eval_body(ClosureId cid, std::span<const EvalValue> args, Closure& cl_copy,
-                            const aura::ast::FlatAST* snap_flat_4765,
-                            const aura::ast::StringPool* snap_pool_4765, CompilerMetrics* metrics);
+                            const aura::ast::FlatAST* snap_flat,
+                            const aura::ast::StringPool* snap_pool, CompilerMetrics* metrics);
     Env* copy_env(const Env& env, ast::ASTArena* target = nullptr)
         pre(target != nullptr); // arena_ is private; impl also asserts via contract_assert
     void init_pair_primitives();
@@ -10347,9 +10346,9 @@ private:
     mutable std::atomic<std::uint64_t> apply_closure_tls_hit_total_{0};
     mutable std::atomic<std::uint64_t> apply_closure_mtx_lookup_total_{0};
     // Issue #5532: tree-walker closure-meta cache (N-way). Batched on the
-    // calling thread; flush_tw_meta_5066_counts publishes the burst.
-    mutable std::atomic<std::uint64_t> tw_meta_5066_hit_total_{0};
-    mutable std::atomic<std::uint64_t> tw_meta_5066_lookup_total_{0};
+    // calling thread; flush_tw_meta_counts publishes the burst.
+    mutable std::atomic<std::uint64_t> tw_meta_hit_total_a{0};
+    mutable std::atomic<std::uint64_t> tw_meta_lookup_total_a{0};
     void bump_closures_apply_epoch() noexcept {
         closures_apply_epoch_.fetch_add(1, std::memory_order_acq_rel);
     }
@@ -10375,10 +10374,10 @@ private:
     void drop_apply_closure_tls() noexcept;
     mutable std::mutex closure_bridge_mu_;
     ClosureBridgeFn closure_bridge_;
-    TwTierHookFn tw_tier_hook_4682_ = nullptr;
-    void* tw_tier_ctx_4682_ = nullptr;
-    TwWhileTierHookFn tw_while_tier_hook_4682_ = nullptr;
-    void* tw_while_tier_ctx_4682_ = nullptr;
+    TwTierHookFn tw_tier_hook = nullptr;
+    void* tw_tier_ctx_a = nullptr;
+    TwWhileTierHookFn tw_while_tier_hook = nullptr;
+    void* tw_while_tier_ctx = nullptr;
     ExitQuiesceFn exit_quiesce_hook_ = nullptr;
     void* exit_quiesce_ctx_ = nullptr;
     // Issue #252: optional pointer to CompilerMetrics for
@@ -10449,7 +10448,7 @@ private:
     // Issue #4901: every registration of a hygienic macro, in order, with
     // its registry sequence. A procedure body whose flat finished its
     // top-level eval at sequence S expands a call with the last definition
-    // registered at or before S (see pinned_macro_def_4901). Bounded per
+    // registered at or before S (see pinned_macro_def). Bounded per
     // name; the shared_ptr keeps a superseded definition valid while a
     // walker frame expands with it.
     struct MacroHist4901 {
@@ -10458,13 +10457,13 @@ private:
     };
     std::unordered_map<std::string, std::vector<MacroHist4901>, aura::core::TransparentStringHash,
                        std::equal_to<>>
-        macro_history_4901_;
+        macro_history;
     // Starts at 1 so a flat that finished before any registration (pin 1)
     // sees none of them.
-    std::atomic<std::uint64_t> macro_seq_4901_{1};
+    std::atomic<std::uint64_t> macro_seq_a{1};
     // Issue #4894: bumped on every macros_ registration; a memoized
     // hygienic call-site expansion is reused only under the same epoch.
-    std::atomic<std::uint64_t> macros_epoch_4894_{0};
+    std::atomic<std::uint64_t> macros_epoch{0};
     // Issue #4894: per call-site hygienic expansion memo. The walker used
     // to clone + inner-expand + restamp the whole flat on EVERY call of a
     // macro registered by an earlier form, so the flat grew per call and
@@ -10481,9 +10480,9 @@ private:
         std::size_t flat_size = 0;
         std::vector<aura::ast::NodeId> children;
     };
-    std::mutex hyg_call_memo_mtx_4894_;
+    std::mutex hyg_call_memo_mtx;
     std::unordered_map<const void*, std::unordered_map<aura::ast::NodeId, HygienicCallMemo4894>>
-        hyg_call_memo_4894_;
+        hyg_call_memo;
     std::vector<Env*> modules_; // module objects (arena-allocated, indexed by ModuleRef.index)
     std::unordered_map<std::string, std::uint64_t, aura::core::TransparentStringHash,
                        std::equal_to<>>
@@ -10738,7 +10737,7 @@ public:
     // Issue #5521: bumped whenever a cap snapshot is erased / the cache is
     // cleared (frame release, reuse, truncate, compact). The TLS call-env
     // memo keys on it so a reused EnvId cannot alias the old captures.
-    mutable std::atomic<std::uint64_t> cap_snap_epoch_5521_{0};
+    mutable std::atomic<std::uint64_t> cap_snap_epoch{0};
     // Issue #6077: 64-way cacheline-padded cap_snap shards (indexed by
     // env_frame_shard_index(id)) to eliminate global cap_snap_mtx_ contention.
     struct alignas(64) CapSnapShard {
@@ -11394,25 +11393,25 @@ public:
     // in the frame lies inside that range (no O(W) re-dirty of unrelated
     // defines). Any other mutation in the frame breaks the range and the
     // backstop runs as before. Consumed at every outermost exit.
-    std::atomic<std::uint64_t> cone_cover_begin_4682_{0};
-    std::atomic<std::uint64_t> cone_cover_end_4682_{0};
-    std::atomic<bool> cone_cover_valid_4682_{false};
-    std::atomic<std::uint64_t> cone_cover_skip_4682_count_{0};
+    std::atomic<std::uint64_t> cone_cover_begin{0};
+    std::atomic<std::uint64_t> cone_cover_end{0};
+    std::atomic<bool> cone_cover_valid{false};
+    std::atomic<std::uint64_t> cone_cover_skip_count{0};
     // Log size + flat at the previous outermost flush (single writer: outermost exit).
-    const void* cone_flush_flat_4682_ = nullptr;
-    std::uint64_t cone_flush_log_4682_ = 0;
-    void note_cone_cover_4682(std::uint64_t log_before, std::uint64_t log_after) noexcept {
-        if (cone_cover_valid_4682_.load(std::memory_order_relaxed) &&
-            cone_cover_end_4682_.load(std::memory_order_relaxed) == log_before) {
-            cone_cover_end_4682_.store(log_after, std::memory_order_relaxed);
+    const void* cone_flush_flat = nullptr;
+    std::uint64_t cone_flush_log = 0;
+    void note_cone_cover(std::uint64_t log_before, std::uint64_t log_after) noexcept {
+        if (cone_cover_valid.load(std::memory_order_relaxed) &&
+            cone_cover_end.load(std::memory_order_relaxed) == log_before) {
+            cone_cover_end.store(log_after, std::memory_order_relaxed);
             return;
         }
-        cone_cover_begin_4682_.store(log_before, std::memory_order_relaxed);
-        cone_cover_end_4682_.store(log_after, std::memory_order_relaxed);
-        cone_cover_valid_4682_.store(true, std::memory_order_relaxed);
+        cone_cover_begin.store(log_before, std::memory_order_relaxed);
+        cone_cover_end.store(log_after, std::memory_order_relaxed);
+        cone_cover_valid.store(true, std::memory_order_relaxed);
     }
     // Issue #4679: clean top-level lambda closure reuse in eval-current.
-    std::uint64_t closure_reuse_4679_count_ = 0;
+    std::uint64_t closure_reuse_count = 0;
 
 private:
     // Issue #2043: linear-ownership epoch — bumped under mutate_mtx_ at the
@@ -16089,21 +16088,21 @@ public:
     }
     // Issue #5532: alternating two tree-walker closures. The counters are
     // the hits and the probes of the N-way meta cache, after a flush.
-    [[nodiscard]] std::uint64_t tw_meta_5066_hit_total() const noexcept {
-        return tw_meta_5066_hit_total_.load(std::memory_order_relaxed);
+    [[nodiscard]] std::uint64_t tw_meta_hit_total() const noexcept {
+        return tw_meta_hit_total_a.load(std::memory_order_relaxed);
     }
-    [[nodiscard]] std::uint64_t tw_meta_5066_lookup_total() const noexcept {
-        return tw_meta_5066_lookup_total_.load(std::memory_order_relaxed);
+    [[nodiscard]] std::uint64_t tw_meta_lookup_total() const noexcept {
+        return tw_meta_lookup_total_a.load(std::memory_order_relaxed);
     }
-    void note_tw_meta_5066_hit_n(std::uint64_t n) noexcept {
+    void note_tw_meta_hit_n(std::uint64_t n) noexcept {
         if (n != 0)
-            tw_meta_5066_hit_total_.fetch_add(n, std::memory_order_relaxed);
+            tw_meta_hit_total_a.fetch_add(n, std::memory_order_relaxed);
     }
-    void note_tw_meta_5066_lookup_n(std::uint64_t n) noexcept {
+    void note_tw_meta_lookup_n(std::uint64_t n) noexcept {
         if (n != 0)
-            tw_meta_5066_lookup_total_.fetch_add(n, std::memory_order_relaxed);
+            tw_meta_lookup_total_a.fetch_add(n, std::memory_order_relaxed);
     }
-    void flush_tw_meta_5066_counts() noexcept;
+    void flush_tw_meta_counts() noexcept;
     // ── Issue #4714: the string index-space decision (ONE place) ───
     // Every "payload -> string bytes" read in the engine goes through
     // string_at() / string_at_or(); no other member indexes a string heap
@@ -24871,9 +24870,9 @@ private:
         ClosureId closure_id = 0;
         Closure closure_copy{};
     };
-    std::unordered_map<std::string, ImportCellShadow5314> import_cell_shadows_5314_;
-    void snapshot_shadowed_import_cell_5314(const std::string& name, std::uint64_t cell);
-    void restore_shadowed_import_cells_5314() noexcept;
+    std::unordered_map<std::string, ImportCellShadow5314> import_cell_shadows;
+    void snapshot_shadowed_import_cell(const std::string& name, std::uint64_t cell);
+    void restore_shadowed_import_cells() noexcept;
 };
 
 
@@ -25056,7 +25055,7 @@ format_value(const types::EvalValue& v, ::aura::compiler::StringPoolView heap,
 // for deeply nested macro expressions — stdlib modules like
 // std/struct produce 12-15 levels of nested expansion. The new
 // default of 32 covers all current call sites (max measured depth
-// is 18 in test_issue_137) and still terminates fast for non-macro
+// is 18 in test_a) and still terminates fast for non-macro
 // inputs (the function early-exits when no MacroDef is found).
 export using aura::compiler::macro_exp::macro_expand_all;
 

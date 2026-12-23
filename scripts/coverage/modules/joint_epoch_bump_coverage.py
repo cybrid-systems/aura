@@ -4,14 +4,14 @@
 
 Contract (one row per AC):
   AC1 src/compiler/aura_jit_bridge.cpp defines the consecutive-dirty
-     fuse (g_consecutive_dirty_count + g_2693_soft_fuse_fallback_total +
+     fuse (g_consecutive_dirty_count + g_soft_fuse_fallback_total +
      K knob AURA_EPOCH_INVARIANT_SOFT_FUSE_K, default 3, 0 disables).
   AC2 Clean walk resets consecutive; K=0 → never fire. K > 0 + consec
      >= K → bump epoch_invariant_soft_fuse_total (file-level fallback
      in this TU; per-CompilerMetrics when wired).
   AC3 aura_periodic_epoch_invariant_walk_if_due +
      aura_event_driven_epoch_invariant_walk_if_due both call
-     aura_2693_soft_fuse_record after the walk runs).
+     aura_soft_fuse_record after the walk runs).
   AC4 The linter detects bare `g_current_bridge_epoch.fetch_add` /
      `.store(` and `g_aot_table_epoch.fetch_add` / `.store(` outside
      the documented lockstep helpers (atomic_bump_epochs_and_stamp_bridge,
@@ -201,8 +201,8 @@ def main() -> int:
 
     # AC1 — file-scope atomics + K knob in production bridge TU
     must("g_consecutive_dirty_count{0}", "AC1", br)
-    must("g_2693_soft_fuse_fallback_total{0}", "AC1", br)
-    must("g_2693_soft_fuse_k{3}", "AC1", br)
+    must("g_soft_fuse_fallback_total{0}", "AC1", br)
+    must("g_soft_fuse_k{3}", "AC1", br)
     must("AURA_EPOCH_INVARIANT_SOFT_FUSE_K", "AC1", br)
     must("aura_epoch_invariant_soft_fuse_k_default", "AC1", br)
     must("aura_set_epoch_invariant_soft_fuse_k", "AC1", br)
@@ -212,7 +212,7 @@ def main() -> int:
     # AC2 — file-level fallback counter + per-CompilerMetrics counter
     must("aura_epoch_invariant_soft_fuse_total_v_read", "AC2", br)
     must("aura_epoch_invariant_consecutive_dirty_total_v_read", "AC2", br)
-    must("aura_2693_soft_fuse_record", "AC2", br)
+    must("aura_soft_fuse_record", "AC2", br)
     # K=0 disables fuse (k > 0 guard)
     must("if (k > 0)", "AC2", br)
     # Clean walk resets consecutive (store(0))
@@ -220,15 +220,15 @@ def main() -> int:
     # Stuck walk bumps (fetch_add)
     must("g_consecutive_dirty_count.fetch_add(1", "AC2", br)
     # Fire on threshold
-    must("g_2693_soft_fuse_fallback_total.fetch_add(1", "AC2", br)
+    must("g_soft_fuse_fallback_total.fetch_add(1", "AC2", br)
 
-    # AC3 — both walks call aura_2693_soft_fuse_record
+    # AC3 — both walks call aura_soft_fuse_record
     must("aura_periodic_epoch_invariant_walk_if_due", "AC3", br)
     must("aura_event_driven_epoch_invariant_walk_if_due", "AC3", br)
     # Two call sites of the helper (one in each walk).
-    n_calls = br.count("aura_2693_soft_fuse_record(behind_after_clear)")
+    n_calls = br.count("aura_soft_fuse_record(behind_after_clear)")
     if n_calls < 2:
-        fails.append(f"AC3: expected >=2 call sites of aura_2693_soft_fuse_record (got {n_calls})")
+        fails.append(f"AC3: expected >=2 call sites of aura_soft_fuse_record (got {n_calls})")
     # behind_after_clear captured from invalidate return (not (void)-cast)
     n_capture = br.count("const std::size_t behind_after_clear = aura_aot_invalidate_all_stale_slots_for_eval(nullptr)")
     if n_capture < 2:
@@ -241,9 +241,9 @@ def main() -> int:
     must("aura_set_epoch_invariant_soft_fuse_k", "AC3", brh)
     must("aura_get_epoch_invariant_soft_fuse_k", "AC3", brh)
     must("Issue #2693", "AC3", brh)
-    must("g_2693_soft_fuse_fallback_total_stub", "AC3", brs)
-    must("g_2693_consecutive_dirty_total_stub", "AC3", brs)
-    must("g_2693_soft_fuse_k_stub", "AC3", brs)
+    must("g_soft_fuse_fallback_total_stub", "AC3", brs)
+    must("g_consecutive_dirty_total_stub", "AC3", brs)
+    must("g_soft_fuse_k_stub", "AC3", brs)
 
     # AC4 — linter self-test (in-process; avoid subprocess + double tree scan).
     if self_test() != 0:

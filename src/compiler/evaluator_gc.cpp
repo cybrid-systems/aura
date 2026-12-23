@@ -51,7 +51,7 @@ import aura.core.lifetime_pin;
 // fragment only takes preprocessor inclusion).
 // Issue #6018: throttle the closure-stamp backstop (O(live closures)) to at
 // most one scan per second; eager stamp drops cover normal closure sweeps.
-[[nodiscard]] bool should_prune_closure_stamps_6018_gc() noexcept {
+[[nodiscard]] bool should_prune_closure_stamps_gc() noexcept {
     static std::atomic<std::int64_t> last_us{0};
     const auto now = static_cast<std::int64_t>(aura::gc_trace::now_steady_us());
     auto prev = last_us.load(std::memory_order_relaxed);
@@ -1784,7 +1784,7 @@ void Evaluator::tw_cap_snap_sweep_run(TwSweepDeferred& d) {
             }
         }
         if (extracted)
-            cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+            cap_snap_epoch.fetch_add(1, std::memory_order_release);
     }
     d.snap_ids.clear();
 }
@@ -2403,7 +2403,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
 
     const PendingClosurePins verify_pins(*this);
     std::vector<std::uint64_t> pending_closures;
-    seed_pinned_closures_5535(closures_shards_, verify_pins, pending_closures);
+    seed_pinned_closures(closures_shards_, verify_pins, pending_closures);
     {
         std::array<std::shared_lock<std::shared_mutex>, kClosuresShardCount> cl_locks;
         for (std::size_t i = 0; i < kClosuresShardCount; ++i)
@@ -2425,7 +2425,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     ref_ctx.init_fast_ptrs(vector_layout_);
     ref_ctx.mark_val = Mark::Old;
     ref_ctx.pending_closures = &pending_closures;
-    scan_jit_and_raii_roots_6135(
+    scan_jit_and_raii_roots(
         [](std::int64_t raw, void* ud) {
             file_reclaim_mark_jit_child(types::EvalValue{raw},
                                         *static_cast<FileModeMarkContext*>(ud));
@@ -2456,9 +2456,9 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
             }
         }
         std::vector<EnvId> more;
-        expand_pending_closures_5535(closures_shards_, pending_closures, ref_expanded, verify_pins,
-                                     ref_tw, ref_ir, more,
-                                     [](std::uint64_t id) { return closures_shard_index(id); });
+        expand_pending_closures(closures_shards_, pending_closures, ref_expanded, verify_pins,
+                                ref_tw, ref_ir, more,
+                                [](std::uint64_t id) { return closures_shard_index(id); });
         if (more.empty() && pending_closures.empty())
             break;
         absorb_ref_frames(more);
@@ -2661,7 +2661,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
 
 // Issue #5740: runtime config helpers for TLAB, work-packet parallel mark,
 // and SATB overflow fallback.
-[[nodiscard]] bool gc_tlab_enabled_5740() noexcept {
+[[nodiscard]] bool gc_tlab_enabled() noexcept {
     static const bool enabled = []() {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_TLAB);
         if (!raw || raw[0] == '\0')
@@ -2672,7 +2672,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     return enabled;
 }
 
-[[nodiscard]] bool gc_concurrent_mark_enabled_5740() noexcept {
+[[nodiscard]] bool gc_concurrent_mark_enabled() noexcept {
     static const bool enabled = []() {
         // Issue #5931: the knob controls PARALLEL marking (several GC
         // workers), not concurrent marking with the mutator. The new name
@@ -2689,7 +2689,7 @@ void Evaluator::gc_liveness_verify_cycle(std::span<const Env* const> stack_envs,
     return enabled;
 }
 
-[[nodiscard]] std::size_t gc_satb_max_entries_5740() noexcept {
+[[nodiscard]] std::size_t gc_satb_max_entries() noexcept {
     static const std::size_t cap = []() {
         const char* raw = ::aura::config::raw(::aura::config::Key::AURA_GC_SATB_MAX);
         if (!raw || raw[0] == '\0')
@@ -2786,7 +2786,7 @@ namespace {
         }
     };
 
-    thread_local PairTlabTls5740 tls_pair_tlab_5740{};
+    thread_local PairTlabTls5740 tls_pair_tlab{};
 
 } // namespace
 
@@ -2968,7 +2968,7 @@ void Evaluator::gc_satb_record_slow(types::EvalValue old_val) noexcept {
     try {
         std::scoped_lock lock(st->satb_mtx);
         if (inc_gc_marking_.load(std::memory_order_relaxed)) {
-            if (st->satb_buf.size() >= gc_satb_max_entries_5740()) {
+            if (st->satb_buf.size() >= gc_satb_max_entries()) {
                 st->satb_overflowed.store(true, std::memory_order_release);
                 return;
             }
@@ -3002,7 +3002,7 @@ void Evaluator::inc_gc_satb_push(types::EvalValue value) noexcept {
         aura_jit_string_pool_touch(value.val);
     try {
         std::scoped_lock lock(st->satb_mtx);
-        if (st->satb_buf.size() >= gc_satb_max_entries_5740()) {
+        if (st->satb_buf.size() >= gc_satb_max_entries()) {
             st->satb_overflowed.store(true, std::memory_order_release);
             return;
         }
@@ -3059,7 +3059,7 @@ void Evaluator::inc_gc_note_pair_reuse_n(std::span<const std::size_t> ids) noexc
             st->sticky_new_live_pairs += promoted_during_sweep;
             st->sticky_old_pairs += promoted_during_sweep;
         }
-        const std::size_t satb_cap = gc_satb_max_entries_5740();
+        const std::size_t satb_cap = gc_satb_max_entries();
         const bool marking = st->phase == IncGcState::Phase::Marking;
         std::uint64_t n = 0;
         for (const auto index : ids) {
@@ -3485,7 +3485,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         }
 
         absorb_frames(pending);
-        seed_pinned_closures_5535(closures_shards_, pending_pins, st.pending_closures);
+        seed_pinned_closures(closures_shards_, pending_pins, st.pending_closures);
     };
 
     auto drain_satb = [&]() {
@@ -3870,7 +3870,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         init_ctx.init_fast_ptrs(vector_layout_);
         init_ctx.mark_val = st.minor_cycle ? Mark::Young : Mark::Old;
         init_ctx.pending_closures = &st.pending_closures;
-        scan_jit_and_raii_roots_6135(
+        scan_jit_and_raii_roots(
             [](std::int64_t raw, void* ud) {
                 file_reclaim_mark_jit_child(types::EvalValue{raw},
                                             *static_cast<FileModeMarkContext*>(ud));
@@ -4028,10 +4028,10 @@ bool Evaluator::reclaim_tw_incremental_step(
         // spill list and the slice ends.
         std::atomic<bool> pre_mark_budget_hit{false};
         if (st.phase == IncGcState::Phase::Marking && !st.minor_cycle &&
-            gc_concurrent_mark_enabled_5740() && !gc_verify_enabled() && st.work.size() >= 4 &&
+            gc_concurrent_mark_enabled() && !gc_verify_enabled() && st.work.size() >= 4 &&
             pairs_.size() >= 65536) {
             std::size_t parallel_marked = 0;
-            const auto pkts = parallel_mark_pair_packets_5740(
+            const auto pkts = parallel_mark_pair_packets(
                 st.work, pairs_, cells_, vector_heap_, st.marks.marks<HeapKind::Pair>(),
                 st.marks.marks<HeapKind::Cell>(), st.marks.marks<HeapKind::Vector>(),
                 st.marks.marks<HeapKind::String>(), st.marks.marks<HeapKind::Float>(),
@@ -4089,9 +4089,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                 st.pending_closures.resize(cut);
             }
             std::vector<EnvId> more;
-            expand_pending_closures_5535(closures_shards_, cl_chunk, st.expanded, pending_pins,
-                                         st.live_tw, st.seen_ir, more,
-                                         [](std::uint64_t id) { return closures_shard_index(id); });
+            expand_pending_closures(closures_shards_, cl_chunk, st.expanded, pending_pins,
+                                    st.live_tw, st.seen_ir, more,
+                                    [](std::uint64_t id) { return closures_shard_index(id); });
             if (!more.empty())
                 absorb_frames(more);
             if (aura::gc_trace::now_steady_us() >= deadline_us) {
@@ -4179,7 +4179,7 @@ bool Evaluator::reclaim_tw_incremental_step(
         // continuation slices after a budget break only drain new SATB / cards.
         if (!st.remark_roots_done) {
             collect_roots_into(/*initial_snapshot=*/false, remark_pins);
-            scan_jit_and_raii_roots_6135(
+            scan_jit_and_raii_roots(
                 [](std::int64_t raw, void* ud) {
                     file_reclaim_mark_jit_child(types::EvalValue{raw},
                                                 *static_cast<FileModeMarkContext*>(ud));
@@ -4235,9 +4235,9 @@ bool Evaluator::reclaim_tw_incremental_step(
             if (st.pending_closures.empty())
                 break;
             std::vector<EnvId> more;
-            expand_pending_closures_5535(closures_shards_, st.pending_closures, st.expanded,
-                                         remark_pins, st.live_tw, st.seen_ir, more,
-                                         [](std::uint64_t id) { return closures_shard_index(id); });
+            expand_pending_closures(closures_shards_, st.pending_closures, st.expanded, remark_pins,
+                                    st.live_tw, st.seen_ir, more,
+                                    [](std::uint64_t id) { return closures_shard_index(id); });
             if (!more.empty())
                 absorb_frames(more);
             if (aura::gc_trace::now_steady_us() >= deadline_us) {
@@ -4428,7 +4428,7 @@ bool Evaluator::reclaim_tw_incremental_step(
             }
             mark_ctx.pending_closures = &st.pending_closures;
             const PendingClosurePins sweep_pins(*this);
-            scan_jit_and_raii_roots_6135(
+            scan_jit_and_raii_roots(
                 [](std::int64_t raw, void* ud) {
                     file_reclaim_mark_jit_child(types::EvalValue{raw},
                                                 *static_cast<FileModeMarkContext*>(ud));
@@ -4461,9 +4461,9 @@ bool Evaluator::reclaim_tw_incremental_step(
                 if (st.pending_closures.empty())
                     break;
                 std::vector<EnvId> more;
-                expand_pending_closures_5535(
-                    closures_shards_, st.pending_closures, st.expanded, sweep_pins, st.live_tw,
-                    st.seen_ir, more, [](std::uint64_t id) { return closures_shard_index(id); });
+                expand_pending_closures(closures_shards_, st.pending_closures, st.expanded,
+                                        sweep_pins, st.live_tw, st.seen_ir, more,
+                                        [](std::uint64_t id) { return closures_shard_index(id); });
                 if (!more.empty())
                     absorb_frames(more);
                 if (st.work.empty() && st.pending_closures.empty())
@@ -5115,7 +5115,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                             }
                         }
                     }
-                    if (should_prune_closure_stamps_6018_gc())
+                    if (should_prune_closure_stamps_gc())
                         (void)prune_closure_tenant_stamps();
                 }
 
@@ -5187,7 +5187,7 @@ bool Evaluator::reclaim_tw_incremental_step(
                         std::unique_lock<std::shared_mutex> snap_lock(cs.mu);
                         cs.cap_snap_cache_.erase(id);
                     }
-                    cap_snap_epoch_5521_.fetch_add(1, std::memory_order_release);
+                    cap_snap_epoch.fetch_add(1, std::memory_order_release);
                 }
 
                 {
@@ -5294,12 +5294,12 @@ bool Evaluator::reclaim_tw_incremental_step(
                 for (const auto& fp : native_fins)
                     FFIRuntime::run_native_finalizer(fp.first, fp.second);
                 if (sticky_eval_enabled()) {
-                    (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
-                                                          st.channels_at_mark, st.live_channel_ids);
+                    (void)sweep_unreachable_channels(channels_, channels_free_, channels_mtx_,
+                                                     st.channels_at_mark, st.live_channel_ids);
                 } else {
-                    (void)sweep_unreachable_channels_4854(channels_, channels_free_, channels_mtx_,
-                                                          st.channels_at_mark,
-                                                          std::move(st.live_channel_ids));
+                    (void)sweep_unreachable_channels(channels_, channels_free_, channels_mtx_,
+                                                     st.channels_at_mark,
+                                                     std::move(st.live_channel_ids));
                 }
 
                 // Issue #5738: trim dead trailing string blocks, shrink oversized
@@ -5623,9 +5623,9 @@ std::size_t Evaluator::mint_pair(types::EvalValue car, types::EvalValue cdr, boo
     // Issue #5740: per-thread 256-slot PairTlab lock-free bump / freelist-batch
     // fast path over stable-block PairHeap + PairOwnerHeap. Takes
     // alloc_storage_lock_ only once every 256 pairs on refill.
-    if (gc_tlab_enabled_5740() && !inc_gc_starting_.load(std::memory_order_relaxed) &&
+    if (gc_tlab_enabled() && !inc_gc_starting_.load(std::memory_order_relaxed) &&
         (!check_quota || !prim_heap_quota_pairs_active())) {
-        PairTlabNode* tlab = tls_pair_tlab_5740.get_fast(this, instance_id_, pair_tlab_registry_);
+        PairTlabNode* tlab = tls_pair_tlab.get_fast(this, instance_id_, pair_tlab_registry_);
         AURA_HOT_CONTRACT(tlab != nullptr);
         const bool tlab_stamps = tenant_stamps_observable();
         const auto tlab_want_stamp = tlab_stamps ? capability_tenant_id_ + 1 : 0;

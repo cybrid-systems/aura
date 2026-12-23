@@ -3618,7 +3618,7 @@ void register_query_linear_ownership_typed_mutate_stats(PrimRegistrar add, Evalu
                 {"linear-force-unified",
                  make_int(static_cast<std::int64_t>(
                      aura::compiler::typed_audit::g_typed_mutation_audit_counters
-                         .linear_force_unified_2545.load(std::memory_order_relaxed)))},
+                         .linear_force_unified_a.load(std::memory_order_relaxed)))},
                 {"linear-force-rollback-wired", make_int(1)},
                 {"schema-2545", make_int(2545)},
                 {"issue-2545", make_int(2545)},

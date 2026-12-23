@@ -1,4 +1,4 @@
-// evo_log_4910.hh — Issue #4910: user-visible evolution log (worldline).
+// evo_log.hh — Issue #4910: user-visible evolution log (worldline).
 //
 // One JSON object per line, appended to the file named by AURA_EVO_LOG
 // (`aura run` in a project defaults it to <root>/.aura/evo/log.jsonl).

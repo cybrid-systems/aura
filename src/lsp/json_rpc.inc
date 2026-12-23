@@ -1,6 +1,6 @@
 // JSON-RPC 2.0 over stdio: message model, parser, framing, writer.
 //
-// Included by src/cli_lsp_4911.inc; this file opens its own namespace so the
+// Included by src/cli_lsp.inc; this file opens its own namespace so the
 // transport can be changed without touching the method handlers (#5258).
 #ifndef AURA_LSP_JSON_RPC_INC
 #define AURA_LSP_JSON_RPC_INC
@@ -8,11 +8,11 @@
 #include <charconv>
 #include <cctype>
 
-namespace lsp_4911 {
+namespace lsp {
 
 struct Json {
     // #4936: named member type, not std::pair<std::string, Json> (Clang
-    // rejects the pair of an incomplete Json; see cli_evo_4910.inc J).
+    // rejects the pair of an incomplete Json; see cli_evo.inc J).
     struct Member;
     enum class T { Null, Bool, Num, Str, Arr, Obj } t = T::Null;
     bool b = false;
@@ -53,7 +53,7 @@ struct Parser {
             ++i;
     }
     bool parse(Json& out) {
-        // depth > 64 matches cli_evo_4910.inc. Children see depth + 1.
+        // depth > 64 matches cli_evo.inc. Children see depth + 1.
         if (depth > kLspJsonMaxDepth) {
             nesting_refused = true;
             return false;
@@ -396,6 +396,6 @@ struct Transport {
     }
 };
 
-} // namespace lsp_4911
+} // namespace lsp
 
 #endif // AURA_LSP_JSON_RPC_INC

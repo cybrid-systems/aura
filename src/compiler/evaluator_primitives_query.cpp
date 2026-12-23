@@ -95,8 +95,8 @@ extern "C" std::uint64_t aura_jit_macro_introduced_preserved_total();
 extern "C" std::uint64_t aura_jit_macro_introduced_lost_total();
 // Issue #2177: AOT marker propagation observability (refine #2100
 // which was JIT-only). Defined in aura_jit_bridge.cpp.
-extern "C" std::uint64_t aura_2177_aot_macro_marker_propagated_total(void);
-extern "C" std::uint64_t aura_2177_aot_macro_marker_stripped_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_propagated_total(void);
+extern "C" std::uint64_t aura_aot_macro_marker_stripped_total(void);
 // Issue #2018 / #2169: rest-param hygiene gensym counters (clone_macro_body).
 extern "C" std::uint64_t aura_macro_rest_param_hygiene_total_v_read() noexcept;
 extern "C" std::uint64_t aura_macro_rest_param_hygiene_incomplete_total_v_read() noexcept;
@@ -2178,19 +2178,19 @@ void register_query_pin_provenance_parts(PrimRegistrar add, PairHeap& pairs,
         [&pairs, &string_heap, &ev](std::span<const EvalValue> a) -> EvalValue {
             if (auto* m = static_cast<CompilerMetrics*>(ev.compiler_metrics()))
                 m->stable_ref_provenance_query_total.fetch_add(1, std::memory_order_relaxed);
-            const bool prod_4106 = aura::compiler::typed_audit::production_defaults_active();
+            const bool prod_a = aura::compiler::typed_audit::production_defaults_active();
             // Issue #4106: the production read takes the workspace shared
             // lock like the other workspace queries (make_stamped_safe_ref +
             // is_valid_in read live FlatAST state). Soft keeps the
             // historical lock-free body (zero-cost).
-            std::optional<Evaluator::WorkspaceSharedLock> ws_lock_4106;
-            if (prod_4106)
-                ws_lock_4106.emplace(ev);
+            std::optional<Evaluator::WorkspaceSharedLock> ws_lock;
+            if (prod_a)
+                ws_lock.emplace(ev);
             auto* ws = ev.workspace_flat();
             if (!ws)
                 return make_bool(false);
             aura::ast::NodeId nid = aura::ast::NULL_NODE;
-            if (prod_4106) {
+            if (prod_a) {
                 // Issue #4106: production face — a bare int is occupancy, not
                 // identity, and is refused with this primitive's existing #f
                 // face (never a schema-620 hash of whoever occupies the slot
@@ -2242,7 +2242,7 @@ void register_query_pin_provenance_parts(PrimRegistrar add, PairHeap& pairs,
             // not export a pre-mutate gen (looks green). allow_query_stable_
             // ref_export is the shared torn gate (production + torn + node
             // not eagerly restamped → reject). Soft observe stays metric-only.
-            if (prod_4106 && !ev.allow_query_stable_ref_export(nid)) {
+            if (prod_a && !ev.allow_query_stable_ref_export(nid)) {
                 return make_bool(false);
             }
             // Issue #303 / Issue #392: capture full provenance.

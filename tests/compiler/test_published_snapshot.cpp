@@ -40,7 +40,7 @@ using aura::compiler::ExportEntry;
 using aura::compiler::ExportTable;
 using aura::compiler::ExportTableView;
 using aura::compiler::g_tag_arity_warm_shared_serve_total;
-using aura::compiler::run_defuse_index_6120_self_test;
+using aura::compiler::run_defuse_index_self_test;
 using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::compiler::types::make_int;
@@ -208,7 +208,7 @@ void test_published_snapshot_concurrent_stress() {
 void test_defuse_and_tag_arity_published_snapshots() {
     std::println("\n--- #6136 AC2: DefUseIndex & tag-arity PublishedSnapshot migration ---");
     std::string report;
-    CHECK(run_defuse_index_6120_self_test(report),
+    CHECK(run_defuse_index_self_test(report),
           "DefUseIndex #6120 regression self-test passes after PublishedSnapshot migration");
 
     StringPool pool;

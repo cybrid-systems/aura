@@ -66,8 +66,8 @@ struct aura_hot_update_registry_snapshot {
     std::int64_t hard_storm_detected_total;
     std::int64_t hard_deopt_storm_threshold;
     std::int64_t critical_region_mask;
-    std::int64_t schema_2132;
-    std::int64_t issue_2132;
+    std::int64_t schema_e;
+    std::int64_t case_c;
     std::int64_t storm_listeners;
     std::int64_t region_mask_adapt_clears_total;   // #2016
     std::int64_t region_mask_adapt_restores_total; // #2016
@@ -76,8 +76,8 @@ struct aura_hot_update_registry_snapshot {
     std::int64_t region_mask_from_dirty_total;
     std::int64_t cascade_reemit_trigger_total;
     std::int64_t last_region_mask_from_dirty;
-    std::int64_t schema_2035;
-    std::int64_t issue_2035;
+    std::int64_t schema_c;
+    std::int64_t case_a;
     // Issue #2114 / #2205
     std::int64_t reemit_outside_boundary_total;
     std::int64_t reemit_soft_boundary_entered_total;
@@ -88,12 +88,12 @@ struct aura_hot_update_registry_snapshot {
     std::int64_t reemit_deferred_seen_on_steal_total;
     std::int64_t reemit_deferred_seen_on_steal_last_fiber_id;
     std::int64_t reemit_rejected_require_real_total; // #2205
-    std::int64_t schema_2114;
-    std::int64_t issue_2114;
-    std::int64_t schema_2205; // #2205
-    std::int64_t issue_2205;  // #2205
-    std::int64_t schema_2208; // #2208 refine Defer default
-    std::int64_t issue_2208;  // #2208
+    std::int64_t schema_d;
+    std::int64_t case_b;
+    std::int64_t schema_f; // #2205
+    std::int64_t case_d;   // #2205
+    std::int64_t schema_g; // #2208 refine Defer default
+    std::int64_t case_e;   // #2208
     // Issue #2236: StormIsolation mode + per-region storm counters.
     // MUST stay in lockstep with hot_update_registry.hh — the production
     // aura_hot_update_registry_get_snapshot() writes these fields; if
@@ -104,8 +104,8 @@ struct aura_hot_update_registry_snapshot {
     std::int64_t deopt_storm_region_overflow_total;
     std::int64_t deopt_storm_region_detected_total;
     std::int64_t deopt_storm_region_last_id;
-    std::int64_t schema_2236;
-    std::int64_t issue_2236;
+    std::int64_t schema_i;
+    std::int64_t case_f;
     // Issue #2601: exhausted min-dirty retry closed loop (additive).
     std::int64_t aot_exhausted_min_dirty_retry_total;
     std::int64_t aot_exhausted_min_dirty_retry_success_total;
@@ -117,16 +117,16 @@ struct aura_hot_update_registry_snapshot {
     std::int64_t exhausted_min_dirty_retry_last_at_ms;
     std::int64_t exhausted_min_dirty_retry_last_reason;
     std::int64_t force_jit_repromote_allow_pending_idle_when_force_jit_covered;
-    std::int64_t schema_2601;
-    std::int64_t issue_2601;
+    std::int64_t schema_k;
+    std::int64_t case_g;
     // Issue #3636: per-region force watermark + storm attribution. MUST
     // stay in lockstep with HotUpdateRegistry::Snapshot (same rule as
     // #2236: missing fields overflow adjacent memory on write).
     std::int64_t region_force_max_age_ms;
     std::int64_t reemit_throttle_cause_mask;
     std::int64_t reemit_soft_storm_region_skips_total;
-    std::int64_t schema_3636;
-    std::int64_t issue_3636;
+    std::int64_t schema_x;
+    std::int64_t case_s;
 };
 
 struct aura_reload_recovery_snapshot {
@@ -160,25 +160,25 @@ struct aura_reload_recovery_snapshot {
     std::int64_t force_jit_stable_successes;
     std::int64_t force_jit_repromote_window;
     std::int64_t force_jit_repromote_require_pending_idle;
-    std::int64_t schema_2502; // 2502 when wired
+    std::int64_t schema_j; // 2502 when wired
     // Issue #2895: last success coverage + partial re-promote (additive).
     std::int64_t last_reemit_success_region_mask;
     std::int64_t force_jit_repromote_only_covered_bits; // effective (#2949 resolve)
     std::int64_t force_jit_repromote_partial_total;
-    std::int64_t schema_2895; // 2895 when wired
-    std::int64_t issue_2895;  // 2895
+    std::int64_t schema_n; // 2895 when wired
+    std::int64_t case_j;   // 2895
     // Issue #2949: production default only_covered (additive sentinel).
     std::int64_t force_jit_repromote_only_covered_default_wired; // 1 when #2949 resolve wired
-    std::int64_t schema_2949;                                    // 2949 when wired
-    std::int64_t issue_2949;                                     // 2949
+    std::int64_t schema_p;                                       // 2949 when wired
+    std::int64_t case_l;                                         // 2949
     // Issue #2952: coverage-verify min-dirty closed loop (additive).
     std::int64_t coverage_verify_scheduled_total;
     std::int64_t coverage_verify_success_total;
     std::int64_t coverage_verify_residual_uncovered_total;
     std::int64_t coverage_verify_storm_skip_total;
     std::int64_t coverage_verify_min_dirty_wired; // 1 when #2952 path wired
-    std::int64_t schema_2952;                     // 2952 when wired
-    std::int64_t issue_2952;                      // 2952
+    std::int64_t schema_r;                        // 2952 when wired
+    std::int64_t case_m;                          // 2952
     // Issue #2601: exhausted min-dirty retry closed loop (additive).
     std::int64_t aot_exhausted_min_dirty_retry_total;
     std::int64_t aot_exhausted_min_dirty_retry_success_total;
@@ -190,25 +190,25 @@ struct aura_reload_recovery_snapshot {
     std::int64_t exhausted_min_dirty_retry_last_at_ms;
     std::int64_t exhausted_min_dirty_retry_last_reason;
     std::int64_t force_jit_repromote_allow_pending_idle_when_force_jit_covered;
-    std::int64_t schema_2601; // 2601 when wired
+    std::int64_t schema_k; // 2601 when wired
     // Issue #2639: storm-clear health pass counters (additive).
     std::int64_t reemit_storm_clear_health_pass_total;
     std::int64_t reemit_storm_clear_health_pass_success_total;
     std::int64_t reemit_storm_clear_health_pass_skipped_reentered_storm_total;
-    std::int64_t schema_2639; // 2639 when wired
-    std::int64_t issue_2639;  // 2639
+    std::int64_t schema_l; // 2639 when wired
+    std::int64_t case_h;   // 2639
     // Issue #2669: storm-clear drives recovery body (additive counter).
     std::int64_t reemit_storm_clear_health_pass_reemit_driven_total;
-    std::int64_t schema_2669; // 2669 when wired
-    std::int64_t issue_2669;  // 2669
+    std::int64_t schema_m; // 2669 when wired
+    std::int64_t case_i;   // 2669
     // Issue #2927: reason→bit map SSOT (additive query keys).
     // last_force_jit_mapped_bit: bit index from
     // aot_reload_fail_to_force_jit_bit_index; -1 when none/Ok (0xFF).
     // force_jit_reason_bit_map_wired: always 1 when #2927 linked.
     std::int64_t last_force_jit_mapped_bit;
     std::int64_t force_jit_reason_bit_map_wired;
-    std::int64_t schema_2927; // 2927 when wired
-    std::int64_t issue_2927;  // 2927
+    std::int64_t schema_o; // 2927 when wired
+    std::int64_t case_k;   // 2927
     // Issue #2982: Staging/Dlopen ops recovery surface (additive).
     // last_ops_fail_kind: 0=None 1=Staging 2=Dlopen.
     std::int64_t last_ops_fail_kind;
@@ -218,8 +218,8 @@ struct aura_reload_recovery_snapshot {
     std::int64_t staging_retry_eligible;
     std::int64_t staging_retry_scheduled_total;
     std::int64_t ops_fail_wired; // 1 when #2982 linked
-    std::int64_t schema_2982;    // 2982 when wired
-    std::int64_t issue_2982;     // 2982
+    std::int64_t schema_t;       // 2982 when wired
+    std::int64_t case_o;         // 2982
     // recovery-active: 1 when any non-idle recovery signal is set
     // (force-jit mask, attempts_left, pending dirty, deferred reemit,
     // storm_level != None). Soft empty path → 0.
@@ -230,30 +230,30 @@ struct aura_reload_recovery_snapshot {
     std::int64_t residual_force_mask;
     std::int64_t residual_force_stale_observe_total;
     std::int64_t residual_force_observe_wired; // 1 when #3026 linked
-    std::int64_t schema_3026;
-    std::int64_t issue_3026;
+    std::int64_t schema_u;
+    std::int64_t case_p;
     // Issue #3096: production-only bounded auto-heal (refine #3026).
     // Appended — existing snapshot field offsets unchanged.
     std::int64_t residual_force_auto_heal_total;
     std::int64_t residual_force_auto_heal_wired; // 1 when #3096 linked
-    std::int64_t schema_3096;
-    std::int64_t issue_3096;
+    std::int64_t schema_v;
+    std::int64_t case_q;
     // Issue #3541: per-eval force overlay residual (append END).
     std::int64_t force_mask_peer_residual_total;
     std::int64_t force_mask_peer_scope_wired; // 1 when #3541 linked
-    std::int64_t schema_3541;
-    std::int64_t issue_3541;
+    std::int64_t schema_w;
+    std::int64_t case_r;
 };
 
 } // extern "C"
 
 static_assert(sizeof(aura_hot_update_registry_snapshot) == 94 * sizeof(std::int64_t),
               "aura_hot_update_registry_snapshot field count changed; update the C ABI readers");
-static_assert(offsetof(aura_hot_update_registry_snapshot, issue_3636) == 93 * sizeof(std::int64_t),
+static_assert(offsetof(aura_hot_update_registry_snapshot, case_s) == 93 * sizeof(std::int64_t),
               "aura_hot_update_registry_snapshot layout changed");
 static_assert(sizeof(aura_reload_recovery_snapshot) == 89 * sizeof(std::int64_t),
               "aura_reload_recovery_snapshot field count changed; update the C ABI readers");
-static_assert(offsetof(aura_reload_recovery_snapshot, issue_3541) == 88 * sizeof(std::int64_t),
+static_assert(offsetof(aura_reload_recovery_snapshot, case_r) == 88 * sizeof(std::int64_t),
               "aura_reload_recovery_snapshot layout changed");
 
 #endif // AURA_COMPILER_AURA_SNAPSHOT_ABI_HH_

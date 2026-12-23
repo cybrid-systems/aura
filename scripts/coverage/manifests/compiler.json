@@ -2969,7 +2969,7 @@
           ],
           "contains": [
             "Pipeline stage must be HotPassDodCompliant",
-            "check_production_pipeline_packs_2434",
+            "check_production_pipeline_packs",
             "HotPassDodCompliant<DCEPass>",
             "HotPassDodCompliant<InlinePass>",
             "HotPassDodCompliant<TCOPass>",
@@ -10160,7 +10160,7 @@
           "path": "src/compiler/evaluator_mutation_boundary.cpp",
           "contains": [
             "freeze_proof_goal_truth_from_type_checker",
-            "densify_goal_truth_2842"
+            "densify_goal_truth"
           ]
         },
         {
@@ -10915,7 +10915,7 @@
             "#2907",
             "kTestOnlyAosBridge",
             "kAosBridgeSunsetIssue",
-            "check_production_soa_dirty_pack_2907",
+            "check_production_soa_dirty_pack",
             "run_production_soa_dirty_hot_pack",
             "SoaDirtyAwarePass<ConstantFoldingWrap>",
             "SoaDirtyAwarePass<TypePropagationPass>",
@@ -11673,7 +11673,7 @@
           "ac": "AC2 snapshot",
           "path": "src/compiler/aura_snapshot_abi.hh",
           "contains": [
-            "schema_2949"
+            "schema_p"
           ]
         },
         {
@@ -11819,7 +11819,7 @@
           "contains": [
             "maybe_coverage_verify_min_dirty",
             "coverage_verify_storm_skip_total_",
-            "schema_2952",
+            "schema_r",
             "coverage_verify_scheduled_total_"
           ]
         },
@@ -12410,7 +12410,7 @@
             "consume_layered_evidence_diverge_force_full",
             "note_layered_evidence_diverge_force_full_sample",
             "ensure_mutation_invariants",
-            "partial_recovery_2979",
+            "partial_recovery_a",
             "!nested_boundary",
             "layered_diverge_delta > 0",
             "one exchange",
@@ -12492,7 +12492,7 @@
             "aura_epoch_invariant_mode() != 1",
             "production_defaults_active()",
             "aura_periodic_epoch_invariant_walk_if_due",
-            "aura_2693_soft_fuse_record"
+            "aura_soft_fuse_record"
           ]
         },
         {
@@ -12601,7 +12601,7 @@
           "ac": "AC3",
           "path": "src/compiler/evaluator_mutation_boundary.cpp",
           "contains": [
-            "empty_fence_2981",
+            "empty_fence",
             "note_type_freshness_after_steal_or_densify"
           ]
         },
@@ -12609,7 +12609,7 @@
           "ac": "AC4",
           "path": "src/compiler/evaluator_fiber_mutation.cpp",
           "contains": [
-            "empty_fence_2981"
+            "empty_fence"
           ]
         },
         {
@@ -12683,7 +12683,7 @@
           "ac": "AC1 snapshot",
           "path": "src/compiler/aura_snapshot_abi.hh",
           "contains": [
-            "schema_2982"
+            "schema_t"
           ]
         },
         {
@@ -12891,9 +12891,9 @@
             "push_post_mutate_incremental_cascade",
             "AURA_MUTATE_INVALIDATE_COARSE",
             "mutate_invalidate_precise_enabled",
-            "precise_2988",
+            "precise_a",
             "atomic_batch_active()",
-            "suppress_extra_2988",
+            "suppress_extra",
             "#2038",
             "enqueue_cascade_bfs_invalidate"
           ]
@@ -19248,7 +19248,7 @@
           "path": "src/compiler/evaluator_mutation_boundary.cpp",
           "contains": [
             "undo_apply_coercion_map_recent(ev, mutation_id)",
-            "note_3440_restore"
+            "note_restore"
           ]
         },
         {
@@ -22944,8 +22944,8 @@
           "ac": "AC1-refusal-aware-commit-arg",
           "path": "src/compiler/service_relower.cpp",
           "contains": [
-            "commit_per_fn_partial_4653",
-            "production_face_4653",
+            "commit_per_fn_partial_a",
+            "production_face_a",
             "impact_refused_partial"
           ]
         },
@@ -23199,7 +23199,7 @@
           "path": "src/compiler/evaluator_mutation_boundary.cpp",
           "contains": [
             "rollback_type_state_after_reject(ev);",
-            "note_3440_restore();"
+            "note_restore();"
           ]
         },
         {

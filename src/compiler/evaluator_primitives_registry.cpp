@@ -145,7 +145,7 @@ namespace {
 
     // Issue #5006: the five public orchestration verbs. Everything else in orch:
     // moves to std/orch.
-    bool is_orch_verb_5006(std::string_view name) noexcept {
+    bool is_orch_verb(std::string_view name) noexcept {
         return name == "orch:spawn" || name == "orch:send" || name == "orch:recv" ||
                name == "orch:join" || name == "orch:cancel";
     }
@@ -177,7 +177,7 @@ namespace {
             }
             if (retired)
                 continue;
-            if (view.starts_with("orch:") && !is_orch_verb_5006(view)) {
+            if (view.starts_with("orch:") && !is_orch_verb(view)) {
                 // Issue #5131: these verbs read scheduler / fiber session state
                 // (agent scopes, the name table, agent_poll's forced yield,
                 // reclaimed-body waits, handoff tokens). Aura cannot own that

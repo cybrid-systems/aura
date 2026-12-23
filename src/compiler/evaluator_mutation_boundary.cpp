@@ -160,7 +160,7 @@ static thread_local aura::compiler::Evaluator::MutationBoundaryGuard* g_tls_oute
 // Issue #5274: CLI thread-fiber body id lives in primitives_detail
 // (evaluator_primitives_messaging.cpp). Same module, that namespace.
 namespace aura::compiler::primitives_detail {
-std::int64_t fiber_body_id_4778() noexcept;
+std::int64_t fiber_body_id() noexcept;
 } // namespace aura::compiler::primitives_detail
 
 extern "C" std::uint64_t aura_mutation_hold_owner_key_now() noexcept {
@@ -168,7 +168,7 @@ extern "C" std::uint64_t aura_mutation_hold_owner_key_now() noexcept {
         const auto id = f->id();
         return id == 0 ? 1ull : id;
     }
-    const auto body = aura::compiler::primitives_detail::fiber_body_id_4778();
+    const auto body = aura::compiler::primitives_detail::fiber_body_id();
     if (body > 0)
         return static_cast<std::uint64_t>(body);
     return aura::compiler::mutation_hold_host_thread_key();
@@ -561,7 +561,7 @@ extern "C" void aura_undo_apply_coercion_map_recent(void* ev_ptr, std::uint64_t 
 // one transaction. Soft/Off: topology helper no-ops; undo take-and-discards
 // the journal (zero extra). exit_mutation_boundary no-ops dual-topology
 // when the checkpoint is already restored. Used by in-helper persist-reject
-// (note_3440_restore) and by #3472 post-persist linear deny (#3818).
+// (note_restore) and by #3472 post-persist linear deny (#3818).
 static void aura_persist_reject_undo(aura::compiler::Evaluator* ev,
                                      std::uint64_t mutation_id) noexcept {
     if (!ev)
@@ -581,7 +581,7 @@ static void aura_persist_reject_undo(aura::compiler::Evaluator* ev,
 //
 // Why the reject path needs it: a persist-reject exit clears the
 // Occurrence buffer / TypeLinearCommitProof / export authority and then
-// calls note_3440_restore(). That note restores the AST dual-topology
+// calls note_restore(). That note restores the AST dual-topology
 // (#3687 restore_checkpoint_topology_for_persist_reject) and therefore
 // sets cp.topology_restored -- so the later outermost !success abort
 // path SKIPS its whole `if (!cp.topology_restored)` block, which is
@@ -594,7 +594,7 @@ static void aura_persist_reject_undo(aura::compiler::Evaluator* ev,
 // The sequence below is the abort path's sequence: same order, same
 // helpers, same production/Full gate + Soft observe branch. It runs
 // BEFORE the buffer / proof / export clears and before
-// note_3440_restore() so the coerced-node tracker is still populated
+// note_restore() so the coerced-node tracker is still populated
 // when the force-dirty step runs (the reject undo takes it right
 // after). Production/Full only; Soft / Off unchanged (observe only).
 static void rollback_type_state_after_reject(aura::compiler::Evaluator* ev) noexcept {
@@ -648,7 +648,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
     // Issue #3440: persist-reject under outermost && success must flip
     // success so exit_mutation_boundary's existing !success abort_restore
     // stays SSOT. Soft/Off: note is a no-op (flag stays false).
-    auto note_3440_restore = [ev, mutation_id]() noexcept {
+    auto note_restore = [ev, mutation_id]() noexcept {
         aura::compiler::typed_audit::note_outermost_persist_reject_needs_restore();
         // Issue #3687 / #3545 / #3818: shared reject-undo (AST + journal).
         aura_persist_reject_undo(ev, mutation_id);
@@ -695,7 +695,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
             ev->clear_type_export_authority();
-            note_3440_restore();
+            note_restore();
             return;
         }
     }
@@ -722,7 +722,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
             ev->clear_type_export_authority();
-            note_3440_restore();
+            note_restore();
             return;
         }
     }
@@ -768,7 +768,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
             ev->clear_type_export_authority();
-            note_3440_restore();
+            note_restore();
             return;
         }
     }
@@ -797,7 +797,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
             aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
         aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
         ev->clear_type_export_authority();
-        note_3440_restore();
+        note_restore();
         return; // skip persist + proof + health + grant
     }
     // Issue #3281 AC2: no green stamp on torn state — outermost-success
@@ -828,7 +828,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
             // the stale proof after mid-abort authority reject.
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
             ev->clear_type_export_authority();
-            note_3440_restore();
+            note_restore();
             return;
         }
     }
@@ -890,7 +890,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
                 aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
                 (void)aura::compiler::typed_audit::clear_occurrence_persist_buffer(tc);
                 ev->bump_occurrence_persist_fingerprint_mismatch();
-                note_3440_restore();
+                note_restore();
                 return; // skip stamp + health + grant
             }
             // Soft: observe only, commit may succeed (drain already bumped
@@ -939,7 +939,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
             (void)aura::compiler::typed_audit::clear_occurrence_persist_buffer(tc);
             ev->bump_occurrence_persist_fingerprint_mismatch();
-            note_3440_restore();
+            note_restore();
             return; // skip green stamp + health + grant
         }
     }
@@ -974,7 +974,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
             aura::compiler::typed_audit::clear_type_linear_commit_proof_on_abort();
             (void)aura::compiler::typed_audit::clear_occurrence_persist_buffer(tc);
             ev->bump_occurrence_persist_fingerprint_mismatch();
-            note_3440_restore();
+            note_restore();
             return; // no green stamp / no grant
         }
     }
@@ -1018,7 +1018,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
         ev->clear_type_export_authority();
         aura::compiler::typed_audit::publish_type_linear_proof_outcome(
             aura::compiler::typed_audit::kTypeLinearProofOutcomeReject);
-        note_3440_restore();
+        note_restore();
         return; // skip health + grant
     }
     // Issue #2995: single-shot OccurrenceCommitHealth after persist +
@@ -1059,7 +1059,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
         // early-out, zero extra atomics on quiet SOLVED.
         (void)aura::compiler::typed_audit::clear_occurrence_persist_buffer(tc);
         ev->bump_occurrence_persist_fingerprint_mismatch();
-        note_3440_restore();
+        note_restore();
         return; // skip grant; recover face stamps via publish_occurrence_commit_health
     }
     // Issue #3004: query:type authority only after persist + Full
@@ -1080,7 +1080,7 @@ extern "C" void aura_outermost_success_persist_occurrence(void* ev_ptr,
     // remount-last-zero persist whose other arms would allow. That defer
     // stays non-green until commit_deferred publishes. Otherwise clear
     // and skip grant (AST/Occurrence already committed by #3376
-    // recover-success design; do not note_3440_restore). Deferred armed
+    // recover-success design; do not note_restore). Deferred armed
     // → Guard grants after commit.
     if (!defer_green) {
         ev->grant_type_export_authority();
@@ -1287,7 +1287,7 @@ void Evaluator::restore_checkpoint_topology_for_persist_reject() noexcept {
     if (auto* tc = static_cast<TypeChecker*>(commit_type_checker_handle())) {
         const auto dropped =
             tc->constraint_system().restore_or_clear_occurrence_to_entry(cp.occurrence_entry_size);
-        typed_audit::note_3158_occurrence_abort_restore(dropped);
+        typed_audit::note_occurrence_abort_restore(dropped);
     }
     // Issue #4310: type columns + CS high-water in this same transaction.
     // Occurrence discard/rehydrate above is unchanged.
@@ -1652,7 +1652,7 @@ types::EvalValue Evaluator::abort_after_insert_child_for_test(ast::NodeId parent
 // under the Restricted default (production defaults) + force-soa, a
 // set-code workspace latched the throttle and the next ordinary set-car!
 // failed as "naked mutate", while sandbox=off ran the same program.
-static thread_local bool t_heap_auto_guard_admit_4908 = false;
+static thread_local bool t_heap_auto_guard_admit = false;
 
 extern "C" int aura_hash_mutate_operand_is_unpublished();
 extern "C" int aura_vector_mutate_operand_is_unpublished();
@@ -1695,9 +1695,9 @@ Evaluator::HeapMutateGuardHandle Evaluator::maybe_auto_guard_heap_mutate(bool& o
     // (HeapMutateGuardHandle). A stack success flag dies at this return
     // → asan-verify stack-use-after-return in ~Guard (hash-set! / vector-set!).
     // nullptr → owned_flag_ on the Guard object (alive until handle drop).
-    t_heap_auto_guard_admit_4908 = true;
+    t_heap_auto_guard_admit = true;
     auto gr = MutationBoundaryGuard::try_acquire(*this, /*pending=*/1, nullptr);
-    t_heap_auto_guard_admit_4908 = false;
+    t_heap_auto_guard_admit = false;
     if (!gr) {
         heap_slot_quiet_for_next_boundary_ = false;
         heap_guard_reject_reason_ = gr.error().message;
@@ -1723,7 +1723,7 @@ Evaluator::HeapMutateGuardHandle Evaluator::maybe_auto_guard_heap_mutate(bool& o
 }
 
 // Issue #4678: opt-out for the nested-boundary re-lower deferral.
-static bool nested_cascade_relower_forced_4678() noexcept {
+static bool nested_cascade_relower_forced() noexcept {
     static const bool forced = [] {
         const char* e = ::aura::config::raw(::aura::config::Key::AURA_NESTED_CASCADE_RELOWER);
         return e && e[0] == '1';
@@ -1928,7 +1928,7 @@ void Evaluator::exit_rollback_failed_dual_topology_(
         if (auto* tc = static_cast<aura::compiler::TypeChecker*>(commit_type_checker_handle())) {
             const auto dropped = tc->constraint_system().restore_or_clear_occurrence_to_entry(
                 cp.occurrence_entry_size);
-            aura::compiler::typed_audit::note_3158_occurrence_abort_restore(dropped);
+            aura::compiler::typed_audit::note_occurrence_abort_restore(dropped);
         }
         aura::compiler::g_coercion_map_abort_rewind_total.fetch_add(1, std::memory_order_relaxed);
     } else {
@@ -1940,7 +1940,7 @@ void Evaluator::exit_rollback_failed_dual_topology_(
         // Issue #3158: Soft / Off path — observe counter only, no
         // structural write. Per AC3 zero-cost contract: Soft bumps
         // observe_total without entering the restore_or_clear_ path.
-        aura::compiler::typed_audit::note_3158_occurrence_abort_observe();
+        aura::compiler::typed_audit::note_occurrence_abort_observe();
     }
     // Issue #4310: outermost !success puts type columns and the CS
     // high-water back. Persist-reject already set type_face_restored.
@@ -2059,9 +2059,9 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
     // the eager re-lower to that outer exit; the dirty marks stay, so
     // any lookup in between still fails closed to a re-lower.
     // AURA_NESTED_CASCADE_RELOWER=1 restores the per-boundary re-lower.
-    const bool defer_relower_4678 =
-        nested_boundary && !soft_only_below && !nested_cascade_relower_forced_4678();
-    push_post_mutate_incremental_cascade(cp.mutation_log_size, defer_relower_4678);
+    const bool defer_relower_a =
+        nested_boundary && !soft_only_below && !nested_cascade_relower_forced();
+    push_post_mutate_incremental_cascade(cp.mutation_log_size, defer_relower_a);
     // Issue #2144: selective predicate-memo invalidate + occurrence
     // reanalyze on outermost success exit only (long-lived engine).
     // Nested guards defer to outer; after cascade so dirty bits stamp.
@@ -2121,12 +2121,12 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
             bool match_sites = false;
             // Issue #4346: a heap-slot guard did not edit the tree.
             // has_match_info over every node is O(defines) per write.
-            const bool heap_slot_quiet_4346 =
+            const bool heap_slot_quiet_a =
                 (cp.heap_slot_only || cp.literal_patch_quiet) && !cp.lightweight &&
                 !(workspace_flat_ && workspace_flat_->mutation_log_size() > cp.mutation_log_size);
             // Issue #5529: match_sites_live_ is the O(1) existence bit the
             // per-node has_match_info walk used to recompute.
-            if (workspace_flat_ && !heap_slot_quiet_4346)
+            if (workspace_flat_ && !heap_slot_quiet_a)
                 match_sites = workspace_flat_->has_match_sites_live();
             const bool batch_active = cp.bump_suppressed_at_entry ||
                                       (workspace_flat_ && workspace_flat_->atomic_batch_active());
@@ -2151,7 +2151,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
             // first (deny_if_linear_synth_hard_fail is the thin alias).
             // Issue #4082: capture the synth sticky before force clears it.
             // Nested re-arms it so the outer pre-persist belt still denies.
-            const bool synth_sticky_4082 = linear_synth_hard_fail_pending();
+            const bool synth_sticky = linear_synth_hard_fail_pending();
             if (force_linear_rollback(composite ? "composite-linear-synth-hard-fail"
                                                 : "linear-synth-hard-fail")) {
                 // Issue #3217: fence then restore then proof clear then stamp.
@@ -2160,9 +2160,8 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 // Issue #4082 / #3232: hold abort authority across the
                 // dual-topology restore (same shape as the later arm).
                 typed_audit::AbortAuthorityHold abort_authority;
-                const auto mid_abort_ver_4082 =
-                    typed_audit::begin_mid_abort_authority(cp.audit_mid);
-                (void)mid_abort_ver_4082;
+                const auto mid_abort_ver_a = typed_audit::begin_mid_abort_authority(cp.audit_mid);
+                (void)mid_abort_ver_a;
                 // Issue #4082: dual topology so dirty SoA matches the
                 // restored children.
                 BoundaryRollbackStats stats;
@@ -2230,11 +2229,11 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         const auto dropped =
                             tc->constraint_system().restore_or_clear_occurrence_to_entry(
                                 cp.occurrence_entry_size);
-                        aura::compiler::typed_audit::note_3158_occurrence_abort_restore(dropped);
+                        aura::compiler::typed_audit::note_occurrence_abort_restore(dropped);
                     }
                     restore_abort_type_face(cp);
                 } else {
-                    aura::compiler::typed_audit::note_3158_occurrence_abort_observe();
+                    aura::compiler::typed_audit::note_occurrence_abort_observe();
                 }
                 aura_clear_occurrence_persist_buffer(this);
                 clear_type_export_authority();
@@ -2252,7 +2251,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                 }
                 if (!nested_boundary)
                     typed_audit::note_outermost_audit_rollback_needs_fail();
-                else if (synth_sticky_4082)
+                else if (synth_sticky)
                     note_linear_synth_hard_fail_pending();
                 typed_audit::end_mid_abort_authority(cp.audit_mid);
                 return true;
@@ -2558,8 +2557,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                                 const auto dropped =
                                     tc->constraint_system().restore_or_clear_occurrence_to_entry(
                                         cp.occurrence_entry_size);
-                                aura::compiler::typed_audit::note_3158_occurrence_abort_restore(
-                                    dropped);
+                                aura::compiler::typed_audit::note_occurrence_abort_restore(dropped);
                             }
                             restore_abort_type_face(cp);
                             aura::compiler::g_coercion_map_abort_rewind_total.fetch_add(
@@ -2569,7 +2567,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                                 1, std::memory_order_relaxed);
                             (void)aura::compiler::coerced_nodes_tracker_take();
                             // Issue #3158: Soft / Off path — observe counter only.
-                            aura::compiler::typed_audit::note_3158_occurrence_abort_observe();
+                            aura::compiler::typed_audit::note_occurrence_abort_observe();
                         }
                         // Issue #3116: last_coercions_ + TLS active context.
                         dual_clear_coercion_state_on_abort();
@@ -2740,7 +2738,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         const auto dropped =
                             tc->constraint_system().restore_or_clear_occurrence_to_entry(
                                 cp.occurrence_entry_size);
-                        aura::compiler::typed_audit::note_3158_occurrence_abort_restore(dropped);
+                        aura::compiler::typed_audit::note_occurrence_abort_restore(dropped);
                     }
                     restore_abort_type_face(cp);
                     aura::compiler::g_coercion_map_abort_rewind_total.fetch_add(
@@ -2750,7 +2748,7 @@ bool Evaluator::exit_validate_success_(MutationCheckpoint& cp, bool success, boo
                         1, std::memory_order_relaxed);
                     (void)aura::compiler::coerced_nodes_tracker_take();
                     // Issue #3158: Soft / Off path — observe counter only.
-                    aura::compiler::typed_audit::note_3158_occurrence_abort_observe();
+                    aura::compiler::typed_audit::note_occurrence_abort_observe();
                 }
                 // Issue #3116: last_coercions_ + TLS active context.
                 dual_clear_coercion_state_on_abort();
@@ -3506,7 +3504,7 @@ maybe_reject_mutation_concurrency_health(Evaluator& ev, bool region_concurrent) 
     // which is what drops a sandbox-on serve tick. Drop only the densify
     // signals for this admit. Steal, residual, hold, and mailbox still
     // score, and an AST mutate (flag clear) keeps the #2985 close-loop.
-    if (t_heap_auto_guard_admit_4908) {
+    if (t_heap_auto_guard_admit) {
         snap.densify_consistency_fail_total = 0;
         snap.last_densify_envframe_ok = 1;
         snap.last_densify_closure_remount_ok = 1;
@@ -3529,7 +3527,7 @@ maybe_reject_mutation_concurrency_health(Evaluator& ev, bool region_concurrent) 
 static bool densify_throttle_still_blocks_admit(Evaluator& ev) noexcept {
     if (!typed_audit::production_defaults_active())
         return false;
-    if (t_heap_auto_guard_admit_4908)
+    if (t_heap_auto_guard_admit)
         return false;
     if (!aura::core::moving_densify_health::agent_throttle_for_moving_densify())
         return false;
@@ -3658,21 +3656,21 @@ Evaluator::MutationBoundaryGuard::try_acquire(Evaluator& ev, std::uint64_t pendi
     // (multiple live signals). Putting budget BEFORE schedule means
     // over-budget requests never reach the schedule evaluation.
     // Issue #5274: a language-level hash-set! / vector-set! / set-car!
-    // (t_heap_auto_guard_admit_4908) only writes a heap slot. Let-binding
+    // (t_heap_auto_guard_admit) only writes a heap slot. Let-binding
     // the fresh table marks it workspace-reachable, so the #5190
     // unpublished exemption does not cover (let ((st (hash))) (hash-set! …)).
     // Refusing that admit killed the process and, via
     // mark_outermost_mutation_failed, rolled back a peer rebind. The slot
     // write still takes the workspace lock below when the budget is not
     // what is being consulted; it must not be rejected for the budget.
-    if (!t_heap_auto_guard_admit_4908) {
+    if (!t_heap_auto_guard_admit) {
         const auto check = mutation_hold_budget_check();
         // Issue #5274: a language-level heap-slot write (set-car! /
         // vector-set! / hash-set!) never relocates the AST. An over-budget
         // hold owned by an unrelated AST mutate must not refuse it, and
         // force-degrading that holder would abort a legitimate rebuild.
         // Skip both here; the admit still takes the boundary and waits.
-        if (check.over_budget && t_heap_auto_guard_admit_4908) {
+        if (check.over_budget && t_heap_auto_guard_admit) {
             // fall through to quota / lock admission
         } else if (check.over_budget) {
             if (mutation_hold_budget_reject_enabled()) {
@@ -4094,7 +4092,7 @@ Evaluator::MutationBoundaryGuard::try_acquire_for_region(Evaluator& ev, std::uin
     // -starvation → #4158 edge-free quarantine → #2701 budget →
     // #2630/#2660 security-schedule.
     // Issue #5274: heap-slot admits are not rejected for this budget.
-    if (!t_heap_auto_guard_admit_4908) {
+    if (!t_heap_auto_guard_admit) {
         const auto check = mutation_hold_budget_check();
         if (check.over_budget) {
             if (mutation_hold_budget_reject_enabled()) {
@@ -4477,7 +4475,7 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
     // one left. Not for a heap-slot auto-guard (it never needs the mutation
     // lock), a RegionExclusive admit (concurrent by design), or the
     // eval-current pin reject below (it returns before the workspace lock).
-    if (outermost && !Evaluator::eval_current_holds_shared_pin() && !t_heap_auto_guard_admit_4908 &&
+    if (outermost && !Evaluator::eval_current_holds_shared_pin() && !t_heap_auto_guard_admit &&
         !(region_key.has_value() && ev_->workspace_region_concurrency_enabled()) &&
         ev_->mutation_lock_enter_fn_)
         mutate_lock_ = ev_->mutation_lock_enter_fn_();
@@ -4742,7 +4740,7 @@ Evaluator::MutationBoundaryGuard::MutationBoundaryGuard(
         // workspace write. A tree-walker body entered over the workspace
         // flat checks this epoch at every node visit and fails closed when
         // another executor owns the change.
-        if (!t_heap_auto_guard_admit_4908)
+        if (!t_heap_auto_guard_admit)
             ev_->note_workspace_mutation_begin();
         ev_->outermost_mutation_success_flag_.store(flag_, std::memory_order_release);
         ev_->bind_yield_hook_evaluator();
@@ -5254,9 +5252,9 @@ void Evaluator::MutationBoundaryGuard::persist_occurrence_on_success(bool& succe
             else
                 mid = typed_audit::join_audit_and_se_mid(0);
         }
-        const bool hard_3778 = typed_audit::production_defaults_active() ||
-                               typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
-        if (hard_3778 && mid == 0) {
+        const bool hard_b = typed_audit::production_defaults_active() ||
+                            typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
+        if (hard_b && mid == 0) {
             // Issue #3778 / #3472: production mid==0 refuse applies when an
             // Occurrence identity is actually required (mutated / staged).
             // Vacuous empty MutationBoundaryGuard must not invent defuse
@@ -5324,7 +5322,7 @@ void Evaluator::MutationBoundaryGuard::persist_occurrence_on_success(bool& succe
                 }
             }
             if (success) {
-                if (!hard_3778 && mid == 0)
+                if (!hard_b && mid == 0)
                     mid = ev_->defuse_version_.load(std::memory_order_relaxed);
                 aura_outermost_success_persist_occurrence(ev_, mid);
                 // Issue #3512: staging is one-shot for this outermost persist.
@@ -7005,7 +7003,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         std::uint32_t panic_depth_baseline = 0;
         if (aura::ast::moving_compact_enabled()) {
             if (rebind_light_skip_heavy_exit(*ev_) || heap_slot_quiet)
-                goto rebind_light_skip_densify_4357;
+                goto rebind_light_skip_densify;
             // Issue #5871: the forced boundary window is only worth its
             // known-root registration when an arena actually crosses the
             // adaptive Moving threshold. Low-fragmentation mutation loops
@@ -7015,37 +7013,37 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // normal window: it must publish its soft-gate refuse instead
             // of disappearing. The skipped branch still runs the normal
             // in-flight/fold/release tail below (zero registration/relocate).
-            const bool soft_gate_5871 = aura::core::lifetime::live_pin_count() != 0 ||
-                                        aura::core::envframe_lifetime::active_guard_depth() != 0 ||
-                                        aura::ast::moving_temp_canary_live_probe() ||
-                                        aura::gc_hooks::should_defer_destructive_gc() ||
-                                        aura::gc_hooks::evaluator_has_panic_checkpoint_probe();
-            bool skip_densify_5871 = false;
-            const bool pair_skip_5871 = ev_->consume_restore_pair_skip_next();
+            const bool soft_gate = aura::core::lifetime::live_pin_count() != 0 ||
+                                   aura::core::envframe_lifetime::active_guard_depth() != 0 ||
+                                   aura::ast::moving_temp_canary_live_probe() ||
+                                   aura::gc_hooks::should_defer_destructive_gc() ||
+                                   aura::gc_hooks::evaluator_has_panic_checkpoint_probe();
+            bool skip_densify = false;
+            const bool pair_skip = ev_->consume_restore_pair_skip_next();
             if (ev_->restore_densify_skip_active()) {
                 // The restore owns the boundary: its image copy leaves a
                 // temporary canary/pin, but the rollback has just replaced
                 // the workspace and a Moving window here only re-walks the
                 // old image. Stamp so the paired KEEP does not immediately
                 // pay the deferred window.
-                skip_densify_5871 = true;
+                skip_densify = true;
                 ev_->note_restore_pair_skip_next();
                 aura::ast::stamp_last_moving_compact_now();
-            } else if (pair_skip_5871) {
+            } else if (pair_skip) {
                 // The paired KEEP boundary after a restore belongs to the
                 // same trial; do not immediately re-walk the restored image.
-                skip_densify_5871 = true;
-            } else if (!soft_gate_5871) {
+                skip_densify = true;
+            } else if (!soft_gate) {
                 // Issue #6094 (P0): interactive single-define rebind_light_path
                 // must not block synchronously on a full Moving densify window
                 // even under default/production presets; maintenance densify
                 // runs on non-light boundaries or explicit compact.
                 if (ev_->rebind_light_path())
-                    skip_densify_5871 = true;
+                    skip_densify = true;
                 else if (ev_->arena_group_)
-                    skip_densify_5871 = !ev_->arena_group_->moving_compact_due();
+                    skip_densify = !ev_->arena_group_->moving_compact_due();
                 else if (ev_->arena_)
-                    skip_densify_5871 = !ev_->arena_->moving_compact_due();
+                    skip_densify = !ev_->arena_->moving_compact_due();
             }
             // Issue #3238: densify while a mutation is still live (this
             // fiber depth or process-held count) must drop linear_fast_path
@@ -7110,7 +7108,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             phase5_densify_inflight =
                 std::make_unique<aura::core::densify_consistency::DensifyInFlightGuard>(
                     static_cast<const void*>(ev_));
-            if (!skip_densify_5871) {
+            if (!skip_densify) {
                 (void)ev_->register_known_moving_densify_root_slots();
                 if (!densify_entry_lcp_blocked) {
                     // Issue #5871: advance the cooldown for a real window.
@@ -7242,7 +7240,7 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                                      "suppressing success metrics\n");
             }
         }
-    rebind_light_skip_densify_4357:;
+    rebind_light_skip_densify:;
         // Issue #2266 AC2: do NOT publish success metrics if pin contract failed.
         // (Gated on pin_contract_held — false suppresses outermost_exit_phase5_unlock
         // + outermost_exit_order_complete so Agents see the contract miss, not a
@@ -7609,8 +7607,8 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
         // HARD env consume stamps force_reason; default is sample.
         // not hard-reject of the current commit
         {
-            const bool partial_recovery_2979 = !success && had_panic_checkpoint_ && !panic_handled;
-            if (!partial_recovery_2979) {
+            const bool partial_recovery_a = !success && had_panic_checkpoint_ && !panic_handled;
+            if (!partial_recovery_a) {
                 const bool layered_diverge_force =
                     aura::compiler::consume_layered_evidence_diverge_force_full();
                 const bool layered_diverge_hard =
@@ -7726,25 +7724,22 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // stays additive (AC4 zero-cost short-circuit preserved).
             const bool densify_scan_mismatch =
                 ev_->scan_linear_roots_after_densify(linear_ops_present_local);
-            const auto rebind_report_2854 = aura::compiler::last_ownership_rebind_report_v_read();
-            const bool rebind_fail_2854 =
-                rebind_report_2854.had_rebind && !rebind_report_2854.rebind_ok;
-            const bool prod_lock_2854 = typed_audit::production_defaults_active();
-            const char* sandbox_2854 = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
-            const bool dev_off_2854 =
-                sandbox_2854 && *sandbox_2854 && std::string_view(sandbox_2854) == "off";
-            const bool prod_lock_eff_2854 = prod_lock_2854 && !dev_off_2854;
-            const bool reject_path_2854 =
-                rebind_fail_2854 || (densify_scan_mismatch && prod_lock_eff_2854);
+            const auto rebind_report_a = aura::compiler::last_ownership_rebind_report_v_read();
+            const bool rebind_fail = rebind_report_a.had_rebind && !rebind_report_a.rebind_ok;
+            const bool prod_lock_a = typed_audit::production_defaults_active();
+            const char* sandbox_a = ::aura::config::raw(::aura::config::Key::AURA_SANDBOX);
+            const bool dev_off_a = sandbox_a && *sandbox_a && std::string_view(sandbox_a) == "off";
+            const bool prod_lock_eff = prod_lock_a && !dev_off_a;
+            const bool reject_path = rebind_fail || (densify_scan_mismatch && prod_lock_eff);
             // Issue #3346 AC2: refuse densify Phase-5 green stamp if
             // mid_abort_authority is outstanding for this mid (abort-restore
             // still in the rehydrate → rebind → stamp window). Soft: helper
             // returns false (slot never armed). Not folded into
-            // reject_path_2854 — outstanding is not a densify scan mismatch
+            // reject_path — outstanding is not a densify scan mismatch
             // (no force_linear_rollback).
-            const bool densify_abort_outstanding_3346 =
+            const bool densify_abort_outstanding =
                 typed_audit::mid_abort_authority_outstanding(typed_audit::join_audit_and_se_mid(0));
-            if (densify_abort_outstanding_3346)
+            if (densify_abort_outstanding)
                 typed_audit::g_mid_abort_authority_mismatch_total.fetch_add(
                     1, std::memory_order_relaxed);
             // Issue #2910 / #2842: fence (prune + rehydrate) BEFORE freezing
@@ -7774,35 +7769,34 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
             // fingerprint consults must not leak into this TLS).
             void* tc_handle = ev_->commit_type_checker_handle();
             typed_audit::note_stamp_last_look_tc(tc_handle);
-            const auto densify_goal_truth_2842 =
-                freeze_proof_goal_truth_from_type_checker(tc_handle);
+            const auto densify_goal_truth = freeze_proof_goal_truth_from_type_checker(tc_handle);
             // Issue #2981: same-txn bind — rehydrate miss + empty CS goals
             // under production/Full must stamp would_allow_commit=false
             // (force_reason 11) so trail Success cannot hold a green proof.
             // Prefer CS truth (#2842). Soft: helper false.
-            const bool empty_fence_2981 = typed_audit::occurrence_empty_after_fence_blocks_proof(
-                densify_goal_truth_2842.live_goal_count);
+            const bool empty_fence = typed_audit::occurrence_empty_after_fence_blocks_proof(
+                densify_goal_truth.live_goal_count);
             // Issue #3778: densify join mid joins the same SSOT as
             // Occurrence / Typed / SE (session_mid / join helper).
-            // Soft/Off still load defuse into densify_stamp_mid_3778
+            // Soft/Off still load defuse into densify_stamp_mid
             // (#2717). Issue #4564 does not pass that mid as the proof epoch.
-            const bool densify_hard_3778 =
+            const bool densify_hard =
                 typed_audit::production_defaults_active() ||
                 typed_audit::get_strategy() == typed_audit::AuditStrategy::Full;
-            const std::uint64_t densify_join_mid_3778 =
+            const std::uint64_t densify_join_mid =
                 session_mid_at_enter_ != 0
                     ? session_mid_at_enter_
                     : typed_audit::join_audit_and_se_mid(
                           typed_audit::g_last_stamped_audit_mid.load(std::memory_order_relaxed));
-            const std::uint64_t densify_stamp_mid_3778 =
-                densify_hard_3778 ? densify_join_mid_3778
-                                  : ev_->defuse_version_.load(std::memory_order_acquire);
+            const std::uint64_t densify_stamp_mid =
+                densify_hard ? densify_join_mid
+                             : ev_->defuse_version_.load(std::memory_order_acquire);
             // Issue #4564: proof epoch slot is the Mutation epoch.
-            // densify_stamp_mid_3778 stays the #3778 session join mid;
+            // densify_stamp_mid stays the #3778 session join mid;
             // the builder stamps audit_mid from the TLS boundary note.
-            (void)densify_stamp_mid_3778;
-            const auto densify_epoch_4564 = ::aura::core::current_mutation_epoch();
-            if (reject_path_2854 || empty_fence_2981 || densify_abort_outstanding_3346) {
+            (void)densify_stamp_mid;
+            const auto densify_epoch = ::aura::core::current_mutation_epoch();
+            if (reject_path || empty_fence || densify_abort_outstanding) {
                 // Mismatch detected → force_linear_rollback bumps
                 // linear_densify_scan_mismatch_total and sets
                 // deny_kind=linear-densify-root-mismatch. Do NOT advance
@@ -7810,20 +7804,20 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 // (would_allow_commit=false, linear_ok=false) so no
                 // success proof can outlive this failed rebind on the
                 // same exit (#2854 AC2).
-                if (reject_path_2854)
+                if (reject_path)
                     ev_->force_linear_rollback("densify-phase5-linear-scan");
                 (void)typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
-                    densify_epoch_4564,
+                    densify_epoch,
                     /*would_allow_commit=*/false, /*linear_ok=*/false,
-                    densify_goal_truth_2842.live_goal_count,
-                    densify_goal_truth_2842.goal_fingerprint, densify_goal_truth_2842.from_cs,
-                    empty_fence_2981                 ? 11u
-                    : densify_abort_outstanding_3346 ? 16u
-                                                     : static_cast<std::uint32_t>(-1));
-                if (empty_fence_2981)
+                    densify_goal_truth.live_goal_count, densify_goal_truth.goal_fingerprint,
+                    densify_goal_truth.from_cs,
+                    empty_fence                 ? 11u
+                    : densify_abort_outstanding ? 16u
+                                                : static_cast<std::uint32_t>(-1));
+                if (empty_fence)
                     typed_audit::g_type_linear_proof_reject_empty_after_fence_total.fetch_add(
                         1, std::memory_order_relaxed);
-                if (reject_path_2854) {
+                if (reject_path) {
                     typed_audit::g_type_linear_proof_reject_after_rebind_fail_total.fetch_add(
                         1, std::memory_order_relaxed);
                     if (auto* gm = static_cast<CompilerMetrics*>(ev_->compiler_metrics_))
@@ -7847,19 +7841,18 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 // success metrics.
                 // Issue #3032: bind EnvFrame/occurrence fingerprint before
                 // a new green stamp after successful rehydrate.
-                if (densify_goal_truth_2842.live_goal_count > 0 && densify_goal_truth_2842.from_cs)
-                    typed_audit::note_rehydrate_success_bind(
-                        densify_goal_truth_2842.live_goal_count,
-                        densify_goal_truth_2842.goal_fingerprint);
-                const auto densify_proof_3346 =
+                if (densify_goal_truth.live_goal_count > 0 && densify_goal_truth.from_cs)
+                    typed_audit::note_rehydrate_success_bind(densify_goal_truth.live_goal_count,
+                                                             densify_goal_truth.goal_fingerprint);
+                const auto densify_proof =
                     typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
-                        densify_epoch_4564,
+                        densify_epoch,
                         /*would_allow_commit=*/true, /*linear_ok=*/true,
-                        densify_goal_truth_2842.live_goal_count,
-                        densify_goal_truth_2842.goal_fingerprint, densify_goal_truth_2842.from_cs);
+                        densify_goal_truth.live_goal_count, densify_goal_truth.goal_fingerprint,
+                        densify_goal_truth.from_cs);
                 // Issue #3346 AC1: last-look inside the builder can still
                 // reject (fingerprint / goals / linear_root / outstanding).
-                if (!densify_proof_3346.would_allow_commit) {
+                if (!densify_proof.would_allow_commit) {
                     typed_audit::publish_type_linear_proof_outcome(
                         typed_audit::kTypeLinearProofOutcomeReject);
                     if (typed_audit::invalidate_fast_path_on_rehydrate_miss()) {
@@ -7890,13 +7883,13 @@ Evaluator::MutationBoundaryGuard::~MutationBoundaryGuard() {
                 // documented in the g_ownership_rebind_last_had_mismatch
                 // atomic from #2708, not in the proof). Bump success
                 // counter so dashboards see the ordered stamp.
-                const auto densify_soft_proof_3346 =
+                const auto densify_soft_proof =
                     typed_audit::build_type_linear_commit_proof_from_live_with_outcome(
-                        densify_epoch_4564,
+                        densify_epoch,
                         /*would_allow_commit=*/true, /*linear_ok=*/true,
-                        densify_goal_truth_2842.live_goal_count,
-                        densify_goal_truth_2842.goal_fingerprint, densify_goal_truth_2842.from_cs);
-                if (!densify_soft_proof_3346.would_allow_commit) {
+                        densify_goal_truth.live_goal_count, densify_goal_truth.goal_fingerprint,
+                        densify_goal_truth.from_cs);
+                if (!densify_soft_proof.would_allow_commit) {
                     typed_audit::publish_type_linear_proof_outcome(
                         typed_audit::kTypeLinearProofOutcomeReject);
                 } else {
@@ -8595,8 +8588,8 @@ Evaluator::HygieneCheckpoint Evaluator::save_hygiene_checkpoint() noexcept {
     // Quiet path (no Phase-5) still gets the default live stamp so
     // simple mutations (no densify/steal) still surface a proof.
     {
-        const auto prior_outcome_2854 = typed_audit::last_type_linear_proof_outcome_v_read();
-        if (prior_outcome_2854 == typed_audit::kTypeLinearProofOutcomeQuiet) {
+        const auto prior_outcome = typed_audit::last_type_linear_proof_outcome_v_read();
+        if (prior_outcome == typed_audit::kTypeLinearProofOutcomeQuiet) {
             // Issue #4081: hygiene save is not the remount-last-zero
             // retire. While the latch is set, skip the live stamp so a
             // SOLVED commit TC cannot republish green. Soft/Off never

@@ -13,7 +13,7 @@ new name is still banned.
 Coverage is repo-wide: any added path under ``tests/``, ``scripts/``, ``src/``,
 ``lib/``, ``cmake/``, ``tools/`` or ``.github/`` is rejected when any path
 component carries a standalone 3–5 digit issue number (``foo_5433.py``,
-``help_4948/``, ``issue_5373/``, ``cli_agent_5400.inc``, ``repro-5366.yml``,
+``help_4948/``, ``issue_5373/``, ``cli_agent.inc``, ``repro-bus-soak.yml``,
 ``m4_5410.py``). This covers non-``test_`` Python test names, root
 ``scripts/check_*_NNNN.py`` files and ``src/**/*.inc|hh|h``. The historical
 narrow patterns are kept as the published set for compatibility; the generic

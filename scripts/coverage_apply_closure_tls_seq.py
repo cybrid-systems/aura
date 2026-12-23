@@ -96,7 +96,7 @@ def main() -> int:
     # ── AC1: seq-survive stamp + re-stamp; old drop condition gone ──────
     must("kApplyClosureTlsSeqSurviveIssue = 4169", "AC1 stamp constant", flat)
     must("Issue #4169", "AC1 issue cite", flat)
-    lookup = window(flat, "static bool try_apply_closure_tls_lookup", "note_apply_hit_5520(ev)", "AC1 lookup body")
+    lookup = window(flat, "static bool try_apply_closure_tls_lookup", "note_apply_hit(ev)", "AC1 lookup body")
     must("s.densify_window_seq = dseq;", "AC1 resident slot re-stamped", lookup)
     must("if (s.apply_epoch != epoch)", "AC1 epoch-owned drop", lookup)
     absent(

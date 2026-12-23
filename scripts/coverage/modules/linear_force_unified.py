@@ -84,7 +84,7 @@ def main() -> int:
     must("composite_txn_commit", "AC6", etc)
     must("Issue #2545", "AC6", eixx)
     must("Issue #2545", "AC6", etc)
-    must("linear_force_unified_2545", "AC6", aud)
+    must("linear_force_unified_a", "AC6", aud)
     must("schema-2545", "AC6", q)
     must("linear-force-unified", "AC6", q)
     must("schema-2545", "AC6", mut)

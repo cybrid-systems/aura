@@ -1,8 +1,8 @@
-// cli_evo_4910.inc — Issue #4910: `aura evo log` / `aura evo report`.
+// cli_evo.inc — Issue #4910: `aura evo log` / `aura evo report`.
 // Included by main.cpp after the #4913 project helpers. Reads the JSONL the
-// runtime appends (src/compiler/evo_log_4910.hh); no network, no deps.
+// runtime appends (src/compiler/evo_log.hh); no network, no deps.
 
-namespace evo_cli_4910 {
+namespace evo_cli {
 
 // ── minimal JSON (records are our own output; tolerate anything) ──
 struct J {
@@ -235,7 +235,7 @@ static std::filesystem::path default_log_path() {
         return p;
     std::error_code ec;
     const auto cwd = std::filesystem::current_path(ec);
-    if (auto root = find_project_root_4913(cwd))
+    if (auto root = find_project_root(cwd))
         return *root / ".aura" / "evo" / "log.jsonl";
     return cwd / ".aura" / "evo" / "log.jsonl";
 }
@@ -1435,18 +1435,18 @@ static int cmd_report(const std::vector<J>& recs, const std::filesystem::path& d
     return 0;
 }
 
-} // namespace evo_cli_4910
+} // namespace evo_cli
 
 // `aura evo log|report …`
-static int aura_evo_4910(int argc, char** argv) {
-    using namespace evo_cli_4910;
+static int aura_evo(int argc, char** argv) {
+    using namespace evo_cli;
     if (argc < 3)
         return usage(argv[0]);
     const std::string_view sub(argv[2]);
     // Issue #5704: a package upgrade is a gated evolution of this project.
     if (sub == "pkg-trial" || sub == "pkg-rollback") {
         std::error_code cwd_ec;
-        const auto root = find_project_root_4913(std::filesystem::current_path(cwd_ec));
+        const auto root = find_project_root(std::filesystem::current_path(cwd_ec));
         if (!root) {
             std::println(std::cerr, "error: aura evo {} runs inside a project (no aura.toml)", sub);
             return 1;

@@ -79,7 +79,7 @@ def main() -> int:
 
     # AC1 — production + Soft + consec >= K → heal body runs.
     must("Issue #2712", "AC1", br)
-    must("g_2693_soft_fuse_heal_fallback_total", "AC1", br)
+    must("g_soft_fuse_heal_fallback_total", "AC1", br)
     must("aura_epoch_invariant_soft_fuse_heal_total_v_read", "AC1", br)
     must("aura_aot_invalidate_all_stale_slots_for_eval(reemit_owner)", "AC1", br)
     must("aura_epoch_invariant_must_deopt_stale_live_closures()", "AC1", br)
@@ -90,7 +90,7 @@ def main() -> int:
     must("aura_epoch_invariant_mode() == 1", "AC2", br)
     # The heal body is gated on production + mode==Soft + consec >= K.
     # K=0 / mode=Off paths already skip fuse + heal via the existing
-    # g_2693_soft_fuse_k > 0 check (K=0) and aura_epoch_invariant_mode
+    # g_soft_fuse_k > 0 check (K=0) and aura_epoch_invariant_mode
     # check (mode=Off skips the walk entirely).
 
     # AC3 — heal bounded (consec resets to 0 after heal).

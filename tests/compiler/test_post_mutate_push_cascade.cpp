@@ -200,7 +200,7 @@ static void ac2988_4_atomic_batch_suppress() {
     std::println("\n--- #2988 AC4: atomic-batch suppress extra bumps ---");
     const auto mut = read_file("src/compiler/evaluator_primitives_mutate.cpp");
     CHECK(mut.find("atomic_batch_active()") != std::string::npos, "2988 AC4: suppress gate");
-    CHECK(mut.find("suppress_extra_2988") != std::string::npos, "2988 AC4: skip extra bumps");
+    CHECK(mut.find("suppress_extra") != std::string::npos, "2988 AC4: skip extra bumps");
     CHECK(mut.find("AURA_MUTATE_INVALIDATE_COARSE") != std::string::npos,
           "2988 AC4: coarse fallback env");
 }

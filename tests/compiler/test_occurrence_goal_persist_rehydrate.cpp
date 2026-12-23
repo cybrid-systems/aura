@@ -882,9 +882,9 @@ static void ac3346_2_outstanding_authority_refuses_stamp() {
 
     const auto densify = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto steal = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-    CHECK(densify.find("densify_abort_outstanding_3346") != std::string::npos,
+    CHECK(densify.find("densify_abort_outstanding") != std::string::npos,
           "3346 AC2: densify Phase-5 outstanding refuse");
-    CHECK(steal.find("steal_abort_outstanding_3346") != std::string::npos,
+    CHECK(steal.find("steal_abort_outstanding") != std::string::npos,
           "3346 AC2: steal outstanding refuse");
     CHECK(steal.find("note_stamp_last_look_tc") != std::string::npos,
           "3346 AC2: steal notes last-look tc");
@@ -1256,9 +1256,9 @@ static void ac2910_3_stamp_after_rehydrate_order() {
     std::println("\n--- #2910 AC3: densify stamp freezes CS after rehydrate fence ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-    // Densify: first fence call must appear before densify_goal_truth_2842 freeze.
+    // Densify: first fence call must appear before densify_goal_truth freeze.
     const auto fence_pos = mb.find("note_type_freshness_after_steal_or_densify()");
-    const auto freeze_pos = mb.find("densify_goal_truth_2842");
+    const auto freeze_pos = mb.find("densify_goal_truth");
     CHECK(fence_pos != std::string::npos, "2910 AC3: densify fence present");
     CHECK(freeze_pos != std::string::npos, "2910 AC3: densify goal freeze present");
     CHECK(fence_pos < freeze_pos, "2910 AC3: fence before densify goal freeze");
@@ -1266,7 +1266,7 @@ static void ac2910_3_stamp_after_rehydrate_order() {
     // Steal resume: rehydrate + CS truth freeze before proof stamp.
     CHECK(efm.find("rehydrate_occurrence_from_persist") != std::string::npos,
           "2910 AC3: steal path rehydrates before stamp");
-    CHECK(efm.find("steal_goal_truth_2910") != std::string::npos ||
+    CHECK(efm.find("steal_goal_truth") != std::string::npos ||
               efm.find("#2910") != std::string::npos,
           "2910 AC3: steal path cites #2910 CS truth");
 }
@@ -1878,13 +1878,13 @@ static void ac4564_epoch_axis_is_mutation_epoch() {
           "4564: boundary trail before/after are the Mutation epoch");
     CHECK(mb.find("fp_overflow_mid") == std::string::npos,
           "4564: persist reject does not stamp a session-mid local");
-    CHECK(mb.find("densify_hard_3778 ? densify_join_mid_3778") != std::string::npos,
+    CHECK(mb.find("densify_hard ? densify_join_mid") != std::string::npos,
           "4564: #3778 densify join-mid ternary stays");
-    CHECK(mb.find("densify_epoch_4564") != std::string::npos,
+    CHECK(mb.find("densify_epoch") != std::string::npos,
           "4564: densify proof epoch is the Mutation epoch");
-    CHECK(efm.find("steal_hard_3778 ? typed_audit::join_audit_and_se_mid(0)") != std::string::npos,
+    CHECK(efm.find("steal_hard ? typed_audit::join_audit_and_se_mid(0)") != std::string::npos,
           "4564: #3778 steal join-mid ternary stays");
-    CHECK(efm.find("steal_epoch_4564") != std::string::npos,
+    CHECK(efm.find("steal_epoch") != std::string::npos,
           "4564: steal proof epoch is the Mutation epoch");
     CHECK(mb.find("query:4564") == std::string::npos, "4564: no query:4564");
     CHECK(read_file("tests/compiler/test_issue_4564.cpp").empty(), "4564: no test_issue_4564.cpp");
@@ -1933,10 +1933,10 @@ static void ac2981_4_same_txn_order() {
     std::println("\n--- #2981 AC4: #2854 same-txn order preserved ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     const auto efm = read_file("src/compiler/evaluator_fiber_mutation.cpp");
-    CHECK(mb.find("empty_fence_2981") != std::string::npos, "AC4: densify folds #2981");
-    CHECK(efm.find("empty_fence_2981") != std::string::npos, "AC4: steal folds #2981");
+    CHECK(mb.find("empty_fence") != std::string::npos, "AC4: densify folds #2981");
+    CHECK(efm.find("empty_fence") != std::string::npos, "AC4: steal folds #2981");
     const auto fence_pos = mb.find("note_type_freshness_after_steal_or_densify()");
-    const auto fold_pos = mb.find("empty_fence_2981");
+    const auto fold_pos = mb.find("empty_fence");
     CHECK(fence_pos != std::string::npos && fold_pos != std::string::npos && fence_pos < fold_pos,
           "AC4: fence before densify proof fold");
 }

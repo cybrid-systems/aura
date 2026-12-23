@@ -438,7 +438,7 @@ struct AdaptiveStealStats {
     std::atomic<std::uint64_t> steal_score_bucket_0_49{0};
     std::atomic<std::uint64_t> steal_score_bucket_50_99{0};
     std::atomic<std::uint64_t> steal_score_bucket_100_149{0};
-    std::atomic<std::uint64_t> steal_score_bucket_150_199{0};
+    std::atomic<std::uint64_t> steal_score_bucket{0};
     std::atomic<std::uint64_t> steal_score_bucket_200p{0};
     std::atomic<int> adaptive_boundary_policy_enabled{0};                     // 0=off (default AC3)
     std::atomic<std::uint64_t> adaptive_boundary_pressure_threshold_bp{5000}; // 50%

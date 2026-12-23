@@ -295,7 +295,7 @@ namespace aura::compiler {
                         // call to the normal pipeline, which lowers the
                         // whole form in one interpreter.
                         for (const auto& as : arg_strs) {
-                            if (arg_text_builds_closure_4895_(as)) {
+                            if (arg_text_builds_closure(as)) {
                                 def_body = aura::ast::NULL_NODE;
                                 break;
                             }
@@ -403,14 +403,14 @@ namespace aura::compiler {
     // Issue #4901: when this eval returns, pin the macro view of its
     // flat. A procedure it defined, called by a later eval after a
     // macro was redefined, keeps the definition in effect here.
-    auto& ev_4901 = evaluator_;
+    auto& ev_f = evaluator_;
     struct MacroViewPin4901 {
-        MacroViewPin4901(aura::ast::FlatAST* flat_ast, decltype(ev_4901) evaluator_ref)
+        MacroViewPin4901(aura::ast::FlatAST* flat_ast, decltype(ev_f) evaluator_ref)
             : flat_ast_(flat_ast)
             , evaluator_(evaluator_ref) {}
         ~MacroViewPin4901() {
             if (flat_ast_ != nullptr)
-                flat_ast_->macro_view_seq_4901 = evaluator_.macro_seq_4901();
+                flat_ast_->macro_view_seq = evaluator_.macro_seq();
         }
         MacroViewPin4901(const MacroViewPin4901&) = delete;
         MacroViewPin4901& operator=(const MacroViewPin4901&) = delete;
@@ -419,9 +419,9 @@ namespace aura::compiler {
 
     private:
         aura::ast::FlatAST* flat_ast_;
-        decltype(ev_4901) evaluator_;
+        decltype(ev_f) evaluator_;
     };
-    const MacroViewPin4901 macro_view_pin_4901{flat_ptr, ev_4901};
+    const MacroViewPin4901 macro_view_pin{flat_ptr, ev_f};
     auto pr = aura::parser::parse_to_flat(input, *flat_ptr, *pool_ptr);
     if (pr.root == aura::ast::NULL_NODE) {
         return std::unexpected(parse_error_diag(pr));
@@ -483,7 +483,7 @@ namespace aura::compiler {
     // eval the refused tree. The flat was rolled back in place; the
     // agent-visible reason is the existing hygiene string.
     if (aura_hygiene_expand_deny_blocks_eval())
-        return std::unexpected(hygiene_expand_deny_diag_4078(flat_ptr));
+        return std::unexpected(hygiene_expand_deny_diag(flat_ptr));
 
     // Pre-execute top-level require/import/use calls to fill ir_cache_
     // so the remaining expression can go through the IR path without fallback.
@@ -560,7 +560,7 @@ namespace aura::compiler {
         if (tw_disp == TreeWalkerFallbackDisposition::HardError) {
             // Issue #4478: a bound non-procedure callee is a type error
             // at the call site, not a pipeline-internal refusal.
-            if (auto nc = noncallable_call_diag_4478(*flat_ptr, *pool_ptr, expanded_root))
+            if (auto nc = noncallable_call_diag(*flat_ptr, *pool_ptr, expanded_root))
                 return std::unexpected(std::move(*nc));
             return std::unexpected(aura::diag::Diagnostic{
                 aura::diag::ErrorKind::InternalError,
@@ -966,8 +966,7 @@ namespace aura::compiler {
             auto jit_result = try_jit_execute(ir_mod, &last_escape_maps_);
             if (jit_result) {
                 record_eval_result_shape(session_id_, last_ir_mod_, nullptr, *jit_result);
-                return file_mode_statement_error_4899(std::move(*jit_result), *flat_ptr,
-                                                      expanded_root);
+                return file_mode_statement_error(std::move(*jit_result), *flat_ptr, expanded_root);
             }
         }
     }
@@ -976,7 +975,7 @@ namespace aura::compiler {
     aura::compiler::IRContext ctx(evaluator_.primitives(), &type_registry_, &metrics_, &evaluator_);
     auto ir_interp = std::make_shared<aura::compiler::IRInterpreter>(*last_ir_mod_, ctx);
     auto ir_mod_ptr = last_ir_mod_;
-    seed_eval_interp_closure_cursor_4895_(*ir_interp);
+    seed_eval_interp_closure_cursor(*ir_interp);
     ir_interp->set_strategy(strategy_);
     if (!last_escape_maps_.empty())
         ir_interp->set_escape_maps(last_escape_maps_);
@@ -1113,7 +1112,7 @@ namespace aura::compiler {
         last_cells_ = ir_interp->list_cells();
         // Issue #4899: a statement-position error value must not be the
         // silent program result.
-        return file_mode_statement_error_4899(std::move(result), *flat_ptr, expanded_root);
+        return file_mode_statement_error(std::move(result), *flat_ptr, expanded_root);
     } catch (const std::exception& e) {
         return std::unexpected(aura::diag::Diagnostic{
             aura::diag::ErrorKind::TypeError, std::string("runtime type error: ") + e.what()});

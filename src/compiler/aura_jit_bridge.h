@@ -516,9 +516,9 @@ inline ReloadPolicy policy_for(AotReloadFail r) noexcept {
 // and short-circuits to exhausted + JIT-only when true.
 // C-linkage storm level (defined in hot_update_registry.cpp).
 std::uint8_t aura_hot_update_current_storm_level(void);
-// Note: aot_reload_storm_skip_retry_for_2249 is C++-only (inline below).
+// Note: aot_reload_storm_skip_retry_for is C++-only (inline below).
 } // extern "C" temporarily closed for C++ inline helper
-inline bool aot_reload_storm_skip_retry_for_2249(AotReloadFail r) noexcept {
+inline bool aot_reload_storm_skip_retry_for(AotReloadFail r) noexcept {
     if (r != AotReloadFail::Region && r != AotReloadFail::Staging)
         return false; // only suppress the new auto-retry classes
     // Consult HotUpdateRegistry::current_storm_level() via C ABI.

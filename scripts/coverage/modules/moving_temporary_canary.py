@@ -82,7 +82,7 @@ def main() -> int:
     # Issue #5520: the apply path binds flat+pool under ONE inventory lock;
     # the pair RAII keeps the same observe-only contract.
     must("TemporaryMovingLivePtrCanary2", "AC1 RAII pair", arena)
-    must("TemporaryMovingLivePtrCanary2 tmp_pair_5520", "AC4 apply pair canary", apply)
+    must("TemporaryMovingLivePtrCanary2 tmp_pair", "AC4 apply pair canary", apply)
     must("own_noted_pair(", "AC4 apply pair own_noted", apply)
     must("Issue #3210", "AC4 apply cite", apply)
     if "class PostMovingPinRegistry" in arena or "g_moving_pin_registry_3210" in arena:

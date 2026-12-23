@@ -5,7 +5,7 @@
 quote_lambda bridge copy must read `marker(v.id)` once (no TOCTOU between
 propagated value and counted value). `current_flat == nullptr` is an
 invariant, not "marker stripped" — do not bump
-g_2177_aot_macro_marker_stripped_total on that path. Keep #2177
+g_aot_macro_marker_stripped_total on that path. Keep #2177
 record(1) for MacroIntroduced. Soft/Off skip (zero extra). Hook
 signature unchanged.
 
@@ -60,17 +60,17 @@ def main() -> int:
     must("ac3263_1_marker_sampled_once", "AC1 test", test)
 
     must("contract_assert(state.current_flat != nullptr)", "AC2 invariant", win)
-    if "aura_2177_record_aot_marker_propagated(0)" in win:
+    if "aura_record_aot_marker_propagated(0)" in win:
         fails.append("AC2: dead else still bumps stripped via record(0)")
-    if "g_2177_aot_macro_marker_stripped_total" in win:
+    if "g_aot_macro_marker_stripped_total" in win:
         fails.append("AC2: quote_lambda must not bump stripped")
     must("zero extra", "AC2 soft skip", win)
     must("ac3263_2_no_stripped_on_null_flat", "AC2 test", test)
 
-    must("aura_2177_record_aot_marker_propagated(1)", "AC3 record(1)", win)
+    must("aura_record_aot_marker_propagated(1)", "AC3 record(1)", win)
     must("aura::ast::SyntaxMarker::MacroIntroduced", "AC3 macro path", win)
-    must("void aura_2177_record_aot_marker_propagated(int propagated)", "AC3 hook", br)
-    must("aura_2177_record_aot_marker_propagated(int propagated)", "AC3 stub", hdr_stub)
+    must("void aura_record_aot_marker_propagated(int propagated)", "AC3 hook", br)
+    must("aura_record_aot_marker_propagated(int propagated)", "AC3 stub", hdr_stub)
     must("ac3263_3_keep_record_one", "AC3 test", test)
 
     must("if (state.current_flat)", "AC4 observe backup", win)

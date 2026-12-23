@@ -33,16 +33,14 @@ int main() {
     const void* flat_a = &fake_flat_a;
     const void* flat_b = &fake_flat_b;
 
-    CHECK(!svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 1, 0), "fresh key is not ineligible");
+    CHECK(!svc.is_tw_ineligible_for_test(flat_a, 42, 7, 1, 0), "fresh key is not ineligible");
 
-    svc.record_tw_ineligible_for_test_6068(flat_a, 42, 7, 1, 0);
-    CHECK(svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 1, 0),
+    svc.record_tw_ineligible_for_test(flat_a, 42, 7, 1, 0);
+    CHECK(svc.is_tw_ineligible_for_test(flat_a, 42, 7, 1, 0),
           "recorded key hits on recording thread");
-    CHECK(!svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 1, 1),
-          "different kind does not collide");
-    CHECK(!svc.is_tw_ineligible_for_test_6068(flat_b, 42, 7, 1, 0),
-          "different flat does not collide");
-    CHECK(!svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 2, 0),
+    CHECK(!svc.is_tw_ineligible_for_test(flat_a, 42, 7, 1, 1), "different kind does not collide");
+    CHECK(!svc.is_tw_ineligible_for_test(flat_b, 42, 7, 1, 0), "different flat does not collide");
+    CHECK(!svc.is_tw_ineligible_for_test(flat_a, 42, 7, 2, 0),
           "advanced bind generation invalidates old entry");
 
     // 2. Multiple worker threads concurrently read & populate their TLS L1 cache
@@ -52,9 +50,9 @@ int main() {
     for (int t = 0; t < 8; ++t) {
         workers.emplace_back([&]() {
             for (int i = 0; i < 100; ++i) {
-                if (svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 1, 0))
+                if (svc.is_tw_ineligible_for_test(flat_a, 42, 7, 1, 0))
                     hits.fetch_add(1, std::memory_order_relaxed);
-                if (!svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 2, 0))
+                if (!svc.is_tw_ineligible_for_test(flat_a, 42, 7, 2, 0))
                     misses_on_new_gen.fetch_add(1, std::memory_order_relaxed);
             }
         });
@@ -65,12 +63,11 @@ int main() {
     CHECK(misses_on_new_gen.load() == 800, "all 8 worker threads miss on advanced generation");
 
     // 3. Recording on new generation clears stale entries and keeps new entry live
-    svc.record_tw_ineligible_for_test_6068(flat_a, 99, 8, 2, 1);
-    CHECK(svc.is_tw_ineligible_for_test_6068(flat_a, 99, 8, 2, 1), "new generation key is cached");
+    svc.record_tw_ineligible_for_test(flat_a, 99, 8, 2, 1);
+    CHECK(svc.is_tw_ineligible_for_test(flat_a, 99, 8, 2, 1), "new generation key is cached");
     bool fresh_thread_saw_stale = true;
-    std::thread check_evict([&]() {
-        fresh_thread_saw_stale = svc.is_tw_ineligible_for_test_6068(flat_a, 42, 7, 1, 0);
-    });
+    std::thread check_evict(
+        [&]() { fresh_thread_saw_stale = svc.is_tw_ineligible_for_test(flat_a, 42, 7, 1, 0); });
     check_evict.join();
     CHECK(!fresh_thread_saw_stale, "stale generation entry was evicted from global cache");
 

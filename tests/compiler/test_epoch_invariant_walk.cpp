@@ -441,7 +441,7 @@ static void ac2640_source_and_linter() {
 //
 // Refine #2640 / #2668 — after each walk that left behind_after_clear > 0,
 // g_consecutive_dirty_count increments; when it reaches K (default 3), the
-// fuse counter bumps via aura_2693_soft_fuse_record. Use K=1 so a single
+// fuse counter bumps via aura_soft_fuse_record. Use K=1 so a single
 // stuck walk fires (otherwise we'd need K separate injects to test the
 // threshold in a unit test).
 static void ac2693_1_consecutive_dirty_fuse_fires() {
@@ -629,13 +629,13 @@ static void ac2693_6_source_and_linter() {
     CHECK(br.find("Issue #2693") != std::string::npos, "AC6: bridge cites #2693");
     CHECK(br.find("g_consecutive_dirty_count{0}") != std::string::npos,
           "AC6: bridge has consecutive_dirty counter");
-    CHECK(br.find("g_2693_soft_fuse_k{3}") != std::string::npos, "AC6: K default = 3");
+    CHECK(br.find("g_soft_fuse_k{3}") != std::string::npos, "AC6: K default = 3");
     CHECK(br.find("AURA_EPOCH_INVARIANT_SOFT_FUSE_K") != std::string::npos,
           "AC6: env knob present");
-    CHECK(br.find("aura_2693_soft_fuse_record") != std::string::npos, "AC6: walk helper present");
+    CHECK(br.find("aura_soft_fuse_record") != std::string::npos, "AC6: walk helper present");
     CHECK(brh.find("Issue #2693") != std::string::npos, "AC6: header cites #2693");
     CHECK(brs.find("Issue #2693") != std::string::npos, "AC6: stub cites #2693");
-    CHECK(brs.find("g_2693_soft_fuse_k_stub") != std::string::npos, "AC6: stub has K fallback");
+    CHECK(brs.find("g_soft_fuse_k_stub") != std::string::npos, "AC6: stub has K fallback");
     CHECK(q.find("schema-2693") != std::string::npos, "AC6: query schema-2693");
     CHECK(q.find("epoch-invariant-soft-fuse-wired") != std::string::npos, "AC6: query wired flag");
     CHECK(lint.find("2693") != std::string::npos, "AC6: linter covers #2693");
@@ -809,7 +809,7 @@ static void ac2712_6_source_and_linter() {
 static void ac2747_1_no_owner_multi_eval_skip_process_wide() {
     std::println("\n--- #2747 AC1: multi-eval no reemit-owner → skip process-wide clear ---");
     const auto cpp = read_file("src/compiler/aura_jit_bridge.cpp");
-    CHECK(cpp.find("g_2693_soft_fuse_heal_no_owner_total") != std::string::npos,
+    CHECK(cpp.find("g_soft_fuse_heal_no_owner_total") != std::string::npos,
           "AC1: no-owner counter present");
     CHECK(cpp.find("reemit_owner == nullptr && aura_aot_state_map_size() > 1") != std::string::npos,
           "AC1: multi-eval + nullptr owner gate");

@@ -941,7 +941,7 @@ static void ac2979_1_phase5_consume_sample() {
           "AC1: Phase-5 notes Full sample");
     CHECK(mb.find("ensure_mutation_invariants") != std::string::npos,
           "AC1: one-shot Full invariant sample");
-    CHECK(mb.find("partial_recovery_2979") != std::string::npos,
+    CHECK(mb.find("partial_recovery_a") != std::string::npos,
           "AC1: skip intentional partial recovery");
     CHECK(mb.find(
               "!nested_boundary && aura::compiler::layered_evidence_diverge_force_full_pending") !=

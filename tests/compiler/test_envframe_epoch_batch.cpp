@@ -1958,7 +1958,7 @@ static void run_defuse_index_and_lazy_epoch() {
     std::println("\n--- #6120: DefUseIndex O(N) build, >65535 SymRange, dirty-scope rebuild & lazy "
                  "epoch ---");
     std::string report;
-    const bool ok = aura::compiler::run_defuse_index_6120_self_test(report);
+    const bool ok = aura::compiler::run_defuse_index_self_test(report);
     std::println("  {}", report);
     CHECK(ok, "6120 AC1-AC3: DefUseIndex self-test (2000-scope O(N), >65535 SymRange, single-scope "
               "rebuild_dirty equivalence)");

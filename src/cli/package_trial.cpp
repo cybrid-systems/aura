@@ -2,7 +2,7 @@
 #include "cli/package_trial.hh"
 
 #include "cli/package_lock.hh"
-#include "compiler/evo_log_4910.hh"
+#include "compiler/evo_log.hh"
 #include "compiler/package_tree.hh"
 #include "core/runtime_config.hh"
 

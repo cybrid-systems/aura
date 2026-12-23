@@ -2642,8 +2642,8 @@ static void run_cxx26_contracts_hotpath() {
                   static_cast<std::uint64_t>(kCE),
               "runtime consteval_invariants_total matches");
         CHECK(kHP == aura::core::cpp26::kContractHotPathsShipped, "contract hot paths live");
-        CHECK(load_u64(aura::core::cpp26::hotpath_contracts_1519_active) == 1,
-              "hotpath_contracts_1519_active == 1");
+        CHECK(load_u64(aura::core::cpp26::hotpath_contracts_active) == 1,
+              "hotpath_contracts_active == 1");
     }
     {
         std::println("\n--- #1519 AC5: arena hotpath ---");

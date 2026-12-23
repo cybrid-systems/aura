@@ -262,7 +262,7 @@ static void ac6_query_schema() {
 // (closure-valued) call-site that resolves to mutated_name via
 // closure_bridge (ir_cache_index). Verifies the new
 // cross_fn_indirect_hits counter path + the
-// is_unresolved_callish_for_2246 helper + struct field extension.
+// is_unresolved_callish_for helper + struct field extension.
 void ac8_cross_function_indirect() {
     std::println("\n--- AC8: cross-fn indirect (Apply / closure) #2246 ---");
     auto pure = read_file("src/compiler/ir_cache_pure.ixx");
@@ -273,8 +273,8 @@ void ac8_cross_function_indirect() {
           "ImpactScope::cross_fn_indirect_hits field");
     CHECK(pure.find("IROpcode::Apply") != std::string::npos,
           "Apply opcode branch in cross-fn scan");
-    CHECK(pure.find("is_unresolved_callish_for_2246") != std::string::npos,
-          "is_unresolved_callish_for_2246 helper");
+    CHECK(pure.find("is_unresolved_callish_for") != std::string::npos,
+          "is_unresolved_callish_for helper");
     CHECK(met.find("impact_scope_cross_fn_indirect_total{0}") != std::string::npos,
           "indirect counter field");
     CHECK(q.find("impact-scope-cross-fn-indirect-total") != std::string::npos,
@@ -310,7 +310,7 @@ void ac9_cross_function_unresolved() {
     aura::ir::IRInstruction ins;
     ins.opcode = aura::ir::IROpcode::Apply;
     // ins.operands left empty — should classify as unresolved.
-    CHECK(aura::compiler::is_unresolved_callish_for_2246(ins), "empty-operands Apply = unresolved");
+    CHECK(aura::compiler::is_unresolved_callish_for(ins), "empty-operands Apply = unresolved");
     (void)blk;
     (void)fn;
 }

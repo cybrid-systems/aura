@@ -34,24 +34,24 @@ aura_set_long_mutation_scheduler_hook(aura_long_mutation_scheduler_hook_fn /*fn*
 // Issue #3260: process-wide stub atomics so fiber_mutation dual-write
 // resolves when the full JIT bridge is not DT_NEEDED. Strong defs in
 // aura_jit_bridge.cpp interpose these.
-static std::atomic<std::uint64_t> g_1908_repin_runtime_stub_total{0};
-static std::atomic<std::uint64_t> g_1908_hygiene_runtime_stub_total{0};
+static std::atomic<std::uint64_t> g_repin_runtime_stub_total{0};
+static std::atomic<std::uint64_t> g_hygiene_runtime_stub_total{0};
 extern "C" __attribute__((weak)) void
 aura_bump_macro_provenance_repin_on_steal_total(std::uint64_t n) {
     if (n != 0)
-        g_1908_repin_runtime_stub_total.fetch_add(n, std::memory_order_relaxed);
+        g_repin_runtime_stub_total.fetch_add(n, std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) void
 aura_bump_hygiene_violation_prevented_on_boundary_total(std::uint64_t n) {
     if (n != 0)
-        g_1908_hygiene_runtime_stub_total.fetch_add(n, std::memory_order_relaxed);
+        g_hygiene_runtime_stub_total.fetch_add(n, std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) std::uint64_t aura_macro_provenance_repin_on_steal_total(void) {
-    return g_1908_repin_runtime_stub_total.load(std::memory_order_relaxed);
+    return g_repin_runtime_stub_total.load(std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) std::uint64_t
 aura_hygiene_violation_prevented_on_boundary_total(void) {
-    return g_1908_hygiene_runtime_stub_total.load(std::memory_order_relaxed);
+    return g_hygiene_runtime_stub_total.load(std::memory_order_relaxed);
 }
 extern "C" __attribute__((weak)) int
 aura_macro_provenance_repin_on_steal(void* /*ev_ptr*/, std::uint64_t /*cloned_marker*/,
@@ -274,14 +274,14 @@ run_escape_analysis(const std::vector<std::vector<FlatInstruction>>& /*flat_inst
 // NOT compile (same class as the AuraJIT weak ctor above; full-JIT binaries
 // link the strong defs and they interpose). Weak Soft-allow stubs so
 // libaura_test_objects.so resolves at load time:
-//  - aura_1637_note_steal_restore_fallback: steal-restore fallback telemetry
+//  - aura_note_steal_restore_fallback: steal-restore fallback telemetry
 //    note (no-op here; strong body notes the occurrence).
 //  - reemit_owner_missing_reject_total_v_read: reemit owner-missing reject
 //    counter read (0 here; strong body reads the live atomic).
 //  - aura_macro_hygiene_production_fail_closed (Issue #3475): 0 here — the
 //    Soft/Off face (consult + dirty-only deopt); strong body consults the
 //    production-defaults/Full strategy atomics.
-extern "C" __attribute__((weak)) void aura_1637_note_steal_restore_fallback(void) {}
+extern "C" __attribute__((weak)) void aura_note_steal_restore_fallback(void) {}
 extern "C" __attribute__((weak)) std::uint64_t reemit_owner_missing_reject_total_v_read(void) {
     return 0;
 }

@@ -384,17 +384,17 @@ def main() -> int:
         # We don't enforce preservation strictly here (Schema additive is a
         # source discipline rather than a single source gate), but we do
         # require the #2367 reload-recovery snapshot struct to mention
-        # schema_2601 (matches the issue AC5 "Additive schema").
+        # schema_k (matches the issue AC5 "Additive schema").
         hh = HOT_UPDATE_HH.read_text(encoding="utf-8", errors="replace")
-        if "schema_2601" not in hh:
+        if "schema_k" not in hh:
             failures.append(
                 "AC5: hot_update_registry.hh reload-recovery snapshot struct "
-                "is missing schema_2601 field (additive schema compatibility)"
+                "is missing schema_k field (additive schema compatibility)"
             )
-        if "issue_2601" not in hh:
+        if "case_g" not in hh:
             failures.append(
                 "AC5: hot_update_registry.hh reload-recovery snapshot struct "
-                "is missing issue_2601 field (additive schema compatibility)"
+                "is missing case_g field (additive schema compatibility)"
             )
 
     if failures:
@@ -476,7 +476,7 @@ def self_test() -> int:
             "std::atomic<std::uint8_t> force_jit_repromote_allow_pending_idle_when_force_jit_covered_{0};\n"
             "// Zero-cost when force_jit_regions_mask_ == 0\n"
             'extern "C" void aura_hot_update_maybe_retry_exhausted_min_dirty(void);\n'
-            "struct aura_reload_recovery_snapshot { std::int64_t schema_2601; std::int64_t issue_2601; };\n",
+            "struct aura_reload_recovery_snapshot { std::int64_t schema_k; std::int64_t case_g; };\n",
             encoding="utf-8",
         )
 
