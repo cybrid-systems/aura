@@ -13,7 +13,7 @@ the P7 DX promise for the v0.2 search stack:
     `aura new --help`, `aura help evo`, `aura evo log --help`, `aura --help`)
     keep their exact text.
 
-The snapshots live in tests/fixtures/help_4948/. Regenerate them only after an
+The snapshots live in tests/fixtures/help_snapshots/. Regenerate them only after an
 intentional help change:
 
     AURA_UPDATE_HELP_SNAPSHOTS=1 python3 tests/python/process/cli_evo_help.py
@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
 
-SNAPSHOTS = ROOT / "tests" / "fixtures" / "help_4948"
+SNAPSHOTS = ROOT / "tests" / "fixtures" / "help_snapshots"
 UPDATE = os.environ.get("AURA_UPDATE_HELP_SNAPSHOTS") == "1"
 
 # (module, help symbol, the issue the page must name). swarm is here because
@@ -107,7 +107,7 @@ def stable(text: str) -> str:
 
 
 def snapshot(name: str, actual: str) -> str:
-    """Compare against tests/fixtures/help_4948/<name>.txt (or rewrite it)."""
+    """Compare against tests/fixtures/help_snapshots/<name>.txt (or rewrite it)."""
     path = SNAPSHOTS / f"{name}.txt"
     if UPDATE:
         SNAPSHOTS.mkdir(parents=True, exist_ok=True)

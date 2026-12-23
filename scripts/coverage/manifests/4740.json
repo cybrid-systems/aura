@@ -47,7 +47,7 @@
     },
     {
       "ac": "AC5",
-      "path": "tests/suite/swarm_2874.aura",
+      "path": "tests/suite/swarm.aura",
       "contains": [
         "#4740",
         "multi-objective front",

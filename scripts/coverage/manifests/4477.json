@@ -29,7 +29,7 @@
     },
     {
       "ac": "AC2b-suite",
-      "path": "tests/suite/prim_shadow_eval_current_4477.aura",
+      "path": "tests/suite/prim_shadow_eval_current.aura",
       "contains": [
         "(define (check name ok) (display (list \"user-check\" name ok)) (newline) 42)",
         "(assert! (= (check \"after\" #t) 42)",

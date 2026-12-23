@@ -142,7 +142,7 @@ the caller. Never `fiber:join` inside a worker (nested-join host residual).
 (swarm:population)
 ```
 
-See also: `tests/suite/swarm_2874.aura` (PSO), epic #2874.
+See also: `tests/suite/swarm.aura` (PSO), epic #2874.
 
 ## Multi-objective fitness + Pareto archive (#4740)
 

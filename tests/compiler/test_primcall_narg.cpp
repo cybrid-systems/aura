@@ -487,10 +487,10 @@ static void ac16_source_gate() {
           "AC16: typechecker drop (Dyn, Int)");
     CHECK(tc.find("register_primitive(\"take\", {Int, Dyn}, Dyn)") == std::string::npos,
           "AC16: old count-first take registration gone");
-    const auto mfn = read_file("tests/suite/multiframe_named_let_2873.aura");
+    const auto mfn = read_file("tests/suite/multiframe_named_let.aura");
     CHECK(mfn.find("(take (list 9 8 7 6) 2)") != std::string::npos,
           "AC16: 2873 fixture flipped to R7RS order");
-    const auto qp = read_file("tests/suite/query_primitives_split_2914.aura");
+    const auto qp = read_file("tests/suite/query_primitives_split.aura");
     CHECK(qp.find("(take (list 1) \"x\")") != std::string::npos,
           "AC16: 2914 bad-count arm in R7RS order");
     CHECK(qp.find("(drop (list 1) 9)") != std::string::npos,
@@ -704,7 +704,7 @@ static void ac23_pick_best_prim_shadow_4273() {
 // pre-existing IR closure invalidation face — set-code refuses stale IR
 // closures of ANY name, prim or not — so the value shape isolates pure
 // precedence here; the callable function face runs file-mode in
-// tests/suite/prim_shadow_eval_current_4477.aura.)
+// tests/suite/prim_shadow_eval_current.aura.)
 static void ac24_user_define_prim_shadow_4477() {
     std::println("\n--- #4477 AC24: user define shadows check across set-code + eval-current ---");
     CompilerService cs;

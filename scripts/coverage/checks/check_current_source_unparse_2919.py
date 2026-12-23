@@ -71,7 +71,7 @@ def main() -> int:
     must("case '\\t'" in chunk or "\\t" in chunk, "AC3: tab escape arm")
     must("case '\"'" in chunk or '\\"' in chunk, "AC3: quote escape arm")
 
-    suite = _read("tests/suite/current_source_unparse_2919.aura")
+    suite = _read("tests/suite/current_source_unparse.aura")
     must("2919" in suite and "roundtrip" in suite, "AC5: suite present")
     must("Type" in suite or "define-type" in suite, "AC5: suite covers types")
     must("lambda" in suite and "Linear" in suite, "AC5: lambda + Linear")

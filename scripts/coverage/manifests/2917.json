@@ -70,7 +70,7 @@
     },
     {
       "ac": "AC8",
-      "path": "tests/suite/agent_recovery_2917.aura",
+      "path": "tests/suite/agent_recovery.aura",
       "contains": [
         "agent:recover-from-error",
         "query:agent-recovery-stats",

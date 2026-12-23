@@ -4,7 +4,7 @@
 Contract:
   AC1 swarm.aura: configurable w/c1/c2; pso default pop 16
   AC2 pso.aura: init/init-hash/step/best/population/defaults/help
-  AC3 docs/stdlib/pso.md when-to-use + suite pso_2877.aura
+  AC3 docs/stdlib/pso.md when-to-use + suite pso.aura
   AC4 linter gated by run_checks.py
   AC5 no docs/design/2877-* / no test_issue_2877.cpp
 
@@ -38,7 +38,7 @@ def main() -> int:
     swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
     pso = _read("lib/contrib/aura-evo-algos/pso.aura")
     docs = _read("docs/stdlib/pso.md")
-    suite = _read("tests/suite/pso_2877.aura")
+    suite = _read("tests/suite/pso.aura")
     _read("docs/stdlib/swarm.md")
 
     # AC1

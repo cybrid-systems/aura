@@ -4,7 +4,7 @@
 Contract:
   AC1 swarm.aura: swarm-step-fss! feeding/collective/volitive + step opt
   AC2 fss.aura surface + docs/stdlib/fss.md vs PSO/ABC
-  AC3 suite fss_2880.aura; INDEX entry
+  AC3 suite fss.aura; INDEX entry
   AC4 linter gated by run_checks.py
   AC5 no docs/design/2880-* / no test_issue_2880.cpp
 
@@ -38,7 +38,7 @@ def main() -> int:
     swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
     fss = _read("lib/contrib/aura-evo-algos/fss.aura")
     docs = _read("docs/stdlib/fss.md")
-    suite = _read("tests/suite/fss_2880.aura")
+    suite = _read("tests/suite/fss.aura")
     index = _read("lib/std/INDEX.aura")
 
     # AC1

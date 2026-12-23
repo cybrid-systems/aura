@@ -12,7 +12,7 @@ Contract (one row per AC):
   AC1 Env::set_pool re-keys bindings_symid_ on pool pointer change
   AC2 Define redef SymId path gated to same pool as AST
   AC3 multi-define Phase 1 reuses local string cells only (not lookup_cell_index)
-  AC4 suite regression tests/suite/set_code_module_bind_2868.aura
+  AC4 suite regression tests/suite/set_code_module_bind.aura
   AC5 this linter gated by run_checks.py; no docs/design/*
 
 Exit 0 = all rows satisfied.
@@ -45,7 +45,7 @@ def main() -> int:
     env_cpp = _read("src/compiler/evaluator_env.cpp")
     env_ixx = _read("src/compiler/evaluator.ixx")
     efl = _read("src/compiler/evaluator_eval_flat.cpp")
-    suite = _read("tests/suite/set_code_module_bind_2868.aura")
+    suite = _read("tests/suite/set_code_module_bind.aura")
 
     # AC1 — set_pool re-keys SymIds across pool changes.
     must("#2868", "AC1", env_cpp)

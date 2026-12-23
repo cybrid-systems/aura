@@ -1703,7 +1703,7 @@ def test_issues():
     """Run issue/domain/bundle C++ binaries via tests/run.py (#1961).
 
     Tier controlled by AURA_ISSUES_TIER: full = all binaries,
-    fast = issues_fast.json subset + git-changed issue tests.
+    fast = fast_cases.json subset + git-changed issue tests.
 
     Issue #871: --changed forces the runner to operate strictly on
     git-diff-touched issue tests (no bundle subset). Useful for
@@ -1888,10 +1888,10 @@ def test_suite_runner(*, s0: bool = False):
             )
         )
     # 120s per file dies when this cheap wave overlaps the issue-farm
-    # ninja. CI run 6021: suite/multiframe_named_let_2873.aura (quadratic
+    # ninja. CI run 6021: suite/multiframe_named_let.aura (quadratic
     # named-let fill) hit the cap with every other case green.
     # 240s -> 360s (2026-11-12): the runner itself swings ~1.5x run to run
-    # (ci/p0 415.8s -> 623.3s on the same wave shape), and suite/qd_4941.aura
+    # (ci/p0 415.8s -> 623.3s on the same wave shape), and suite/qd.aura
     # (5000 map-elites evaluations, ~100s on a fast box) sat right on 240s:
     # it passed at 12:21 and timed out at 15:51 on otherwise unchanged code.
     rc = run_aura_file_suite(

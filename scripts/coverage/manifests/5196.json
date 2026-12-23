@@ -23,7 +23,7 @@
     },
     {
       "ac": "AC3-suite",
-      "path": "tests/suite/csv_rfc4180_5196.aura",
+      "path": "tests/suite/csv_rfc4180.aura",
       "contains": [
         "#5196",
         "OK-5196-csv",

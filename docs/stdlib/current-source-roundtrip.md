@@ -14,7 +14,7 @@ Locks dual-workspace source fidelity for agent closed loops:
 | Artifact | Role |
 |----------|------|
 | `tests/compiler/test_current_source_roundtrip.cpp` | Table-driven C++ unit matrix |
-| `tests/suite/current_source_roundtrip_2921.aura` | Suite smoke under `--load` |
+| `tests/suite/current_source_roundtrip.aura` | Suite smoke under `--load` |
 | `./build.py current-source-roundtrip-2921` | Static coverage gate |
 
 ## Extending the table

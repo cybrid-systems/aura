@@ -4,7 +4,7 @@
 Contract:
   AC1 swarm:population + mean-fit in report/export; discrete grid builder
   AC2 docs/stdlib/swarm.md present
-  AC3 suite swarm_interface_2875.aura
+  AC3 suite swarm_interface.aura
   AC4 linter gated by run_checks.py
   AC5 no docs/design/2875-* / no test_issue_2875.cpp
 
@@ -37,7 +37,7 @@ def main() -> int:
 
     swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
     docs = _read("docs/stdlib/swarm.md")
-    suite = _read("tests/suite/swarm_interface_2875.aura")
+    suite = _read("tests/suite/swarm_interface.aura")
 
     # AC1
     must("#2875", "AC1", swarm)

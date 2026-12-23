@@ -3,7 +3,7 @@
 ; On the scheduler backend ((query :fiber-backend) = 1) fiber:sleep is a
 ; timed park: the fiber leaves its worker with a deadline the IO loop
 ; honours, so a cancel lands at once and a short sleeper wakes while a long
-; one is parked. The slice-sleep form is issue_5064_fiber_cancel_text.aura.
+; one is parked. The slice-sleep form is fiber_cancel_text.aura.
 
 (require "std/test" all:)
 

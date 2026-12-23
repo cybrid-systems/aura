@@ -5148,7 +5148,7 @@ def test_exit_quiesce_4705():
     and both freed the same bucket array -> "double free or corruption (out)"
     (SIGABRT) on the worker thread, or a SIGSEGV at a bogus IP once the
     freed memory was reused. Reproduced 49/80 runs of
-    tests/suite/set_code_module_bind_2868.aura on a release build.
+    tests/suite/set_code_module_bind.aura on a release build.
 
     The fix quiesces the background workers BEFORE std::exit(): the service
     installs an exit-quiesce hook on its Evaluator, the `exit` primitive
@@ -5159,7 +5159,7 @@ def test_exit_quiesce_4705():
     never printed the crash banner and never died by signal. The source
     cites pin the fix's shape so this guard cannot pass vacuously.
     """
-    suite = REPO / "tests" / "suite" / "set_code_module_bind_2868.aura"
+    suite = REPO / "tests" / "suite" / "set_code_module_bind.aura"
     assert suite.exists(), f"missing {suite}"
     env = os.environ.copy()
     env["AURA_SANDBOX"] = "off"
@@ -6294,7 +6294,7 @@ def test_fiber_sibling_dispatch_across_rebind_4715_regression():
     """Issue #4715 regression: a body keeps dispatching the define it resolved.
 
     This is the class-2 pre-push bench agent-fibers-8
-    (tests/fixtures/bench/fibers_4715.aura): eight fiber bodies call a sibling
+    (tests/fixtures/bench/fibers.aura): eight fiber bodies call a sibling
     `pure` define while the parent runs (mutate :rebind "hot" ...) +
     (eval-current). The parent's (eval-current) re-specialises every
     workspace lambda twice, and bind_function_define_via_ir minted a fresh
@@ -6314,7 +6314,7 @@ def test_fiber_sibling_dispatch_across_rebind_4715_regression():
       (b) source rows: the retired-id history, its dispatch consult and its
           workspace-replace clear are still in place.
     """
-    bench_case = REPO / "tests/fixtures/bench/fibers_4715.aura"
+    bench_case = REPO / "tests/fixtures/bench/fibers.aura"
     env = os.environ.copy()
     env["AURA_PIPELINE_STRICT"] = "0"
     env["AURA_SANDBOX"] = "off"
@@ -6325,7 +6325,7 @@ def test_fiber_sibling_dispatch_across_rebind_4715_regression():
     # different face of the same class-2 window: the running body read its own
     # loop local back as a closure --
     #   "type mismatch — expected Int, got Closure (in <, argument 1)" at
-    #   fibers_4715.aura:13:13, i.e. the loop local i in "(while (< i spin))"
+    #   fibers.aura:13:13, i.e. the loop local i in "(while (< i spin))"
     # That is a frame/cell reuse residual of the rebind+eval-current window
     # (the retired-define arm above still passes; no "invalid closure"). It is
     # a pre-existing race on a loaded 4-vCPU runner -- the same source passed
@@ -6364,7 +6364,7 @@ def test_fiber_sibling_dispatch_across_rebind_4715_regression():
         local_cell_residual = (
             r.returncode != 0
             and "type mismatch — expected Int, got Closure (in <, argument 1)" in err
-            and "fibers_4715.aura:13:" in err
+            and "fibers.aura:13:" in err
         )
         assert len(transient_local_cell) < 2 or not local_cell_residual, (
             f"#4715 regression attempt {attempt}: the local-cell residual "

@@ -31,11 +31,11 @@ class TestHome(unittest.TestCase):
     def test_acceptance_queries(self) -> None:
         expect = {
             "string-join": "tests/suite/string_join.aura",
-            "iota": "tests/suite/list_srfi_5133.aura",
-            "unclosed list": "tests/suite/paren_semi_comment_5199.aura",
-            "(;": "tests/suite/paren_semi_comment_5199.aura",
-            "extract-code": "tests/suite/export_contracts_5198.aura",
-            "fiber cancel": "tests/suite/issue_5064_fiber_cancel_text.aura",
+            "iota": "tests/suite/list_srfi.aura",
+            "unclosed list": "tests/suite/paren_semi_comment.aura",
+            "(;": "tests/suite/paren_semi_comment.aura",
+            "extract-code": "tests/suite/export_contracts.aura",
+            "fiber cancel": "tests/suite/fiber_cancel_text.aura",
             "--help": "tests/python/process/test_cli_help.py",
         }
         for query, path in expect.items():
@@ -60,10 +60,10 @@ class TestHome(unittest.TestCase):
     def test_iter_and_algorithm_reexports(self) -> None:
         code, text = render_home("std/iter")
         self.assertEqual(code, 0)
-        self.assertIn("tests/suite/list_srfi_5133.aura", text)
+        self.assertIn("tests/suite/list_srfi.aura", text)
         code, text = render_home("std/algorithm")
         self.assertEqual(code, 0)
-        self.assertIn("tests/suite/sort_srfi_5133.aura", text)
+        self.assertIn("tests/suite/sort_srfi.aura", text)
 
     def test_help_is_a_process_home(self) -> None:
         code, text = render_home("--help")
@@ -81,7 +81,7 @@ class TestHome(unittest.TestCase):
         code, text = render_home("iota #5198")
         self.assertEqual(code, 0)
         self.assertIn('(hash "issue" 5198 "tags" (list "list"))', text)
-        self.assertIn("tests/suite/list_srfi_5133.aura", text)
+        self.assertIn("tests/suite/list_srfi.aura", text)
 
     def test_miss_does_not_guess(self) -> None:
         code, text = render_home("no-such-surface-zz")
@@ -98,8 +98,8 @@ class TestHome(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("matches more than one home", text)
         self.assertIn("Do not guess a file.", text)
-        self.assertIn("tests/suite/vector_srfi_5133.aura", text)
-        self.assertIn("tests/suite/sort_srfi_5133.aura", text)
+        self.assertIn("tests/suite/vector_srfi.aura", text)
+        self.assertIn("tests/suite/sort_srfi.aura", text)
         self.assertNotIn("home:", text)
 
     def test_cpp_theme_still_resolves(self) -> None:
@@ -160,14 +160,14 @@ class TestCover(unittest.TestCase):
     def test_cover_issue_acceptance(self) -> None:
         code, text = render_cover(issue=5198)
         self.assertEqual(code, 0, text)
-        self.assertIn("tests/suite/export_contracts_5198.aura", text)
+        self.assertIn("tests/suite/export_contracts.aura", text)
         self.assertIn("iota iter-then-list", text)
         self.assertIn("tests/python/process/export_contracts.py", text)
         self.assertIn("#5198", text)
 
         code, text = render_cover(issue=5199)
         self.assertEqual(code, 0, text)
-        self.assertIn("tests/suite/paren_semi_comment_5199.aura", text)
+        self.assertIn("tests/suite/paren_semi_comment.aura", text)
         self.assertIn("tests/python/process/export_unclosed.py", text)
         self.assertIn("#5199", text)
 
@@ -180,9 +180,9 @@ class TestCover(unittest.TestCase):
     def test_cover_name_iota_is_the_list_contract(self) -> None:
         code, text = render_cover(name="iota")
         self.assertEqual(code, 0, text)
-        self.assertIn("home  std/list  tests/suite/list_srfi_5133.aura", text)
+        self.assertIn("home  std/list  tests/suite/list_srfi.aura", text)
         self.assertIn("std/iter", text)
-        self.assertIn("tests/suite/list_srfi_5133.aura", text)
+        self.assertIn("tests/suite/list_srfi.aura", text)
         self.assertIn("iota iter-then-list", text)
         self.assertIn("test_iota_list_then_iter", text)
         self.assertNotIn("std::iota", text)
@@ -213,7 +213,7 @@ class TestCover(unittest.TestCase):
         with redirect_stdout(buf):
             joined = main(["home", "fiber", "cancel"])
         self.assertEqual(joined, 0)
-        self.assertIn("tests/suite/issue_5064_fiber_cancel_text.aura", buf.getvalue())
+        self.assertIn("tests/suite/fiber_cancel_text.aura", buf.getvalue())
 
     def test_query_sources_do_not_build(self) -> None:
         src = (ROOT / "tests" / "python" / "homes.py").read_text(encoding="utf-8")

@@ -50,7 +50,7 @@
     },
     {
       "ac": "AC5",
-      "path": "tests/suite/swarm_2874.aura",
+      "path": "tests/suite/swarm.aura",
       "contains": [
         "OK-2874",
         "sphere",

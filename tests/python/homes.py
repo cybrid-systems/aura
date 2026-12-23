@@ -96,7 +96,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "std/list",
         "aura",
-        "tests/suite/list_srfi_5133.aura",
+        "tests/suite/list_srfi.aura",
         ("iota", "std/list", "std/iter", "list", "iter"),
         tag="list",
         requires=("std/list",),
@@ -118,7 +118,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "std/vector",
         "aura",
-        "tests/suite/vector_srfi_5133.aura",
+        "tests/suite/vector_srfi.aura",
         ("std/vector", "vector-ref", "vector-map", "vector"),
         tag="vector",
         requires=("std/vector",),
@@ -129,7 +129,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "std/sort",
         "aura",
-        "tests/suite/sort_srfi_5133.aura",
+        "tests/suite/sort_srfi.aura",
         ("std/sort", "std/algorithm", "sorted?", "list-sort", "sort", "algorithm"),
         tag="sort",
         requires=("std/sort",),
@@ -140,7 +140,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "std/json",
         "aura",
-        "tests/suite/json_reg_split_5032.aura",
+        "tests/suite/json_reg_split.aura",
         ("std/json", "json-parse", "json-encode", "json"),
         tag="json",
         body='(check= #f (json-parse "false"))',
@@ -150,7 +150,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "std/extract",
         "aura",
-        "tests/suite/export_contracts_5198.aura",
+        "tests/suite/export_contracts.aura",
         ("extract-code", "llm:extract-code", "std/extract"),
         tag="extract",
         requires=("std/extract",),
@@ -475,7 +475,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "std/portfolio",
         "aura",
-        "tests/suite/portfolio_select_4945.aura",
+        "tests/suite/portfolio_select.aura",
         ("std/portfolio", "portfolio:run", "portfolio"),
         tag="portfolio",
         requires=("std/portfolio",),
@@ -503,7 +503,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "lang/parser",
         "aura",
-        "tests/suite/paren_semi_comment_5199.aura",
+        "tests/suite/paren_semi_comment.aura",
         ("unclosed list", "unclosed-list", "(;", "lang/parser", "parser"),
         tag="parser",
         body="(check= expected actual)",
@@ -521,7 +521,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "runtime/fiber",
         "aura",
-        "tests/suite/issue_5064_fiber_cancel_text.aura",
+        "tests/suite/fiber_cancel_text.aura",
         ("fiber cancel", "fiber:cancel", "runtime/fiber", "fiber:sleep", "fiber sleep"),
         tag="fiber",
         body=(
@@ -560,7 +560,7 @@ HOMES: tuple[Home, ...] = (
     _h(
         "runtime/workspace",
         "aura",
-        "tests/suite/workspace_source_ssot_2920.aura",
+        "tests/suite/workspace_source_ssot.aura",
         ("runtime/workspace", "workspace", "current-source"),
         tag="workspace",
         roots=(

@@ -4,7 +4,7 @@
 Contract:
   AC1 boids.aura: separation/alignment/cohesion/step/diversity pure API
   AC2 swarm kind:boids uses boids:step; docs/stdlib/boids.md
-  AC3 suite boids_2879.aura; INDEX entry
+  AC3 suite boids.aura; INDEX entry
   AC4 linter gated by run_checks.py
   AC5 no docs/design/2879-* / no test_issue_2879.cpp
 
@@ -38,7 +38,7 @@ def main() -> int:
     boids = _read("lib/contrib/aura-evo-algos/boids.aura")
     swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
     docs = _read("docs/stdlib/boids.md")
-    suite = _read("tests/suite/boids_2879.aura")
+    suite = _read("tests/suite/boids.aura")
     index = _read("lib/std/INDEX.aura")
 
     # AC1

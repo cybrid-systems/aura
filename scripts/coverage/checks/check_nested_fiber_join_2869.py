@@ -10,7 +10,7 @@ Contract:
   AC1 TLS body-lock pointer set in complete_fiber (thread backend)
   AC2 CliBodyLockJoinGuard unlocks owns_lock around wait
   AC3 stdin + degrade join paths use the guard
-  AC4 suite tests/suite/nested_fiber_join_2869.aura
+  AC4 suite tests/suite/nested_fiber_join.aura
   AC5 linter gated by run_checks.py; no docs/design/*
 
 Exit 0 = all rows satisfied.
@@ -41,7 +41,7 @@ def main() -> int:
             fails.append(f"{label}: missing {n!r}")
 
     msg = _read("src/compiler/evaluator_primitives_messaging.cpp")
-    suite = _read("tests/suite/nested_fiber_join_2869.aura")
+    suite = _read("tests/suite/nested_fiber_join.aura")
 
     # AC1 — TLS body lock for nested join unlock
     must("#2869", "AC1", msg)

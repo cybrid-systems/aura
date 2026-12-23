@@ -127,7 +127,7 @@
     },
     {
       "ac": "AC6",
-      "path": "tests/suite/workspace_symbol_intern_4727.aura",
+      "path": "tests/suite/workspace_symbol_intern.aura",
       "contains": [
         "(set-code",
         "(eval-current)",

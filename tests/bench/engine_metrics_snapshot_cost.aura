@@ -7,7 +7,7 @@
 ; it still fails the 136us pre-#5534 rebuild path with room for the
 ; slowest runner seen, and the per-call figures are printed either way.
 ; Wired from test_suite_runner when not s0. Schema shape stays in
-; tests/suite/issue_5065_engine_metrics.aura and tests/suite/engine_metrics.aura.
+; tests/suite/engine_metrics_export.aura and tests/suite/engine_metrics.aura.
 ; monotonic-ms is 1ms, so each window is 4000 calls. The median of three
 ; windows is the per-call figure. The timed window is after a warmup, so
 ; the first intern is not in it.

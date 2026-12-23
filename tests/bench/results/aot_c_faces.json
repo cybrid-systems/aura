@@ -1222,7 +1222,7 @@
     },
     {
       "kind": "bench-file",
-      "name": "tests/bench/zdt1_surrogate_4943.aura",
+      "name": "tests/bench/zdt1_surrogate.aura",
       "status": "refused",
       "detail": "type warning (eval_ir): 2393:42: type error: argument 0: expected h, got (? -> ?)"
     },

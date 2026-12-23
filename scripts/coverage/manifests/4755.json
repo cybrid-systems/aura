@@ -31,7 +31,7 @@
     },
     {
       "ac": "AC3_overlapping_fiber_row",
-      "path": "tests/suite/guard_overlap_fiber_4755.aura",
+      "path": "tests/suite/guard_overlap_fiber.aura",
       "contains": [
         "Issue #4755",
         "(fiber:spawn (lambda () (run-guards ROUNDS)))",

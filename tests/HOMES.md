@@ -76,12 +76,12 @@ Append there. Names `std/iter` re-exports are the `std/list` contract. Names
 | Surface | Home now | Ask with |
 |---|---|---|
 | std/string | `tests/suite/string_join.aura` | `string-join`, `std/string` |
-| std/list | `tests/suite/list_srfi_5133.aura` | `iota`, `std/list`, `std/iter` |
-| std/vector | `tests/suite/vector_srfi_5133.aura` | `vector-ref`, `vector-map`, `std/vector` |
-| std/sort | `tests/suite/sort_srfi_5133.aura` | `sorted?`, `list-sort`, `std/sort`, `std/algorithm` |
-| std/json | `tests/suite/json_reg_split_5032.aura` | `json-parse`, `std/json` |
+| std/list | `tests/suite/list_srfi.aura` | `iota`, `std/list`, `std/iter` |
+| std/vector | `tests/suite/vector_srfi.aura` | `vector-ref`, `vector-map`, `std/vector` |
+| std/sort | `tests/suite/sort_srfi.aura` | `sorted?`, `list-sort`, `std/sort`, `std/algorithm` |
+| std/json | `tests/suite/json_reg_split.aura` | `json-parse`, `std/json` |
 | std/evo | `tests/suite/evo_trace_default.aura` | `evo:trace`, `evo:records`, worldline |
-| std/extract and std/agent extractors | `tests/suite/export_contracts_5198.aura` | `extract-code`, `llm:extract-code` |
+| std/extract and std/agent extractors | `tests/suite/export_contracts.aura` | `extract-code`, `llm:extract-code` |
 | std/refactor and std/safe-refactor | `tests/suite/refactor_rename_inline.aura` | `refactor:rename-var`, `refactor:inline-function`, `safe-refactor:replace-fn` |
 | std/contract (invariants + protection sets) | `tests/suite/contracts_invariants.aura` | `contract:set`, `contract:protect`, `contract:invariant`, `std/contract` |
 | std/contract (engine hard gate) | `tests/suite/contract_hard_gate.aura` | `contract-protected`, `protected-no-operator`, direct `mutate:*`, hard gate |
@@ -96,12 +96,12 @@ Append there. Names `std/iter` re-exports are the `std/list` contract. Names
 | std/schedule | `tests/suite/schedule.aura` | `std/schedule`, `schedule:after`, `timer` |
 | std/webhook | `tests/suite/webhook.aura` | `std/webhook`, `webhook:route!`, `webhook` |
 | std/websocket | `tests/suite/websocket.aura` | `std/websocket`, `ws:broadcast!`, `websocket` |
-| std/portfolio | `tests/suite/portfolio_select_4945.aura` | `std/portfolio`, `portfolio:run` |
+| std/portfolio | `tests/suite/portfolio_select.aura` | `std/portfolio`, `portfolio:run` |
 | lang/module | `tests/suite/module.aura` | `lang/module`, `overwrite warning` |
-| lang/parser | `tests/suite/paren_semi_comment_5199.aura` | `unclosed list`, `(;` |
-| runtime/fiber | `tests/suite/issue_5064_fiber_cancel_text.aura` | `fiber cancel`, `fiber:sleep` |
+| lang/parser | `tests/suite/paren_semi_comment.aura` | `unclosed list`, `(;` |
+| runtime/fiber | `tests/suite/fiber_cancel_text.aura` | `fiber cancel`, `fiber:sleep` |
 | runtime/orch | `tests/suite/orchestrator.aura` | `runtime/orch`, `orchestrator` |
-| runtime/workspace | `tests/suite/workspace_source_ssot_2920.aura` | `runtime/workspace`, `workspace` |
+| runtime/workspace | `tests/suite/workspace_source_ssot.aura` | `runtime/workspace`, `workspace` |
 | typecheck oracle | `tests/suite/typecheck_three_paths.aura` | `typecheck-status`, `typecheck-current`, `--typecheck` |
 | query / query: semantic view | `tests/suite/query_semantic_view.aura` | `query:defines`, `query:define-records`, `query:reaches`, `query:help`, `define-lookup` |
 | regex | `tests/suite/regex_codepoints.aura` | `regex-find`, `regex-match?`, `regex-replace`, `regex-split`, `std/regex` |

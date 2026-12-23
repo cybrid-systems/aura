@@ -123,7 +123,7 @@ Triton evaluates both operands but masks the loads. Integer `/` lowers to
 
 ### Validating without a GPU
 
-`tests/suite/kir_gpu_4802.aura` runs whatever is installed and skips the rest:
+`tests/suite/kir_gpu.aura` runs whatever is installed and skips the rest:
 
 - `ptxas` (or `$AURA_PTXAS`): assembles the emitted PTX for sm_80;
 - `clang++` with the nvptx64 target compiles the CUDA C device-only. Pass

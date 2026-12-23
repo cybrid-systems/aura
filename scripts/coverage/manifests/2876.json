@@ -30,7 +30,7 @@
     },
     {
       "ac": "AC3",
-      "path": "tests/suite/swarm_ant_bridge_2876.aura",
+      "path": "tests/suite/swarm_ant_bridge.aura",
       "contains": [
         "OK-2876",
         "colony:search"

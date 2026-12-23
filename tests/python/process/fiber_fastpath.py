@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
 
-CHECK = ROOT / "tests" / "suite" / "issue_5066_fiber_checksum.aura"
+CHECK = ROOT / "tests" / "suite" / "fiber_checksum.aura"
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess[str]:

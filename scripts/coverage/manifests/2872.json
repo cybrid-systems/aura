@@ -33,7 +33,7 @@
     },
     {
       "ac": "AC4",
-      "path": "tests/suite/define_rhs_fail_bind_2872.aura",
+      "path": "tests/suite/define_rhs_fail_bind.aura",
       "contains": [
         "2872",
         "OK-2872",

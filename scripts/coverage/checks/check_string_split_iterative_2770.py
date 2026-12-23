@@ -82,7 +82,7 @@ def main() -> int:
             fails.append(f"{label}: forbidden residual {n!r}")
 
     src = _read("lib/std/string.aura")
-    suite = _read("tests/suite/string_split_fast_5283.aura")
+    suite = _read("tests/suite/string_split_fast.aura")
     e2e = _read("tests/e2e/commercial_readiness/commercial_readiness_stdlib_string.aura")
 
     # ── AC1: iterative rewrite present ──

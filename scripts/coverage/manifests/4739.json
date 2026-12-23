@@ -7,6 +7,6 @@
     { "ac": "AC1", "path": "lib/contrib/aura-evo-algos/pso.aura", "contains": ["(define *pso-default* #f)", "pso:default-instance", "pso-make-instance"] },
     { "ac": "AC2", "path": "lib/contrib/aura-evo-algos/pso.aura", "contains": ["(define (pso:step! fitness-fn)", "(pso:tell! s (pso-map fitness-fn inds))"] },
     { "ac": "AC3", "path": "lib/contrib/aura-evo-algos/pso.aura", "contains": ["pso-velocity", "vmax", "reflect", "absorb"] },
-    { "ac": "AC5", "path": "tests/suite/pso_2877.aura", "contains": ["#4739", "instance ask/tell", "import keeps population"] }
+    { "ac": "AC5", "path": "tests/suite/pso.aura", "contains": ["#4739", "instance ask/tell", "import keeps population"] }
   ]
 }

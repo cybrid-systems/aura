@@ -12,7 +12,7 @@ Do not add a new `tests/issues/test_issue_*.cpp`. New cases go in a theme home
 |------|------|
 | `issue_bundle_runner.{hh,cpp}` | **Shared** fork-isolated member runner (hand-written) |
 | `test_issues_<profile>_main.cpp` | **Generated** member table + `main()` (slim) |
-| `../fixtures/issue_link_profiles.json` | Profile → member list |
+| `../fixtures/link_profiles.json` | Profile → member list |
 | `../../cmake/AuraIssueBundles.cmake` | Generated CMake helper |
 | `../../scripts/tools/gen_issue_bundles.py` | Regenerator (`--check` / default write) |
 

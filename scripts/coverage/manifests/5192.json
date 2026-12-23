@@ -31,7 +31,7 @@
     },
     {
       "ac": "AC4-suite-pin",
-      "path": "tests/suite/list_srfi_5133.aura",
+      "path": "tests/suite/list_srfi.aura",
       "contains": [
         "#5192",
         "(try (take xs 9)"

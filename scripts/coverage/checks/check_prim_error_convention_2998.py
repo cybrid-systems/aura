@@ -81,7 +81,7 @@ def main() -> int:
     must("member" in doc and "not-found" in doc, "AC6: member not-found rule")
     must("cadr" in doc, "AC6: cadr family stays soft")
 
-    suite = _read("tests/suite/query_primitives_split_2914.aura")
+    suite = _read("tests/suite/query_primitives_split.aura")
     must("FAIL-2998" in suite, "AC6: 2914 suite extended")
     must("member not-found is #f" in suite, "AC5: suite keeps not-found (#4491)")
     must("json-parse invalid" in suite, "AC6: suite json invalid")

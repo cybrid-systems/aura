@@ -94,7 +94,7 @@ def check_shard_budgets(errors: list[str]) -> None:
 
 
 def check_issues_fast(errors: list[str]) -> None:
-    path = FIXTURES / "issues_fast.json"
+    path = FIXTURES / "fast_cases.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     targets = data.get("targets")
     if not isinstance(targets, list) or not targets:
@@ -120,11 +120,11 @@ def check_issues_fast(errors: list[str]) -> None:
         ):
             _fail(
                 errors,
-                f"issues_fast.json[{i}]: target must be test_issue_*/test_issues_*/domain suite name",
+                f"fast_cases.json[{i}]: target must be test_issue_*/test_issues_*/domain suite name",
             )
             continue
         names.append(target)
-    _check_unique_names(errors, "issues_fast.json", names)
+    _check_unique_names(errors, "fast_cases.json", names)
     # The list must name targets CMake still defines. This drifted for
     # months after the bundle cleanup: each dead name made a PR shard's
     # `ninja <targets>` fail with "unknown target" and the shard then
@@ -143,7 +143,7 @@ def check_issues_fast(errors: list[str]) -> None:
             if target not in live:
                 _fail(
                     errors,
-                    f"issues_fast.json: {target} is not defined in build/build.ninja "
+                    f"fast_cases.json: {target} is not defined in build/build.ninja "
                     "(update the fast list when CMake removes a target)",
                 )
 

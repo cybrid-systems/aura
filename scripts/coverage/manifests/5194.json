@@ -22,7 +22,7 @@
     },
     {
       "ac": "AC3-suite",
-      "path": "tests/suite/random_5194.aura",
+      "path": "tests/suite/random.aura",
       "contains": [
         "#5194",
         "OK-5194-random",

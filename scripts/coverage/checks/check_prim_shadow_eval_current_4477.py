@@ -20,7 +20,7 @@ Contract (one row per AC):
        unbind_local); the set-code blanket drop is gone; #4273 cites kept
   AC2  extends tests/compiler/test_primcall_narg.cpp AC24/AC25/AC26
        (user define face, module export face, source gate), invoked
-       + file-mode suite tests/suite/prim_shadow_eval_current_4477.aura
+       + file-mode suite tests/suite/prim_shadow_eval_current.aura
        (AC1 user define, AC2 module export, AC3 #4273 parity)
   AC3  linter + grandfather + manifest + build.py; no invent /
        docs/design; #4273 gate stays textual-green
@@ -85,7 +85,7 @@ def main() -> int:
     must("#4477", "AC2 cite", test)
 
     # ── AC2b: file-mode suite (the issue repro face) ──
-    suite = _read("tests/suite/prim_shadow_eval_current_4477.aura")
+    suite = _read("tests/suite/prim_shadow_eval_current.aura")
     must(
         '(define (check name ok) (display (list "user-check" name ok)) (newline) 42)', "AC2b issue repro define", suite
     )

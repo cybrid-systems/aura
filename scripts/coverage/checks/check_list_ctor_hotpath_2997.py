@@ -96,7 +96,7 @@ def main() -> int:
     must("list_constructor_lock_hold_ns" in test, "AC4: test reads lock-hold")
     must("list-ref" in test, "AC5: single-fiber list-ref smoke")
 
-    suite = _read("tests/suite/prim_heap_quota_2916.aura")
+    suite = _read("tests/suite/prim_heap_quota.aura")
     must("schema-2997" in suite, "AC6: suite schema-2997")
     must("lock-hold-ns" in suite, "AC6: suite lock-hold")
     must("recommend" in suite, "AC6: suite recommend")

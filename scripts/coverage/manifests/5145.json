@@ -15,7 +15,7 @@
     },
     {
       "ac": "AC3",
-      "path": "tests/suite/vector_hash_cow_4614.aura",
+      "path": "tests/suite/vector_hash_cow.aura",
       "contains": ["#5145", "012345678", "x\\r\\n"]
     }
   ]

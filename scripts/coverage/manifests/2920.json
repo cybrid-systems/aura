@@ -64,7 +64,7 @@
     },
     {
       "ac": "AC8",
-      "path": "tests/suite/workspace_source_ssot_2920.aura",
+      "path": "tests/suite/workspace_source_ssot.aura",
       "contains": [
         "2920",
         "current-source :workspace"

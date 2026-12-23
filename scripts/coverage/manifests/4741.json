@@ -7,6 +7,6 @@
     { "ac": "AC2", "path": "lib/contrib/aura-evo-algos/swarm.aura", "contains": ["(mutate :overlay-begin", "(mutate :overlay-rollback", "isolate"] },
     { "ac": "AC3", "path": "lib/contrib/aura-evo-algos/swarm.aura", "contains": ["swarm-eval-one-isolated", "swarm-collect-results", "swarm-error"] },
     { "ac": "AC4", "path": "lib/contrib/aura-evo-algos/swarm.aura", "contains": ["(define (swarm:last-errors)", "errors"] },
-    { "ac": "AC5", "path": "tests/suite/swarm_2874.aura", "contains": ["#4741", "bounded parallel", "failing individuals are recorded"] }
+    { "ac": "AC5", "path": "tests/suite/swarm.aura", "contains": ["#4741", "bounded parallel", "failing individuals are recorded"] }
   ]
 }

@@ -39,7 +39,7 @@
     },
     {
       "ac": "AC5-suite",
-      "path": "tests/suite/capability_5195.aura",
+      "path": "tests/suite/capability.aura",
       "contains": [
         "#5195",
         "OK-5195-capability",

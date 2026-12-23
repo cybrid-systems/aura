@@ -24,7 +24,7 @@ This file is not the decision tree for a new test. Ask `python3 tests/run.py hom
 ### Related artifacts
 
 - Coarser 5-bucket Phase-2 map: [`tests_classification.md`](domain_classification.md) (`scripts/tools/classify_test_issues.py`)
-- Link/bundle profiles: [`tests/fixtures/issue_link_profiles.json`](fixtures/issue_link_profiles.json)
+- Link/bundle profiles: [`tests/fixtures/link_profiles.json`](fixtures/link_profiles.json)
 - Domain CMake: [`cmake/AuraDomainTests.cmake`](../cmake/AuraDomainTests.cmake)
 - How to add a test: [`tests/HOMES.md`](HOMES.md). This inventory is not that policy.
 - Runner index: [`tests/README.md`](README.md)
@@ -65,7 +65,7 @@ Classification uses the **filename + first 50 lines** (keywords and filename tok
 
 1. **CompilerService-heavy** (~majority of issues/): most legacy tests are integration-style closed loops (eval → mutate → query stats). Domain migration should keep a shared CS fixture, not re-copy setup.
 2. **Observability dual-path**: many files named `*_observability.cpp` or probing `query:*-stats` / `engine:metrics`. Prefer folding into `tests/compiler/obs_schema_cases.hpp` + `test_obs_schema_matrix.cpp`.
-3. **Bundle link profiles** (`light` / `jit` / `fiber` / `*_late*`): physical file location still `tests/issues/`; migration must update `issue_link_profiles.json` / CMake when deleting sources.
+3. **Bundle link profiles** (`light` / `jit` / `fiber` / `*_late*`): physical file location still `tests/issues/`; migration must update `link_profiles.json` / CMake when deleting sources.
 4. **Internal headers**: direct includes of `compiler/observability_metrics.h`, `serve/fiber.h`, `compiler/aura_jit*.h` couple tests to private surfaces — domain suites should prefer public query/primitives where possible.
 5. **Existing consolidation path**: family `*_batch.cpp` drivers under `tests/` (listed in `AuraDomainTests.cmake`) are the intermediate step; domain suites are the long-term home.
 

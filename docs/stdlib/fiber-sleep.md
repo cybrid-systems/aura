@@ -181,7 +181,7 @@ the idle rule); the primitive: `src/compiler/evaluator_primitives_messaging.cpp`
 
 ## Acceptance evidence
 
-- `tests/suite/issue_5064_fiber_cancel_text.aura` (thread backend): the
+- `tests/suite/fiber_cancel_text.aura` (thread backend): the
   interval and `#t`, the cancel condition inside a minute-long sleep, the
   argument refusals.
 - `tests/suite/fiber_sleep_park.aura` (`;; suite-mode: serve-async`,

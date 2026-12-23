@@ -12,7 +12,7 @@
 ; request), which exercises the scheduler's collector (g_gc_collect).
 ; Issue #4816: under --load (gc-heap) is a real safepoint collection too,
 ; so this file also passes there (`aura --load` this file); the --load
-; stress companion is tests/suite/gc_heap_safepoint_stress_4816.aura.
+; stress companion is tests/suite/gc_heap_safepoint_stress.aura.
 ;
 ; Run:
 ;   ./build.py test suite   # the marker below selects serve-async

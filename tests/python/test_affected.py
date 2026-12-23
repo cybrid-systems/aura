@@ -80,7 +80,7 @@ class TestMap(unittest.TestCase):
             "src/compiler/evaluator_primitives_diagnostic.cpp",
         ):
             plan = plan_paths([path])
-            self.assertEqual(plan.aura, ("tests/suite/paren_semi_comment_5199.aura",), path)
+            self.assertEqual(plan.aura, ("tests/suite/paren_semi_comment.aura",), path)
             self.assertEqual(plan.python, (), path)
             self.assertEqual(len(plan.aura), 1, path)
             self.assertNotIn("tests/suite/string_join.aura", plan.aura)
@@ -123,7 +123,7 @@ class TestMap(unittest.TestCase):
             self.assertIn(rel, (ROOT / "tests" / "HOMES.md").read_text(encoding="utf-8"))
 
     def test_changed_suite_file_runs_itself(self) -> None:
-        rel = "tests/suite/string_index_o1_4548.aura"
+        rel = "tests/suite/string_index_o1.aura"
         self.assertTrue((ROOT / rel).is_file())
         plan = plan_paths([rel])
         self.assertEqual(plan.aura, (rel,))
@@ -131,7 +131,7 @@ class TestMap(unittest.TestCase):
 
     def test_fiber_stem_is_the_fiber_home(self) -> None:
         plan = plan_paths(["src/serve/fiber_rt_defaults.cpp"])
-        self.assertEqual(plan.aura, ("tests/suite/issue_5064_fiber_cancel_text.aura",))
+        self.assertEqual(plan.aura, ("tests/suite/fiber_cancel_text.aura",))
         self.assertTrue(path_hits("src/serve/fiber.cpp", "src/serve/fiber"))
         self.assertFalse(path_hits("src/serve/fibers_extra.cpp", "src/serve/fiber"))
 
@@ -267,7 +267,7 @@ class TestRun(unittest.TestCase):
 
     def test_parser_diff_runs_the_parser_suite_and_core(self) -> None:
         payload = self._run("src/parser/parser_impl.cpp")
-        self.assertEqual(payload["aura"], ["tests/suite/paren_semi_comment_5199.aura"])
+        self.assertEqual(payload["aura"], ["tests/suite/paren_semi_comment.aura"])
         self.assertNotIn("tests/suite/string_join.aura", payload["aura"])
         names = [case["name"] for case in payload["cases"] if case["kind"] == "aura"]
         self.assertEqual(names, ["closed paren-semi is a list"])

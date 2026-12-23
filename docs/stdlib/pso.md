@@ -77,7 +77,7 @@ Callers own apply: write policy knobs, `hot-strategy:swap!`, or
 
 ## Example
 
-`tests/suite/swarm_2874.aura` — sphere minimization via PSO.
+`tests/suite/swarm.aura` — sphere minimization via PSO.
 
 ## Instances + ask/tell (#4739)
 

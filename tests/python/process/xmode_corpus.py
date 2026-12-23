@@ -107,7 +107,7 @@ THREE_EXTRA = (
     ROOT / "tests" / "fixtures" / "basic_add.aura",
     ROOT / "tests" / "regression" / "if_no_else.aura",
     ROOT / "tests" / "regression" / "div_zero_ub.aura",
-    ROOT / "tests" / "suite" / "int_float_arith_4501.aura",
+    ROOT / "tests" / "suite" / "int_float_arith.aura",
 )
 THREE_FIELDS = ("stdout", "rc", "loc")
 

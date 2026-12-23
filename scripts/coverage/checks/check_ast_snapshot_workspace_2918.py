@@ -88,7 +88,7 @@ def main() -> int:
     )
     must("(current-source)" not in ws, "AC4: lib/std/workspace.aura residual bare current-source")
 
-    suite = _read("tests/suite/ast_snapshot_workspace_2918.aura")
+    suite = _read("tests/suite/ast_snapshot_workspace.aura")
     must("2918" in suite and "(mutate :snapshot" in suite, "AC5: suite present")
     must("current-source :workspace" in suite or "(current-source :workspace)" in suite, "AC5: suite uses :workspace")
     must("set-code" in suite, "AC5: suite set-code path")

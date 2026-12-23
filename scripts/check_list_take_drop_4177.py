@@ -65,10 +65,10 @@ def main() -> int:
     must_not('register_poly_primitive("take", {Int, Dyn}, Dyn, {_a})', "AC2", tc)
     must_not('register_poly_primitive("drop", {Int, Dyn}, Dyn, {_a})', "AC2", tc)
 
-    mfn = _read("tests/suite/multiframe_named_let_2873.aura")
+    mfn = _read("tests/suite/multiframe_named_let.aura")
     must("(take (list 9 8 7 6) 2)", "AC3", mfn)
     must_not("(take 2 (list 9 8 7 6))", "AC3", mfn)
-    qp = _read("tests/suite/query_primitives_split_2914.aura")
+    qp = _read("tests/suite/query_primitives_split.aura")
     must('(take (list 1) "x")', "AC3", qp)
     must_not('(take "x" (list 1))', "AC3", qp)
     must("(drop (list 1) 9)", "AC3", qp)

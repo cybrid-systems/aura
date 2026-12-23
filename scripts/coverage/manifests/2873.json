@@ -17,7 +17,7 @@
     },
     {
       "ac": "AC2",
-      "path": "tests/suite/multiframe_named_let_2873.aura",
+      "path": "tests/suite/multiframe_named_let.aura",
       "contains": [
         "2873",
         "deep-map",

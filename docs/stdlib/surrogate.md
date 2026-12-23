@@ -87,7 +87,7 @@ final ranking, per-round audit and the evaluation count.
 
 ## Acceptance evidence
 
-`tests/suite/surrogate_4943.aura` uses the analytic oracle `f(x) = (x-0.3)^2`:
+`tests/suite/surrogate.aura` uses the analytic oracle `f(x) = (x-0.3)^2`:
 
 - GP rbf/matern52 reproduces the sample, predicts the optimum, and the truth
   stays inside 4 sigma wherever the interval is wide; variance is the noise

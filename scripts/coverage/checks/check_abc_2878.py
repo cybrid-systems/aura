@@ -4,7 +4,7 @@
 Contract:
   AC1 swarm.aura: swarm-step-abc! employ/onlooker/scout + limit/neighbor
   AC2 abc.aura surface + docs/stdlib/abc.md vs PSO
-  AC3 suite abc_2878.aura; INDEX entry
+  AC3 suite abc.aura; INDEX entry
   AC4 linter gated by run_checks.py
   AC5 no docs/design/2878-* / no test_issue_2878.cpp
 
@@ -38,7 +38,7 @@ def main() -> int:
     swarm = _read("lib/contrib/aura-evo-algos/swarm.aura")
     abc = _read("lib/contrib/aura-evo-algos/abc.aura")
     docs = _read("docs/stdlib/abc.md")
-    suite = _read("tests/suite/abc_2878.aura")
+    suite = _read("tests/suite/abc.aura")
     index = _read("lib/std/INDEX.aura")
 
     # AC1

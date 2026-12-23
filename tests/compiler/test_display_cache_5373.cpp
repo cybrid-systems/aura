@@ -8,7 +8,7 @@
 //
 // The trigger needs a module load (generation bump) plus the exact
 // negative-memory allocation pattern from aura-perf; the fixture under
-// tests/suite/issue_5373/ is a verbatim copy of that code. This test runs
+// tests/suite/perf_negative_memory/ is a verbatim copy of that code. This test runs
 // the bare top-level display repro and asserts the line is printed.
 
 #include <cstdio>
@@ -52,7 +52,7 @@ int main() {
     const std::string build = self_dir();
     const std::string aura = build + "/aura";
     const std::string root = parent_dir(build);
-    const std::string script = root + "/tests/suite/issue_5373/repro.aura";
+    const std::string script = root + "/tests/suite/perf_negative_memory/repro.aura";
 
     int out[2];
     check(pipe(out) == 0, "pipe");

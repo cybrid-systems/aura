@@ -122,7 +122,7 @@ again.
 - `tests/suite/pair_scope_recycle.aura` adds the 300k build-and-traverse
   case under #5749 (runs with the tier on and off).
 - The named-let self-cell read (the #5491 cell shape) is already covered
-  by `issue_5116_named_let_reentrant.aura`.
+  by `named_let_reentrant.aura`.
 
 ## Remaining for #5749
 

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 
 from _aura_harness import AURA_BIN  # noqa: E402
 
-REENTRANT = ROOT / "tests" / "suite" / "issue_5116_named_let_reentrant.aura"
+REENTRANT = ROOT / "tests" / "suite" / "named_let_reentrant.aura"
 
 
 def _run(args: list[str]) -> subprocess.CompletedProcess[str]:

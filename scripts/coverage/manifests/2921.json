@@ -26,7 +26,7 @@
     },
     {
       "ac": "AC3",
-      "path": "tests/suite/current_source_roundtrip_2921.aura",
+      "path": "tests/suite/current_source_roundtrip.aura",
       "contains": [
         "2921",
         "current-source :workspace"

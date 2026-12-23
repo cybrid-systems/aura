@@ -122,7 +122,7 @@ online parameter control.
 
 ## Acceptance evidence
 
-`tests/suite/portfolio_select_4945.aura`:
+`tests/suite/portfolio_select.aura`:
 
 - Three synthetic algorithms each win on one feature regime; kNN and tree
   selection close 100 % of the SBS→VBS gap and pick the right member for

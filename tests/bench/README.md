@@ -39,7 +39,7 @@ Usage:
 
 ## Optimisation benches (Aura, opt-in)
 
-- `zdt1_surrogate_4943.aura` — Issue #4943 expensive benchmark: ZDT1 with a
+- `zdt1_surrogate.aura` — Issue #4943 expensive benchmark: ZDT1 with a
   100 ms artificial evaluation delay, plain 1,000 evaluations vs a 300-
   evaluation surrogate-guided arm (space-filling design + GP infill). Not in
   the CI suite; wall time ~3-4 minutes. See the header for the command and
@@ -51,19 +51,19 @@ Usage:
 
 ## Multi-objective search perf gate (#4940)
 
-`tests/fixtures/bench/moead_4940_perf.aura` is the strict perf item for
+`tests/fixtures/bench/moead_perf.aura` is the strict perf item for
 `std/moead`: ZDT1 at 30 dim / 20 000 evaluations must finish within 30 s on
 the reference `dev:v1.1.1` x86_64 walker.
 
 ```bash
-./build/aura tests/fixtures/bench/moead_4940_perf.aura                 # measure + print
-AURA_PERF_GATE=1 ./build/aura tests/fixtures/bench/moead_4940_perf.aura  # enforce 30 s
+./build/aura tests/fixtures/bench/moead_perf.aura                 # measure + print
+AURA_PERF_GATE=1 ./build/aura tests/fixtures/bench/moead_perf.aura  # enforce 30 s
 ```
 
 Without `AURA_PERF_GATE` the run always exits 0 (a slow arm64 dev box or a
 loaded CI walker is not an x86 regression); the HV ratio and nfe it prints
 are deterministic and match the 20k ZDT1 line of
-`tests/fixtures/bench/pareto_4940_calibration.aura`.
+`tests/fixtures/bench/pareto_calibration.aura`.
 
 ## 1C2G heap budget container (#5742)
 

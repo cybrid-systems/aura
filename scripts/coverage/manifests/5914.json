@@ -16,7 +16,7 @@
     },
     {
       "ac": "AC2",
-      "path": "tests/suite/json_reg_split_5032.aura",
+      "path": "tests/suite/json_reg_split.aura",
       "contains": [
         "Issue #5914",
         "\"issue\" 5914",

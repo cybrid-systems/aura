@@ -29,7 +29,7 @@ This gate pins the shipped slice:
   AC7  docs/generated/stdlib-index.md says which (the generated index
        carries the std/hash module header).
   AC8  the test home: tests/compiler/test_hash_table_grow.cpp carries the
-       ac4614_* arms and tests/suite/vector_hash_cow_4614.aura carries the
+       ac4614_* arms and tests/suite/vector_hash_cow.aura carries the
        end-to-end expectation.
   AC9  wiring: build.py runs this linter and
        scripts/coverage/root_check_allowlist.txt lists it.
@@ -54,7 +54,7 @@ LIST = ROOT / "lib" / "std" / "list.aura"
 HASH = ROOT / "lib" / "std" / "hash.aura"
 INDEX = ROOT / "docs" / "generated" / "stdlib-index.md"
 TEST = ROOT / "tests" / "compiler" / "test_hash_table_grow.cpp"
-SUITE = ROOT / "tests" / "suite" / "vector_hash_cow_4614.aura"
+SUITE = ROOT / "tests" / "suite" / "vector_hash_cow.aura"
 BUILD = ROOT / "build.py"
 ALLOW = ROOT / "scripts" / "coverage" / "root_check_allowlist.txt"
 
@@ -187,7 +187,7 @@ def main() -> int:
     ):
         must(arm in tst, f"AC8: tests/compiler/test_hash_table_grow.cpp has {arm}")
     must("run_test_hash_table_grow" in tst, "AC8: the test file keeps its runner")
-    must(suite != "" and ";; expect:" in suite, "AC8: tests/suite/vector_hash_cow_4614.aura carries the expectation")
+    must(suite != "" and ";; expect:" in suite, "AC8: tests/suite/vector_hash_cow.aura carries the expectation")
     must(
         "hash-set" in suite and "vector-copy" in suite and "string-hash" in suite,
         "AC8: the suite case exercises the shipped surface",

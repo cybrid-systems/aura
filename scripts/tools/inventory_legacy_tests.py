@@ -521,7 +521,7 @@ def render_markdown(entries: list[TestEntry]) -> str:
         "[`tests_classification.md`](domain_classification.md) "
         "(`scripts/tools/classify_test_issues.py`)"
     )
-    a("- Link/bundle profiles: [`tests/fixtures/issue_link_profiles.json`](fixtures/issue_link_profiles.json)")
+    a("- Link/bundle profiles: [`tests/fixtures/link_profiles.json`](fixtures/link_profiles.json)")
     a("- Domain CMake: [`cmake/AuraDomainTests.cmake`](../cmake/AuraDomainTests.cmake)")
     a("- How to add a test: [`tests/HOMES.md`](HOMES.md). This inventory is not that policy.")
     a("- Runner index: [`tests/README.md`](README.md)")
@@ -598,7 +598,7 @@ def render_markdown(entries: list[TestEntry]) -> str:
     a(
         "3. **Bundle link profiles** (`light` / `jit` / `fiber` / `*_late*`): "
         "physical file location still `tests/issues/`; migration must update "
-        "`issue_link_profiles.json` / CMake when deleting sources."
+        "`link_profiles.json` / CMake when deleting sources."
     )
     a(
         "4. **Internal headers**: direct includes of "

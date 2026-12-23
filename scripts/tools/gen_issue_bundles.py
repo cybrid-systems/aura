@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate issue test bundle mains and CMake glue.
 
-Reads tests/fixtures/issue_link_profiles.json and emits:
+Reads tests/fixtures/link_profiles.json and emits:
   - tests/bundles/test_issues_<profile>_main.cpp  (slim table + main per profile)
   - cmake/AuraIssueBundles.cmake                  (aura_add_issue_bundle helper)
 
@@ -23,8 +23,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILES_JSON = ROOT / "tests" / "fixtures" / "issue_link_profiles.json"
-EXTRAS_JSON = ROOT / "tests" / "fixtures" / "issue_bundle_extras.json"
+PROFILES_JSON = ROOT / "tests" / "fixtures" / "link_profiles.json"
+EXTRAS_JSON = ROOT / "tests" / "fixtures" / "bundle_extras.json"
 CMAKE_LISTS = ROOT / "CMakeLists.txt"
 BUNDLES_DIR = ROOT / "tests" / "bundles"
 OUT_CMAKE = ROOT / "cmake" / "AuraIssueBundles.cmake"

@@ -88,7 +88,7 @@ def main() -> int:
     doc = _read("docs/stdlib/prim-heap-quota.md")
     must("2916" in doc and "resource:quota-set" in doc, "AC4: docs")
 
-    suite = _read("tests/suite/prim_heap_quota_2916.aura")
+    suite = _read("tests/suite/prim_heap_quota.aura")
     must("2916" in suite and "resource:quota-set" in suite, "AC4: suite")
     must("query:prim-heap-quota-stats" in suite, "AC4: suite stats")
 

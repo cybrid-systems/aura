@@ -1,4 +1,4 @@
-; tests/bench/zdt1_surrogate_4943.aura — Issue #4943 expensive benchmark
+; tests/bench/zdt1_surrogate.aura — Issue #4943 expensive benchmark
 ;
 ; Opt-in: this file is NOT part of tests/suite and is never run by the CI
 ; suite. ZDT1 with an artificial 100 ms evaluation delay: the plain arm gets
@@ -6,7 +6,7 @@
 ; surrogate HV >= plain-1000 HV.
 ;
 ;   AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 ./build/aura \
-;       --load tests/bench/zdt1_surrogate_4943.aura
+;       --load tests/bench/zdt1_surrogate.aura
 ;
 ; Wall time is ~4-5 minutes (1,300 x 100 ms plus the GP fits). Aura has no
 ; sleep primitive, so the delay is a clock-bound yield loop and the process

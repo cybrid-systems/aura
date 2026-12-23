@@ -49,9 +49,9 @@ runs natively (e.g. 2000 calls of `(sum 100)`: 0.117 s -> 0.028 s).
 
 - `tests/python/test_regression.py::test_tier_jit_float_self_call_5747`
   asserts the float define queues + compiles and matches tier-off.
-- `tests/suite/issue_5116_named_let_reentrant.aura` adds the 2M float
+- `tests/suite/named_let_reentrant.aura` adds the 2M float
   named-let accumulator (tier on and off).
-- `tests/suite/tier_jit_fib_rebind_4682.aura` adds a 10,000-deep
+- `tests/suite/tier_jit_fib_rebind.aura` adds a 10,000-deep
   non-tail sum that crosses the native-frame ceiling.
 - Manual checks: `inf`, `nan`, `+0/-0`, int/float mixed arguments and
   a string entry mismatch all print the same with the tier on and off.

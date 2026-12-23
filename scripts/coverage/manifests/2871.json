@@ -19,7 +19,7 @@
     },
     {
       "ac": "AC2",
-      "path": "tests/suite/named_let_tco_2871.aura",
+      "path": "tests/suite/named_let_tco.aura",
       "contains": [
         "2871",
         "named-let",

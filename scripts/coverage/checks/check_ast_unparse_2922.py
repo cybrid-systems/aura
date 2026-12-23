@@ -75,7 +75,7 @@ def main() -> int:
         "AC5: unit without Evaluator/CompilerService",
     )
 
-    suite = _read("tests/suite/ast_unparse_pretty_2922.aura")
+    suite = _read("tests/suite/ast_unparse_pretty.aura")
     must("2922" in suite and ":pretty" in suite, "AC5: suite pretty smoke")
 
     cmake = _read("CMakeLists.txt")

@@ -1120,7 +1120,7 @@ void RegSplitParts::register_list_walk(PrimRegistrar add, Evaluator& ev, PairHea
             // Issue #5192: this walk used to CLAMP n to the length, so a
             // short list truncated silently. std/list shadowed this
             // primitive with an interpreter loop purely to enforce the
-            // SRFI-1 error contract (tests/suite/srfi_collections_5003.aura
+            // SRFI-1 error contract (tests/suite/srfi_collections.aura
             // pins it), and that shadow is what cost 26x on every take.
             // The primitive now owns the contract, so the stdlib define is
             // gone and this is the only take.

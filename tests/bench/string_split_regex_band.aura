@@ -1,6 +1,6 @@
 ; Wall-clock band for string-split against regex-split.
 ; Kept out of the default suite: the bound is a machine-local ratio.
-; The piece counts live in tests/suite/string_split_fast_5283.aura.
+; The piece counts live in tests/suite/string_split_fast.aura.
 (require "std/string" all:)
 
 (define (repeat s n)
