@@ -214,8 +214,11 @@ void ac3_export_views_concurrent_detach_and_lookup() {
         });
     }
 
-    // 反复卸载高编号模块，触发 DetachedFallback 与 rebuild_export_view_index
-    for (int round = 0; round < 30; ++round) {
+    // 反复卸载高编号模块，触发 DetachedFallback 与 rebuild_export_view_index。
+    // 以读者实际完成量而非固定轮数为门槛，避免重载 runner 上 30 轮在读者
+    // 获得调度前就结束而造成假阴性。
+    int round = 0;
+    do {
         for (int m = kMods - 1; m >= 1; --m) {
             tables[static_cast<std::size_t>(m)]->detached.store(true, std::memory_order_release);
             if ((m & 3) == 0)
@@ -224,7 +227,9 @@ void ac3_export_views_concurrent_detach_and_lookup() {
         for (int m = 1; m < kMods; ++m) {
             tables[static_cast<std::size_t>(m)]->detached.store(false, std::memory_order_release);
         }
-    }
+        ++round;
+        std::this_thread::yield();
+    } while (round < 30 || ok_reads.load(std::memory_order_relaxed) < 4096);
     stop.store(true, std::memory_order_relaxed);
     for (auto& t : readers)
         t.join();
