@@ -303,7 +303,8 @@ int run_test_concurrent_clone_steal_abort_visibility() {
         CHECK(me.find("source_pool.resolve") != std::string::npos, "3321 AC6: resolve then intern");
         const auto build = read_file("build.py");
         const auto lint = read_file("scripts/coverage/manifests/compiler.json");
-        CHECK(!lint.empty() && lint.find("Issue #3321") != std::string::npos, "3321 AC5: linter");
+        CHECK(!lint.empty() && lint.find("\"issue\": 3321") != std::string::npos,
+              "3321 AC5: linter");
         CHECK(build.find("check_concurrent_clone_prod_zero_half_tree_3321") != std::string::npos,
               "3321 AC5: build.py wires linter");
         CHECK(read_file("docs/design/3321-concurrent-clone.md").empty(),

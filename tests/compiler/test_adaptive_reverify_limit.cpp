@@ -476,7 +476,8 @@ static void ac2939_6_linter_and_no_design() {
     CHECK(t.find("ac2939_4_conflict_timeout_preserved") != std::string::npos, "AC6: AC4 test");
     CHECK(t.find("ac2939_5_metrics_lineage") != std::string::npos, "AC6: AC5 test");
     CHECK(t.find("ac2939_6_linter_and_no_design") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(!lint.empty() && lint.find("Issue #2939") != std::string::npos, "AC6: linter present");
+    CHECK(!lint.empty() && lint.find("\"issue\": 2939") != std::string::npos,
+          "AC6: linter present");
     CHECK(build.find("check_solve_delta_dep_closure_2939") != std::string::npos,
           "AC6: build.py gate");
     CHECK(read_file("docs/design/2939-solve-delta-dep-closure.md").empty(),

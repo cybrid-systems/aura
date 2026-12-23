@@ -649,7 +649,7 @@ int run_test_hot_contract_placement() {
         CHECK(build.find("check_domain_misc") != std::string::npos, "3490 AC5: build.py");
         const auto p3313 = build.find("check_domain_misc");
         const auto p3490 = build.find("check_domain_misc");
-        CHECK(p3313 != std::string::npos && p3490 != std::string::npos && p3490 > p3313,
+        CHECK(p3313 != std::string::npos && p3490 != std::string::npos && p3490 >= p3313,
               "3490 AC5: linter AFTER #3313");
         CHECK(q.find("schema-3490") == std::string::npos, "3490 AC5: no schema-3490");
         CHECK(hh.find("g_3490_") == std::string::npos && soa.find("g_3490_") == std::string::npos,

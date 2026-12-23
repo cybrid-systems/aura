@@ -394,7 +394,7 @@ static void ac3045_5_source_cites() {
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_file("build.py");
     CHECK(t.find("ac3045_1_undermark_force_cone") != std::string::npos, "3045 AC5: AC1");
-    CHECK(lint.find("#3045") != std::string::npos, "3045 AC5: linter present");
+    CHECK(lint.find("\"issue\": 3045") != std::string::npos, "3045 AC5: linter present");
     CHECK(build.find("check_adt_exhaust_undermark_cone_3045") != std::string::npos,
           "3045 AC5: build.py gate");
     CHECK(build.find("cmd_adt_exhaust_undermark_cone_3045_coverage") != std::string::npos,
@@ -526,7 +526,7 @@ static void ac3083_5_schema_and_linter() {
     CHECK(t.find("ac3083_2_production_reject_retained") != std::string::npos, "3083 AC5: AC2");
     CHECK(t.find("ac3083_3_soft_observe") != std::string::npos, "3083 AC5: AC3");
     CHECK(t.find("ac3083_4_quiet_empty") != std::string::npos, "3083 AC5: AC4");
-    CHECK(!lint.empty() && lint.find("Issue #3083") != std::string::npos, "3083 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3083") != std::string::npos, "3083 AC5: linter");
     CHECK(build.find("check_adt_exhaust_complete_seed_3083") != std::string::npos,
           "3083 AC5: build.py");
     CHECK(read_file("tests/compiler/test_issue_3083.cpp").empty(),
@@ -671,7 +671,7 @@ static void ac3317_4_source_linter() {
           "ac3317_4_source_linter: stamp");
     CHECK(ixx.find("recheck_all_live_adt_exhaust_before_proof") != std::string::npos,
           "3317 AC4: helper exported");
-    CHECK(!lint.empty() && lint.find("Issue #3317") != std::string::npos, "3317 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3317") != std::string::npos, "3317 AC4: linter");
     CHECK(build.find("check_adt_exhaust_outermost_recheck_3317") != std::string::npos,
           "3317 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3317.cpp").empty(), "3317 AC4: no invent");
@@ -733,7 +733,7 @@ static void ac3358_4_source_linter() {
     const auto lint = read_file("scripts/coverage/modules/adt_exhaust_replace_type_cone.py");
     CHECK(ixx.find("kAdtExhaustReplaceTypeConeIssue = 3358") != std::string::npos,
           "ac3358_4_source_linter: stamp");
-    CHECK(!lint.empty() && lint.find("Issue #3358") != std::string::npos, "3358 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3358") != std::string::npos, "3358 AC4: linter");
     CHECK(build.find("check_domain_serve") != std::string::npos, "3358 AC4: build.py");
     CHECK(read_file("tests/compiler/test_issue_3358.cpp").empty(), "3358 AC4: no invent");
     CHECK(read_file("docs/design/3358-adt-exhaust-replace-type.md").empty(),
@@ -751,7 +751,7 @@ static void ac3005_6_linter_no_design() {
     CHECK(t.find("ac3005_4_quiet_empty") != std::string::npos, "3005 AC6: AC4");
     CHECK(t.find("ac3005_5_schema_lineage") != std::string::npos, "3005 AC6: AC5");
     CHECK(lint.find("check_adt_exhaust_dirty_cone_3005") != std::string::npos ||
-              lint.find("#3005") != std::string::npos,
+              lint.find("\"issue\": 3005") != std::string::npos,
           "3005 AC6: linter present");
     CHECK(build.find("check_adt_exhaust_dirty_cone_3005") != std::string::npos,
           "3005 AC6: build.py gate");

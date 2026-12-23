@@ -729,7 +729,7 @@ static void ac2893_5_source_and_linter() {
                            "ac2893_3_named_captured_unchanged", "ac2893_4_query_additive",
                            "ac2893_5_source_and_linter"})
         CHECK(t.find(fn) != std::string::npos, "2893 AC5: test fn " + std::string(fn));
-    CHECK(!lint.empty() && lint.find("Issue #2893") != std::string::npos,
+    CHECK(!lint.empty() && lint.find("\"issue\": 2893") != std::string::npos,
           "2893 AC5: linter present and cites #2893");
     CHECK(build.find("check_domain_misc") != std::string::npos, "2893 AC5: build.py wires linter");
     CHECK(read_file("docs/design/2893-pure-anon-adaptive-budget.md").empty(),
@@ -873,7 +873,7 @@ static void ac2950_6_source_and_linter() {
           "2950 AC6: bridge cites pure_anon_bg");
     CHECK(sh.find("aura_pure_anon_bg_enqueue") != std::string::npos, "2950 AC6: shared API");
     CHECK(stub.find("aura_pure_anon_bg_enqueue") != std::string::npos, "2950 AC6: weak stubs");
-    CHECK(!lint.empty() && lint.find("Issue #2950") != std::string::npos, "2950 AC6: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 2950") != std::string::npos, "2950 AC6: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "2950 AC6: build.py wires linter");
     CHECK(read_file("docs/design/2950-pure-anon-bg-remount.md").empty(),
           "2950 AC6: no docs/design/");
@@ -998,7 +998,7 @@ static void ac3024_5_source_and_linter() {
           "3024 AC5: shared API");
     CHECK(stub.find("aura_pure_anon_bg_overflow_must_deopt_total_v_read") != std::string::npos,
           "3024 AC5: weak stub");
-    CHECK(!lint.empty() && lint.find("Issue #3024") != std::string::npos, "3024 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3024") != std::string::npos, "3024 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3024 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3024-pure-anon-bg-overflow-must-deopt.md").empty(),
           "3024 AC5: no docs/design/");
@@ -1138,7 +1138,7 @@ static void ac3060_5_source_and_linter() {
     CHECK(rt.find("kPureAnonBudgetSkipStreakForce") != std::string::npos, "3060 AC5: streak bound");
     CHECK(rt.find("pure_anon_bg_overflow_force_leave_native") != std::string::npos,
           "3060 AC5: reuses #3024 helper");
-    CHECK(!lint.empty() && lint.find("Issue #3060") != std::string::npos, "3060 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3060") != std::string::npos, "3060 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3060 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3060-pure-anon-pressure-force.md").empty(),
           "3060 AC5: no docs/design/");
@@ -1262,7 +1262,7 @@ static void ac3277_5_source_and_linter() {
           "3277 AC5: walk force-leave documented");
     CHECK(rt.find("pure_anon_pressure_force_leave_oldest(skip)") != std::string::npos,
           "3277 AC5: reuses #3060 pressure helper");
-    CHECK(!lint.empty() && lint.find("Issue #3277") != std::string::npos, "3277 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3277") != std::string::npos, "3277 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3277 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3277-pure-anon-no-boundary-force.md").empty(),
           "3277 AC5: no docs/design/");
@@ -1442,7 +1442,7 @@ static void ac3323_5_source_and_linter() {
     const auto win = steal.substr(pos, 8000);
     CHECK(win.find("aura_pure_anon_bg_remount_drain") == std::string::npos,
           "3323 AC5: steal does not drain (#2715)");
-    CHECK(!lint.empty() && lint.find("Issue #3323") != std::string::npos, "3323 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3323") != std::string::npos, "3323 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3323 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3323-pure-anon-overflow-dispatch.md").empty(),
           "3323 AC5: no docs/design/");
@@ -1613,7 +1613,7 @@ static void ac3478_6_source_and_linter() {
           "3478 AC6: skip != overflow");
     CHECK(br.find("pure_budget = aura_sync_remount_pure_anon_budget_base()") != std::string::npos,
           "3478 AC6: storm shrinks to base (walk does not expand)");
-    CHECK(!lint.empty() && lint.find("Issue #3478") != std::string::npos, "3478 AC6: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3478") != std::string::npos, "3478 AC6: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3478 AC6: build.py wires linter");
     CHECK(read_file("docs/design/3478-pure-anon-budget-skip-must-deopt.md").empty(),
           "3478 AC6: no docs/design/");
@@ -1743,7 +1743,7 @@ static void ac3851_4_source_and_linter() {
     CHECK(rt.find("Issue #3851") != std::string::npos, "3851 AC4: runtime cites #3851");
     CHECK(rt.find("g_closure_pure_anon_overflow_armed[cid] = 1") != std::string::npos,
           "3851 AC4: sticky arm present");
-    CHECK(!lint.empty() && lint.find("Issue #3851") != std::string::npos, "3851 AC4: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3851") != std::string::npos, "3851 AC4: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3851 AC4: build.py wires linter");
     CHECK(gf.find("check_domain_misc.py") != std::string::npos, "3851 AC4: grandfather");
     CHECK(man.find("\"issue\": 3851") != std::string::npos, "3851 AC4: manifest");
@@ -1866,7 +1866,7 @@ static void ac3342_5_source_and_linter() {
     CHECK(rt.find("kPureAnonHealFailExitStride") != std::string::npos, "3342 AC5: rate-limit");
     CHECK(rt.find("schema-3342") == std::string::npos, "3342 AC5: no schema-3342");
     CHECK(rt.find("g_3342_") == std::string::npos, "3342 AC5: no g_3342_*");
-    CHECK(!lint.empty() && lint.find("Issue #3342") != std::string::npos, "3342 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3342") != std::string::npos, "3342 AC5: linter");
     CHECK(build.find("check_domain_misc") != std::string::npos, "3342 AC5: build.py wires linter");
     CHECK(read_file("docs/design/3342-pure-anon-heal-starvation.md").empty(),
           "3342 AC5: no docs/design/");
@@ -3644,7 +3644,7 @@ int run_test_anonymous_residual_stable_id_policy() {
         CHECK(t.find("ac2714_5_additive_no_regression") != std::string::npos,
               "2714 AC6: AC5 test present");
         CHECK(t.find("ac2714_6_source_and_linter") != std::string::npos, "2714 AC6: AC6 self-test");
-        CHECK(!lint.empty() && lint.find("Issue #2714") != std::string::npos,
+        CHECK(!lint.empty() && lint.find("\"issue\": 2714") != std::string::npos,
               "2714 AC6: coverage linter present and cites #2714");
         CHECK(build.find("check_domain_misc") != std::string::npos ||
                   build.find("cmd_captured_anon_sync_remount_prod_default_2714_coverage") !=
@@ -3736,7 +3736,7 @@ int run_test_anonymous_residual_stable_id_policy() {
         CHECK(q.find("schema-2850") != std::string::npos, "2850 AC5: query surface cites schema");
 
         // AC6: linter + no design docs
-        CHECK(!lint.empty() && lint.find("Issue #2850") != std::string::npos,
+        CHECK(!lint.empty() && lint.find("\"issue\": 2850") != std::string::npos,
               "2850 AC6: coverage linter present");
         CHECK(build.find("check_pure_anon_sync_remount_budget_2850") != std::string::npos,
               "2850 AC6: build.py wires linter");

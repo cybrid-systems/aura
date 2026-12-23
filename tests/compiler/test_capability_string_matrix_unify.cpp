@@ -165,7 +165,7 @@ static void ac5_source_and_gate() {
               build.find("cmd_capability_string_matrix_unify_coverage") != std::string::npos,
           "AC5: build.py gate entry");
     const auto gate = read_file("scripts/coverage/manifests/core.json");
-    CHECK(!gate.empty() && gate.find("Issue #2387") != std::string::npos,
+    CHECK(!gate.empty() && gate.find("\"issue\": 2387") != std::string::npos,
           "AC5: coverage linter present");
 }
 

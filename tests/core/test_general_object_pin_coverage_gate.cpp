@@ -95,7 +95,7 @@ static void ac5_source_cite_registrations() {
     CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC5: build.py gate entry (manifest SSOT)");
     const auto gate = read_file("scripts/coverage/manifests/core.json");
-    CHECK(!gate.empty() && gate.find("Issue #2496") != std::string::npos,
+    CHECK(!gate.empty() && gate.find("\"issue\": 2496") != std::string::npos,
           "AC5: coverage linter present");
 }
 

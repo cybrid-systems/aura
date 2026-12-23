@@ -407,7 +407,7 @@ static void ac3046_5_source_cites() {
                   .find("note_hot_residual_nonidentity_castops") != std::string::npos,
           "3046 AC5: DCE sweep cites density keep");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
-    CHECK(!lint.empty() && lint.find("#3046") != std::string::npos, "3046 AC5: linter");
+    CHECK(!lint.empty() && lint.find("\"issue\": 3046") != std::string::npos, "3046 AC5: linter");
     CHECK(read_build_source().find("\"coverage\", lambda: _run_parallel_coverage_checks") !=
               std::string::npos,
           "3046 AC5: build.py gate");
@@ -491,7 +491,7 @@ static void ac3318_4_no_new_schema() {
     CHECK(q.find("Issue #3318") != std::string::npos, "3318 AC4: query cite");
     const auto lint = read_file("scripts/coverage/manifests/compiler.json");
     const auto build = read_build_source();
-    CHECK(!lint.empty() && lint.find("Issue #3318") != std::string::npos,
+    CHECK(!lint.empty() && lint.find("\"issue\": 3318") != std::string::npos,
           "ac3318_4_no_new_schema: linter");
     CHECK(build.find("check_coercion_blame_epoch_restamp_3318") != std::string::npos,
           "3318 AC4: build.py");

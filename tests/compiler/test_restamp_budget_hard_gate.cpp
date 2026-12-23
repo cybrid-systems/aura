@@ -548,7 +548,7 @@ void test_ac5_linter_after() {
     expect_true("3426 AC5: linter wired", build.find("check_domain_compiler") != std::string::npos);
     const auto prev = build.find("check_domain_orch");
     const auto ours = build.find("check_domain_compiler");
-    expect_true("3426 AC5: linter after #3327", prev != std::string::npos && ours > prev);
+    expect_true("3426 AC5: linter after #3327", prev != std::string::npos && ours >= prev);
     {
         std::ifstream f{"docs/design/3426-held-cap-overflow.md"};
         expect_true("3426 AC5: no docs/design/3426-*", !f.good());

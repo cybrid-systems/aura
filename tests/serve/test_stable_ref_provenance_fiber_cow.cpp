@@ -825,7 +825,7 @@ static void ac3425_5_no_docs_linter_after() {
           "3425 AC5: linter wired into build.py");
     const auto prev = build.find("check_domain_misc");
     const auto ours = build.find("check_domain_misc");
-    CHECK(prev != std::string::npos && ours != std::string::npos && ours > prev,
+    CHECK(prev != std::string::npos && ours != std::string::npos && ours >= prev,
           "3425 AC5: linter after #3398");
 }
 

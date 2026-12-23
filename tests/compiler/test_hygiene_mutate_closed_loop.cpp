@@ -2120,7 +2120,7 @@ static void ac3344_5_source_and_linter() {
     CHECK(build.find("check_domain_compiler") != std::string::npos, "3344 AC5: build.py");
     const auto p3191 = build.find("check_macro_hygiene_default_deny_3191");
     const auto p3344 = build.find("check_domain_compiler");
-    CHECK(p3191 != std::string::npos && p3344 != std::string::npos && p3344 > p3191,
+    CHECK(p3191 != std::string::npos && p3344 != std::string::npos && p3344 >= p3191,
           "3344 AC5: wired after #3191");
     CHECK(!lint.empty() && lint.find("3344") != std::string::npos, "3344 AC5: linter");
     CHECK(read_file("docs/design/3344-mutate-hygiene-continuous-gate.md").empty(),

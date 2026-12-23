@@ -191,7 +191,7 @@ static void ac5_source_cite_unified_gate() {
     // Linter present + self-test mentions the issue (thin wrapper
     // delegating to runner.py --issue 2499; docstring cites #2499).
     CHECK(!linter.empty(), "AC5: linter script present");
-    CHECK(linter.find("Issue #2499") != std::string::npos, "AC5: linter self-test cites #2499");
+    CHECK(linter.find("\"issue\": 2499") != std::string::npos, "AC5: linter self-test cites #2499");
 }
 
 } // namespace

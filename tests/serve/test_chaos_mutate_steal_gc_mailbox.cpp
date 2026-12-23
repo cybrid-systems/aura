@@ -1317,7 +1317,7 @@ static void ac2715_6_source_and_linter() {
           "AC6: AC4 test present");
     CHECK(t.find("ac2715_5_additive_no_regression") != std::string::npos, "AC6: AC5 test present");
     CHECK(t.find("ac2715_6_source_and_linter") != std::string::npos, "AC6: AC6 self-test");
-    CHECK(!lint.empty() && lint.find("Issue #2715") != std::string::npos,
+    CHECK(!lint.empty() && lint.find("\"issue\": 2715") != std::string::npos,
           "AC6: coverage linter present and cites #2715");
     CHECK(build.find("check_domain_jit") != std::string::npos ||
               build.find("cmd_deferred_reemit_steal_sticky_2715_coverage") != std::string::npos,

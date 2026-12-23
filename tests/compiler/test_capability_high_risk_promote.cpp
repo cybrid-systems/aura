@@ -397,7 +397,7 @@ static void ac3141_4_additive_counter_only() {
 
     // Linter exists
     const auto linter = read_file("scripts/coverage/manifests/core.json");
-    CHECK(!linter.empty() && linter.find("Issue #3141") != std::string::npos,
+    CHECK(!linter.empty() && linter.find("\"issue\": 3141") != std::string::npos,
           "AC4: linter exists and cites #3141");
 
     // build.py wires linter
@@ -451,7 +451,7 @@ static void ac6_source_and_security_exempt_doc() {
     CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
     const auto gate = read_file("scripts/coverage/manifests/core.json");
-    CHECK(!gate.empty() && gate.find("Issue #2489") != std::string::npos,
+    CHECK(!gate.empty() && gate.find("\"issue\": 2489") != std::string::npos,
           "AC6: coverage linter present");
 }
 

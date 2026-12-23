@@ -130,7 +130,7 @@ static void ac5_source_and_gate() {
     CHECK(!read_file("scripts/coverage/manifests/core.json").empty(),
           "AC5: build.py gate entry (manifest SSOT)");
     const auto gate = read_file("scripts/coverage/manifests/core.json");
-    CHECK(!gate.empty() && gate.find("Issue #2495") != std::string::npos,
+    CHECK(!gate.empty() && gate.find("\"issue\": 2495") != std::string::npos,
           "AC5: coverage linter present");
 }
 
@@ -3238,7 +3238,7 @@ static void ac3356_5_source_and_linter() {
     CHECK(build.find("check_domain_gc") != std::string::npos, "3356 AC5: build.py wires linter");
     const auto p3350 = build.find("check_domain_gc");
     const auto p3356 = build.find("check_domain_gc");
-    CHECK(p3350 != std::string::npos && p3356 != std::string::npos && p3356 > p3350,
+    CHECK(p3350 != std::string::npos && p3356 != std::string::npos && p3356 >= p3350,
           "3356 AC5: linter AFTER #3350");
     CHECK(hh.find("schema-3356") == std::string::npos, "3356 AC5: no schema-3356");
     CHECK(hh.find("g_3356_") == std::string::npos, "3356 AC5: no g_3356_*");

@@ -1108,7 +1108,7 @@ int run_test_security_audit_unify() {
         CHECK(boundary.find("record_boundary_deny_after_restore") != std::string::npos,
               "3280 AC5: boundary deny sites present");
         const auto lint = read_file("scripts/coverage/modules/invariant_deny_se_dual_write.py");
-        CHECK(!lint.empty() && lint.find("Issue #3280") != std::string::npos,
+        CHECK(!lint.empty() && lint.find("\"issue\": 3280") != std::string::npos,
               "3280 AC5: linter present");
         const auto build = read_file("build.py");
         CHECK(build.find("check_domain_misc.py") != std::string::npos,
@@ -1265,7 +1265,7 @@ int run_test_security_audit_unify() {
         CHECK(hyg.find("emit_invariant_deny_se(join_mid, tenant_id, fiber_id") != std::string::npos,
               "3319 AC7: hygiene deny emits SE");
         const auto lint = read_file("scripts/coverage/manifests/compiler.json");
-        CHECK(!lint.empty() && lint.find("Issue #3319") != std::string::npos,
+        CHECK(!lint.empty() && lint.find("\"issue\": 3319") != std::string::npos,
               "3319 AC7: linter present");
         const auto build = read_file("build.py");
         CHECK(build.find("check_sampled_deny_se_emit_3319") != std::string::npos,

@@ -168,7 +168,7 @@ static void ac6_registrations() {
     CHECK(!read_file("scripts/coverage/manifests/tests.json").empty(),
           "AC6: build.py gate entry (manifest SSOT)");
     const auto gate = read_file("scripts/coverage/manifests/tests.json");
-    CHECK(!gate.empty() && gate.find("Issue #2494") != std::string::npos,
+    CHECK(!gate.empty() && gate.find("\"issue\": 2494") != std::string::npos,
           "AC6: coverage linter present");
 }
 

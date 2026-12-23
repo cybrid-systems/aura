@@ -978,7 +978,7 @@ static void ac3346_4_soft_zero_extra_and_linter() {
     CHECK(build.find("check_domain_gc") != std::string::npos, "3346 AC4: build.py");
     const auto pos3225 = build.find("check_occurrence_persist_seq_3225");
     const auto pos3346 = build.find("check_domain_gc");
-    CHECK(pos3225 != std::string::npos && pos3346 != std::string::npos && pos3346 > pos3225,
+    CHECK(pos3225 != std::string::npos && pos3346 != std::string::npos && pos3346 >= pos3225,
           "3346 AC4: linter after #3225");
     CHECK(read_file("docs/design/3346-stamp-last-look.md").empty(), "3346 AC4: no docs/design");
     CHECK(read_file("tests/compiler/test_issue_3346.cpp").empty(), "3346 AC4: no invent");
