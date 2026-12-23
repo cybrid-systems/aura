@@ -616,7 +616,7 @@ static void ac6196_workspace_reader_guard_contract() {
     const auto heap_hdr = read_repo("src/compiler/cell_heap.hh");
     CHECK(!eval_src.empty() && !eval_hdr.empty() && !heap_hdr.empty(),
           "6196: evaluator and CellHeap sources readable");
-    CHECK(eval_hdr.find("struct WorkspaceBodyReaderGuard") != std::string::npos,
+    CHECK(eval_hdr.find("class WorkspaceBodyReaderGuard") != std::string::npos,
           "6196: unified WorkspaceBodyReaderGuard declared");
     CHECK(eval_src.find("WorkspaceBodyReaderGuard ws_guard") != std::string::npos,
           "6196: apply_closure/inline paths route through guard");
