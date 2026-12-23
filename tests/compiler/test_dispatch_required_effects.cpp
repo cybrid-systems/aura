@@ -4167,7 +4167,7 @@ static void synthesize_direct_http_gate() {
     CHECK(!src.empty(), "#5512: read the agent primitives TU");
     CHECK(src.find("kEffectNetwork, \"synthesize:define\"") != std::string::npos,
           "#5512: the direct http-post call requires Network");
-    CHECK(src.find("std::clamp(max_attempts, 1, 16)") != std::string::npos,
+    CHECK(src.find("std::clamp(max_attempts, 1, kBits16)") != std::string::npos,
           "#5512: :max-attempts is clamped");
 }
 

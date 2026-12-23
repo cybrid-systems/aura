@@ -11233,12 +11233,12 @@ template <typename Ctx> void RegSplitParts::register_mutate_aot_audit_stats_prim
                 if (!insert_kv_checked(ht, ev.string_heap_, k_str, v))
                     overflowed = true;
             };
-            insert_kv("schema", ::aura::scale::kLiteralZF);
-            insert_kv("issue", ::aura::scale::kLiteralZF);
-            (insert_kv("schema-2953", ::aura::scale::kLiteralZF),
-             insert_kv("schema-schema-s", ::aura::scale::kLiteralZF));
-            (insert_kv("issue-2953", ::aura::scale::kLiteralZF),
-             insert_kv("signature-case-n", ::aura::scale::kLiteralZF));
+            insert_kv("schema", ::aura::scale::kReloadRecoveryPlaybookSchema);
+            insert_kv("issue", ::aura::scale::kReloadRecoveryPlaybookSchema);
+            (insert_kv("schema-2953", ::aura::scale::kReloadRecoveryPlaybookSchema),
+             insert_kv("schema-schema-s", ::aura::scale::kReloadRecoveryPlaybookSchema));
+            (insert_kv("issue-2953", ::aura::scale::kReloadRecoveryPlaybookSchema),
+             insert_kv("signature-case-n", ::aura::scale::kReloadRecoveryPlaybookSchema));
             insert_kv("playbook-action", static_cast<std::int64_t>(pb.action));
             insert_kv("playbook-wired", pb.playbook_wired);
             // Decision-table sentinels (stable ABI for Agents).

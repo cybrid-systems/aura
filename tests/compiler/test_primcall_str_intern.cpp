@@ -253,7 +253,8 @@ static void ac4319_ophashref_hashed_probe() {
               "4319: empty ends at miss");
         CHECK(win.find("CreateCondBr(is_tomb, next_bb, occ_bb)") != std::string::npos,
               "4319: tombstone continues");
-        CHECK(win.find("getInt8(0x80)") != std::string::npos, "4319: occupied is 0x80");
+        CHECK(win.find("getInt8(::aura::scale::kHighBit80)") != std::string::npos,
+              "4319: occupied is 0x80");
         const auto unlock = win.find("fn_unlock_workspace_read");
         const auto eq = win.find("fn_hash_key_eq");
         const auto relock =

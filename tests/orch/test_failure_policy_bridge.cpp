@@ -2221,7 +2221,7 @@ static void ac4050_4_soft_no_extra_wait() {
     CHECK(row_present, "4050 AC4: Soft adds no extra join (supervise-batch-0 row kept)");
     const auto spawn = read_file("src/orch/agent_spawn.h");
     const auto agent = read_file("src/compiler/evaluator_primitives_agent.cpp");
-    CHECK(spawn.find("return 50;    // production default") != std::string::npos,
+    CHECK(spawn.find("return ::aura::scale::kFifty; // production default") != std::string::npos,
           "4050 AC4: #2585 coop default still 50ms");
     CHECK(spawn.find("AURA_AGENT_MAX_NO_YIELD_MS") != std::string::npos,
           "4050 AC4: #2585 operator opt-out intact");

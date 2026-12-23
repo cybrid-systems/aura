@@ -797,7 +797,7 @@ inline void note_mailbox_under_boundary_wait_sample(std::uint64_t us, bool dropp
         b = 1;
     else if (us < 10'000)
         b = 2;
-    else if (us < ::aura::scale::kLiteralAV)
+    else if (us < ::aura::scale::kOneHundredThousand)
         b = 3;
     g_mf_mailbox_stats.mailbox_under_boundary_wait_hist[b].fetch_add(1, std::memory_order_relaxed);
     if (dropped)

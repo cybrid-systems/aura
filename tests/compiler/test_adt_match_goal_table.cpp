@@ -607,7 +607,7 @@ static void ac3317_1_production_no_green_nonexhaustive() {
     CHECK(mb.find("recheck_all_live_adt_exhaust_before_proof") != std::string::npos,
           "3317 AC1: persist calls helper");
     CHECK(mb.find("Issue #3317") != std::string::npos, "3317 AC1: persist cite");
-    CHECK(mb.find("force_reason=*/16") != std::string::npos ||
+    CHECK(mb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               mb.find("/*force_reason=*/16") != std::string::npos,
           "3317 AC1: reused force_reason 16");
     CHECK(mb.find("clear_type_export_authority") != std::string::npos,

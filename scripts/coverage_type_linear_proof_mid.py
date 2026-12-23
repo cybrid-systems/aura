@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "coverage"))
+import compat_source  # noqa: E402
 
 CAP_HH = ROOT / "src" / "compiler" / "typed_mutation_audit.h"
 QRY_REFLECT = ROOT / "src" / "compiler" / "evaluator_primitives_query_reflect.cpp"
@@ -129,7 +131,10 @@ def main(argv):
             print(f"target not found: {p}", file=sys.stderr)
             return 2
 
-    per_file = {p: _strip_comments(p.read_text(encoding="utf-8", errors="replace")) for p in targets}
+    per_file = {
+        p: _strip_comments(compat_source.normalize_text(p.read_text(encoding="utf-8", errors="replace")))
+        for p in targets
+    }
     aggregate = "\n".join(per_file.values())
 
     presence = []

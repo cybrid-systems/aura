@@ -10361,8 +10361,10 @@ void register_eval_p65_post_steal_closed_loop(Evaluator& ev, auto& string_heap) 
                 return make_void();
             insert_post_steal_refresh_fields(insert_kv, ev, m);
             insert_post_steal_linear_provenance_fields(insert_kv, m);
-            insert_kv("issue", ::aura::scale::kLiteralJN);
-            insert_kv("schema", ::aura::scale::kLiteralJN); // lineage 1612 / 1608 / 1592 / 1490
+            insert_kv("issue", ::aura::scale::kPostStealClosedLoopSchema);
+            insert_kv(
+                "schema",
+                ::aura::scale::kPostStealClosedLoopSchema); // lineage 1612 / 1608 / 1592 / 1490
                                                             // (+ #2026 / #2103)
             return insert_kv.finish();
         });
@@ -14287,6 +14289,7 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
     // SoA-aware Pass overloads).
     ObservabilityPrims::register_stats_impl(
         "query:soa-adoption-stats", [&ev, &string_heap, &alloc_lock](const auto&) -> EvalValue {
+            constexpr std::int64_t kSoaAdoptionSchema = 1629;
             std::uint64_t funcs = 0;
             std::uint64_t instrs = 0;
             std::uint64_t views = 0;
@@ -14515,9 +14518,8 @@ void register_eval_p94_soa_adoption_stats(Evaluator& ev, auto& string_heap, auto
                 {"soa-only-path-total", make_int(static_cast<std::int64_t>(
                                             aura::compiler::g_soa_only_path_total_atomic().load(
                                                 std::memory_order_relaxed)))},
-                {"issue", make_int(::aura::scale::kLiteralHR)},
-                {"schema",
-                 make_int(::aura::scale::kLiteralHR)}, // lineage 1619|1517|1377 → 1629 + #1920
+                {"issue", make_int(kSoaAdoptionSchema)},
+                {"schema", make_int(kSoaAdoptionSchema)}, // lineage 1619|1517|1377 → 1629 + #1920
             };
             return build_hash(kv);
         });

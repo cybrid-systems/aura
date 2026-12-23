@@ -260,7 +260,8 @@ static void ac6_high_fanout_gate() {
     // Source: fan-out default 64, soft 256, hard 2048
     const auto impl = read_file("src/compiler/type_checker_impl.cpp");
     CHECK(impl.find("return 64") != std::string::npos, "AC6: fanout default 64");
-    CHECK(impl.find("return 256") != std::string::npos, "AC6: soft default 256");
+    CHECK(impl.find("return ::aura::scale::kTwoHundredFiftySix") != std::string::npos,
+          "AC6: soft default 256");
     CHECK(impl.find("return 2048") != std::string::npos, "AC6: hard default 2048");
 }
 

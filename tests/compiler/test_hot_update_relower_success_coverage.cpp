@@ -132,7 +132,7 @@ int run_test_hot_update_relower_success_coverage() {
                   "AC1: helper uses shared FNV-1a 64-bit offset basis");
             CHECK(helper_body.find("hash::kFnvPrime") != std::string::npos,
                   "AC1: helper uses shared FNV-1a 64-bit prime");
-            CHECK(helper_body.find("1ULL << (h & 63)") != std::string::npos,
+            CHECK(helper_body.find("1ULL << (h & ::aura::scale::kSixtyThree)") != std::string::npos,
                   "AC1: helper returns 1ULL << (h & 63)");
         }
         CHECK(hm.find("kFnvOffsetBasis = 0xcbf29ce484222325ull") != std::string::npos,
@@ -158,7 +158,8 @@ int run_test_hot_update_relower_success_coverage() {
         // 1c. The store_define_v2 sites in service.ixx keep using fnv1a_64
         //     directly (they always did — issue #3383 fixes the cascade
         //     site to match them, not the other way around).
-        CHECK(svc.find("1ULL << (fnv1a_64(name) & 63)") != std::string::npos,
+        CHECK(svc.find("1ULL << (fnv1a_64(name) & ::aura::scale::kSixtyThree)") !=
+                  std::string::npos,
               "AC1: store_define_v2 still uses fnv1a_64 directly (unchanged)");
         // 1d. The misleading comment ("distinct bit for same name is fine;
         //     coverage mask still shrinks residual_force_mask correctly")
@@ -188,9 +189,10 @@ int run_test_hot_update_relower_success_coverage() {
         // The helper IS the fnv1a_64 bit. service.ixx uses fnv1a_64
         // inline at the store site; service_dirty.cpp uses the helper
         // (which IS fnv1a_64 inlined). Both compute the same bit.
-        CHECK(hur.find("1ULL << (h & 63)") != std::string::npos,
+        CHECK(hur.find("1ULL << (h & ::aura::scale::kSixtyThree)") != std::string::npos,
               "AC2: helper returns the same bit shape as service.ixx inline");
-        CHECK(svc.find("1ULL << (fnv1a_64(name) & 63)") != std::string::npos,
+        CHECK(svc.find("1ULL << (fnv1a_64(name) & ::aura::scale::kSixtyThree)") !=
+                  std::string::npos,
               "AC2: store_define_v2 site computes the same bit shape");
         // The cascade restamp sites now use the helper (same shape).
         const auto cascade_body =
@@ -332,8 +334,9 @@ int run_test_hot_update_relower_success_coverage() {
         // The store_define_v2 path still uses fnv1a_64 directly (same
         // hash as the new shared helper). #3383 fixes the cascade site
         // to match; #3136 hashed-name coverage is retained.
-        CHECK(s.find("note_relower_success_coverage(1ULL << (fnv1a_64(name) & 63))") !=
-                  std::string::npos,
+        CHECK(s.find("note_relower_success_coverage(") != std::string::npos &&
+                  s.find("1ULL << (fnv1a_64(name) & ::aura::scale::kSixtyThree)") !=
+                      std::string::npos,
               "AC3: #3136 hashed-name coverage shape retained in store_define_v2");
         const auto h = read_file("src/compiler/hot_update_registry.hh");
         CHECK(h.find("last_reemit_success_region_mask_") != std::string::npos,

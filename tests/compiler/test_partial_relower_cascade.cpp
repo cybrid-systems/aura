@@ -1135,7 +1135,8 @@ static void ac3892_4_no_invent() {
     std::println("\n--- #3892 AC4: no invent / no old key rename ---");
     const auto q = read_file("src/compiler/evaluator_primitives_obs_eval.cpp");
     CHECK(q.find("cold-miss-total") != std::string::npos, "3892 AC4: additive key");
-    CHECK(q.find("make_int(1639)") != std::string::npos, "3892 AC4: schema 1639 retained");
+    CHECK(q.find("make_int(::aura::scale::kLiteralEL)") != std::string::npos,
+          "3892 AC4: schema 1639 retained");
     CHECK(read_file("tests/compiler/test_issue_3892.cpp").empty(), "3892 AC4: no invent");
     CHECK(read_file("tests/issues/test_issue_3892.cpp").empty(), "3892 AC4: no issues invent");
     CHECK(read_file("docs/design/3892-prefer-partial-cold-miss.md").empty(),

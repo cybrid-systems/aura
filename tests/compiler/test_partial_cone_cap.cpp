@@ -57,7 +57,8 @@ static void ac1_soft_overflow_path() {
           "AC1: seed-preserving truncate");
     CHECK(impl.find("type_dep_fanout_cap") != std::string::npos, "AC1: degree fan-out cap");
     // Default 256 soft.
-    CHECK(impl.find("return 256") != std::string::npos, "AC1: default soft 256");
+    CHECK(impl.find("return ::aura::scale::kTwoHundredFiftySix") != std::string::npos,
+          "AC1: default soft 256");
 }
 
 // ── AC2: hard production fallback ──

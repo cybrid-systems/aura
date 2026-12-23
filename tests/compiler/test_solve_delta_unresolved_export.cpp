@@ -1924,11 +1924,11 @@ static void ac3190_4_lockless_batch_covered() {
     CHECK(ev_mb.find("drain_pending_full_solve_before_commit") != std::string::npos,
           "3190 AC4: outermost success calls drain");
     // Both sites use force_reason 16 (the stable reject reason).
-    CHECK(ev.find("force_reason=*/16") != std::string::npos ||
+    CHECK(ev.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               ev.find("force_reason=*/16u") != std::string::npos ||
               ev.find("/*force_reason=*/16") != std::string::npos,
           "3190 AC4: composite_txn_commit uses force_reason 16");
-    CHECK(ev_mb.find("force_reason=*/16") != std::string::npos ||
+    CHECK(ev_mb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               ev_mb.find("force_reason=*/16u") != std::string::npos ||
               ev_mb.find("/*force_reason=*/16") != std::string::npos,
           "3190 AC4: outermost success uses force_reason 16");
@@ -1984,7 +1984,7 @@ static void ac3190_6_source_and_linter() {
     CHECK(ev.find("Issue #3190") != std::string::npos,
           "3190 AC6: citation at outermost success stamp");
     // force_reason 16 at the outermost success stamp site.
-    CHECK(ev.find("force_reason=*/16") != std::string::npos ||
+    CHECK(ev.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               ev.find("force_reason=*/16u") != std::string::npos ||
               ev.find("/*force_reason=*/16") != std::string::npos,
           "3190 AC6: force_reason 16 at outermost success stamp");
@@ -2792,7 +2792,7 @@ static void ac3031_6_source_and_linter() {
     CHECK(aud.find("kPendingFullSolveResidualIssue") != std::string::npos, "3031 AC6: issue stamp");
     CHECK(ev.find("drain_pending_full_solve_before_commit") != std::string::npos,
           "3031 AC6: composite_txn_commit drain");
-    CHECK(ev.find("force_reason=*/16") != std::string::npos ||
+    CHECK(ev.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               ev.find("force_reason=*/16u") != std::string::npos ||
               ev.find("/*force_reason=*/16") != std::string::npos,
           "3031 AC6: reject proof force_reason 16");
@@ -3064,7 +3064,7 @@ static void ac3237_1_production_residual_not_authoritative() {
 
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
     CHECK(mb.find("Issue #3237") != std::string::npos, "3237 AC1: persist skip green");
-    CHECK(mb.find("force_reason=*/16") != std::string::npos ||
+    CHECK(mb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               mb.find("/*force_reason=*/16") != std::string::npos,
           "3237 AC1: reused force_reason 16");
 
@@ -3194,7 +3194,7 @@ static void ac3316_1_production_densify_residual_after_drain() {
     const auto bpos = block.find("build_type_linear_commit_proof");
     CHECK(cpos != std::string::npos && bpos != std::string::npos && cpos < bpos,
           "3316 AC1: clear stale grant BEFORE TypeLinearCommitProof");
-    CHECK(mb.find("force_reason=*/16") != std::string::npos ||
+    CHECK(mb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               mb.find("/*force_reason=*/16") != std::string::npos,
           "3316 AC1: reused force_reason 16");
 
@@ -3276,7 +3276,7 @@ static void ac3316_3_no_new_schema() {
     CHECK(q.find("schema-3316") == std::string::npos, "3316 AC3: no schema-3316");
     CHECK(ev.find("g_3316_") == std::string::npos && aud.find("g_3316_") == std::string::npos,
           "ac3316_3_no_new_schema: no g_3316_* counter");
-    CHECK(mb.find("force_reason=*/16") != std::string::npos ||
+    CHECK(mb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos ||
               mb.find("/*force_reason=*/16") != std::string::npos,
           "3316 AC3: reused force_reason 16");
     CHECK(mb.find("grant_type_export_authority") != std::string::npos,

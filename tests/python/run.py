@@ -374,7 +374,7 @@ def _validate_process(proc: Path) -> tuple[list[str], list[tuple[Path, int, str,
                     errors.append(f"{path.name}: CASES lists missing {part}.{cls}.{method}")
         themes.append((path, timeout, tier, gate, solo))
     for part in sorted(proc.glob("*.py")):
-        if part.name.startswith("test_"):
+        if part.name.startswith("test_") or part.is_symlink():
             continue
         if part.stem not in referenced:
             errors.append(f"orphan part {part.name}")

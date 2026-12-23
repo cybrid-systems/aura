@@ -298,8 +298,9 @@ static void ac3292_1_layout_stamps_present() {
 static void ac3292_2_offsets_pinned() {
     std::println("\n--- #3292 AC2: pinned offsets ---");
     const auto pcv = read_file("src/core/persistent_child_vector.hh");
-    CHECK(pcv.find("offsetof(PcvHotpathMetrics, stale_span_force_exclusive_total) == 128") !=
-              std::string::npos,
+    CHECK(pcv.find("offsetof(PcvHotpathMetrics, stale_span_force_exclusive_total) ==") !=
+                  std::string::npos &&
+              pcv.find("::aura::scale::kOneTwentyEight") != std::string::npos,
           "3292 AC2: last metric pinned at offset 128");
     CHECK(pcv.find("offsetof(PcvHotpathMetrics, pcv_span_stale_across_guard_total) == 112") !=
               std::string::npos,

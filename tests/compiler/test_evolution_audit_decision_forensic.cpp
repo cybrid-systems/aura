@@ -140,13 +140,13 @@ static void ac4_capacity_schema() {
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("kEvolutionAuditDecisionPlannedKeys = 104") != std::string::npos,
           "planned_keys 72 (#3339 Agent facade headroom)");
-    CHECK(src.find("insert_kv(\"schema-3152\", 3152)") != std::string::npos,
+    CHECK(src.find("insert_kv(\"schema-3152\", kLiteralBKA)") != std::string::npos,
           "schema-3152 sentinel present");
-    CHECK(src.find("insert_kv(\"issue-3152\", 3152)") != std::string::npos,
+    CHECK(src.find("insert_kv(\"issue-3152\", kLiteralBKA)") != std::string::npos,
           "issue-3152 sentinel present");
-    CHECK(src.find("insert_kv(\"schema-3284\", 3284)") != std::string::npos,
+    CHECK(src.find("insert_kv(\"schema-3284\", kLiteralCKA)") != std::string::npos,
           "schema-3284 sentinel present");
-    CHECK(src.find("insert_kv(\"issue-3284\", 3284)") != std::string::npos,
+    CHECK(src.find("insert_kv(\"issue-3284\", kLiteralCKA)") != std::string::npos,
           "issue-3284 sentinel present");
     CHECK(src.find("overflowed = false") != std::string::npos, "overflow tracking preserved");
     CHECK(has_overflow_finish(src), "query_hash_finish still called with overflow flag");
@@ -159,13 +159,13 @@ static void ac5_parallel_with() {
     auto src = read_file("src/compiler/evaluator_primitives_security.cpp");
     CHECK(src.find("insert_kv_str(\"last-se-reason\", last_se_reason_str)") != std::string::npos,
           "last-se-reason string (#3149) still present");
-    CHECK(src.find("insert_kv(\"schema-3149\", 3149)") != std::string::npos,
+    CHECK(src.find("insert_kv(\"schema-3149\", kLiteralAKA)") != std::string::npos,
           "schema-3149 sentinel still present");
-    CHECK(src.find("insert_kv(\"issue-3149\", 3149)") != std::string::npos,
+    CHECK(src.find("insert_kv(\"issue-3149\", kLiteralAKA)") != std::string::npos,
           "issue-3149 sentinel still present");
     // Both #3149 and #3152 sentinels sit in the same handler, single PR.
-    const auto s3149 = src.find("insert_kv(\"issue-3149\", 3149)");
-    const auto s3152 = src.find("insert_kv(\"issue-3152\", 3152)");
+    const auto s3149 = src.find("insert_kv(\"issue-3149\", kLiteralAKA)");
+    const auto s3152 = src.find("insert_kv(\"issue-3152\", kLiteralBKA)");
     CHECK(s3149 != std::string::npos && s3152 != std::string::npos,
           "both #3149 and #3152 sentinels present in same handler");
     if (s3149 != std::string::npos && s3152 != std::string::npos) {

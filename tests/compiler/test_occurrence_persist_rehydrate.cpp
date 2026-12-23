@@ -79,7 +79,7 @@ int run_test_occurrence_persist_rehydrate() {
         CHECK(emb.find("bump_occurrence_persist_reject_expected_fp_zero_total") !=
                   std::string::npos,
               "3556 AC1: new counter bumped on reject path");
-        CHECK(emb.find("force_reason=*/16") != std::string::npos,
+        CHECK(emb.find("force_reason=*/::aura::scale::kBits16") != std::string::npos,
               "3556 AC1: reject proof stamped with force_reason 16");
         CHECK(emb.find("kTypeLinearProofOutcomeReject") != std::string::npos,
               "3556 AC1: reject outcome published (kTypeLinearProofOutcomeReject)");

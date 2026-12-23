@@ -128,8 +128,8 @@ static void ac4_configurable_slo_budget_breach() {
     // Default 500 µs per issue body (SSOT in flatast_restamp.hh).
     CHECK((restamp.find("resolve_restamp_slo_us()") != std::string::npos ||
            astx.find("resolve_restamp_slo_us()") != std::string::npos) &&
-              (restamp.find("cached{500}") != std::string::npos ||
-               astx.find("cached{500}") != std::string::npos),
+              (restamp.find("cached{::aura::scale::kFiveHundred}") != std::string::npos ||
+               astx.find("cached{::aura::scale::kFiveHundred}") != std::string::npos),
           "AC4: default SLO budget 500 µs (matches issue Required change 2)");
     // Breach detection: restamp_us_last > budget → bump (impl body).
     const auto impl = read_file("src/core/ast_impl.cpp");

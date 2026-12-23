@@ -1806,7 +1806,8 @@ int run_test_outermost_persist_fail_closed() {
               "3431 AC1: no persist write (clear before maybe_persist)");
         CHECK(contains(win, "kTypeLinearProofOutcomeReject"), "3431 AC1: proof Reject");
         CHECK(contains(win, "clear_type_export_authority()"), "3431 AC1: grant false");
-        CHECK(contains(win, "force_reason=*/16"), "3431 AC1: reuse force_reason 16");
+        CHECK(contains(win, "force_reason=*/::aura::scale::kBits16"),
+              "3431 AC1: reuse force_reason 16");
         CHECK(contains(win, "bump_occurrence_persist_fingerprint_mismatch"),
               "3431 AC1: reuse mismatch counter");
     }
@@ -2545,7 +2546,7 @@ int run_test_outermost_persist_fail_closed() {
               "3819 AC1: live!=expected mismatch");
         CHECK(contains(win, "kTypeLinearProofOutcomeReject"),
               "3819 AC1: stamps reject proof outcome");
-        CHECK(contains(win, "force_reason=*/16"), "3819 AC1: force_reason 16");
+        CHECK(contains(win, "force_reason=*/::aura::scale::kBits16"), "3819 AC1: force_reason 16");
         CHECK(contains(win, "bump_occurrence_persist_fingerprint_mismatch"),
               "3819 AC1: bumps mismatch counter");
         // #3556 sibling already hard-face; cite that dual-track is shared.

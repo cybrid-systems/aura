@@ -1722,7 +1722,7 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
         if (argc <= 16u) {
             aura_v mbuf[16];
             for (mi = 0; mi < argc; ++mi)
-                mbuf[mi] = aura_c_materialize_rt(base[mi], ::aura::scale::kOneTwentyEight);
+                mbuf[mi] = aura_c_materialize_rt(base[mi], 128);
             return aura_rt_prim_apply(name, mbuf, argc);
         } else {
             aura_v* mbuf = (aura_v*)malloc((size_t)argc * sizeof *mbuf);
@@ -1730,7 +1730,7 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
             if (mbuf == 0)
                 return aura_c_make_error(AURA_V_VOID);
             for (mi = 0; mi < argc; ++mi)
-                mbuf[mi] = aura_c_materialize_rt(base[mi], ::aura::scale::kOneTwentyEight);
+                mbuf[mi] = aura_c_materialize_rt(base[mi], 128);
             res = aura_rt_prim_apply(name, mbuf, argc);
             free(mbuf);
             return res;
@@ -1743,14 +1743,14 @@ static aura_v aura_c_prim_name(const char* name, aura_v* base, uint32_t argc) {
             return aura_c_note_displayed_error(a0);
         }
         if (argc > 0)
-            aura_c_display(a0, ::aura::scale::kBits32, 0);
+            aura_c_display(a0, 32, 0);
         return AURA_V_VOID;
     }
     if (strcmp(name, "write") == 0) {
         if (argc > 0 && aura_c_is_error(a0))
             return aura_c_note_displayed_error(a0);
         if (argc > 0)
-            aura_c_display(a0, ::aura::scale::kBits32, 1);
+            aura_c_display(a0, 32, 1);
         return AURA_V_VOID;
     }
     if (strcmp(name, "newline") == 0)

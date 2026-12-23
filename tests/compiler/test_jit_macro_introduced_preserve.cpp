@@ -537,7 +537,7 @@ static void ac3270_1_exhaustive_primid_asserts() {
     CHECK(jit.find("static_assert(PrimHash == 0") != std::string::npos, "3270 AC1: PrimHash");
     CHECK(jit.find("static_assert(PrimHashLength == 1") != std::string::npos,
           "3270 AC1: PrimHashLength (was gap)");
-    CHECK(jit.find("static_assert(PrimError == 16") != std::string::npos,
+    CHECK(jit.find("static_assert(PrimError == ::aura::scale::kBits16") != std::string::npos,
           "3270 AC1: PrimError (was 16-34 gap)");
     CHECK(jit.find("static_assert(PrimNullP == 43") != std::string::npos, "3270 AC1: last id");
     CHECK(ir.find("kPrimNames must have exactly one entry per PrimId") != std::string::npos,

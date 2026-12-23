@@ -512,7 +512,7 @@ static void ac2674_query_surface_keys() {
     CHECK(q.find("\"layered-evidence-coherence-wired\"") != std::string::npos,
           "AC5 #2674: layered-evidence-coherence-wired sentinel");
     // Capacity bumped from 128 → 256.
-    CHECK(q.find("FlatHashTable::create(256)") != std::string::npos,
+    CHECK(q.find("FlatHashTable::create(kTwoHundredFiftySix)") != std::string::npos,
           "AC5 #2674: capacity bumped to 256 for #2674 keys");
 }
 
