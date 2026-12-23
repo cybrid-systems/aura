@@ -90,9 +90,9 @@ def main() -> int:
     # Appended at struct END — must come after capability_wildcard_write_fence_deny_total
     # (which was the latest addition before #3142)
     assert "capability_wildcard_write_fence_deny_total{0};" in meta, "AC4: counter before #3142 missing"
-    pos_3141 = meta.find("capability_wildcard_write_fence_deny_total{0};")
-    pos_3142 = meta.find("session_bound_revoked_on_scope_dtor_total{0};")
-    if pos_3141 == -1 or pos_3142 == -1 or pos_3142 <= pos_3141:
+    pos = meta.find("capability_wildcard_write_fence_deny_total{0};")
+    pos_a = meta.find("session_bound_revoked_on_scope_dtor_total{0};")
+    if pos == -1 or pos_a == -1 or pos_a <= pos:
         fails.append("AC4: #3142 counters not appended at struct END per #2906")
 
     # ── AC5: source-cite + extend test + no docs/issues ─────────────

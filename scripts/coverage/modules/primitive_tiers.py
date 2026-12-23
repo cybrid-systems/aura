@@ -241,7 +241,7 @@ def report(tiers: dict, catalog: list[str]) -> int:
 # Issue #5136: names this cycle moved into the stdlib or deleted. A later
 # registration of the same name would silently reopen the surface that #5131
 # and #5137 closed, so the gate refuses it.
-RETIRED_022 = frozenset(
+RETIRED = frozenset(
     {
         # moved to std/char (#5137)
         "char-alphabetic?",
@@ -257,13 +257,13 @@ RETIRED_022 = frozenset(
 
 # The one-cycle K-EXC-5118 bucket is settled: its names are kernel-resident
 # under K-ORCH-STATE, so the rule id must not come back.
-FORBIDDEN_RULES_022 = frozenset({"K-EXC-5118"})
+FORBIDDEN_RULES = frozenset({"K-EXC-5118"})
 
 # Issue #5143: the qr: read aliases are dispatch-only too. (query :op) still
 # reaches the body through the query verb, but the name has no public
 # registration and no tier row. qr:ref-mutation-id / qr:ref-workspace-id are
 # re-tier names and stay public until Batch 5 (#5144).
-RETIRED_QR_ALIASES_022 = frozenset(
+RETIRED_QR_ALIASES = frozenset(
     {
         "qr:allow-macro-mutate?",
         "qr:api-reference",
@@ -303,7 +303,7 @@ RETIRED_QR_ALIASES_022 = frozenset(
 # still resolve them, but the name is no longer a public registration: no slot,
 # no PrimMeta, no api-reference entry, no tier row. Registering one with add()
 # again would silently reopen the surface this batch closed.
-RETIRED_MW_ALIASES_022 = frozenset(
+RETIRED_MW_ALIASES = frozenset(
     {
         "mw:arena-compact",
         "mw:arena-compact-with-policy",
@@ -356,7 +356,7 @@ RETIRED_MW_ALIASES_022 = frozenset(
 # it through the primitive table while the name loses its slot, PrimMeta,
 # api-reference entry and tier row. Re-registering one as public would silently
 # reopen the surface this batch closed.
-RETIRED_MUTATE_ALIASES_022 = frozenset(
+RETIRED_MUTATE_ALIASES = frozenset(
     {
         "mutate:atomic-batch",
         "mutate:check",
@@ -399,7 +399,7 @@ RETIRED_MUTATE_ALIASES_022 = frozenset(
 # Issue #5144 batch 3: the query: read aliases are dispatch-only. (query :op)
 # still resolves the body through the query verb, but the name has no public
 # registration and no tier row.
-RETIRED_QUERY_ALIASES_022 = frozenset(
+RETIRED_QUERY_ALIASES = frozenset(
     {
         "query:arena-offset",
         "query:as-stable-ref",
@@ -438,7 +438,7 @@ RETIRED_QUERY_ALIASES_022 = frozenset(
         "query:where",
     }
 )
-RETIRED_RETIER_ALIASES_022 = frozenset(
+RETIRED_RETIER_ALIASES = frozenset(
     {
         # std/persist constant (blob format version)
         "workspace-persist-format-version",
@@ -455,9 +455,9 @@ RETIRED_RETIER_ALIASES_022 = frozenset(
 )
 
 
-def check_retired_022(tiers: dict, catalog: set[str]) -> list[str]:
+def check_retired(tiers: dict, catalog: set[str]) -> list[str]:
     errors: list[str] = []
-    for name in sorted(RETIRED_022):
+    for name in sorted(RETIRED):
         if name in catalog:
             errors.append(
                 f"{name} was retired in v0.2.2 (#5131/#5137) but is registered again — "
@@ -469,11 +469,11 @@ def check_retired_022(tiers: dict, catalog: set[str]) -> list[str]:
     # Issue #5142/#5143: a deregistered prefix alias must not come back as a
     # public registration or a tier row; its dispatch-only body has no surface.
     for retired, issue, verb in (
-        (RETIRED_MW_ALIASES_022, "#5142", "(mutate :<op>)"),
-        (RETIRED_QR_ALIASES_022, "#5143", "(query :<op>)"),
-        (RETIRED_MUTATE_ALIASES_022, "#5144", "(mutate :<op>)"),
-        (RETIRED_RETIER_ALIASES_022, "#5144 batch 5", "(query :<op>) / (engine:metrics)"),
-        (RETIRED_QUERY_ALIASES_022, "#5144 batch 3", "(query :<op>)"),
+        (RETIRED_MW_ALIASES, "#5142", "(mutate :<op>)"),
+        (RETIRED_QR_ALIASES, "#5143", "(query :<op>)"),
+        (RETIRED_MUTATE_ALIASES, "#5144", "(mutate :<op>)"),
+        (RETIRED_RETIER_ALIASES, "#5144 batch 5", "(query :<op>) / (engine:metrics)"),
+        (RETIRED_QUERY_ALIASES, "#5144 batch 3", "(query :<op>)"),
     ):
         for name in sorted(retired):
             if name in catalog:
@@ -484,7 +484,7 @@ def check_retired_022(tiers: dict, catalog: set[str]) -> list[str]:
             if name in tiers["primitives"]:
                 errors.append(f"{name} was deregistered in v0.2.2 ({issue}) but still has a tier entry")
     for name, entry in sorted(tiers["primitives"].items()):
-        if entry.get("rule") in FORBIDDEN_RULES_022:
+        if entry.get("rule") in FORBIDDEN_RULES:
             errors.append(f"{name} still uses the settled rule {entry.get('rule')}")
     return errors
 
@@ -515,7 +515,7 @@ def main() -> int:
     errors = check_tiers(tiers, catalog)
     errors += check_growth(tiers, catalog)
     errors += check_retirement(tiers, catalog)
-    errors += check_retired_022(tiers, catalog)
+    errors += check_retired(tiers, catalog)
 
     if errors:
         print(f"FAIL: primitive tier contract (Issue #5008) — {len(errors)} problem(s)", file=sys.stderr)

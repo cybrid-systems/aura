@@ -60,7 +60,7 @@ COMPOSITE_BATCH_JOIN_MID = re.compile(
 )
 TYPED_MID_VREAD = re.compile(r"last_type_linear_commit_proof_stamp_v_read\(")
 CURRENT_EPOCH = re.compile(r"::aura::core::current_mutation_epoch\(")
-ISSUE_3296_ANCHOR = re.compile(r"Issue\s*#3296")
+ISSUE_ANCHOR = re.compile(r"Issue\s*#3296")
 
 
 def _slice(src: str, start: int, max_lines: int = 60) -> str:
@@ -129,7 +129,7 @@ def _check_require_effect_cascade(esec: str) -> list[str]:
             f"evaluator_security.cpp: TypedMid must PRECEDE epoch in require_effect "
             f"cascade (tm_pos={tm_pos} > ep_pos={ep_pos}, line ~{line_idx + 1})"
         )
-    if not ISSUE_3296_ANCHOR.search(body):
+    if not ISSUE_ANCHOR.search(body):
         fails.append(
             f"evaluator_security.cpp: require_effect cascade missing 'Issue #3296' "
             f"comment anchor (line ~{line_idx + 1})"
@@ -183,7 +183,7 @@ def _check_resolve_audit_mid(tma: str) -> list[str]:
                 f"typed_mutation_audit.h: peek_audit_mutation_id cascade missing "
                 f"epoch anchor (ep_pos={ep_pos}, line ~{peek_line + 1})"
             )
-        if not ISSUE_3296_ANCHOR.search(peek_body):
+        if not ISSUE_ANCHOR.search(peek_body):
             fails.append(
                 f"typed_mutation_audit.h: peek_audit_mutation_id missing 'Issue #3296' "
                 f"comment anchor (line ~{peek_line + 1})"
@@ -216,7 +216,7 @@ def _check_composite_batch_join_mid(tma: str) -> list[str]:
             f"(line ~{line_idx + 1}); SSOT is TypedMid -> epoch -> next_audit_mutation_id "
             f"(#3296 AC1)"
         )
-    if not ISSUE_3296_ANCHOR.search(body):
+    if not ISSUE_ANCHOR.search(body):
         fails.append(
             f"typed_mutation_audit.h: composite_batch_join_mid missing 'Issue #3296' "
             f"comment anchor (line ~{line_idx + 1})"
@@ -293,7 +293,7 @@ def main() -> int:
 
     if args.self_test:
         # Sanity: this linter itself must be self-consistent.
-        if not ISSUE_3296_ANCHOR.search(Path(__file__).read_text(encoding="utf-8")):
+        if not ISSUE_ANCHOR.search(Path(__file__).read_text(encoding="utf-8")):
             fails.append("linter self-test: missing 'Issue #3296' anchor in own source")
         print("self-test OK" if not fails else "\n".join(fails))
         return 0 if not fails else 1

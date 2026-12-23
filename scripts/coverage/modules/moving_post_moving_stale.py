@@ -86,29 +86,25 @@ def main() -> int:
     # look permanently incomplete. Now: slot is the cover, #3210
     # TemporaryMovingLivePtrCanary covers non-slot pointers. Additive to the
     # same #3055 linter (no second script per #81967).
-    arena_3092 = arena
-    mut_3092 = _read("src/compiler/evaluator_mutation_boundary.cpp")
+    arena_a = arena
+    mut = _read("src/compiler/evaluator_mutation_boundary.cpp")
     # #3368 AC1: dual-note canary call must NOT be re-introduced in the pin walk.
-    if "note_post_moving_live_ptr_canary_all(*slot)" in mut_3092:
+    if "note_post_moving_live_ptr_canary_all(*slot)" in mut:
         fails.append(
             "#3368 AC1: dual-note canary call re-introduced in pin walk (forbidden per #3368 — slot is the cover)"
         )
     must(
         "void note_post_moving_live_ptr_canary_all(void* p)",
         "#3368 AC2: ASTArenaGroup helper still present (used by #3210 TemporaryMovingLivePtrCanary)",
-        arena_3092,
+        arena_a,
     )
-    must("Issue #3368", "#3368 AC3: Evaluator wiring cites #3368 (dual-note removed)", mut_3092)
+    must("Issue #3368", "#3368 AC3: Evaluator wiring cites #3368 (dual-note removed)", mut)
     must(
         "do NOT note_post_moving_live_ptr_canary_all",
         "#3368 AC4: pin walk comments document the do-NOT-dual-note contract",
-        mut_3092,
+        mut,
     )
-    if (
-        "g_moving_pin_registry_3368" in mut_3092
-        or "class MovingCanaryRegistry" in mut_3092
-        or "PostMovingPinRegistry" in mut_3092
-    ):
+    if "g_moving_pin_registry_3368" in mut or "class MovingCanaryRegistry" in mut or "PostMovingPinRegistry" in mut:
         fails.append("#3368 AC5: new pin/canary registry introduced (forbidden)")
     if _read("docs/design/3368-slot-canary-contract.md"):
         fails.append("#3368 AC6: docs/design/3368-* present (forbidden per #1655)")

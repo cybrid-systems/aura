@@ -295,16 +295,16 @@ def main() -> int:
     # ── AC5: soft live_compact unchanged — no LCP consult in evaluator_gc.cpp ──
     ac5_no_helper_call = "consult_last_lcp_for_densify_entry" not in gc
     ac5_no_counter_ref = "g_densify_entry_lcp_blocked_total" not in gc
-    ac5_no_3185_cite = "Issue #3185" not in gc
+    ac5_no_cite = "Issue #3185" not in gc
     ac5_soft_compact_intact = "LiveCompactMode::Soft" in gc
-    ac5_ok = ac5_no_helper_call and ac5_no_counter_ref and ac5_no_3185_cite and ac5_soft_compact_intact
+    ac5_ok = ac5_no_helper_call and ac5_no_counter_ref and ac5_no_cite and ac5_soft_compact_intact
     if not ac5_no_helper_call:
         fails.append(
             "AC5: evaluator_gc.cpp must NOT call consult_last_lcp_for_densify_entry (Soft is zero-cost per AC2)"
         )
     if not ac5_no_counter_ref:
         fails.append("AC5: evaluator_gc.cpp must NOT reference g_densify_entry_lcp_blocked_total (Soft is zero-cost)")
-    if not ac5_no_3185_cite:
+    if not ac5_no_cite:
         fails.append("AC5: evaluator_gc.cpp must NOT carry 'Issue #3185' cite (Soft live_compact path is unchanged)")
     if not ac5_soft_compact_intact:
         fails.append("AC5: live_compact(Soft) call site must remain in evaluator_gc.cpp (regression guard)")
@@ -314,7 +314,7 @@ def main() -> int:
             "ok": ac5_ok,
             "no_helper_call": ac5_no_helper_call,
             "no_counter_ref": ac5_no_counter_ref,
-            "no_3185_cite": ac5_no_3185_cite,
+            "no_3185_cite": ac5_no_cite,
             "soft_compact_intact": ac5_soft_compact_intact,
         }
     )
@@ -373,7 +373,7 @@ def main() -> int:
     ac7_wired = "check_domain_gc" in wired_text
     # Position must come after #3184 wire-in (string check; build.py is appended
     # in issue order). Confirm the build.py wire-in calls this linter.
-    ac7_wired_after_3184 = (
+    ac7_wired_after = (
         (wired_text.find("check_domain_gc") > wired_text.find("check_domain_compiler")) if ac7_wired else False
     )
     no_design = True
@@ -384,17 +384,17 @@ def main() -> int:
     no_issues_test = not ISSUES_TEST_DIR.is_file()
     if ISSUES_TEST_DIR.is_file():
         fails.append("AC7: tests/issues/test_issue_3185.cpp present (forbidden per #81934)")
-    ac7_ok = ac7_wired and ac7_wired_after_3184 and no_design and no_issues_test
+    ac7_ok = ac7_wired and ac7_wired_after and no_design and no_issues_test
     if not ac7_wired:
         fails.append("AC7: linter not gated by run_checks.py")
-    if not ac7_wired_after_3184:
+    if not ac7_wired_after:
         fails.append("AC7: linter must be gated by run_checks.py AFTER #3184 linter (issue-number ordering)")
     rows.append(
         {
             "ac": "AC7_no_invent",
             "ok": ac7_ok,
             "linter_wired": ac7_wired,
-            "linter_wired_after_3184": ac7_wired_after_3184,
+            "linter_wired_after_3184": ac7_wired_after,
             "no_design_docs": no_design,
             "no_issue_test": no_issues_test,
         }

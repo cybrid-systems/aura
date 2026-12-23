@@ -32,7 +32,7 @@ BRIDGE_STUB = ROOT / "src" / "compiler" / "aura_jit_bridge_stub.cpp"
 RUNTIME_CPP = ROOT / "src" / "compiler" / "aura_jit_runtime.cpp"
 METRICS = ROOT / "src" / "compiler" / "observability_metrics.h"
 OBS_EVAL = ROOT / "src" / "compiler" / "evaluator_primitives_obs_eval.cpp"
-TEST_2605 = ROOT / "tests" / "compiler" / "test_anonymous_residual_stable_id_policy.cpp"
+TEST = ROOT / "tests" / "compiler" / "test_anonymous_residual_stable_id_policy.cpp"
 CMAKE = ROOT / "CMakeLists.txt"
 BUILD = ROOT / "build.py"
 
@@ -211,7 +211,7 @@ def main() -> int:
             failures.append(f"AC5: evaluator_primitives_obs_eval.cpp does not preserve {preserved}")
 
     # AC6: tests + coverage runner
-    test_text = TEST_2605.read_text(encoding="utf-8", errors="replace") if TEST_2605.exists() else ""
+    test_text = TEST.read_text(encoding="utf-8", errors="replace") if TEST.exists() else ""
     for ac_fn in (
         "ac2638_cap_below_threshold_backfill_works",
         "ac2638_cap_above_threshold_force_must_deopt",

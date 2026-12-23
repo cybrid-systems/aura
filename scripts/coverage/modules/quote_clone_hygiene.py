@@ -133,17 +133,14 @@ def main() -> int:
     # outer wrapper `if (name_map && !local_in_quote)` gates pre_scan
     # invocation but the inner handler is unchanged. Call-head "quote"
     # is NOT added to pre_scan — clone walk's in_quote flag covers it.
-    pos_3154_comment = me.find("Issue #3154: NodeTag::Quote is a data boundary")
+    pos_comment = me.find("Issue #3154: NodeTag::Quote is a data boundary")
     pos_prescan_quote = me.find("if (nv.tag == NodeTag::Quote)")
     # Issue #3756: pre_scan invocation is now gated on the unquote boundary
     # too (`!local_in_unquote`, Issue #2807 threading) — same semantics,
     # wider boundary.
     pos_prescan_wrap = me.find("if (name_map && !local_in_quote && !local_in_unquote)")
     ac3_prescan_unchanged = (
-        pos_3154_comment != -1
-        and pos_prescan_quote != -1
-        and pos_prescan_quote > pos_3154_comment
-        and pos_prescan_wrap != -1
+        pos_comment != -1 and pos_prescan_quote != -1 and pos_prescan_quote > pos_comment and pos_prescan_wrap != -1
     )
     # pre_scan must NOT have a Call-head "quote" handler.
     pos_prescan_lambda = me.find("void pre_scan(aura::ast::NodeId nid, int qq_depth")
@@ -244,23 +241,23 @@ def main() -> int:
     rows.append({"ac": "AC5_recursive_threaded", "ok": ac5_ok, "threaded": ac5_threaded})
 
     # ── AC6: test file extended with #3181 ACs ──
-    test_has_3181_marker = "ac3181: issue stamp" in test
-    test_has_3181_helpers = "build_quote_let_node" in test and "build_quote_call_let" in test
+    test_has_marker = "ac3181: issue stamp" in test
+    test_has_helpers = "build_quote_let_node" in test and "build_quote_call_let" in test
     test_has_binding_ref = "binding_sym == ref_sym" in test
     test_has_qq_regression = "AC3181.3" in test and "AC3181.4" in test
     test_has_source_cite = "AC3181.5" in test
     test_has_cross_flat = "AC3181.6" in test
     ac6_ok = (
-        test_has_3181_marker
-        and test_has_3181_helpers
+        test_has_marker
+        and test_has_helpers
         and test_has_binding_ref
         and test_has_qq_regression
         and test_has_source_cite
         and test_has_cross_flat
     )
-    if not test_has_3181_marker:
+    if not test_has_marker:
         fails.append("AC6: test file missing `ac3181: issue stamp` marker")
-    if not test_has_3181_helpers:
+    if not test_has_helpers:
         fails.append("AC6: test file missing build_quote_let_node / build_quote_call_let helpers")
     if not test_has_binding_ref:
         fails.append("AC6: test file missing binding == ref assertion")
@@ -274,8 +271,8 @@ def main() -> int:
         {
             "ac": "AC6_test_extension",
             "ok": ac6_ok,
-            "marker": test_has_3181_marker,
-            "helpers": test_has_3181_helpers,
+            "marker": test_has_marker,
+            "helpers": test_has_helpers,
             "binding_ref": test_has_binding_ref,
             "qq_regression": test_has_qq_regression,
             "source_cite": test_has_source_cite,

@@ -191,8 +191,8 @@ def main() -> int:
     must("aura_get_current_bridge_epoch", "AC9 runtime bridge_epoch check in test", test)
     must("aura_get_aot_defuse_version", "AC9 runtime defuse_version check in test", test)
     # No new test_issue_3150.cpp.
-    issue_test_3150 = _read("tests/issues/test_issue_3150.cpp")
-    if issue_test_3150:
+    issue_test_a = _read("tests/issues/test_issue_3150.cpp")
+    if issue_test_a:
         fails.append("AC9: tests/issues/test_issue_3150.cpp exists (must NOT — src/-aligned suite per #81967)")
     # No docs/design/3150-*.
     docs3150 = ROOT / "docs" / "design"

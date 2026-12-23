@@ -232,49 +232,41 @@ def main() -> int:
     )
 
     # ── AC4: existing #3112 / #3129 / #3150 sibling ACs preserved ──
-    ac4_3112_facade = svc.count("hard_invalidate_via_facade(") >= 2  # mark_define_dirty + invalidate_function
+    ac4_facade = svc.count("hard_invalidate_via_facade(") >= 2  # mark_define_dirty + invalidate_function
     ac4_owner_scoped = (
         "aura_aot_note_cross_eval_hard_owner_scoped" in svc or "aura_aot_note_cross_eval_epoch_force_bump" in svc
     )
-    ac4_3129_aot = "aura_aot_bump_func_table_epoch()" in hud
-    ac4_3150_bridge = "aura_hot_update_bump_bridge_epoch()" in hud
-    ac4_3150_defuse = "aura_hot_update_bump_defuse_version()" in hud
-    ac4_3150_dirty = "notify_dirty_define(name)" in hud
-    ac4_3150_reemit = "decide_and_reemit(" in hud
-    ac4_ok = (
-        ac4_3112_facade
-        and ac4_owner_scoped
-        and ac4_3129_aot
-        and ac4_3150_bridge
-        and ac4_3150_defuse
-        and ac4_3150_dirty
-        and ac4_3150_reemit
-    )
-    if not ac4_3112_facade:
+    ac4_aot = "aura_aot_bump_func_table_epoch()" in hud
+    ac4_bridge = "aura_hot_update_bump_bridge_epoch()" in hud
+    ac4_defuse = "aura_hot_update_bump_defuse_version()" in hud
+    ac4_dirty = "notify_dirty_define(name)" in hud
+    ac4_reemit = "decide_and_reemit(" in hud
+    ac4_ok = ac4_facade and ac4_owner_scoped and ac4_aot and ac4_bridge and ac4_defuse and ac4_dirty and ac4_reemit
+    if not ac4_facade:
         fails.append("AC4: #3112 facade forwarding must remain in both mark_define_dirty + invalidate_function")
     if not ac4_owner_scoped:
         fails.append("AC4: #2841 / #2951 owner-scoped / force-bump epoch path must remain in service_dirty.cpp")
-    if not ac4_3129_aot:
+    if not ac4_aot:
         fails.append("AC4: #3129 facade must still bump AOT func table epoch")
-    if not ac4_3150_bridge:
+    if not ac4_bridge:
         fails.append("AC4: #3150 facade must still bump bridge epoch")
-    if not ac4_3150_defuse:
+    if not ac4_defuse:
         fails.append("AC4: #3150 facade must still bump defuse version")
-    if not ac4_3150_dirty:
+    if not ac4_dirty:
         fails.append("AC4: #3150 facade must still publish to dirty set via notify_dirty_define")
-    if not ac4_3150_reemit:
+    if not ac4_reemit:
         fails.append("AC4: #3150 facade must still route through decide_and_reemit")
     rows.append(
         {
             "ac": "AC4_sibling_invariants",
             "ok": ac4_ok,
-            "facade_forwarded_in_both": ac4_3112_facade,
+            "facade_forwarded_in_both": ac4_facade,
             "owner_scoped_path": ac4_owner_scoped,
-            "3129_aot_epoch": ac4_3129_aot,
-            "3150_bridge_epoch": ac4_3150_bridge,
-            "3150_defuse_version": ac4_3150_defuse,
-            "3150_dirty_set": ac4_3150_dirty,
-            "3150_decide_and_reemit": ac4_3150_reemit,
+            "3129_aot_epoch": ac4_aot,
+            "3150_bridge_epoch": ac4_bridge,
+            "3150_defuse_version": ac4_defuse,
+            "3150_dirty_set": ac4_dirty,
+            "3150_decide_and_reemit": ac4_reemit,
         }
     )
 

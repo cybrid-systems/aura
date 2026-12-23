@@ -68,8 +68,8 @@ def main() -> int:
     gate_a = dtor.find("Issue #3614")
     gate_b = dtor.find("Issue #3653")
     persist_call = dtor.find("aura_outermost_success_persist_occurrence(ev_")
-    consume_3440 = dtor.find("consume_outermost_persist_reject_needs_restore()")
-    belt_3472 = dtor.find("Issue #3472")
+    consume_b = dtor.find("consume_outermost_persist_reject_needs_restore()")
+    belt = dtor.find("Issue #3472")
     exit_pos = dtor.find("ev_->exit_mutation_boundary(success)")
     consume_a = dtor.find("consume_outermost_audit_rollback_needs_fail()")
 
@@ -93,9 +93,9 @@ def main() -> int:
         gate_a >= 0
         and gate_b > gate_a
         and persist_call > gate_b
-        and consume_3440 > persist_call
-        and belt_3472 > consume_3440
-        and exit_pos > belt_3472
+        and consume_b > persist_call
+        and belt > consume_b
+        and exit_pos > belt
         and consume_a > exit_pos
     ):
         fails.append("AC2: order #3614 → #3653 → persist → #3440 → #3472 → exit → #3517 broken")

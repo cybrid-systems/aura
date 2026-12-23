@@ -198,13 +198,13 @@ def main() -> int:
     # ── AC4: depth deny stale stderr replaced ──
     ac4_stale_removed = "falling back to unhygienic substitution" not in me
     ac4_deny_present = "deny / NULL_NODE" in me
-    ac4_3183_diagnostic = "[#3183 warning] clone_macro_body depth-limit hit" in me
-    ac4_ok = ac4_stale_removed and ac4_deny_present and ac4_3183_diagnostic
+    ac4_diagnostic = "[#3183 warning] clone_macro_body depth-limit hit" in me
+    ac4_ok = ac4_stale_removed and ac4_deny_present and ac4_diagnostic
     if not ac4_stale_removed:
         fails.append('AC4: stale "falling back to unhygienic substitution" must be removed')
     if not ac4_deny_present:
         fails.append('AC4: new "deny / NULL_NODE" diagnostic must be present')
-    if not ac4_3183_diagnostic:
+    if not ac4_diagnostic:
         fails.append("AC4: #3183-tagged depth-limit diagnostic must be present")
     rows.append(
         {
@@ -212,7 +212,7 @@ def main() -> int:
             "ok": ac4_ok,
             "stale_removed": ac4_stale_removed,
             "deny_present": ac4_deny_present,
-            "diagnostic": ac4_3183_diagnostic,
+            "diagnostic": ac4_diagnostic,
         }
     )
 

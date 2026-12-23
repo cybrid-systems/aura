@@ -52,7 +52,7 @@ RUNTIME_CPP = ROOT / "src" / "compiler" / "aura_jit_runtime.cpp"
 RUNTIME_H = ROOT / "src" / "compiler" / "runtime_shared.h"
 METRICS = ROOT / "src" / "compiler" / "observability_metrics.h"
 OBS_EVAL = ROOT / "src" / "compiler" / "evaluator_primitives_obs_eval.cpp"
-TEST_2605 = ROOT / "tests" / "compiler" / "test_anonymous_residual_stable_id_policy.cpp"
+TEST = ROOT / "tests" / "compiler" / "test_anonymous_residual_stable_id_policy.cpp"
 
 
 def _extract_body(text: str, open_idx: int) -> str:
@@ -284,7 +284,7 @@ def main() -> int:
             )
 
     # AC6: test + build.py
-    test_text = TEST_2605.read_text(encoding="utf-8", errors="replace") if TEST_2605.exists() else ""
+    test_text = TEST.read_text(encoding="utf-8", errors="replace") if TEST.exists() else ""
     for ac_fn in (
         "ac2637_anon_sync_off_default",
         "ac2637_schema_and_source_cite",

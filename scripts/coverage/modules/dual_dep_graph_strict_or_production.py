@@ -197,12 +197,12 @@ def main() -> int:
     # ── AC4: existing #3165 sibling AC preserved — strict_enabled helper
     # still defined for explicit-Strict tests / non-production paths ──
     ac4_strict_helper = "inline bool dual_dep_graph_strict_enabled()" in ixx
-    ac4_3165_sibling = "ac3165_strict_fail_closed_all_callers" in test
+    ac4_sibling = "ac3165_strict_fail_closed_all_callers" in test
     ac4_setter = "set_dual_dep_graph_strict" in ixx
-    ac4_ok = ac4_strict_helper and ac4_3165_sibling and ac4_setter
+    ac4_ok = ac4_strict_helper and ac4_sibling and ac4_setter
     if not ac4_strict_helper:
         fails.append("AC4: dual_dep_graph_strict_enabled() helper missing — #3165 backward compat broken")
-    if not ac4_3165_sibling:
+    if not ac4_sibling:
         fails.append("AC4: ac3165_strict_fail_closed_all_callers missing from test_dep_graph_hybrid_cascade.cpp")
     if not ac4_setter:
         fails.append(
@@ -213,7 +213,7 @@ def main() -> int:
             "ac": "AC4_sibling_3165_preserved",
             "ok": ac4_ok,
             "strict_enabled_helper": ac4_strict_helper,
-            "3165_sibling_ac_present": ac4_3165_sibling,
+            "3165_sibling_ac_present": ac4_sibling,
             "strict_setter": ac4_setter,
         }
     )

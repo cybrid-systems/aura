@@ -241,23 +241,23 @@ def main() -> int:
     # #2560 sibling surface (partial_cone*) lives in typed_mutation_audit.h
     # (cone cap stats are process-atomic). Check there, not in service_dirty.cpp.
     typed_audit = _read(ROOT / "src" / "compiler" / "typed_mutation_audit.h")
-    ac5_2560_cone = "partial_cone" in typed_audit
-    ac5_3034_try_partial = "try_partial_invalidate_relower" in svc
-    ac5_2246_apply_partial = "apply_partial_relower_storm_gate" in sixx
-    ac5_ok = ac5_2560_cone and ac5_3034_try_partial and ac5_2246_apply_partial
-    if not ac5_2560_cone:
+    ac5_cone = "partial_cone" in typed_audit
+    ac5_try_partial = "try_partial_invalidate_relower" in svc
+    ac5_apply_partial = "apply_partial_relower_storm_gate" in sixx
+    ac5_ok = ac5_cone and ac5_try_partial and ac5_apply_partial
+    if not ac5_cone:
         fails.append("AC5: #2560 partial-cone sibling surface (partial_cone*) must remain in typed_mutation_audit.h")
-    if not ac5_3034_try_partial:
+    if not ac5_try_partial:
         fails.append("AC5: #3034 try_partial_invalidate_relower sibling surface must remain in service_dirty.cpp")
-    if not ac5_2246_apply_partial:
+    if not ac5_apply_partial:
         fails.append("AC5: #2246 apply_partial_relower_storm_gate sibling surface must remain in service.ixx")
     rows.append(
         {
             "ac": "AC5_sibling_invariants_preserved",
             "ok": ac5_ok,
-            "2560_cone_cap": ac5_2560_cone,
-            "3034_try_partial": ac5_3034_try_partial,
-            "2246_apply_partial": ac5_2246_apply_partial,
+            "2560_cone_cap": ac5_cone,
+            "3034_try_partial": ac5_try_partial,
+            "2246_apply_partial": ac5_apply_partial,
         }
     )
 

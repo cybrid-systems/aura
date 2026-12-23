@@ -188,7 +188,7 @@ def main() -> int:
     ac4_abort_gen = "version_stamp_.abort_force_generation = gen" in body
     ac4_clear_map = "source_to_ir_map.clear()" in body
     ac4_map_invalid = "abort_map_invalid = true" in body
-    ac4_cites_3117 = "Issue #3117" in body
+    ac4_cites = "Issue #3117" in body
     ac4_ok = (
         ac4_func
         and ac4_dirty
@@ -197,7 +197,7 @@ def main() -> int:
         and ac4_abort_gen
         and ac4_clear_map
         and ac4_map_invalid
-        and ac4_cites_3117
+        and ac4_cites
     )
     if not ac4_func:
         fails.append("AC4: force_ir_cache_dirty_after_abort function definition missing in service.ixx")
@@ -213,7 +213,7 @@ def main() -> int:
         fails.append("AC4: must clear entry.source_to_ir_map")
     if not ac4_map_invalid:
         fails.append("AC4: must set entry.abort_map_invalid = true")
-    if not ac4_cites_3117:
+    if not ac4_cites:
         fails.append("AC4: must cite Issue #3117 in force_ir_cache_dirty_after_abort")
     rows.append(
         {
@@ -226,20 +226,20 @@ def main() -> int:
             "abort_gen": ac4_abort_gen,
             "clear_map": ac4_clear_map,
             "map_invalid": ac4_map_invalid,
-            "cites_3117": ac4_cites_3117,
+            "cites_3117": ac4_cites,
         }
     )
 
     # ── AC5: Callbacks registered in service.ixx ──
     ac5_begin = "set_abort_ir_cache_begin_force_fn(" in svc and "begin_abort_ir_cache_force_fence()" in svc
     ac5_dirty = "set_abort_ir_cache_force_dirty_fn(" in svc and "force_ir_cache_dirty_after_abort()" in svc
-    ac5_cites_3033 = "Issue #3033" in svc
-    ac5_ok = ac5_begin and ac5_dirty and ac5_cites_3033
+    ac5_cites = "Issue #3033" in svc
+    ac5_ok = ac5_begin and ac5_dirty and ac5_cites
     if not ac5_begin:
         fails.append("AC5: set_abort_ir_cache_begin_force_fn registration missing or wrong target")
     if not ac5_dirty:
         fails.append("AC5: set_abort_ir_cache_force_dirty_fn registration missing or wrong target")
-    if not ac5_cites_3033:
+    if not ac5_cites:
         fails.append("AC5: cite Issue #3033 missing")
     rows.append(
         {
@@ -247,7 +247,7 @@ def main() -> int:
             "ok": ac5_ok,
             "begin_force_reg": ac5_begin,
             "force_dirty_reg": ac5_dirty,
-            "cites_3033": ac5_cites_3033,
+            "cites_3033": ac5_cites,
         }
     )
 

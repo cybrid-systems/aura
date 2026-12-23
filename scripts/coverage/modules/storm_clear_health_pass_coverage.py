@@ -39,7 +39,7 @@ HOT_UPDATE_CPP = ROOT / "src" / "compiler" / "hot_update_registry.cpp"
 HOT_UPDATE_HH = ROOT / "src" / "compiler" / "hot_update_registry.hh"
 METRICS = ROOT / "src" / "compiler" / "observability_metrics.h"
 BUILD = ROOT / "build.py"
-TEST_2544 = ROOT / "tests" / "compiler" / "test_exhausted_min_dirty_reemit.cpp"
+TEST = ROOT / "tests" / "compiler" / "test_exhausted_min_dirty_reemit.cpp"
 
 
 def _read(rel: str) -> str:
@@ -116,13 +116,11 @@ def main() -> int:
 
     # AC6: tests + coverage runner
     must_present(
-        TEST_2544, "ac2639_storm_clear_fires_on_transition", "AC6: test missing ac2639_storm_clear_fires_on_transition"
+        TEST, "ac2639_storm_clear_fires_on_transition", "AC6: test missing ac2639_storm_clear_fires_on_transition"
     )
-    must_present(TEST_2544, "ac2639_quiet_path_zero_cost", "AC6: test missing ac2639_quiet_path_zero_cost")
-    must_present(
-        TEST_2544, "ac2639_storm_reenters_mid_pass_skips", "AC6: test missing ac2639_storm_reenters_mid_pass_skips"
-    )
-    must_present(TEST_2544, "ac2639_schema_and_source", "AC6: test missing ac2639_schema_and_source")
+    must_present(TEST, "ac2639_quiet_path_zero_cost", "AC6: test missing ac2639_quiet_path_zero_cost")
+    must_present(TEST, "ac2639_storm_reenters_mid_pass_skips", "AC6: test missing ac2639_storm_reenters_mid_pass_skips")
+    must_present(TEST, "ac2639_schema_and_source", "AC6: test missing ac2639_schema_and_source")
     test_text = _read("tests/compiler/test_exhausted_min_dirty_reemit.cpp")
     if "main()" in test_text:
         for ac_fn in (

@@ -36,7 +36,7 @@ BRIDGE_CPP = ROOT / "src" / "compiler" / "aura_jit_bridge.cpp"
 BRIDGE_H = ROOT / "src" / "compiler" / "aura_jit_bridge.h"
 BRIDGE_STUB = ROOT / "src" / "compiler" / "aura_jit_bridge_stub.cpp"
 BUILD = ROOT / "build.py"
-TEST_2550 = ROOT / "tests" / "compiler" / "test_named_closure_stable_id_at_create.cpp"
+TEST = ROOT / "tests" / "compiler" / "test_named_closure_stable_id_at_create.cpp"
 
 
 def _read(rel: str) -> str:

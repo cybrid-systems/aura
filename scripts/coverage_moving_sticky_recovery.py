@@ -208,7 +208,7 @@ def main() -> int:
         "recovery-reason clear is unified-green gated and sticky_cleared resolves post-publish",
     )
 
-    no_doc_4287 = not any((ROOT / "docs" / "design").glob("4287-*")) if (ROOT / "docs" / "design").exists() else True
+    no_doc_a = not any((ROOT / "docs" / "design").glob("4287-*")) if (ROOT / "docs" / "design").exists() else True
     good = (
         "Issue #4287" in win
         and "const bool pin_for_publish = compact_r.pin_contract_held && !blocked;" in code_only
@@ -216,7 +216,7 @@ def main() -> int:
         and "/*pin_contract_held=*/false" in deny_body
         and "4287: blocked publish closes would_allow" in tst
         and not (ROOT / "tests" / "core" / "test_issue_4287.cpp").exists()
-        and no_doc_4287
+        and no_doc_a
     )
     report(
         "AC6",
