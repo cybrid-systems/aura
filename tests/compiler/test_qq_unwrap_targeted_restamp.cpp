@@ -45,17 +45,6 @@ using aura::compiler::macro_exp::MacroExpansionDef;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Build `(cons (quote macro_name) (cons arg (quote ())))` and wrap under a
 // parent Begin so expand_inner_macros can set_child on the parent slot.
 static NodeId make_qq_cons_macro_chain(FlatAST& flat, StringPool& pool, std::string_view macro_name,

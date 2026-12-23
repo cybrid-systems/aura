@@ -108,17 +108,6 @@ struct MovingFlagGuard {
     }
 };
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 void ac5_source_gate() {
     std::println("\n--- AC5 source gate: RootRemapPass surface + lineage ---");
     auto arena = read_file("src/core/arena.ixx");

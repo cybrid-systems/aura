@@ -47,8 +47,8 @@
       "path": "tests/python/test_regression.py",
       "contains": [
         "Issue #4715",
-        "test_fiber_cow_overlay_disjoint_commit_4715",
-        "test_fiber_cow_overlay_same_name_conflict_4715",
+        "test_fiber_cow_overlay_disjoint_commit",
+        "test_fiber_cow_overlay_same_name_conflict",
         "conflicts=1",
         "commits=2"
       ]
@@ -128,13 +128,13 @@
       "ac": "AC2",
       "path": "tests/python/test_regression.py",
       "contains": [
-        "test_fiber_cow_overlay_torn_read_4715",
+        "test_fiber_cow_overlay_torn_read",
         "#4715 torn read",
         "never torn",
-        "test_fiber_cow_overlay_rebind_eval_current_4715",
-        "test_fiber_cow_overlay_scalar_rebind_private_4715",
-        "test_fiber_cow_overlay_rebind_conflict_4715",
-        "test_fiber_cow_overlay_set_bang_private_4715",
+        "test_fiber_cow_overlay_rebind_eval_current",
+        "test_fiber_cow_overlay_scalar_rebind_private",
+        "test_fiber_cow_overlay_rebind_conflict",
+        "test_fiber_cow_overlay_set_bang_private",
         "(1 1 49 1 1 49 #t ",
         "(1 1 9 5 1 9 ",
         "(9 1 1 11 "
@@ -172,7 +172,7 @@
       "ac": "AC3",
       "path": "tests/python/test_regression.py",
       "contains": [
-        "test_fiber_cow_overlay_rollback_single_fiber_4715",
+        "test_fiber_cow_overlay_rollback_single_fiber",
         "rollbacks=1",
         "active=0"
       ]
@@ -208,7 +208,7 @@
       "path": "tests/python/test_regression.py",
       "contains": [
         "Issue #4715 regression",
-        "test_fiber_sibling_dispatch_across_rebind_4715_regression",
+        "test_fiber_sibling_dispatch_across_rebind_regression",
         "invalid closure",
         "BENCH fibers 1000010200"
       ]

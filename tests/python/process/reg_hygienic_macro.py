@@ -106,7 +106,7 @@ class TestIssue4857(unittest.TestCase):
             f"{face}: macro call cost is super-linear: 2k={t2k}ms 20k={t20k}ms (ceiling {ceiling}ms)",
         )
 
-    def test_4857_eval_ir_hygienic_macro_is_linear(self) -> None:
+    def test_eval_ir_hygienic_macro_is_linear(self) -> None:
         # --ir goes through CompilerService::eval_ir, the face that used to
         # hand the whole macro-bearing flat to the walker.
         proc = _run([str(AURA_BIN), "--ir", _HYGIENIC], cwd=ROOT)
@@ -115,7 +115,7 @@ class TestIssue4857(unittest.TestCase):
         self.assertIn("1999000", proc.stdout)
         self.assertIn("199990000", proc.stdout)
 
-    def test_4857_file_face_hygienic_macro_is_linear(self) -> None:
+    def test_file_face_hygienic_macro_is_linear(self) -> None:
         # The default oneshot file face goes through CompilerService::eval.
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "macro_loop_4857.aura"
@@ -131,7 +131,7 @@ class TestIssue4857(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
         self._assert_linear("eval", proc.stdout)
 
-    def test_4857_mixed_legacy_macro_does_not_slow_hygienic_calls(self) -> None:
+    def test_mixed_legacy_macro_does_not_slow_hygienic_calls(self) -> None:
         # A legacy MacroDef used to route the whole flat to the runtime
         # walker, re-expanding the hygienic call per iteration. Both faces
         # must static-expand the hygienic call first.

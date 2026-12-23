@@ -89,7 +89,7 @@ OTLP 导出可由三方扩展包（如 `aura-otel`）直接消费上述 `(engine
 
 ## Regression
 
-`tests/python/process/test_observability_5409.py` checks the perf-map format
+`tests/python/process/test_observability.py` checks the perf-map format
 and opt-in behavior, the probe notes in the linked binary, and the exported
 runtime symbols. `tests/python/process/test_alloc_stats.py` covers `#5713`
 GC pause tracing and `#5720` HDR histograms, call-site allocation sampling,

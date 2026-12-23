@@ -15874,7 +15874,7 @@ Evaluator::FlatStep Evaluator::eval_flat_on_closure(EvalFlatCursor& cur,
         // and the callee arg lattice (#4568) are recorded exactly as the
         // frame path does before it binds. Without this a leaf define called
         // from a higher-order site reports entries=0 / arg0=none
-        // (CI: test_type_feedback_4568) and the caller's call-target
+        // (CI: test_type_feedback) and the caller's call-target
         // lattice never sees the callee.
         std::string_view feedback_name = cl.name;
         std::string feedback_name_fallback;

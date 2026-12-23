@@ -41,17 +41,6 @@ using aura::serve::JoinResult;
 using aura::serve::JoinStatus;
 using aura::serve::MutationSafetySnapshot;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: soft enter/exit publish mirrors (source-cite) ──
 static void ac1_soft_publishes_mirrors() {
     std::println("\n--- AC1: soft enter/exit publish mirrors (source-cite) ---");

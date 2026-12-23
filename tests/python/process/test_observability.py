@@ -1,6 +1,6 @@
 """Issue #5409: external system-tool observability.
 
-The case table is the runner contract; each name lives in obs_5409.py so the
+The case table is the runner contract; each name lives in obs_external.py so the
 runner can validate coverage without importing the module.
 """
 
@@ -8,15 +8,15 @@ from __future__ import annotations
 
 import unittest
 
-PROCESS_THEME = "obs-5409"
+PROCESS_THEME = "obs-external"
 PROCESS_TIER = "fast"
 PROCESS_TIMEOUT = 180
-PARTS = ("obs_5409",)
+PARTS = ("obs_external",)
 CASES = (
-    (5409, "test_jit_names_are_in_the_perf_map", "obs_5409.PerfMap.test_jit_names_are_in_the_perf_map"),
-    (5409, "test_perf_map_is_opt_in", "obs_5409.PerfMap.test_perf_map_is_opt_in"),
-    (5409, "test_probe_notes_are_in_the_binary", "obs_5409.Usdt.test_probe_notes_are_in_the_binary"),
-    (5409, "test_runtime_symbols_are_exported", "obs_5409.Usdt.test_runtime_symbols_are_exported"),
+    (5409, "test_jit_names_are_in_the_perf_map", "obs_external.PerfMap.test_jit_names_are_in_the_perf_map"),
+    (5409, "test_perf_map_is_opt_in", "obs_external.PerfMap.test_perf_map_is_opt_in"),
+    (5409, "test_probe_notes_are_in_the_binary", "obs_external.Usdt.test_probe_notes_are_in_the_binary"),
+    (5409, "test_runtime_symbols_are_exported", "obs_external.Usdt.test_runtime_symbols_are_exported"),
 )
 
 

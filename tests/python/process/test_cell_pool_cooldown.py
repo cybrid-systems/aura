@@ -43,8 +43,8 @@ CASES = (
     ),
     (
         6071,
-        "test_scheduler_park_respects_pacer_and_trigger_6071",
-        "TestCellPoolCooldown.test_scheduler_park_respects_pacer_and_trigger_6071",
+        "test_scheduler_park_respects_pacer_and_trigger",
+        "TestCellPoolCooldown.test_scheduler_park_respects_pacer_and_trigger",
     ),
 )
 
@@ -141,7 +141,7 @@ class TestCellPoolCooldown(unittest.TestCase):
             growth = high_water["C"] - high_water["B"]
             self.assertLessEqual(growth, MAX_TAIL_SLOTS, high_water)
 
-    def test_scheduler_park_respects_pacer_and_trigger_6071(self) -> None:
+    def test_scheduler_park_respects_pacer_and_trigger(self) -> None:
         # Issue #6071: frequent fiber parks (sched_mode == 0) must respect the
         # scaled reclaim trigger and pacer cooldown instead of firing STW cycles
         # on every 128-allocation window.

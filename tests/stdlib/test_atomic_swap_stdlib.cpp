@@ -24,13 +24,6 @@ bool file_exists(const char* path) {
     return f.good();
 }
 
-std::string read_file(const char* path) {
-    std::ifstream f(path);
-    if (!f)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-}
-
 bool eval_bool(CompilerService& cs, const char* expr) {
     auto r = cs.eval(expr);
     return r && is_bool(*r) && as_bool(*r);

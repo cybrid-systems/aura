@@ -39,13 +39,6 @@ using aura::core::panic_cp::reset_panic_checkpoint_raii_stats;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 struct FakeHost {
     int saves = 0;
     int restores = 0;
@@ -181,9 +174,7 @@ int main() {
     return g_failed ? 1 : 0;
 }
 
-
 // === AC5-AC8 from test_panic_checkpoint_raii.cpp (#1807) ===
-
 
 #include "test_harness.hpp"
 

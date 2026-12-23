@@ -69,16 +69,6 @@ void reset_all() {
     clear_env("AURA_COMMERCIAL_TENANT");
     aura::compiler::security::reset_commercial_tenant_profile_for_test(false);
 }
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 std::int64_t posture(CompilerService& cs, std::string_view key) {
     auto r =
         cs.eval(std::format("(hash-ref (engine:metrics \"query:security-posture\") \"{}\")", key));

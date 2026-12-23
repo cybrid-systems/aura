@@ -74,17 +74,6 @@ static std::string make_empty_secret_store() {
     return dir ? std::string(dir) : std::string();
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static fs::path find_lib_std() {
     for (const auto& p : {fs::path("lib/std"), fs::path("../lib/std"), fs::path("../../lib/std")}) {
         if (fs::is_directory(p) && fs::exists(p / "mutate.aura"))

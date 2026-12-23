@@ -75,17 +75,6 @@ std::int64_t prim_id_of(std::string_view name) {
 extern "C" std::int64_t aura_test_jit_prim_dispatch(std::int64_t prim_id, std::int64_t* args,
                                                     std::int32_t argc);
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Production face per the #3593 baseline: Restricted + multi-tenant +
 // bootstrap. Restores the inherited unit face on destruction so the
 // in-process batch members after this one keep their Soft contract.

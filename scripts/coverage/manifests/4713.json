@@ -74,7 +74,7 @@
       "path": "tests/python/test_regression.py",
       "contains": [
         "Issue #4713",
-        "test_fiber_gc_root_registry_4713",
+        "test_fiber_gc_root_registry",
         "--worker-threads=4",
         "query:tw-root-cross-marks",
         "g_tw_frame_threads > 1"

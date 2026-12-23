@@ -23,7 +23,6 @@ import aura.compiler.service;
 import aura.compiler.value;
 import aura.core.ast;
 
-
 // ─── from test_query_pattern_hygiene_mandate.cpp →
 // aura_edsl_run_mandate::run_mandate ───
 namespace aura_edsl_run_mandate {
@@ -49,7 +48,6 @@ namespace aura_edsl_run_mandate {
 //     AC4: :allow-macro-introduced #t opt-in works
 //     AC5: 256× self-evo mutate+query loop — zero leakage
 //     AC6: wire flags (core-loop, index, audit, mandate)
-
 
 namespace {
 
@@ -410,7 +408,6 @@ namespace aura_edsl_run_index_task1 {
 //   - AC8: 8-thread concurrent pattern query
 //   - AC9: regression — #547 + #549 + #553 primitives work
 
-
 namespace aura_test_detail_l {
 
     using aura::compiler::CompilerService;
@@ -696,7 +693,6 @@ int run_index_task1() {
     return aura_test_detail_l::run_tests();
 }
 
-
 } // namespace aura_edsl_run_index_task1
 // ─── end test_query_pattern_hygiene_index_task1.cpp ───
 
@@ -729,7 +725,6 @@ namespace aura_edsl_run_index_sv {
 //   - AC8: Stress — 1000+ mutate under macro expansion
 //          (no hygiene violation, dirty_marks grows)
 //   - AC9: Regression — existing primitives still work
-
 
 namespace aura_test_detail_j {
 
@@ -1051,7 +1046,6 @@ int run_index_sv() {
     return aura_test_detail_j::run_tests();
 }
 
-
 } // namespace aura_edsl_run_index_sv
 // ─── end test_query_pattern_hygiene_index_sv.cpp ───
 
@@ -1072,7 +1066,6 @@ namespace aura_edsl_run_hygiene_provenance {
 //   AC6: query:pattern default hygiene + filter hits metric
 //   AC7: multi-round mutate + provenance diagnosis loop
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -1086,13 +1079,6 @@ namespace {
     using aura::compiler::types::is_void;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     static std::int64_t href(CompilerService& cs, std::string_view prim, std::string_view key) {
         auto r = cs.eval(std::format("(hash-ref (engine:metrics \"{}\") \"{}\")", prim, key));
@@ -1352,7 +1338,6 @@ namespace aura_edsl_run_pattern_macro_filter {
 // AC7: query regression (pattern-hygiene-stats, macro-hygiene-contract-stats)
 //
 // Uses one CompilerService for the integration matrix.
-
 
 namespace aura_detail_t {
 

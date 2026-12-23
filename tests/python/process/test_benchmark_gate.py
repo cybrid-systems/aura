@@ -142,7 +142,7 @@ class BenchmarkGate1936(unittest.TestCase):
             finally:
                 m.UPDATES_LOG = original  # type: ignore[misc]
 
-    def test_4268_exit_status_beats_stdout_match(self) -> None:
+    def test_exit_status_beats_stdout_match(self) -> None:
         """Issue #4268: printing expected value then exiting 1 must FAIL."""
         m = self.m
         cases = m.load_benchmark_cases()
@@ -159,7 +159,7 @@ class BenchmarkGate1936(unittest.TestCase):
         result_to = dict(result, returncode=-1, timed_out=True)
         self.assertFalse(m.check_eval_result(bench, result_to))
 
-    def test_4463_coerce_benchmark_oracles(self) -> None:
+    def test_coerce_benchmark_oracles(self) -> None:
         """#4463/#4472: string is not an arithmetic operand; non-string length is 0."""
         m = self.m
         cases = {c.name: c for c in m.load_benchmark_cases()}
@@ -188,7 +188,7 @@ class BenchmarkGate1936(unittest.TestCase):
         self.assertTrue(m.check_eval_result(slen, {"stdout": "0", "stderr": "", "returncode": 0, "timed_out": False}))
         self.assertFalse(m.check_eval_result(slen, {"stdout": "5", "stderr": "", "returncode": 0, "timed_out": False}))
 
-    def test_4268_measure_pipeline_records_returncode(self) -> None:
+    def test_measure_pipeline_records_returncode(self) -> None:
         """Issue #4268: measure_pipeline keeps returncode/timed_out fields."""
         m = self.m
         original = m.run_aura
@@ -344,18 +344,18 @@ CASES = (
     ),
     (
         1936,
-        "test_4268_exit_status_beats_stdout_match",
-        "BenchmarkGate1936.test_4268_exit_status_beats_stdout_match",
+        "test_exit_status_beats_stdout_match",
+        "BenchmarkGate1936.test_exit_status_beats_stdout_match",
     ),
     (
         1936,
-        "test_4463_coerce_benchmark_oracles",
-        "BenchmarkGate1936.test_4463_coerce_benchmark_oracles",
+        "test_coerce_benchmark_oracles",
+        "BenchmarkGate1936.test_coerce_benchmark_oracles",
     ),
     (
         1936,
-        "test_4268_measure_pipeline_records_returncode",
-        "BenchmarkGate1936.test_4268_measure_pipeline_records_returncode",
+        "test_measure_pipeline_records_returncode",
+        "BenchmarkGate1936.test_measure_pipeline_records_returncode",
     ),
     (
         1936,

@@ -169,21 +169,6 @@ void reset_process() {
 
 // Local file-read helper (test_2098 pattern): resolves against the repo
 // root from either the repo root or build/ cwd.
-static std::string read_file(const char* path) {
-    std::ifstream f(path);
-    if (f) {
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
-    }
-    std::ifstream f2((std::string("../") + path).c_str());
-    if (f2) {
-        std::stringstream ss;
-        ss << f2.rdbuf();
-        return ss.str();
-    }
-    return {};
-}
 
 } // namespace
 

@@ -71,17 +71,6 @@ static std::size_t find_se_row(std::size_t cursor,
     return std::size_t(-1);
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Harmless .aura snippet for load success paths (no side effects).
 static const char* kTinyAura = "(define load-cap-ok-2485 1)";
 
@@ -158,7 +147,6 @@ static void ac2b_allowed_with_io() {
     auto r = cs.eval("(load \"/tmp/aura_load_cap_2485.aura\")");
     CHECK(r.has_value() && is_error(*r), "AC2b: io-only load effect-denied (#4059)");
 }
-
 
 // AC2c (wildcard allows): runtime coverage moved to the dispatch-file
 // #4059 AC3 block — the json batch harness session-promotes high-bits

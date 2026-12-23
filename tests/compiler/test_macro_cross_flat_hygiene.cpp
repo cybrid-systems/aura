@@ -37,7 +37,6 @@
 #include <string_view>
 #include <unordered_map>
 
-
 // Forward decls for test access (declared in src/compiler/macro_expansion.cpp).
 namespace aura::compiler::macro_exp {
 extern std::atomic<std::uint64_t> g_macro_expand_sandbox_strict;
@@ -46,7 +45,6 @@ extern std::atomic<std::uint64_t> g_macro_schema_cache_rest_stamped_total;
 extern std::atomic<std::uint64_t> g_macro_rest_param_hygiene_total;
 extern std::atomic<std::uint64_t> g_macro_schema_cache_dirty_stamped_total;
 } // namespace aura::compiler::macro_exp
-
 
 import std;
 import aura.core.ast;
@@ -85,21 +83,6 @@ extern "C" std::uint64_t aura_test_macro_expand_sandbox_strict_v_read() noexcept
 
 // Local file-read helper (test_2098 pattern): resolves against the repo
 // root from either the repo root or build/ cwd.
-static std::string read_file(const char* path) {
-    std::ifstream f(path);
-    if (f) {
-        std::stringstream ss;
-        ss << f.rdbuf();
-        return ss.str();
-    }
-    std::ifstream f2((std::string("../") + path).c_str());
-    if (f2) {
-        std::stringstream ss;
-        ss << f2.rdbuf();
-        return ss.str();
-    }
-    return {};
-}
 
 // Helper: ensure sandbox_strict is reset to 0 (relaxed) before AND
 // after each test, so test order doesn't affect subsequent tests.
@@ -561,7 +544,6 @@ static void ac3980_same_pool_densify_zeros() {
 }
 
 } // namespace
-
 
 // Issue #4249: Restricted via sandbox::set_mode alone (no production_defaults,
 // no g_macro_expand_sandbox_strict) still zeros schema/provenance on cross-flat.

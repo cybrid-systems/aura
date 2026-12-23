@@ -2365,7 +2365,7 @@ target_link_libraries(test_nodeview_roundtrip PRIVATE aura_test_objects stdc++ p
 # Issue #218: reflection integration (Cycle 5) — query:schema +
 # hygienic macro composition (#140 + #248). The 1000+ reflect
 # stress loop is in test_nodeview_roundtrip; TSan/ASan:
-# tests/run_issue_218_tsan.sh
+# tests/run_reflect_tsan.sh
 
 # Issue #219 migrated to tests/domain/arena/test_arena_batch.cpp
 # (run_gap_buffer_child_data) — Wave 6 (#1957). Standalone

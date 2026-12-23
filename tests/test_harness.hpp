@@ -27,17 +27,24 @@
 #include "compiler/typed_mutation_audit.h"
 #include "test/test_strategy.h"
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <fstream>
-#include <filesystem>
 #include <iostream>
 #include <iterator>
 #include <print>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace aura::test {
@@ -123,7 +130,6 @@ inline std::string aura_read_repo_file(std::string_view rel) {
     return {};
 }
 
-
 // Resolve a repo-relative path (AURA_SOURCE_DIR, else cwd / ../ / ../../).
 inline std::string aura_repo_path(std::string_view rel) {
 #ifdef AURA_SOURCE_DIR
@@ -139,6 +145,142 @@ inline std::string aura_repo_path(std::string_view rel) {
             return p;
     }
     return std::string(rel);
+}
+
+// W1 #6147: shared file, repo-root, temp-dir and condition-wait scaffolding.
+// Header-only inline implementations (zero runtime overhead beyond the I/O).
+inline std::string read_file(std::string_view path) {
+    return aura_read_repo_file(path);
+}
+inline std::string read_file(const std::string& path) {
+    return aura_read_repo_file(path);
+}
+inline std::string read_file(const char* path) {
+    return path != nullptr ? aura_read_repo_file(path) : std::string{};
+}
+inline std::string read_file(const std::filesystem::path& path) {
+    return aura_read_repo_file(path.string());
+}
+
+inline bool write_file(std::string_view path, std::string_view content) {
+    std::ofstream out{std::string(path), std::ios::binary | std::ios::trunc};
+    if (!out)
+        return false;
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    return out.good();
+}
+
+inline std::filesystem::path repo_root() {
+    const auto build_py = aura_repo_path("build.py");
+    std::error_code ec;
+    const auto abs = std::filesystem::weakly_canonical(build_py, ec);
+    if (!ec && !abs.empty())
+        return abs.parent_path();
+    return std::filesystem::current_path(ec);
+}
+
+inline std::string aura_binary_path() {
+    if (const char* env = std::getenv("AURA_BIN"); env != nullptr && *env != '\0')
+        return env;
+    const auto candidate = repo_root() / "build" / "aura";
+    std::error_code ec;
+    if (std::filesystem::exists(candidate, ec))
+        return candidate.string();
+    return candidate.string();
+}
+
+// RAII temporary directory/file rooted under the system temp directory.
+struct ScopedTempDir {
+    std::filesystem::path path;
+    explicit ScopedTempDir(std::string_view prefix = "aura-test-") {
+        std::error_code ec;
+        const auto base = std::filesystem::temp_directory_path(ec);
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        static std::atomic<std::uint64_t> counter{0};
+        const auto seq = counter.fetch_add(1, std::memory_order_relaxed);
+        path = (ec ? std::filesystem::path("/tmp") : base) /
+               std::format("{}{}-{}", prefix, stamp, seq);
+        std::filesystem::create_directories(path, ec);
+    }
+    ScopedTempDir(const ScopedTempDir&) = delete;
+    ScopedTempDir& operator=(const ScopedTempDir&) = delete;
+    ScopedTempDir(ScopedTempDir&& other) noexcept
+        : path(std::move(other.path)) {
+        other.path.clear();
+    }
+    ScopedTempDir& operator=(ScopedTempDir&& other) noexcept {
+        if (this != &other) {
+            cleanup();
+            path = std::move(other.path);
+            other.path.clear();
+        }
+        return *this;
+    }
+    ~ScopedTempDir() { cleanup(); }
+    void cleanup() noexcept {
+        if (!path.empty()) {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+            path.clear();
+        }
+    }
+};
+
+struct ScopedTempFile {
+    ScopedTempDir owner_;
+    std::filesystem::path path;
+    explicit ScopedTempFile(std::string_view prefix = "aura-test-", std::string_view content = {})
+        : owner_(prefix)
+        , path(owner_.path / "file") {
+        write_file(path.string(), content);
+    }
+    ScopedTempFile(const ScopedTempFile&) = delete;
+    ScopedTempFile& operator=(const ScopedTempFile&) = delete;
+    ScopedTempFile(ScopedTempFile&&) = default;
+    ScopedTempFile& operator=(ScopedTempFile&&) = default;
+};
+
+// Condition-wait primitive: poll a predicate until it becomes true or the
+// timeout elapses. Timeouts scale up under sanitizer builds so fixed bounds
+// stay stable without slowing the normal suite.
+consteval bool aura_sanitizer_build() noexcept {
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) || defined(__SANITIZE_UNDEFINED__)
+    return true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) ||                         \
+    __has_feature(undefined_behavior_sanitizer)
+    return true;
+#else
+    return false;
+#endif
+#else
+    return false;
+#endif
+}
+
+constexpr std::chrono::milliseconds kDefaultWaitTimeout{5000};
+constexpr std::chrono::milliseconds kDefaultPollInterval{5};
+constexpr std::chrono::milliseconds kLongWaitTimeout{30000};
+
+inline std::chrono::milliseconds scaled_timeout(std::chrono::milliseconds base) noexcept {
+    return aura_sanitizer_build() ? base * 4 : base;
+}
+
+template <std::predicate<> Predicate>
+bool wait_until(Predicate&& predicate,
+                std::chrono::milliseconds timeout = scaled_timeout(kDefaultWaitTimeout),
+                std::chrono::milliseconds poll = kDefaultPollInterval) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
+        if (predicate())
+            return true;
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+            return false;
+        const auto remaining =
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
+        std::this_thread::sleep_for(std::min(poll, remaining));
+    }
 }
 
 inline bool aura_repo_file_exists(std::string_view rel) {
@@ -495,6 +637,9 @@ template <typename FlatT, typename RefsT> RefStats validate_stable_refs(RefsT& r
 }
 
 } // namespace aura::test
+
+// Shared file helper visible unqualified to legacy test TUs (W1 #6147).
+using ::aura::test::read_file;
 
 // ── CHECK / EXPECT macros ────────────────────────────────────
 //

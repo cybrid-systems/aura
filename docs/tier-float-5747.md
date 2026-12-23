@@ -47,7 +47,7 @@ runs natively (e.g. 2000 calls of `(sum 100)`: 0.117 s -> 0.028 s).
 
 ## Correctness
 
-- `tests/python/test_regression.py::test_tier_jit_float_self_call_5747`
+- `tests/python/test_regression.py::test_tier_jit_float_self_call`
   asserts the float define queues + compiles and matches tier-off.
 - `tests/suite/named_let_reentrant.aura` adds the 2M float
   named-let accumulator (tier on and off).

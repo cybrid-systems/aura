@@ -48,13 +48,6 @@ using aura::compiler::CompilerService;
 using aura::compiler::Evaluator;
 using aura::serve::GCSweepBuffers;
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 static std::string read_first(std::initializer_list<const char*> paths) {
     for (const char* p : paths) {
         auto s = read_file(p);
@@ -460,7 +453,6 @@ static void run_gen_restamp() {
     }
 }
 
-
 // ── Issue #3809: Boundary Soft live_compact Densify restamp (dual-track vs #3677/#3742) ──
 // Outermost ~MutationBoundaryGuard Soft probe runs AFTER BoundarySuccess triad
 // restamp and AFTER Phase-5 Moving densify, but historically did not call
@@ -609,7 +601,6 @@ static void run_boundary_soft_densify_restamp() {
     }
 }
 
-
 // Issue #3810: Soft live_compact gen-bump must use this-window freelist
 // activity (delta recycle hits / holes closed / saved_bytes), not lifetime
 // recycle_hits_ — else every Soft after the first freelist hit ever bumps
@@ -743,7 +734,6 @@ static void run_soft_gen_bump_this_window() {
         }
     }
 }
-
 
 // ── Issue #3811: Evaluator::live_compact Soft|Force Densify restamp (Agent entry) ──
 // Explicit Agent / (arena:live-compact) Soft|Force path historically bumped

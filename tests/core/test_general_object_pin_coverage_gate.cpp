@@ -41,17 +41,6 @@ using aura::core::lifetime::wire_general_object_create_pair_or_exempt;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: inventory sites documented in lifetime_pin.hh (kGeneralObjectPinAdoptSiteCount = 7).
 static void ac1_inventory_sites_wired() {
     std::println("\n--- #2496 AC1: inventory sites wired ---");

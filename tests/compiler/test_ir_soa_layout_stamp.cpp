@@ -66,17 +66,6 @@ static CompilerMetrics* metrics_of(CompilerService& cs) {
     return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:stable-ref-stats-hash\") \"{}\")", std::string(key)));

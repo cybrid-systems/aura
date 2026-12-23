@@ -63,17 +63,6 @@ static void* k2670EvalA = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x
 static void* k2670EvalB = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x2000ULL));
 static void* k2670EvalC = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x3000ULL));
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, const char* key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:aot-incremental-reemit-stats\") \"{}\")", key));

@@ -62,17 +62,6 @@ std::int64_t hash_len(CompilerService& cs, std::string_view expr) {
     return as_int(*r);
 }
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 } // namespace
 
 extern "C" void aura_engine_metrics_set_force_hash_cap(std::uint64_t);

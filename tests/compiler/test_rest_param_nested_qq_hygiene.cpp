@@ -46,14 +46,12 @@
 #include <unordered_map>
 #include <vector>
 
-
 // Forward decl only for the non-module-exported counter (sandbox strict).
 // #2239 counters are export'ed from aura.compiler.macro_expansion — do not
 // redeclare them here (module import makes dual decls ambiguous).
 namespace aura::compiler::macro_exp {
 extern std::atomic<std::uint64_t> g_macro_expand_sandbox_strict;
 } // namespace aura::compiler::macro_exp
-
 
 import std;
 import aura.core.ast;
@@ -82,19 +80,6 @@ using aura::test::g_passed;
 
 using NameMap = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                    std::equal_to<>>;
-
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (in)
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    std::ifstream in2(std::string("../") + path);
-    if (in2)
-        return std::string((std::istreambuf_iterator<char>(in2)), std::istreambuf_iterator<char>());
-    std::ifstream in3(std::string("../../") + path);
-    if (in3)
-        return std::string((std::istreambuf_iterator<char>(in3)), std::istreambuf_iterator<char>());
-    return {};
-}
 
 static std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key) {
     auto r = cs.eval(std::format("(hash-ref (engine:metrics \"{}\") \"{}\")", q, key));

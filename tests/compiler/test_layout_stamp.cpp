@@ -46,17 +46,6 @@ using aura::core::LayoutStamp;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static CompilerMetrics* metrics_of(CompilerService& cs) {
     return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
 }
@@ -273,7 +262,6 @@ static void ac_s4_single_helper_used_by_boundary_and_query(CompilerService& cs) 
     CHECK(href_int(cs, "layout-stamp-publish-total") > 0,
           "AC_S4: query surfaces layout-stamp-publish-total > 0 (publisher alive)");
 }
-
 
 // Issue #2250 AC1-AC5: LayoutStamp fence on Fiber resume/steal.
 // AC1: Phase 5 of outermost Guard writes stamp to current Fiber.

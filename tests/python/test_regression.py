@@ -708,7 +708,7 @@ def test_fuzz_edsl():
     print("  ✅ test_fuzz_edsl")
 
 
-def test_jit_soundness_4567():
+def test_jit_soundness():
     """Issue #4567: IR, eval-path, and --jit stdout agree on >=200 programs.
 
     One deep tail call (g 300) covers the workspace-depth wrap. Synthetic
@@ -1055,7 +1055,7 @@ def test_jit_soundness_4567():
     print(f"  ✅ jit-soundness-4567 ({len(programs)} programs, forced-deopt modes included)")
 
 
-def test_jit_assumption_invalidation_4569():
+def test_jit_assumption_invalidation():
     """Issue #4569: jit_cache_ validity is IR fingerprint + DefineVersion.
 
     One `aura --jit-session` process runs the same 200-define program
@@ -1129,10 +1129,10 @@ def test_jit_assumption_invalidation_4569():
     assert r.returncode == 0 and vals == [str(1 + 1 + n - 1)] * 5, (vals, r.stderr[-400:])
     assert comp[2] - comp[1] >= n, f"global-epoch flag recompiled only {comp[2] - comp[1]}"
     print(f"    global-epoch flag: unrelated edit recompiled {comp[2] - comp[1]}")
-    print("  ✅ test_jit_assumption_invalidation_4569")
+    print("  ✅ test_jit_assumption_invalidation")
 
 
-def test_jit_prologue_word_and_storm_4600():
+def test_jit_prologue_word_and_storm():
     """Issue #4600 §4/§5/§7: prologue assumption-word gate, direct defuse
     word on car/cdr guards, and the deopt-storm policy.
 
@@ -1192,10 +1192,10 @@ def test_jit_prologue_word_and_storm_4600():
         r, out, vals, armed, marks = session(env, [p, ";;stats"])
         assert r.returncode == 0 and vals == [str(expected)], (vals, r.stderr[-400:])
         assert armed and armed[0] > 0
-    print("  ✅ test_jit_prologue_word_and_storm_4600")
+    print("  ✅ test_jit_prologue_word_and_storm")
 
 
-def test_jit_osr_tail_4600():
+def test_jit_osr_tail():
     """Issue #4600 §3: named-let OSR at interpreted tail self-call chains.
 
     A forced-deopt resume runs the named-let loop interpreted (#4459 tail
@@ -1294,7 +1294,7 @@ def test_jit_osr_tail_4600():
     print("  ✅ jit-osr-tail-4600 (named-let OSR byte-identical; fires on cell-free, declines on the #4084 sentinel)")
 
 
-def test_jit_osr_handoff_cells_5640():
+def test_jit_osr_handoff_cells():
     """Issue #5640: an OSR handoff from an interpreted named-let chain.
 
     Trigger: a primitive loaded from a define cell (gc-heap) refuses native
@@ -1334,7 +1334,7 @@ def test_jit_osr_handoff_cells_5640():
     print("  ✅ jit-osr-handoff-cells-5640 (tagged cells/IR closures bridge; pair+gc loop stays byte-identical)")
 
 
-def test_jit_pcell_frame_deopt_5643():
+def test_jit_pcell_frame_deopt():
     """Issue #5643: a mid-body frame-deopt spill of a promoted cell.
 
     #5518 let integer promoted cells into `frame_deopt_ok`, but the spill
@@ -1369,7 +1369,7 @@ def test_jit_pcell_frame_deopt_5643():
     print("  ✅ jit-pcell-frame-deopt-5643 (materialized cells; FORCE=1/2 and deopt-off byte-identical)")
 
 
-def test_jit_invalidation_walltime_4600():
+def test_jit_invalidation_walltime():
     """Issue #4600 §8: invalidation wall-clock bench with realistic bodies.
 
     The #4569 session bench (200 one-line defines) showed compiles drop
@@ -1455,7 +1455,7 @@ def test_jit_invalidation_walltime_4600():
     print("  ✅ jit-invalidation-walltime-4600 (§8 bench: contracts + lowering skips + wall clocks)")
 
 
-def test_jit_reuse_lowering_4600():
+def test_jit_reuse_lowering():
     """Issue #4600 §8: lowering is skipped on an unchanged define.
 
     A `--jit-session` re-run of the identical program text whose own
@@ -1530,7 +1530,7 @@ def test_jit_reuse_lowering_4600():
     print("  ✅ jit-reuse-lowering-4600 (§8: unchanged define skips lowering; rebind/text/kill-switch miss)")
 
 
-def test_jit_l1_4570():
+def test_jit_l1():
     """Issue #4570: L1 lowering (cell scalar replacement, both-fixnum fast
     path, compare+branch fusion, static float slots) keeps --jit output
     identical to the IR interpreter and the eval path, including ABI 4
@@ -1683,12 +1683,10 @@ def test_jit_l1_4570():
     assert len(pools) == 2, out[-400:]
     grew = pools[1] - pools[0]
     assert grew < 100, f"float pool grew by {grew} over a 50000-step float loop"
-    print(
-        f"  ✅ test_jit_l1_4570 ({len(programs)} programs, {quirk} display-quirk; sumf(50000) float-pool growth {grew})"
-    )
+    print(f"  ✅ test_jit_l1 ({len(programs)} programs, {quirk} display-quirk; sumf(50000) float-pool growth {grew})")
 
 
-def test_jit_l2_4571():
+def test_jit_l2():
     """Issue #4571: L2 inline car/cdr (guard + segment directory load, no
     call on the hit path) and the JIT hash path keep --jit output identical
     to the IR interpreter and the eval path. The hash cases also pin three
@@ -1765,7 +1763,7 @@ def test_jit_l2_4571():
     quirk = 0
     for name, code, expect in programs:
         outs = {mode: run_mode(code, mode) for mode in ("ir", "eval", "jit")}
-        # Same pre-existing `--jit` top-level print quirk test_jit_l1_4570
+        # Same pre-existing `--jit` top-level print quirk test_jit_l1
         # tolerates (#4601 §7): a trailing "#f" / "<cell[N]>" after the value.
         rc_j, out_j = outs["jit"]
         ir_out = outs["ir"][1]
@@ -1794,10 +1792,10 @@ def test_jit_l2_4571():
     hit = hit[: hit.index("\n\n")] if "\n\n" in hit else hit
     assert " call " not in hit, f"cdr hit path still calls: {hit}"
     assert ir.count("@aura_get_defuse_version") <= 1, "per-access defuse_version check still emitted"
-    print(f"  ✅ test_jit_l2_4571 ({len(programs)} programs, {quirk} display-quirk; len IR inline cdr hit has no call)")
+    print(f"  ✅ test_jit_l2 ({len(programs)} programs, {quirk} display-quirk; len IR inline cdr hit has no call)")
 
 
-def test_jit_general_call_4603():
+def test_jit_general_call():
     """Issue #4603 §5: JIT general-call / pair parity with the interpreter.
 
     A non-pair receiver in car/cdr is an interpreter error ("car: not a
@@ -1872,10 +1870,10 @@ def test_jit_general_call_4603():
     err_l2_off = run_mode(error_cases[0][1], "jit", {"AURA_JIT_L2": "0"})
     assert err_l2_off[0] == 1 and error_cases[0][2] in err_l2_off[2], f"l2-off car: {err_l2_off!r}"
 
-    print("  ✅ test_jit_general_call_4603 (4 error arms x 3 modes, pair walk, L2 off)")
+    print("  ✅ test_jit_general_call (4 error arms x 3 modes, pair walk, L2 off)")
 
 
-def test_jit_mixed_compare_4570():
+def test_jit_mixed_compare():
     """Issue #4570: `--jit` numeric compares with one float operand compare
     by value, like the interpreter. Before #4570 the JIT compared raw tags:
     (< 2 2.0) was true, (= 2 2.0) was false, and (= 1.5 1.5) on two boxed
@@ -1918,10 +1916,10 @@ def test_jit_mixed_compare_4570():
             got = (r.stdout or "").strip()
             if r.returncode != 0 or got != str(want):
                 raise Exception(f"({op} {a} {b}) {mode}: rc={r.returncode} got {got!r}, want {want}")
-    print(f"  ✅ test_jit_mixed_compare_4570 ({len(cases)} cases)")
+    print(f"  ✅ test_jit_mixed_compare ({len(cases)} cases)")
 
 
-def test_jit_self_call_4601():
+def test_jit_self_call():
     """Issue #4601: guarded direct recursive self-call + env-cell hoist.
 
     A call whose callee word equals this activation's closure id takes a
@@ -2007,10 +2005,10 @@ def test_jit_self_call_4601():
     # The env-cell read is not unconditional any more: the hot path uses
     # the cached word and only the slow block reaches the locked call.
     assert "l1_cell_slow" in ir, "env-cell hoist slow block missing"
-    print(f"  ✅ test_jit_self_call_4601 ({len(programs)} programs × 6 modes; fib IR direct self-call)")
+    print(f"  ✅ test_jit_self_call ({len(programs)} programs × 6 modes; fib IR direct self-call)")
 
 
-def test_type_feedback_4568():
+def test_type_feedback():
     """Issue #4568: query:type-feedback lattice, polymorphic calls, rebind reset.
 
     The reset probe rebinds ``id`` to ``(lambda (y) y)``. A same-body
@@ -2133,7 +2131,7 @@ def test_type_feedback_4568():
     print("  ✅ type-feedback-4568")
 
 
-def test_jit_call_path_4572():
+def test_jit_call_path():
     """Issue #4572 (partial): the JIT call path no longer takes AuraJIT's
     compile_mtx_ per call. is_fn_epoch_stale (every named prologue),
     is_deopt_pending and deopt_pending_count (every closure dispatch) answer
@@ -2188,7 +2186,7 @@ def test_jit_call_path_4572():
     quirk = 0
     for name, code, expect in programs:
         outs = {mode: run_mode(code, mode) for mode in ("ir", "eval", "jit")}
-        # Same pre-existing `--jit` top-level print quirk test_jit_l2_4571
+        # Same pre-existing `--jit` top-level print quirk test_jit_l2
         # tolerates (#4601 §7): a trailing "#f" / "<cell[N]>" after the value.
         rc_j, out_j = outs["jit"]
         ir_out = outs["ir"][1]
@@ -2214,10 +2212,10 @@ def test_jit_call_path_4572():
     ir = ir[: ir.index("\n}")]
     assert "@aura_get_defuse_version" not in ir, "fib prologue still reads the defuse version"
     assert "@aura_jit_is_fn_epoch_stale" in ir, "named prologue epoch probe missing"
-    print(f"  ✅ test_jit_call_path_4572 ({len(programs)} programs, {quirk} display-quirk; fib IR has no defuse call)")
+    print(f"  ✅ test_jit_call_path ({len(programs)} programs, {quirk} display-quirk; fib IR has no defuse call)")
 
 
-def test_jit_redefine_4604():
+def test_jit_redefine():
     """Issue #4604 §1: a redefine inside one --jit program must not alias
     the two bodies.
 
@@ -2344,10 +2342,10 @@ def test_jit_redefine_4604():
     svc = _service_source()
     assert "Issue #4604" in svc, "service module does not cite #4604"
     assert "jit_symbol_names" in svc, "the duplicate-name symbol split is missing"
-    print(f"  ✅ test_jit_redefine_4604 ({len(programs)} programs x 6 modes; distinct body symbols)")
+    print(f"  ✅ test_jit_redefine ({len(programs)} programs x 6 modes; distinct body symbols)")
 
 
-def test_jit_scalar_pairs_4573():
+def test_jit_scalar_pairs():
     """Issue #4573 (partial): a pair that provably never leaves its JIT
     activation (only car/cdr/error-check reads, copies between slots and
     promoted cells) is scalar-replaced: its fields stay in allocas (SSA), no
@@ -2426,7 +2424,7 @@ def test_jit_scalar_pairs_4573():
         outs = {mode: run_mode(code, mode) for mode in ("ir", "eval", "jit")}
         outs["jit-nosr"] = run_mode(code, "jit", sr=False)
         ir_out = outs["ir"][1]
-        # Same pre-existing `--jit` top-level print quirk as test_jit_l2_4571
+        # Same pre-existing `--jit` top-level print quirk as test_jit_l2
         # (#4601 §7): a trailing "#f" / "<cell[N]>" after the value.
         for m in ("jit", "jit-nosr"):
             rc_j, out_j = outs[m]
@@ -2454,11 +2452,11 @@ def test_jit_scalar_pairs_4573():
     assert "@aura_alloc_pair" not in ir, "let-bound pair in g still allocates"
     assert "@aura_pair_car" not in ir and "@aura_pair_cdr" not in ir, "g still reads a heap pair"
     print(
-        f"  ✅ test_jit_scalar_pairs_4573 ({len(programs)} programs x ir/eval/jit/jit-SR=0, {quirk} display-quirk; g IR alloc-free)"
+        f"  ✅ test_jit_scalar_pairs ({len(programs)} programs x ir/eval/jit/jit-SR=0, {quirk} display-quirk; g IR alloc-free)"
     )
 
 
-def test_jit_float_pair_fields_4605():
+def test_jit_float_pair_fields():
     """Issue #4605 section 1: a provably-float field of a scalar-replaced
     pair stays a raw double.
 
@@ -2542,7 +2540,7 @@ def test_jit_float_pair_fields_4605():
         outs["jit-nosr"] = run_mode(code, "jit", sr=False)
         ir_out = outs["ir"][1]
         # Same pre-existing --jit top-level print quirk as
-        # test_jit_scalar_pairs_4573: a trailing "#f" / "<cell[N]>" after
+        # test_jit_scalar_pairs: a trailing "#f" / "<cell[N]>" after
         # the value.
         for m in ("jit", "jit-nosr"):
             rc_j, out_j = outs[m]
@@ -2609,12 +2607,12 @@ def test_jit_float_pair_fields_4605():
     ir = ir[: ir.index("\n}")]
     assert "@aura_alloc_pair" not in ir, "the float pair in g is still heap-allocated"
     print(
-        f"  ✅ test_jit_float_pair_fields_4605 ({len(programs)} programs x ir/eval/jit/jit-SR=0, "
+        f"  ✅ test_jit_float_pair_fields ({len(programs)} programs x ir/eval/jit/jit-SR=0, "
         f"{quirk} display-quirk; float-pair loop float-pool growth {grew} (SR=0: {grew_off}))"
     )
 
 
-def test_jit_tier_differential_4574():
+def test_jit_tier_differential():
     """Issue #4574 (correctness metric): differential corpus across the
     speculative JIT tiers. Every program must print the same under the IR
     interpreter, the eval path, full `--jit`, and `--jit` with every
@@ -2631,7 +2629,7 @@ def test_jit_tier_differential_4574():
     lands and every mode agrees (see the pair-mutate template).
     The trailing top-level print
     artifact (#4601 §7: a trailing "#f", "<cell[N]>" or "<unknown>") is
-    tolerated as in test_jit_l2_4571.
+    tolerated as in test_jit_l2.
     """
     templates = {
         "int-while": "(define (f n) (let ((i 0) (s 0)) (while (< i n) (set! s (+ s (* i 3))) (set! i (+ i 1))) s)) "
@@ -2708,12 +2706,10 @@ def test_jit_tier_differential_4574():
                 quirk += 1
         if len(set(outs.values())) != 1:
             raise Exception(f"{name}: {outs!r}\n  program: {code}")
-    print(
-        f"  ✅ test_jit_tier_differential_4574 ({len(programs)} programs x {len(modes)} modes, {quirk} display-quirk)"
-    )
+    print(f"  ✅ test_jit_tier_differential ({len(programs)} programs x {len(modes)} modes, {quirk} display-quirk)")
 
 
-def test_cfunc_budget_4555():
+def test_cfunc_budget():
     """Issue #4555: pin the c-func per-call budget with relative bounds so
     it cannot regress silently. In one process, best of 3 rounds of N
     iterations each: a `(Int) -> Int` c-func loop costs at most 2x the same
@@ -2757,10 +2753,10 @@ def test_cfunc_budget_4555():
     prim, cf, s16, s1m = (max(1, int(x)) for x in m.groups())
     assert cf <= 2 * prim, f"c-func loop {cf} ms > 2x (+ 1 2) loop {prim} ms"
     assert s1m <= 1.5 * s16, f"1 MB String arg {s1m} ms > 1.5x 16 B String arg {s16} ms (copying?)"
-    print(f"  ✅ test_cfunc_budget_4555 (prim {prim} ms, c-func {cf} ms, str16 {s16} ms, str1m {s1m} ms)")
+    print(f"  ✅ test_cfunc_budget (prim {prim} ms, c-func {cf} ms, str16 {s16} ms, str1m {s1m} ms)")
 
 
-def test_jit_unbound_callee_4607():
+def test_jit_unbound_callee():
     """Issue #4607: --jit must report an unbound variable exactly like eval.
 
     An unbound callee used to be compiled as the constant 0 (the
@@ -2835,10 +2831,10 @@ def test_jit_unbound_callee_4607():
         r = run(code, mode)
         assert r.returncode == 0, f"never-reached {mode}: rc={r.returncode} err={(r.stderr or '')[-300:]!r}"
         assert (r.stdout or "").strip() == "2", f"never-reached {mode}: out={r.stdout!r}"
-    print(f"  ✅ test_jit_unbound_callee_4607 ({len(rows)} unbound rows x eval/ir/jit + never-reached parity)")
+    print(f"  ✅ test_jit_unbound_callee ({len(rows)} unbound rows x eval/ir/jit + never-reached parity)")
 
 
-def test_jit_non_callable_callee_4636():
+def test_jit_non_callable_callee():
     """Issue #4636: --jit must never dispatch a NON-CALLABLE callee.
 
     A JIT'd frame calls a callee word that is not a closure -- the
@@ -2889,10 +2885,10 @@ def test_jit_non_callable_callee_4636():
     assert seen["eval"] == "1", f"hash-prelude: eval {seen['eval']!r}"
     for mode in ("ir", "jit", "jitf1", "jitf2"):
         assert seen[mode] == seen["eval"], f"hash-prelude {mode}: {seen[mode]!r} != {seen['eval']!r}"
-    print("  ✅ test_jit_non_callable_callee_4636 (non-callable callee x 5 modes + std-prelude parity x 5 modes)")
+    print("  ✅ test_jit_non_callable_callee (non-callable callee x 5 modes + std-prelude parity x 5 modes)")
 
 
-def test_nary_map_for_each_4616():
+def test_nary_map_for_each():
     """Issue #4616: R7RS n-ary map/for-each.
 
     map used to read only its first list argument and silently drop the
@@ -2996,10 +2992,10 @@ def test_nary_map_for_each_4616():
         err = r.stderr or ""
         assert r.returncode != 0, f"{label}: rc=0, expected an error (out={r.stdout!r})"
         assert needle in err, f"{label}: expected {needle!r} in {err[-300:]!r}"
-    print(f"  ✅ test_nary_map_for_each_4616 ({len(rows)} value rows + {len(err_rows)} error rows)")
+    print(f"  ✅ test_nary_map_for_each ({len(rows)} value rows + {len(err_rows)} error rows)")
 
 
-def test_rebind_cascade_linear_4615():
+def test_rebind_cascade_linear():
     """Issue #4615: rebind of a callee is linear in the caller's body size.
 
     IRCacheEntry::mark_body_only_dirty() looped every body block and called
@@ -3057,7 +3053,7 @@ def test_rebind_cascade_linear_4615():
     )
 
 
-def test_tier_jit_default_on_4679():
+def test_tier_jit_default_on():
     """Issue #4679: the TW native tier is default-on; AURA_TIER_JIT=0 opts out.
 
     With AURA_TIER_JIT unset a hot workspace define (fib) reaches the tier
@@ -3094,10 +3090,10 @@ def test_tier_jit_default_on_4679():
     # only an ineligible trace line and no native body.
     assert "queued as" in on_err and "compiled" in on_err, f"top-level define never reached the tier: {on_err[-800:]!r}"
     assert "[tier4682]" not in run("0"), "AURA_TIER_JIT=0 must disable the tier"
-    print("  PASS: test_tier_jit_default_on_4679")
+    print("  PASS: test_tier_jit_default_on")
 
 
-def test_tier_jit_float_self_call_5747():
+def test_tier_jit_float_self_call():
     """Issue #5747: a hot top-level define with boxed-float arithmetic runs
     in the native tier and stays value-identical to the interpreter.
 
@@ -3134,10 +3130,10 @@ def test_tier_jit_float_self_call_5747():
     assert on_out == "(0.4921875 0.53125)", f"unexpected float result: {on_out!r}"
     assert "queued as" in on_err and "compiled" in on_err, f"float define never reached the tier: {on_err[-800:]!r}"
     assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
-    print("  PASS: test_tier_jit_float_self_call_5747")
+    print("  PASS: test_tier_jit_float_self_call")
 
 
-def test_tier_jit_list_self_call_5749():
+def test_tier_jit_list_self_call():
     """Issue #5749 (list/pair slice): a native list loop roots every pair.
 
     build-list allocates 300k pairs, crossing the 2^18 allocation seam, so
@@ -3176,10 +3172,10 @@ def test_tier_jit_list_self_call_5749():
         f"no native-frame GC seam: {on_err[-800:]!r}"
     )
     assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
-    print("  PASS: test_tier_jit_list_self_call_5749")
+    print("  PASS: test_tier_jit_list_self_call")
 
 
-def test_tier_jit_list_ref_self_call_5749():
+def test_tier_jit_list_ref_self_call():
     """Issue #5749: list-ref/length are pure list reads in the tier.
 
     ref-sum calls list-ref on every self-call; the pair stays rooted in the
@@ -3209,10 +3205,10 @@ def test_tier_jit_list_ref_self_call_5749():
     assert on_out == off_out == "99800000", f"tier list-ref differs: {on_out!r} vs {off_out!r}"
     assert "queued as" in on_err and "compiled" in on_err, f"list-ref define never reached the tier: {on_err[-800:]!r}"
     assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
-    print("  PASS: test_tier_jit_list_ref_self_call_5749")
+    print("  PASS: test_tier_jit_list_ref_self_call")
 
 
-def test_tier_jit_local_cell_5749():
+def test_tier_jit_local_cell():
     """Issue #5749: a function-local cell can be read/written natively.
 
     cell-sum creates a NewCell in its own frame and set!s it before the
@@ -3242,10 +3238,10 @@ def test_tier_jit_local_cell_5749():
     assert on_out == off_out == "2001000", f"tier cell differs: {on_out!r} vs {off_out!r}"
     assert "queued as" in on_err and "compiled" in on_err, f"cell define never reached the tier: {on_err[-800:]!r}"
     assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
-    print("  PASS: test_tier_jit_local_cell_5749")
+    print("  PASS: test_tier_jit_local_cell")
 
 
-def test_native_cell_write_barrier_5749():
+def test_native_cell_write_barrier():
     """Issue #5749: native cell writes go through the #5736 barrier seam.
 
     The JIT lowers a non-promoted OpCellSet to aura_cell_set_jit_lang; that
@@ -3275,10 +3271,10 @@ def test_native_cell_write_barrier_5749():
     assert "kAuraGcBarrierSatb" in before and "aura_gc_satb_record_slow(" in before, (
         "#5749: cell-set no longer records the old word through the SATB barrier"
     )
-    print("  PASS: test_native_cell_write_barrier_5749")
+    print("  PASS: test_native_cell_write_barrier")
 
 
-def test_tier_jit_or_nontail_len_5781():
+def test_tier_jit_or_nontail_len():
     """Issue #5781: a hot non-tail list walk over an interpreter list.
 
     `(or (not (pair? xs)) (null? xs))` plus `(+ 1 (my-len (cdr xs)))` used to
@@ -3337,10 +3333,10 @@ def test_tier_jit_or_nontail_len_5781():
             f"length define was refused: {native_err[-800:]!r}"
         )
         assert "[tier4682]" not in interp_err
-    print("  PASS: test_tier_jit_or_nontail_len_5781")
+    print("  PASS: test_tier_jit_or_nontail_len")
 
 
-def test_tier_jit_file_mode_5491():
+def test_tier_jit_file_mode():
     """Issue #5491 item 2: a hot file-mode define reaches the TW tier.
 
     function_sources_ is keyed by bare name, so a file define can pick up a
@@ -3375,10 +3371,10 @@ def test_tier_jit_file_mode_5491():
         assert on_out == off_out == "2001000000", f"file tier differs: {on_out!r} vs {off_out!r}"
         assert "queued as" in on_err and "compiled" in on_err, f"file define never reached the tier: {on_err[-800:]!r}"
         assert "[tier4682]" not in off_err, "AURA_TIER_JIT=0 must disable the tier"
-    print("  PASS: test_tier_jit_file_mode_5491")
+    print("  PASS: test_tier_jit_file_mode")
 
 
-def test_tc_infer_flat_in_rebind_count_4682():
+def test_tc_infer_flat_in_rebind_count():
     """Issue #4682: tc-infer per rebind must not grow with the rebind count.
 
     mirror_type_affected_to_cascade marked every rebind's type cone into
@@ -3422,10 +3418,10 @@ def test_tc_infer_flat_in_rebind_count_4682():
         if best < 1.9:
             break
     assert best < 2.0, f"tc-infer grows with rebind count: late/early={best:.2f}"
-    print("  PASS: test_tc_infer_flat_in_rebind_count_4682")
+    print("  PASS: test_tc_infer_flat_in_rebind_count")
 
 
-def test_tw_reclaim_ir_frame_roots_4617():
+def test_tw_reclaim_ir_frame_roots():
     """Issue #4617: the tree-walker's reclaim must root in-flight IR frames.
 
     A workspace define (IR) that calls a *file-level* procedure by name is
@@ -3476,10 +3472,10 @@ def test_tw_reclaim_ir_frame_roots_4617():
     # The two rows that were already correct before the fix stay correct.
     assert "passed as arg" in rows[2], rows[2]
     assert "file define" in rows[3], rows[3]
-    print("  \u2705 test_tw_reclaim_ir_frame_roots_4617 (4 rows, 0/1000 wrong)")
+    print("  \u2705 test_tw_reclaim_ir_frame_roots (4 rows, 0/1000 wrong)")
 
 
-def test_reclaim_live_string_5784():
+def test_reclaim_live_string():
     """Issue #5784: a string held by an active frame must survive reclaim.
 
     sexp-parse reads (string-length s) once, then string-ref walks that
@@ -3533,10 +3529,10 @@ def test_reclaim_live_string_5784():
         assert "(1 320)" in out, f"#5784 {name}: live string changed length: {out!r} err={err!r}"
         seen.append(out)
     assert len(set(seen)) == 1, f"#5784 modes disagreed: {seen!r}"
-    print("  \u2705 test_reclaim_live_string_5784 (default / force-ir / reclaim-off)")
+    print("  \u2705 test_reclaim_live_string (default / force-ir / reclaim-off)")
 
 
-def test_workspace_set_global_4618():
+def test_workspace_set_global():
     """Issue #4618: set! of a global from a workspace define must store.
 
     A workspace define (set-code + eval-current, or mutate:rebind) was
@@ -3691,10 +3687,10 @@ def test_workspace_set_global_4618():
     jit_out = (run(jit_code, "jit").stdout or "").strip()
     ev_out = (run(jit_code, "eval").stdout or "").strip()
     assert jit_out == ev_out == "(1 2)\n2", f"jit-shape: eval={ev_out!r} jit={jit_out!r}"
-    print("  ✅ test_workspace_set_global_4618 (4 store rows + 4 controls x eval/ir, jit shape)")
+    print("  ✅ test_workspace_set_global (4 store rows + 4 controls x eval/ir, jit shape)")
 
 
-def test_char_literal_form_split_4622():
+def test_char_literal_form_split():
     r"""Issue #4622: the CLI form splitter must skip #\x character literals.
 
     The CLI file runner splits a program into top-level forms with a
@@ -3785,10 +3781,10 @@ def test_char_literal_form_split_4622():
         r"(char->integer #\space)))" + "\n(newline)\n",
         "(41 91 93 59 34 32)\n",
     )
-    print("  ✅ test_char_literal_form_split_4622 (5 rows x file/pipe/-e modes)")
+    print("  ✅ test_char_literal_form_split (5 rows x file/pipe/-e modes)")
 
 
-def test_while_when_error_propagation_4619():
+def test_while_when_error_propagation():
     """Issue #4619: a raise/error in a while test or body, or in a when/unless
     body form, must propagate like it does from begin, do or named let.
 
@@ -3919,10 +3915,10 @@ def test_while_when_error_propagation_4619():
         + '(row "closure while ok" (t (lambda () (let ((i 0)) (while (lambda () (< i 3)) (lambda () (set! i (+ i 1)))) i))))\n',
         "(while ok returned)\n(closure while ok returned)",
     )
-    print("  OK test_while_when_error_propagation_4619 (issue repro + workspace + while-test + closure + controls)")
+    print("  OK test_while_when_error_propagation (issue repro + workspace + while-test + closure + controls)")
 
 
-def test_ir_call_depth_limit_4620():
+def test_ir_call_depth_limit():
     """Issue #4620: the IR call stack needs a depth limit.
 
     The IR interpreter keeps its frames on the heap (a deque), so an
@@ -4026,10 +4022,10 @@ def test_ir_call_depth_limit_4620():
     assert r.returncode == 0, f"raised limit: rc={r.returncode} err={err[-300:]!r}"
     assert "result 50000" in out, f"raised limit: out={out[-200:]!r}"
 
-    print("  ✅ test_ir_call_depth_limit_4620 (3 depth rows + runaway + workspace + configurable)")
+    print("  ✅ test_ir_call_depth_limit (3 depth rows + runaway + workspace + configurable)")
 
 
-def test_workspace_rest_params_4621():
+def test_workspace_rest_params():
     """Issue #4621: rest parameters must work in workspace defines.
 
     A workspace define (set-code + eval-current, or mutate:rebind) was
@@ -4153,10 +4149,10 @@ def test_workspace_rest_params_4621():
     jit_out = (run(jit_code, "jit").stdout or "").strip()
     ev_out = (run(jit_code, "eval").stdout or "").strip()
     assert jit_out == ev_out == "(2 3)", f"jit-shape: eval={ev_out!r} jit={jit_out!r}"
-    print("  ✅ test_workspace_rest_params_4621 (6 rest rows + caller + rebind x eval/ir, jit shape)")
+    print("  ✅ test_workspace_rest_params (6 rest rows + caller + rebind x eval/ir, jit shape)")
 
 
-def test_named_let_bind_list_repeat_4623():
+def test_named_let_bind_list_repeat():
     """Issue #4623: the same tree transform twice must give the same answer.
 
     A c6a18e8a5 (#4599) regression: the tree-walker name cache and the
@@ -4277,10 +4273,10 @@ def test_named_let_bind_list_repeat_4623():
     assert rows["tree"] == expected, f"tree row: {rows['tree']!r}"
     assert rows["R"] == expected, f"R row: {rows['R']!r}"
     assert rows["R"] == rows["A"], f"R must be identical to A: {rows['R']!r} != {rows['A']!r}"
-    print("  ✅ test_named_let_bind_list_repeat_4623 (A == tree == R, named-let bindings intact)")
+    print("  ✅ test_named_let_bind_list_repeat (A == tree == R, named-let bindings intact)")
 
 
-def test_callback_diagnostic_4624():
+def test_callback_diagnostic():
     """Issue #4624: an unbound variable inside a list callback must surface.
 
     Evaluator::apply_closure returned nullopt when the callback body raised a
@@ -4358,10 +4354,10 @@ def test_callback_diagnostic_4624():
     assert rows.get("normal-foldl") == "6", f"normal-foldl: {rows.get('normal-foldl')!r}"
     assert rows.get("normal-sort") == "(1 2 3)", f"normal-sort: {rows.get('normal-sort')!r}"
     assert rows.get("after") == "", f"after row: {rows.get('after')!r}"
-    print("  ✅ test_callback_diagnostic_4624 (map/filter/for-each keep the callback diagnostic)")
+    print("  ✅ test_callback_diagnostic (map/filter/for-each keep the callback diagnostic)")
 
 
-def test_sweep_set_fold_prov_index_4625():
+def test_sweep_set_fold_prov_index():
     """Issue #4625: a sweep fold that accumulates with set! on two captured
     let-locals must not corrupt the global provenance index.
 
@@ -4484,10 +4480,10 @@ def test_sweep_set_fold_prov_index_4625():
         ops = ops[1:-1]
     assert set(ops.split()) == {"added", "decay"}, f"ops: {rows['ops-e501']!r}"
     assert rows["items"] == "200", f"items: {rows['items']!r}"
-    print("  ✅ test_sweep_set_fold_prov_index_4625 (no self-referential bucket entry)")
+    print("  ✅ test_sweep_set_fold_prov_index (no self-referential bucket entry)")
 
 
-def test_member_structural_equality_4628():
+def test_member_structural_equality():
     """Issue #4628: member must compare the elements with equal?.
 
     The member primitive compared the elements by identity (identical
@@ -4545,7 +4541,7 @@ def test_member_structural_equality_4628():
     for tag, want in expected.items():
         assert tag in rows, f"missing row {tag!r}: {out!r}"
         assert rows[tag] == want, f"{tag} row: {rows[tag]!r} != {want!r}"
-    print("  ✅ test_member_structural_equality_4628 (member finds the structurally equal element)")
+    print("  ✅ test_member_structural_equality (member finds the structurally equal element)")
 
     # AOT face: the emitted binary must answer the same way.
     aot_code = (
@@ -4570,7 +4566,7 @@ def test_member_structural_equality_4628():
             os.remove(out_path)
     aot_out = (r2.stdout or b"").decode().strip()
     assert aot_out == "(pair ((1 2)) str (a) int (1) miss #f)", f"aot-member: {aot_out!r}"
-    print("  ✅ test_member_structural_equality_4628 (AOT member matches the evaluator)")
+    print("  ✅ test_member_structural_equality (AOT member matches the evaluator)")
 
 
 def _aot_emit_and_run(code, tag, timeout=300):
@@ -4614,7 +4610,7 @@ def _aot_emit_and_run(code, tag, timeout=300):
         os.unlink(path)
 
 
-def test_aot_multi_call_site_4640():
+def test_aot_multi_call_site():
     """Issue #4640: the AOT image must keep EVERY call site of a function.
 
     The old LLVM image linked lib/runtime.c, whose pair encoding is
@@ -4643,10 +4639,10 @@ def test_aot_multi_call_site_4640():
         assert f"({tag} " in expected, f"eval missing row {tag}: {expected!r}"
         assert f"({tag} " in aot_out, f"aot dropped row {tag}: {aot_out!r}"
     assert aot_out == expected, f"aot-multi-4640: {aot_out!r} != {expected!r}"
-    print("  ✅ test_aot_multi_call_site_4640 (AOT keeps every call site)")
+    print("  ✅ test_aot_multi_call_site (AOT keeps every call site)")
 
 
-def test_aot_assoc_matches_evaluator_4640():
+def test_aot_assoc_matches_evaluator():
     """Issue #4640: assoc must be AOT-emittable and match the evaluator.
 
     assoc is a std/list FUNCTION, not a primitive: the emit path did
@@ -4666,7 +4662,7 @@ def test_aot_assoc_matches_evaluator_4640():
     assert "(b ((2) 8))" in expected, f"eval assoc row: {expected!r}"
     assert "(c #f)" in expected, f"eval assoc row: {expected!r}"
     assert aot_out == expected, f"aot-assoc-4640: {aot_out!r} != {expected!r}"
-    print("  ✅ test_aot_assoc_matches_evaluator_4640 (AOT assoc matches the evaluator)")
+    print("  ✅ test_aot_assoc_matches_evaluator (AOT assoc matches the evaluator)")
 
 
 def test_aot_deep_tail_no_sigsegv():
@@ -4746,7 +4742,7 @@ def test_aot_deep_tail_no_sigsegv():
     print("  ✅ test_aot_deep_tail_no_sigsegv (deep self-tail and mutual recursion stay bounded)")
 
 
-def test_aot_unimplemented_emit_5547():
+def test_aot_unimplemented_emit():
     """--emit-binary must not ship a binary that prints the wrong value.
 
     #5562 uses the C backend, so a form the image cannot implement
@@ -4899,10 +4895,10 @@ def test_aot_unimplemented_emit_5547():
         "",
         "error: type error: integer overflow\n",
     )
-    print("  ✅ test_aot_unimplemented_emit_5547 (unimplemented emit forms are refused)")
+    print("  ✅ test_aot_unimplemented_emit (unimplemented emit forms are refused)")
 
 
-def test_file_mode_pair_list_corruption_4629():
+def test_file_mode_pair_list_corruption():
     """Issue #4629: a named-let list of pairs must survive the file-mode reclaim.
 
     A c6a18e8a5 (#4599) regression. The tree-walker's cached primitive-call
@@ -4970,10 +4966,10 @@ def test_file_mode_pair_list_corruption_4629():
     )
     assert "ensure_buf_pinned();" in tw, "the argument pin is no longer armed before a potentially-collecting eval"
     assert "buf_n = i + 1;" in tw, "the pinned buffer no longer publishes each evaluated argument"
-    print("  ✅ test_file_mode_pair_list_corruption_4629 (2000-element pair list intact, 0 bad)")
+    print("  ✅ test_file_mode_pair_list_corruption (2000-element pair list intact, 0 bad)")
 
 
-def test_file_mode_equal_fresh_list_corruption_4627():
+def test_file_mode_equal_fresh_list_corruption():
     """Issue #4627: equal? on a fresh list must not fail at an allocation boundary.
 
     A c6a18e8a5 (#4599) regression with the same root cause as #4629. The
@@ -5052,10 +5048,10 @@ def test_file_mode_equal_fresh_list_corruption_4627():
     )
     assert "ensure_buf_pinned();" in tw, "the argument pin is no longer armed before a potentially-collecting eval"
     assert "buf_n = i + 1;" in tw, "the pinned buffer no longer publishes each evaluated argument"
-    print("  ✅ test_file_mode_equal_fresh_list_corruption_4627 (0 wrong of 1000, variants #t)")
+    print("  ✅ test_file_mode_equal_fresh_list_corruption (0 wrong of 1000, variants #t)")
 
 
-def test_workspace_inline_callback_4626():
+def test_workspace_inline_callback():
     """Issue #4626: every inline callback of a workspace define must run.
 
     A workspace define (set-code + eval-current, or mutate:rebind) whose
@@ -5135,10 +5131,10 @@ def test_workspace_inline_callback_4626():
         if m:
             rb[m.group(1)] = m.group(2) or ""
     assert rb.get("ws-rebind") == "((1 1) (2 2))", f"ws-rebind: {rb!r}"
-    print("  \u2705 test_workspace_inline_callback_4626 (inline map/filter callbacks in a workspace define)")
+    print("  \u2705 test_workspace_inline_callback (inline map/filter callbacks in a workspace define)")
 
 
-def test_exit_quiesce_4705():
+def test_exit_quiesce():
     """Issue #4705: (exit N) must not leave a JIT worker running at teardown.
 
     The `exit` primitive ended the process with std::exit(), which does NOT
@@ -5190,7 +5186,7 @@ def test_exit_quiesce_4705():
     assert "stop_and_join" in svc, "#4705: the tier worker no longer has a joinable stop"
 
 
-def test_fiber_result_root_4710():
+def test_fiber_result_root():
     """Issue #4710: the hash a fiber returns must survive until fiber:join.
 
     A fiber body's return value lives ONLY in the fiber:join registry
@@ -5212,7 +5208,7 @@ def test_fiber_result_root_4710():
     empty/aliased rows because the 8 bodies also ran (hash-set!) in
     parallel - the #4730 env corruption, not a reclaim of the result. A
     heavier row (8 bodies x 65 private keys x 10 waves) now pins that every
-    joined table is its own (see also test_fiber_parallel_hash_set_env_4730).
+    joined table is its own (see also test_fiber_parallel_hash_set_env).
     """
     program = r"""(define (mk i) (let ((h (make-hash))) (hash-set! h "n" i) h))
 (define (spawn8) (let l ((i 0) (a (list))) (if (< i 8) (l (+ i 1) (cons (fiber:spawn (lambda () (mk i))) a)) a)))
@@ -5322,10 +5318,10 @@ def test_fiber_result_root_4710():
     assert gc_src.count("fiber_result_roots::collect") >= 2, (
         "#4710: every reclaim path (tree-walker + file-mode + incremental) must consult the fiber-result roots"
     )
-    print("  ✅ test_fiber_result_root_4710 (fiber result hash survives to fiber:join)")
+    print("  ✅ test_fiber_result_root (fiber result hash survives to fiber:join)")
 
 
-def test_fiber_lock_order_inversion_4711():
+def test_fiber_lock_order_inversion():
     """Issue #4711: eval mutex vs CLI body lock lock-order inversion.
 
     CompilerService::eval takes the CLI body mutex M0 (CliMainEvalBodyLock,
@@ -5421,7 +5417,7 @@ def test_fiber_lock_order_inversion_4711():
     assert -1 < e < b, "#4711: DensenessBodyLockWaitGuard must drop the eval mutex first"
 
 
-def test_serve_async_two_fiber_yield_reclaim_4706():
+def test_serve_async_two_fiber_yield_reclaim():
     """Issue #4706: serve-async SIGSEGV with two fibers yielding while allocating.
 
     The tree-walker root stacks (g_tw_frames / g_tw_results / g_tw_vecs /
@@ -5447,7 +5443,7 @@ def test_serve_async_two_fiber_yield_reclaim_4706():
     asserts the expected (50 50) result, no crash banner, and a clean
     exit when the session exits on stdin EOF. A session that answers
     every row but needs a stop is tolerated (the known serve-async
-    stdin-EOF flakiness documented on test_fiber_gc_root_registry_4713).
+    stdin-EOF flakiness documented on test_fiber_gc_root_registry).
     Any regression of the reclaim path still shows up as a signal death
     or a missing result line.
     """
@@ -5514,7 +5510,7 @@ def test_serve_async_two_fiber_yield_reclaim_4706():
             rc = proc.returncode
         except subprocess.TimeoutExpired:
             # Known base flakiness (documented on
-            # test_fiber_gc_root_registry_4713): a --serve-async session can
+            # test_fiber_gc_root_registry): a --serve-async session can
             # answer every row and then fail to exit on stdin EOF on a loaded
             # runner. Both rows we assert are already out, so stop the
             # session and keep the substantive crash assertions.
@@ -5529,7 +5525,7 @@ def test_serve_async_two_fiber_yield_reclaim_4706():
             proc.wait(timeout=10)
     if stopped:
         print(
-            "  ⚠ test_serve_async_two_fiber_yield_reclaim_4706: session answered "
+            "  ⚠ test_serve_async_two_fiber_yield_reclaim: session answered "
             "but did not exit on stdin EOF (known serve-async exit flakiness); stopped after rows"
         )
     else:
@@ -5537,12 +5533,10 @@ def test_serve_async_two_fiber_yield_reclaim_4706():
     assert '"value":"(50 50)"' in out, f"missing (50 50) result; stdout={out[-400:]!r} stderr={err[-400:]!r}"
     for banner in ("si_addr", "maybe_reclaim_tw_unreachable", "SIGSEGV", "Segmentation fault"):
         assert banner not in err, f"reclaim crash banner {banner!r} in stderr: {err[-600:]!r}"
-    print(
-        "  OK test_serve_async_two_fiber_yield_reclaim_4706 (two fibers yielding while allocating: (50 50), clean exit)"
-    )
+    print("  OK test_serve_async_two_fiber_yield_reclaim (two fibers yielding while allocating: (50 50), clean exit)")
 
 
-def test_orch_multi_agent_scope_join_4853():
+def test_orch_multi_agent_scope_join():
     """Issue #4853: several agent bodies each fan out and join their own scope.
 
     Four agents each spawn three scope children (one fails) and join them.
@@ -5583,10 +5577,10 @@ def test_orch_multi_agent_scope_join_4853():
             assert want in (r.stdout or ""), f"#4853 agent p{a} lost its counts: {r.stdout[-600:]!r}"
     finally:
         os.unlink(path)
-    print("  OK test_orch_multi_agent_scope_join_4853 (4 agents x 3 scope children: partial 1/2 each)")
+    print("  OK test_orch_multi_agent_scope_join (4 agents x 3 scope children: partial 1/2 each)")
 
 
-def test_fiber_gc_root_registry_4713():
+def test_fiber_gc_root_registry():
     """Issue #4713: process-level fiber GC root registry + STW safepoints.
 
     A fiber's tree-walker roots (env frames / pinned results / pinned
@@ -5773,14 +5767,14 @@ def test_fiber_gc_root_registry_4713():
         f"({r8[1]!r}) -- the #2738 multi-walker-thread bail-out is back"
     )
     print(
-        "  OK test_fiber_gc_root_registry_4713 "
+        "  OK test_fiber_gc_root_registry "
         f"(32 fibers intact, reclaims={stats32[0]}, rss single={rss1}KB "
         f"32-fiber={rss32}KB bound={bound}KB; serve 8 fibers reclaims={reclaims} "
         f"cross-marks={cross})"
     )
 
 
-def test_fiber_cancel_4708():
+def test_fiber_cancel():
     """Issue #4708: (fiber:cancel f) raises at the fiber's next safepoint.
 
     There was no way to cancel ONE fiber by handle. aura-harness polled a
@@ -5863,7 +5857,7 @@ def test_fiber_cancel_4708():
         rc_s = rs.returncode
     except subprocess.TimeoutExpired as e:
         # Known base flakiness (same shape as
-        # test_fiber_gc_root_registry_4713): the session answers every
+        # test_fiber_gc_root_registry): the session answers every
         # request but occasionally does not exit on stdin EOF. The rows we
         # need are already on stdout, so use them instead of failing CI on
         # the process-exit race (the 120s subprocess timeout would otherwise
@@ -5937,11 +5931,11 @@ def test_fiber_cancel_4708():
         "#4708: both fiber:join waits (scheduler joiner + cv wait) must observe a cancelled joiner"
     )
     print(
-        "  OK test_fiber_cancel_4708 ((fiber:cancel f) raises fiber-cancelled at the next yield: catch runs, join returns)"
+        "  OK test_fiber_cancel ((fiber:cancel f) raises fiber-cancelled at the next yield: catch runs, join returns)"
     )
 
 
-def test_fiber_hash_key_survives_rebind_4709():
+def test_fiber_hash_key_survives_rebind():
     """Issue #4709: a hash key string must survive rebind + eval-current fibers.
 
     Reported on main 572beb276 / 7d0a4e9f3 (JIT off and on): in the
@@ -6087,10 +6081,10 @@ def test_fiber_hash_key_survives_rebind_4709():
     assert "release_unmarked" in heap and "seen[i]" in heap, (
         "#4709: the string slot release no longer consults the mark"
     )
-    print("  OK test_fiber_hash_key_survives_rebind_4709 (global hash key stays 9 chars under 4 rebind fibers)")
+    print("  OK test_fiber_hash_key_survives_rebind (global hash key stays 9 chars under 4 rebind fibers)")
 
 
-def test_fiber_parallel_hash_set_env_4730():
+def test_fiber_parallel_hash_set_env():
     """Issue #4730: concurrent hash-set! in parallel bodies must not corrupt env.
 
     Reported on main e6f4169e0 (#4707 / #4717 P4-P5 removed the per-body
@@ -6196,10 +6190,10 @@ def test_fiber_parallel_hash_set_env_4730():
     assert "bump_defuse_and_restamp(cp.version, cp.mutation_log_size)" in mut, (
         "#4730: the exit bump must publish the live checkpoint version/log size"
     )
-    print("  OK test_fiber_parallel_hash_set_env_4730 (parallel hash-set! keeps every lexical frame)")
+    print("  OK test_fiber_parallel_hash_set_env (parallel hash-set! keeps every lexical frame)")
 
 
-def test_fiber_sibling_define_dispatch_4712():
+def test_fiber_sibling_define_dispatch():
     """Issue #4712: set-code + eval-current must not strand a sibling IR define.
 
     Reported on main 235bcfa6b (JIT off): a fiber body spawned before a
@@ -6287,10 +6281,10 @@ def test_fiber_sibling_define_dispatch_4712():
     assert "ir_define_closure_owner_.clear()" in dirty, (
         "#4712: the workspace-replace index clear this fallback compensates for is gone"
     )
-    print("  OK test_fiber_sibling_define_dispatch_4712 (sibling IR define stays dispatchable after set-code)")
+    print("  OK test_fiber_sibling_define_dispatch (sibling IR define stays dispatchable after set-code)")
 
 
-def test_fiber_sibling_dispatch_across_rebind_4715_regression():
+def test_fiber_sibling_dispatch_across_rebind_regression():
     """Issue #4715 regression: a body keeps dispatching the define it resolved.
 
     This is the class-2 pre-push bench agent-fibers-8
@@ -6395,12 +6389,12 @@ def test_fiber_sibling_dispatch_across_rebind_4715_regression():
         "#4715 regression: a workspace replace must drop the retired-id history"
     )
     print(
-        "  OK test_fiber_sibling_dispatch_across_rebind_4715_regression "
+        "  OK test_fiber_sibling_dispatch_across_rebind_regression "
         "(a body keeps its define across mutate:rebind + eval-current)"
     )
 
 
-def test_fiber_superseded_generation_4715():
+def test_fiber_superseded_generation():
     """Issue #4715 residual: a body keeps dispatching across a re-lower.
 
     Eight fibers run one workspace define in a named-let loop while the
@@ -6469,7 +6463,7 @@ def test_fiber_superseded_generation_4715():
         assert out.strip().splitlines() == ["10000200000"], (
             f"#4715 superseded run {attempt}: expected the eight fiber sums, got {out[-200:]!r}"
         )
-    print("  OK test_fiber_superseded_generation_4715 (cross-rebind dispatch stays live)")
+    print("  OK test_fiber_superseded_generation (cross-rebind dispatch stays live)")
 
 
 def _run_aura_4715(program, *, runs=1, timeout=180):
@@ -6496,7 +6490,7 @@ def _run_aura_4715(program, *, runs=1, timeout=180):
     return outs
 
 
-def test_fiber_cow_overlay_conflict_condition_4715():
+def test_fiber_cow_overlay_conflict_condition():
     """Issue #4715 follow-up: the conflict carries a structured condition.
 
     The commit still returns the historical "fiber:cow-conflict: <name>"
@@ -6562,7 +6556,7 @@ def test_fiber_cow_overlay_conflict_condition_4715():
     )
 
 
-def test_fiber_cow_overlay_write_skew_read_set_4715():
+def test_fiber_cow_overlay_write_skew_read_set():
     """Issue #4715 follow-up: a stale read cannot be committed (write skew).
 
     B reads w=1, A commits w=5, then B commits a value computed from w. The
@@ -6610,7 +6604,7 @@ def test_fiber_cow_overlay_write_skew_read_set_4715():
     assert "ov.reads" in hh and "read_only" in hh, "#4715: the read-set validation arm (ov.reads / read_only) is gone"
 
 
-def test_fiber_cow_overlay_commit_mutation_log_4715():
+def test_fiber_cow_overlay_commit_mutation_log():
     """Issue #4715 follow-up: an overlay commit is on the mutation log.
 
     The commit writes env bindings, not AST nodes, so it used to be invisible
@@ -6670,7 +6664,7 @@ def test_fiber_cow_overlay_commit_mutation_log_4715():
     )
 
 
-def test_ast_snapshot_no_workspace_warning_pipe_silent_4797():
+def test_ast_snapshot_no_workspace_warning_pipe_silent():
     """Issue #4797 follow-up (asan-verify): the no-workspace note is for a REPL.
 
     tests/python/run-tests.sh compares per-case text with 2>&1, so a stderr
@@ -6691,7 +6685,7 @@ def test_ast_snapshot_no_workspace_warning_pipe_silent_4797():
     )
 
 
-def test_map_fiber_spawn_capture_5788():
+def test_map_fiber_spawn_capture():
     """Issue #5788: a thunk minted inside primitive map must keep its captures on a fiber.
 
     The IR closure bridge used to bind the callback with no pool, so the
@@ -6735,43 +6729,43 @@ def test_map_fiber_spawn_capture_5788():
 
 
 for tf in [
-    test_jit_soundness_4567,
-    test_type_feedback_4568,
-    test_jit_assumption_invalidation_4569,
-    test_jit_prologue_word_and_storm_4600,
-    test_jit_osr_tail_4600,
-    test_jit_osr_handoff_cells_5640,
-    test_jit_pcell_frame_deopt_5643,
-    test_jit_invalidation_walltime_4600,
-    test_jit_reuse_lowering_4600,
-    test_jit_l1_4570,
-    test_jit_mixed_compare_4570,
-    test_jit_self_call_4601,
-    test_jit_l2_4571,
-    test_jit_general_call_4603,
-    test_jit_call_path_4572,
-    test_jit_redefine_4604,
-    test_jit_scalar_pairs_4573,
-    test_jit_float_pair_fields_4605,
-    test_jit_tier_differential_4574,
-    test_jit_unbound_callee_4607,
-    test_jit_non_callable_callee_4636,
-    test_workspace_set_global_4618,
-    test_ir_call_depth_limit_4620,
-    test_cfunc_budget_4555,
-    test_nary_map_for_each_4616,
-    test_rebind_cascade_linear_4615,
-    test_tier_jit_default_on_4679,
-    test_tier_jit_float_self_call_5747,
-    test_tier_jit_list_self_call_5749,
-    test_tier_jit_list_ref_self_call_5749,
-    test_tier_jit_local_cell_5749,
-    test_native_cell_write_barrier_5749,
-    test_tier_jit_or_nontail_len_5781,
-    test_tier_jit_file_mode_5491,
-    test_tc_infer_flat_in_rebind_count_4682,
-    test_tw_reclaim_ir_frame_roots_4617,
-    test_reclaim_live_string_5784,
+    test_jit_soundness,
+    test_type_feedback,
+    test_jit_assumption_invalidation,
+    test_jit_prologue_word_and_storm,
+    test_jit_osr_tail,
+    test_jit_osr_handoff_cells,
+    test_jit_pcell_frame_deopt,
+    test_jit_invalidation_walltime,
+    test_jit_reuse_lowering,
+    test_jit_l1,
+    test_jit_mixed_compare,
+    test_jit_self_call,
+    test_jit_l2,
+    test_jit_general_call,
+    test_jit_call_path,
+    test_jit_redefine,
+    test_jit_scalar_pairs,
+    test_jit_float_pair_fields,
+    test_jit_tier_differential,
+    test_jit_unbound_callee,
+    test_jit_non_callable_callee,
+    test_workspace_set_global,
+    test_ir_call_depth_limit,
+    test_cfunc_budget,
+    test_nary_map_for_each,
+    test_rebind_cascade_linear,
+    test_tier_jit_default_on,
+    test_tier_jit_float_self_call,
+    test_tier_jit_list_self_call,
+    test_tier_jit_list_ref_self_call,
+    test_tier_jit_local_cell,
+    test_native_cell_write_barrier,
+    test_tier_jit_or_nontail_len,
+    test_tier_jit_file_mode,
+    test_tc_infer_flat_in_rebind_count,
+    test_tw_reclaim_ir_frame_roots,
+    test_reclaim_live_string,
     test_jit,
     test_mutation_sequences,
     test_freeze_load,
@@ -6788,37 +6782,37 @@ for tf in [
     test_module_chain_5,
     test_cross_session,
     test_fuzz_edsl,
-    test_char_literal_form_split_4622,
-    test_while_when_error_propagation_4619,
-    test_workspace_rest_params_4621,
-    test_named_let_bind_list_repeat_4623,
-    test_callback_diagnostic_4624,
-    test_workspace_inline_callback_4626,
-    test_sweep_set_fold_prov_index_4625,
-    test_member_structural_equality_4628,
-    test_aot_multi_call_site_4640,
-    test_aot_assoc_matches_evaluator_4640,
+    test_char_literal_form_split,
+    test_while_when_error_propagation,
+    test_workspace_rest_params,
+    test_named_let_bind_list_repeat,
+    test_callback_diagnostic,
+    test_workspace_inline_callback,
+    test_sweep_set_fold_prov_index,
+    test_member_structural_equality,
+    test_aot_multi_call_site,
+    test_aot_assoc_matches_evaluator,
     test_aot_deep_tail_no_sigsegv,
-    test_aot_unimplemented_emit_5547,
-    test_file_mode_equal_fresh_list_corruption_4627,
-    test_file_mode_pair_list_corruption_4629,
-    test_exit_quiesce_4705,
-    test_fiber_result_root_4710,
-    test_fiber_lock_order_inversion_4711,
-    test_fiber_cancel_4708,
-    test_fiber_hash_key_survives_rebind_4709,
-    test_fiber_parallel_hash_set_env_4730,
-    test_map_fiber_spawn_capture_5788,
-    test_fiber_sibling_define_dispatch_4712,
-    test_fiber_sibling_dispatch_across_rebind_4715_regression,
-    test_fiber_superseded_generation_4715,
-    test_serve_async_two_fiber_yield_reclaim_4706,
-    test_orch_multi_agent_scope_join_4853,
-    test_fiber_gc_root_registry_4713,
-    test_fiber_cow_overlay_conflict_condition_4715,
-    test_fiber_cow_overlay_write_skew_read_set_4715,
-    test_fiber_cow_overlay_commit_mutation_log_4715,
-    test_ast_snapshot_no_workspace_warning_pipe_silent_4797,
+    test_aot_unimplemented_emit,
+    test_file_mode_equal_fresh_list_corruption,
+    test_file_mode_pair_list_corruption,
+    test_exit_quiesce,
+    test_fiber_result_root,
+    test_fiber_lock_order_inversion,
+    test_fiber_cancel,
+    test_fiber_hash_key_survives_rebind,
+    test_fiber_parallel_hash_set_env,
+    test_map_fiber_spawn_capture,
+    test_fiber_sibling_define_dispatch,
+    test_fiber_sibling_dispatch_across_rebind_regression,
+    test_fiber_superseded_generation,
+    test_serve_async_two_fiber_yield_reclaim,
+    test_orch_multi_agent_scope_join,
+    test_fiber_gc_root_registry,
+    test_fiber_cow_overlay_conflict_condition,
+    test_fiber_cow_overlay_write_skew_read_set,
+    test_fiber_cow_overlay_commit_mutation_log,
+    test_ast_snapshot_no_workspace_warning_pipe_silent,
 ]:
     try:
         tf()
@@ -6915,7 +6909,7 @@ print(f"\nP0 snippets rc={snippet_rc}; subprocess {passed_s}/{passed_s + failed_
 sys.exit(1 if (snippet_rc != 0 or failed_s > 0) else 0)
 
 
-def test_fiber_cow_overlay_disjoint_commit_4715():
+def test_fiber_cow_overlay_disjoint_commit():
     """Issue #4715 AC1: two fibers defining disjoint names both commit.
 
     Each body opens a private overlay (mutate :overlay-begin), writes a name the
@@ -6954,7 +6948,7 @@ def test_fiber_cow_overlay_disjoint_commit_4715():
     assert "commit_seq > ov.base_seq" in hh, "#4715: the write-write conflict scan (commit-log sequence) is gone"
 
 
-def test_fiber_cow_overlay_same_name_conflict_4715():
+def test_fiber_cow_overlay_same_name_conflict():
     """Issue #4715 AC1 (second half): same-name write-write is deterministic.
 
     Arm A (overlapping bases): the main body opens an overlay and holds a
@@ -7021,7 +7015,7 @@ def test_fiber_cow_overlay_same_name_conflict_4715():
     )
 
 
-def test_fiber_cow_overlay_rollback_single_fiber_4715():
+def test_fiber_cow_overlay_rollback_single_fiber():
     """Issue #4715 AC3: rollback drops the overlay; single-body semantics hold.
 
     A main-thread overlay defines one name and rebinds another, then rolls
@@ -7051,7 +7045,7 @@ def test_fiber_cow_overlay_rollback_single_fiber_4715():
     )
 
 
-def test_fiber_cow_overlay_torn_read_4715():
+def test_fiber_cow_overlay_torn_read():
     """Issue #4715 AC2: a concurrent committer is seen old-or-new, never torn.
 
     A fiber commits cow-v=1 while the main body reads the same binding through
@@ -7081,7 +7075,7 @@ def test_fiber_cow_overlay_torn_read_4715():
     )
 
 
-def test_fiber_cow_overlay_rebind_eval_current_4715():
+def test_fiber_cow_overlay_rebind_eval_current():
     """Issue #4715 AC2: the literal mutate:rebind + eval-current shape.
 
     An overlay body rebinds the workspace define cow-target (*2 -> *7) with
@@ -7136,7 +7130,7 @@ def test_fiber_cow_overlay_rebind_eval_current_4715():
         )
 
 
-def test_fiber_cow_overlay_scalar_rebind_private_4715():
+def test_fiber_cow_overlay_scalar_rebind_private():
     """Issue #4715 AC2: a scalar rebind is PRIVATE until the commit.
 
     Same literal shape (mutate :rebind + eval-current) on a scalar workspace
@@ -7173,7 +7167,7 @@ def test_fiber_cow_overlay_scalar_rebind_private_4715():
         )
 
 
-def test_fiber_cow_overlay_rebind_conflict_4715():
+def test_fiber_cow_overlay_rebind_conflict():
     """Issue #4715 AC2: a sibling commit that lands first wins.
 
     The main body holds a private cow-n (9); the fiber rebinds the same name to
@@ -7216,7 +7210,7 @@ def test_fiber_cow_overlay_rebind_conflict_4715():
         )
 
 
-def test_fiber_cow_overlay_set_bang_private_4715():
+def test_fiber_cow_overlay_set_bang_private():
     """Issue #4715 AC2: set! of a top-level binding is overlay-private.
 
     Inside the overlay cow-s reads 9 after (set! cow-s 9) while a sibling

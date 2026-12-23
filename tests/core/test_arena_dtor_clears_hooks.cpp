@@ -30,17 +30,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1/AC2: #3124 hooks are {fn,ctx} — dtor nulls slots and must not fire.
 static void ac1_ac2_dtor_clears_all_hooks() {
     std::println("\n--- #2382 AC1/AC2: dtor clears compact/layout/root_remap hooks ---");

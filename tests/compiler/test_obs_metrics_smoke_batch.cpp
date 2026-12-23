@@ -686,7 +686,6 @@ int run_metrics_smoke_q() {
 }
 } // namespace aura_obs_run_wave38
 
-
 // ═══ Wave 39 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave39 {
 int run_metrics_smoke_h() {
@@ -720,7 +719,6 @@ int run_metrics_smoke_m() {
 }
 } // namespace aura_obs_run_wave39_a
 
-
 // ═══ Wave 40 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave40 {
 int run_metrics_smoke_i() {
@@ -752,7 +750,6 @@ int run_metrics_smoke_w() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave40_a
-
 
 // ═══ Wave 41 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave41 {
@@ -805,7 +802,6 @@ int run_metrics_smoke_p() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave41_a
-
 
 // ═══ Wave 42 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave42_b {
@@ -860,7 +856,6 @@ int run_metrics_smoke_o() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave42
-
 
 // ═══ Wave 43 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave43_d {
@@ -929,7 +924,6 @@ int run_metrics_smoke_y() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave43_b
-
 
 // ═══ Wave 44 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave44 {
@@ -1012,7 +1006,6 @@ int run_metrics_smoke_l() {
 }
 } // namespace aura_obs_run_wave44_a
 
-
 // ═══ Wave 45 (#1957): observability metrics smokes ═══
 namespace aura_obs_run_wave45_a {
 int run_metrics_smoke_be() {
@@ -1060,7 +1053,6 @@ int run_1496c_metrics_smoke() {
 }
 } // namespace aura_obs_run_wave45_1496c
 
-
 // ═══ Wave 46 (#1957): observability — #411 follow-ups ═══
 namespace aura_obs_run_wave46_411f1 {
 int run_411f1_metrics_smoke() {
@@ -1091,7 +1083,6 @@ int run_411f2_metrics_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave46_411f2
-
 
 // ═══ Wave 48 (#1957): observability — profiled bundle member smokes ═══
 namespace aura_obs_run_wave48 {
@@ -1163,7 +1154,6 @@ int run_metrics_smoke_am() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave48_a
-
 
 // ═══ Wave 49 (#1957): observability — profiled metrics smokes ═══
 namespace aura_obs_run_wave49_d {
@@ -1320,7 +1310,6 @@ int run_metrics_smoke_dx() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave49_k
-
 
 // ═══ Wave 50 (#1957): observability — profiled metrics smokes ═══
 namespace aura_obs_run_wave50_g {
@@ -1502,7 +1491,6 @@ int run_metrics_smoke_bz() {
 }
 } // namespace aura_obs_run_wave50_a
 
-
 // ═══ Wave 51 (#1957): observability — profiled metrics smokes ═══
 namespace aura_obs_run_wave51_n {
 int run_metrics_smoke_ee() {
@@ -1682,7 +1670,6 @@ int run_metrics_smoke_di() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave51_j
-
 
 // ═══ Wave 52 (#1957): observability — profiled metrics smokes ═══
 namespace aura_obs_run_wave52_c {
@@ -1878,7 +1865,6 @@ int run_metrics_smoke_df() {
 }
 } // namespace aura_obs_run_wave52_h
 
-
 // ═══ Wave 53 (#1957): observability — profiled metrics smokes ═══
 namespace aura_obs_run_wave53_b {
 int run_metrics_smoke_bi() {
@@ -1985,7 +1971,6 @@ int run_metrics_smoke_ej() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave53_h
-
 
 // ═══ Wave 54 (#1957): observability ═══
 namespace aura_obs_run_wave54_a {
@@ -2106,7 +2091,6 @@ int run_metrics_smoke_ek() {
 }
 } // namespace aura_obs_run_wave54_e
 
-
 // ═══ Wave 55 (#1957): observability ═══
 namespace aura_obs_run_wave55_a {
 int run_metrics_smoke_bh() {
@@ -2179,7 +2163,6 @@ int run_metrics_smoke_el() {
 }
 } // namespace aura_obs_run_wave55_c
 
-
 // ═══ Wave 56 (#1957): observability ═══
 namespace aura_obs_run_wave56_b {
 int run_metrics_smoke_eq() {
@@ -2217,7 +2200,6 @@ int run_metrics_smoke_k() {
 }
 } // namespace aura_obs_run_wave56
 
-
 // ═══ Wave 57 (#1957): observability ═══
 namespace aura_obs_run_wave57 {
 int run_metrics_smoke_do() {
@@ -2227,7 +2209,6 @@ int run_metrics_smoke_do() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_obs_run_wave57
-
 
 // Wave 58 (#1957): orphan range → observability soft smokes
 // (#1466 #1470 #1647 #1903 from issues/*_batch)
@@ -2299,17 +2280,6 @@ using aura::compiler::types::is_pair;
 using aura::compiler::types::is_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 static std::int64_t describe_arity(CompilerService& cs, const char* name) {
     auto r = cs.eval(std::format("(car (primitive:describe \"{}\"))", name));
@@ -2384,17 +2354,6 @@ using aura::compiler::types::is_closure;
 using aura::compiler::types::make_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 static int run_metrics_smoke_av() {
     // Issue #3626 (#252/#3421 residual): the apply_closure entry RMW
@@ -2475,17 +2434,6 @@ using aura::core::current_mutation_epoch;
 using aura::core::reset_mutation_epoch_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 struct SavedEnv {
     const char* key;
@@ -2608,7 +2556,6 @@ int run_epoch_pack() {
 } // namespace aura_obs_run_b
 
 int main() {
-
 
     std::println("=== test_obs_metrics_smoke_batch (wave 26) ===");
     if (int rc = aura_obs_run_wave26::run_primitive_error_stats_smoke(); rc != 0)
@@ -3372,7 +3319,6 @@ int main() {
     std::println("\n######## wave57_677 ########");
     if (int rc = aura_obs_run_wave57::run_metrics_smoke_do(); rc != 0)
         return rc;
-
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;

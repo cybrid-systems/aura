@@ -69,17 +69,6 @@ std::int64_t href_stats(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Find most recent IsolationDeny event.
 bool find_isolation_deny(std::uint64_t& out_mid, std::uint64_t& out_tenant,
                          std::string& out_reason) {

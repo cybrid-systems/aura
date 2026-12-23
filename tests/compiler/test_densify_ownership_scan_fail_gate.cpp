@@ -82,17 +82,6 @@ using aura::core::envframe_lifetime::reset_envframe_lifetime_stats;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Query surface is split across evaluator_primitives_query*.cpp + obs_jit.
 static std::string read_query_surface() {
     return read_file("src/compiler/evaluator_primitives_query.cpp") +

@@ -55,7 +55,7 @@ only relies on the JIT emitting them.
   `aura_cell_set_checked`, which loads the barrier word once and records the
   old cell word with `aura_gc_satb_record_slow` before the store while
   `kAuraGcBarrierSatb` is set. The source checklist is
-  `test_native_cell_write_barrier_5749`.
+  `test_native_cell_write_barrier`.
 - A promoted / static-float cell is function-local and never enters the
   shared heap; construction-time writes are exempt under #5736.
 - `MakePair` is construction, so it needs no barrier. Pair mutation is
@@ -108,16 +108,16 @@ again.
 
 ## Tests
 
-- `tests/python/test_regression.py::test_tier_jit_list_self_call_5749`
+- `tests/python/test_regression.py::test_tier_jit_list_self_call`
   asserts both functions queue/compile, the output matches tier-off, and
   the native GC seam reports `frames=1 roots=1`.
-- `tests/python/test_regression.py::test_tier_jit_list_ref_self_call_5749`
+- `tests/python/test_regression.py::test_tier_jit_list_ref_self_call`
   covers `length`/`list-ref`-shaped reads (`ref-sum` calls `list-ref`
   on every self-call).
-- `tests/python/test_regression.py::test_tier_jit_local_cell_5749`
+- `tests/python/test_regression.py::test_tier_jit_local_cell`
   creates a NewCell in the function frame, writes it before the self-call,
   and checks the native result against tier-off.
-- `tests/python/test_regression.py::test_native_cell_write_barrier_5749`
+- `tests/python/test_regression.py::test_native_cell_write_barrier`
   pins the JIT cell-set lowering to the checked SATB barrier seam.
 - `tests/suite/pair_scope_recycle.aura` adds the 300k build-and-traverse
   case under #5749 (runs with the tier on and off).

@@ -26,7 +26,6 @@ import aura.core.ast;
 import aura.compiler.type_checker;
 import aura.core.type;
 
-
 // ─── from test_typed_mutation_audit.cpp → aura_mut_run_typed_audit::run_typed_audit ───
 namespace aura_mut_run_typed_audit {
 // @category: integration
@@ -39,7 +38,6 @@ namespace aura_mut_run_typed_audit {
 //   AC4: Guard failure records rollback
 //   AC5: query:typed-mutation-audit-trail schema 1589
 //   AC6: set_strategy C++ API (SlimSurface: no extra public prim)
-
 
 namespace {
 
@@ -235,7 +233,6 @@ namespace aura_mut_run_typed_audit_hotpath {
 //   AC5: multi-round mutate fuzz under Full/Sampled — counters monotonic
 //   AC6: phase 4 inventory + DirtyAware flag
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -411,7 +408,6 @@ namespace aura_mut_run_typed_audit_invariant {
 //   AC4: type/linear/provenance ok counters advance
 //   AC5: lineage trail still works (contextual-total)
 //   AC6: fuzz-ish multi-round mutate under Sampled/Full
-
 
 namespace {
 
@@ -608,7 +604,6 @@ namespace aura_mut_run_linear_post_mutate {
 // AC5: stress test — 4 threads × 5k iter concurrent walk +
 //      compact/truncate cycles. All walks must return without UAF.
 
-
 namespace {
 
     using aura::compiler::Closure;
@@ -740,7 +735,6 @@ namespace aura_mut_run_solve_delta_locality {
 //   AC2: local prune queues pending; next solve drains and can clear dirty
 //   AC3: locality hit/miss + adaptive adjustment metrics bump
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -749,17 +743,6 @@ namespace {
     using aura::compiler::SolveResult;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -902,7 +885,6 @@ namespace aura_mut_run_blame_chain {
 //   AC4: missing provenance warning on bare add_delta
 //   AC5: apply_coercion_map / narrowing provenance strengthen present
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -912,17 +894,6 @@ namespace {
     using aura::core::TypeRegistry;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -1098,24 +1069,12 @@ namespace aura_mut_run_pred_memo {
 //   AC3: metrics partial_evictions_total + per_binding_gen_hit_rate
 //   AC4: Variable stamp uses set_type_with_binding_gen; hit path exact-compares
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
     using aura::compiler::util::evict_until;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -1298,7 +1257,6 @@ namespace aura_mut_run_solve_delta_roots {
 //
 // Unit ConstraintSystem tests run first; integration uses one
 // CompilerService for the query regression matrix.
-
 
 namespace aura_detail_ab {
 

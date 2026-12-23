@@ -93,16 +93,6 @@ using aura::test::g_failed;
 using aura::test::g_passed;
 
 // Helper for AC6 source-cite checks (test path + ../ test path).
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (in)
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 // Walk back through the SE ring looking for an event whose reason matches
 // `needle`. Bounded lookback so wrap storms don't scan forever. Returns the
@@ -139,7 +129,6 @@ void reset_all() {
 }
 
 } // namespace
-
 
 // ── Issue #3142: SessionBound grant revoke cascade (nested TenantScope
 // abort + fiber steal paths must revoke inner SessionBound grants; stolen
@@ -927,7 +916,6 @@ static void ac3241_4_source_cite_and_linter() {
           "AC6: no docs/design/");
 }
 
-
 // ── Issue #3799: production Restricted+MT must never mid-only revoke
 // (fiber_id=0). Peer outermosts sharing WorkspaceEpoch::Mutation mid
 // must not become collateral; true off-fiber fail-closes (orphan observe).
@@ -1042,7 +1030,6 @@ static void ac3799_4_source_cite_and_linter() {
     CHECK(!std::filesystem::exists("docs/design/3799-session-revoke-fiber-zero.md"),
           "AC4: no docs/design/");
 }
-
 
 static void ac3144_1_production_wildcard_only_strip_tenant_admin() {
     std::println(
@@ -2122,7 +2109,6 @@ static void ac3333_6_source_and_linter() {
     CHECK(!std::filesystem::exists("docs/design/3333-contributing-mid.md"),
           "3333 AC6: no docs/design");
 }
-
 
 // ── Issue #3436: grant writers share one lifetime policy + caller principal
 // + no nested registry lock on the string mirror. ──────────────────────────

@@ -51,17 +51,6 @@ struct UnitCs {
     }
 };
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:type-incremental-fidelity-stats\") \"{}\")", key));
@@ -260,7 +249,6 @@ static void ac3788_4_source_cite() {
     CHECK(read_file("tests/compiler/test_issue_3788.cpp").empty(), "3788 AC4: no test_issue");
     CHECK(read_file("docs/design/3788-partial-drift.md").empty(), "3788 AC4: no docs/design");
 }
-
 
 // ── Issue #3794: Agent-face belt for #3788 partial drift ──
 static void ac3794_1_grant_refuse_latched() {

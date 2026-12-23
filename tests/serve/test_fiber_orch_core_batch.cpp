@@ -29,7 +29,6 @@ import aura.compiler.service;
 import aura.compiler.evaluator;
 import aura.compiler.value;
 
-
 // ─── from test_fiber_join.cpp → aura_fiber_run_fiber_join::run_fiber_join ───
 namespace aura_fiber_run_fiber_join {
 // @category: integration
@@ -42,7 +41,6 @@ namespace aura_fiber_run_fiber_join {
 //   AC4: cancel returns JoinStatus::Cancelled (fiber-context)
 //   AC5: invalid (null) → Invalid; metrics advance
 //   AC6: join under multi-worker scheduler
-
 
 namespace {
 
@@ -215,7 +213,6 @@ namespace aura_fiber_run_fiber_join_linear {
 //        stable_ref_post_join_repin_total + query schema 1595
 //   AC5: 1000-iter steal/join/mailbox/mutate stress, version consistency
 //   AC6: integration with #1584/#1585/#1586/#1592 surfaces
-
 
 namespace {
 
@@ -476,7 +473,6 @@ namespace aura_fiber_run_multi_fiber_mailbox {
 //   AC5: concurrent push/recv under Scheduler fibers
 //   AC6: query:mf-mailbox-stats reachable (schema 1585)
 //   AC7: #2010 linear-viol on push/broadcast/fanout + fanout BP + orch mirror
-
 
 namespace {
 
@@ -848,7 +844,6 @@ namespace aura_fiber_run_orch_agent_spawn {
 //   AC6: query:orch-module-stats schema 1588
 //   AC7: #2008 keepalive emit / stall detect / default zero-cost
 //   AC8: #2011 orch:agent-send / agent-recv + quota-reject typed error
-
 
 namespace {
 
@@ -1556,7 +1551,6 @@ namespace aura_fiber_run_orch_observability {
 //   AC5: health-score in 0..100 under mixed success/pressure
 //   AC6: agent_send backpressure + closed paths bump (no dead bump)
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -1589,13 +1583,6 @@ namespace {
                 thr.join();
         }
     };
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -1815,7 +1802,6 @@ namespace aura_fiber_run_orch_stable_ref {
 //   AC5: 200-iter concurrent spawn/join stress — counters monotonic
 //   AC6: existing orch spawn still joins Ok (no regression)
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -1829,13 +1815,6 @@ namespace {
     using aura::serve::YieldReason;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -2043,7 +2022,6 @@ namespace aura_fiber_run_ai_closedloop {
 //   AC4: parallel_task_throughput + starvation_mitigated + adaptive-concurrency
 //   AC5: health score responds under concurrent join + mailbox pressure
 //   AC6: sibling surfaces still queryable (1593 lineage + orch stats)
-
 
 namespace {
 
@@ -2312,7 +2290,6 @@ namespace aura_fiber_run_per_fiber_mutation_safepoint {
 //        > threshold forces deferral: returns 1 (defer), bumps
 //        adaptive-defer counter, doubles threshold. Verified by
 //        setting threshold + pressure > threshold, then calling.
-
 
 namespace aura_test_detail_d {
 

@@ -41,20 +41,12 @@ namespace aura_fiber_run_agent_fingerprint {
 //   AC3: concurrent writers/readers do not crash; final value is one of written
 //   AC4: set_workspace_flat re-stamps flat from atomic load
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
 } // namespace
 
@@ -183,7 +175,6 @@ namespace aura_fiber_run_intend_closure_live {
 //   AC3: free generator then intend does not crash; metric bumps
 //   AC4: live intend still can complete (or empty without LLM)
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -193,13 +184,6 @@ namespace {
 
     static CompilerMetrics* metrics_of(CompilerService& cs) {
         return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
-    }
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     }
 
 } // namespace
@@ -299,19 +283,11 @@ namespace aura_fiber_run_intend_heap_slots {
 //   AC3: live intend completes; multi-attempt free-gen does not crash
 //   AC4: heap growth bounded across many intend calls (slot reuse)
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string strip_line_comments(std::string_view win) {
         std::string code;
@@ -409,7 +385,6 @@ int run_intend_heap_slots() {
     std::println("\n=== test_intend_heap_slots_1721: {} passed, {} failed ===", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
-
 
 } // namespace aura_fiber_run_intend_heap_slots
 
@@ -637,7 +612,6 @@ int run_fiber_join_smoke() {
 }
 } // namespace aura_fiber_run_wave38
 
-
 // Wave 39 (#1957): fiber_orch — #1403 yield-hook stack + #1525 multifiber + #1500 cow_epoch
 namespace aura_fiber_run_wave39 {
 using aura::compiler::CompilerService;
@@ -701,7 +675,6 @@ int run_cow_epoch_is_valid_smoke() {
 }
 } // namespace aura_fiber_run_wave39_a
 
-
 // Wave 40 (#1957): fiber_orch — #362 safe yield under Guard + #363 orch metrics
 namespace aura_fiber_run_wave40 {
 using aura::compiler::CompilerService;
@@ -745,7 +718,6 @@ int run_orch_metrics_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave40_a
-
 
 // Wave 41 (#1957): fiber_orch — #1544 linear+steal metrics + #321 multi-fiber soft
 namespace aura_fiber_run_wave41 {
@@ -791,7 +763,6 @@ int run_multi_fiber_mutation_smoke() {
 }
 } // namespace aura_fiber_run_wave41_a
 
-
 // Wave 42 (#1957): fiber_orch — #353 panic-checkpoint matrix soft
 namespace aura_fiber_run_wave42 {
 using aura::compiler::CompilerService;
@@ -810,7 +781,6 @@ int run_panic_checkpoint_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave42
-
 
 // Wave 43 (#1957): fiber_orch — #384 bidirectional inference soft (identity lambda)
 namespace aura_fiber_run_wave43 {
@@ -832,7 +802,6 @@ int run_bidirectional_inference_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave43
-
 
 // Wave 48 (#1957): fiber_orch — profiled bundle member smokes
 namespace aura_fiber_run_wave48 {
@@ -871,7 +840,6 @@ int run_multi_fiber_orch_stats_smoke() {
 }
 } // namespace aura_fiber_run_wave48_a
 
-
 // Wave 50 (#1957): fiber_orch — #119 join/parallel type surface soft
 namespace aura_fiber_run_wave50 {
 using aura::compiler::CompilerService;
@@ -891,7 +859,6 @@ int run_fiber_join_type_smoke() {
 }
 } // namespace aura_fiber_run_wave50
 
-
 // Wave 51 (#1957): fiber_orch — #707 per-fiber stack pool stats soft
 namespace aura_fiber_run_wave51 {
 using aura::compiler::CompilerService;
@@ -907,7 +874,6 @@ int run_stack_pool_stats_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave51
-
 
 // Wave 52 (#1957): fiber_orch — gc/scheduler/panic stats smokes
 namespace aura_fiber_run_wave52_a {
@@ -954,7 +920,6 @@ int run_panic_checkpoint_fiber_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave52_b
-
 
 // Wave 53 (#1957): fiber_orch — scheduler/gc/checkpoint smokes
 namespace aura_fiber_run_wave53_a {
@@ -1031,7 +996,6 @@ int run_workspace_closedloop_fiber_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave53_d
-
 
 // Wave 54 (#1957): fiber_orch
 namespace aura_fiber_run_wave54 {
@@ -1148,7 +1112,6 @@ int run_213p_smoke() {
 }
 } // namespace aura_fiber_run_wave54_213p
 
-
 // Wave 55 (#1957): fiber_orch
 namespace aura_fiber_run_wave55 {
 using aura::compiler::CompilerService;
@@ -1164,7 +1127,6 @@ int run_smoke_ai() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave55
-
 
 // Wave 56 (#1957): fiber_orch
 namespace aura_fiber_run_wave56_b {
@@ -1212,7 +1174,6 @@ int run_smoke_am() {
 }
 } // namespace aura_fiber_run_wave56_a
 
-
 // Wave 57 (#1957): fiber_orch — remaining special soft smokes
 namespace aura_fiber_run_wave57 {
 using aura::compiler::CompilerService;
@@ -1246,7 +1207,6 @@ int run_smoke_bg() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_fiber_run_wave57_a
-
 
 // Wave 58 (#1957): #1393 panic checkpoint cross-evaluator (from issues/1382_1395_batch)
 namespace aura_fiber_run_wave58 {
@@ -1291,17 +1251,6 @@ using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 int run_serve_define_call_alive_smoke() {
     std::println("\n=== #4128: serve define+call alive (no EDEADLK SIGABRT) ===");
@@ -2161,7 +2110,6 @@ int run_closure_snapshot_flat_smoke() {
 }
 } // namespace aura_fiber_run_wave65
 
-
 // Wave 66 (#4768): AURA_GC_RECLAIM_OFF must disarm BOTH file-heap sweeps (the
 // IR sweep and the tree-walker sweep), the string->list pair mint takes the
 // heap lock, and the sweeps keep closures minted while they are in flight.
@@ -2403,7 +2351,6 @@ int run_native_entry_guard() {
 
 int main() {
 
-
     std::println("\n######## fingerprint ########");
     if (int rc = aura_fiber_run_agent_fingerprint::run_agent_fingerprint(); rc != 0)
         return rc;
@@ -2642,7 +2589,6 @@ int main() {
     std::println("\n######## wave57_473 ########");
     if (int rc = aura_fiber_run_wave57_a::run_smoke_bg(); rc != 0)
         return rc;
-
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;

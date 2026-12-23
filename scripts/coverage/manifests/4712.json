@@ -28,7 +28,7 @@
       "path": "tests/python/test_regression.py",
       "contains": [
         "Issue #4712",
-        "test_fiber_sibling_define_dispatch_4712",
+        "test_fiber_sibling_define_dispatch",
         "fiber:join h",
         "eval_flat: invalid closure"
       ]

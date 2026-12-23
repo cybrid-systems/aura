@@ -48,16 +48,6 @@ static std::string repo_file(std::string_view rel) {
 #endif
 }
 
-static std::string read_file(const std::string& path) {
-    std::ifstream f(path);
-    std::string content;
-    if (f.good()) {
-        content.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    }
-    f.close();
-    return content;
-}
-
 // ── AC1: lib/std/core.aura present + exports 10 functions
 bool test_stdlib_core_file_present() {
     std::println("\n--- AC1: lib/std/core.aura present + 10 exports ---");

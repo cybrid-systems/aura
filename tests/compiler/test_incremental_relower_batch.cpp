@@ -48,16 +48,6 @@ using aura::compiler::types::as_int;
 using aura::compiler::types::is_hash;
 using aura::compiler::types::is_int;
 
-static std::string read_file(const std::string& path) {
-    for (const auto& p : {path, std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::string read_first(std::initializer_list<const char*> paths) {
     for (const char* p : paths) {
         auto s = read_file(p);

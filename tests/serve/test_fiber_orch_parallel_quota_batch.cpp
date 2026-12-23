@@ -31,7 +31,6 @@ import aura.compiler.value;
 import aura.core.error;
 import aura.core.resource_quota;
 
-
 // ─── from test_parallel_intend_primitive.cpp → aura_fiber_run_parallel_intend::run_parallel_intend
 // ───
 namespace aura_fiber_run_parallel_intend {
@@ -44,7 +43,6 @@ namespace aura_fiber_run_parallel_intend {
 //   AC4: policy :max-concurrency / :fail-fast
 //   AC5: query:parallel-orch-stats advanced
 //   AC6: bad args → error
-
 
 namespace {
 
@@ -215,7 +213,6 @@ namespace aura_fiber_run_parallel_orch {
 //   AC7: parallel faster than sequential (busy yield work)
 //   AC8: query:parallel-orch-stats schema 1586
 //   AC10: #2007 FailurePolicy — RetryN / CollectAll / CircuitBreaker / fail_fast alias
-
 
 namespace {
 
@@ -765,7 +762,6 @@ namespace aura_fiber_run_parallel_orch_stress {
 //   AC5: query:parallel-orch-stats + ai-closedloop-readiness advanced
 //   AC6: Fiber::join batch + join_wait metrics; linear join total readable
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -1059,7 +1055,6 @@ namespace aura_fiber_run_orch_quota_integration {
 //       #3014 AC1: handle flag + join hash carry the reject bit
 //   AC8: #2009 RAII release on scope-exit / reject; no double-free
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -1098,13 +1093,6 @@ namespace {
                 thr.join();
         }
     };
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -1573,7 +1561,6 @@ namespace aura_fiber_run_orch_resource_quota {
 //   AC5: continuous spawn until exhaust; join_resource_wait_us exposed
 //   AC6: integration with #1590 process quota + #1586 parallel_orch
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -1809,7 +1796,6 @@ namespace aura_fiber_run_resource_quota {
 //        call; resource_quota_rejects_total increments on reject only
 //        (NOT on pass-through)
 
-
 namespace aura_test_detail_c {
 
 // test_harness.hpp defines CHECK (line ~127). Undefine + redefine to
@@ -2005,7 +1991,6 @@ namespace aura_fiber_run_resource_quota_module {
 //   AC5: concurrent consume/release races (monotonic counters)
 //   AC6: evaluator check_fiber_quota mirrors process fibers limit
 //   AC7: query:resource-quota-stats schema 1579 + process fields
-
 
 namespace {
 

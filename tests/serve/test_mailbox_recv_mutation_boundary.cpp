@@ -77,17 +77,6 @@ using aura::serve::mf_mailbox::PushStatus;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Query-key source checks span evaluator_primitives_query.cpp AND the
 // reflect/type-stats surfaces (component-mailbox-under-boundary-wait-us-max
 // lives in query_reflect.cpp; #2903 p50/p99 live in messaging.cpp).

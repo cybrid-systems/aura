@@ -35,7 +35,7 @@
       "ac": "AC4",
       "path": "tests/python/test_regression.py",
       "contains": [
-        "test_fiber_result_root_4710",
+        "test_fiber_result_root",
         "Issue #4710"
       ]
     }

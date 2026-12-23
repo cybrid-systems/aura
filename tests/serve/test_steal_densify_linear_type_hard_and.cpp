@@ -52,17 +52,6 @@ extern "C" void aura_evaluator_on_steal_complete(void* fiber_ptr) noexcept;
 extern "C" void aura_evaluator_test_seed_yield_cp_and_steal_complete(void* fiber_ptr,
                                                                      void* eval_id) noexcept;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Query-key source checks span evaluator_primitives_query.cpp AND
 // evaluator_primitives_query_type_stats.cpp (ownership-rebind / #2695 /
 // #2854 family lives in the type-stats handler). Concatenate both so

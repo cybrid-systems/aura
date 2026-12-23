@@ -49,17 +49,6 @@ extern "C" std::uint64_t aura_cross_workspace_hot_update_rejected_total_v_read(v
 extern "C" bool aura_reload_aot_module_for_eval(void* eval_ptr, const char* path,
                                                 std::uint64_t version);
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, const char* key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:epoch-apply-hotpath-stats\") \"{}\")", key));

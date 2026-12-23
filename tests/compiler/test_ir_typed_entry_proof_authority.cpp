@@ -66,17 +66,6 @@ using aura::compiler::typed_audit::stamp_type_linear_commit_proof;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ═══════════════════════════════════════════════════════════════════
 // Issue #4667: the IR/JIT typed-entry readiness grant (#3224) is
 // ENTRY-ONLY. Move/Drop re-sample the live commit_readiness face
@@ -232,7 +221,6 @@ static void ac4667_soft_zero_cost() {
     publish_type_linear_proof_outcome(kTypeLinearProofOutcomeQuiet);
     apply_dev_audit_defaults();
 }
-
 
 // ===========================================================================
 // Issue #4671: the JIT side of the #4667 per-op typed-entry readiness

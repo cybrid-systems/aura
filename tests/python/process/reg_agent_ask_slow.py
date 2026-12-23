@@ -108,13 +108,13 @@ class TestIssue4877(unittest.TestCase):
             # (60 ms / 300 ms) still trips it.
             self.assertLess(int(m.group(1)), 5000, f"{label}: asks regressed")
 
-    def test_bench_100_asks_soft(self) -> None:
+    def test_bench_asks_soft(self) -> None:
         self._run_once("soft", soft=True, extra_args=[])
 
-    def test_bench_100_asks_production_default(self) -> None:
+    def test_bench_asks_production_default(self) -> None:
         self._run_once("production", soft=False, extra_args=[])
 
-    def test_bench_100_asks_explicit_multi_worker(self) -> None:
+    def test_bench_asks_explicit_multi_worker(self) -> None:
         self._run_once("soft/multi-worker", soft=True, extra_args=["--worker-threads=2"])
 
 

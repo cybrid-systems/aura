@@ -14,7 +14,7 @@
     "long_functions": 210,
     "many_params": 111,
     "deep_nesting": 215,
-    "large_files": 159
+    "large_files": 158
   },
   "directories": {
     "lib": {
@@ -199,7 +199,7 @@
     },
     "tests": {
       "files": 4,
-      "lines": 1226,
+      "lines": 1371,
       "magic_numbers": 59,
       "long_functions": 0,
       "many_params": 0,
@@ -217,7 +217,7 @@
     },
     "tests/bundles": {
       "files": 7,
-      "lines": 212,
+      "lines": 235,
       "magic_numbers": 1,
       "long_functions": 0,
       "many_params": 0,
@@ -226,16 +226,16 @@
     },
     "tests/compiler": {
       "files": 767,
-      "lines": 354890,
+      "lines": 349862,
       "magic_numbers": 9948,
       "long_functions": 64,
       "many_params": 4,
       "deep_nesting": 10,
-      "large_files": 39
+      "large_files": 38
     },
     "tests/core": {
       "files": 141,
-      "lines": 68421,
+      "lines": 67696,
       "magic_numbers": 2604,
       "long_functions": 10,
       "many_params": 0,
@@ -244,7 +244,7 @@
     },
     "tests/orch": {
       "files": 25,
-      "lines": 37580,
+      "lines": 37337,
       "magic_numbers": 1084,
       "long_functions": 16,
       "many_params": 0,
@@ -253,7 +253,7 @@
     },
     "tests/reflect": {
       "files": 22,
-      "lines": 7114,
+      "lines": 7045,
       "magic_numbers": 254,
       "long_functions": 1,
       "many_params": 2,
@@ -271,7 +271,7 @@
     },
     "tests/runtime": {
       "files": 1,
-      "lines": 353,
+      "lines": 342,
       "magic_numbers": 17,
       "long_functions": 0,
       "many_params": 0,
@@ -289,7 +289,7 @@
     },
     "tests/serve": {
       "files": 78,
-      "lines": 61874,
+      "lines": 61272,
       "magic_numbers": 1757,
       "long_functions": 9,
       "many_params": 0,
@@ -298,7 +298,7 @@
     },
     "tests/stdlib": {
       "files": 5,
-      "lines": 1046,
+      "lines": 1022,
       "magic_numbers": 25,
       "long_functions": 0,
       "many_params": 0,
@@ -2937,7 +2937,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 83,
+      "lines": 82,
       "large_files": 0
     },
     "tests/compiler/source_contract.hpp": {
@@ -2953,7 +2953,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1309,
+      "lines": 1296,
       "large_files": 0
     },
     "tests/compiler/test_adaptive_cascade_depth_partial_thr.cpp": {
@@ -2961,7 +2961,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 186,
+      "lines": 175,
       "large_files": 0
     },
     "tests/compiler/test_adaptive_partial_relower_threshold.cpp": {
@@ -2969,7 +2969,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 547,
+      "lines": 535,
       "large_files": 0
     },
     "tests/compiler/test_adaptive_reverify_limit.cpp": {
@@ -2977,7 +2977,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 523,
+      "lines": 512,
       "large_files": 0
     },
     "tests/compiler/test_adaptive_runtime.cpp": {
@@ -3001,7 +3001,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 286,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_adt_exhaustiveness_production_hard.cpp": {
@@ -3017,7 +3017,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 379,
+      "lines": 368,
       "large_files": 0
     },
     "tests/compiler/test_adt_match_exhaust_post_mutate_reliability.cpp": {
@@ -3041,7 +3041,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 977,
+      "lines": 966,
       "large_files": 0
     },
     "tests/compiler/test_aether_denseness_residual.cpp": {
@@ -3049,7 +3049,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 195,
+      "lines": 184,
       "large_files": 0
     },
     "tests/compiler/test_alloc_block_seal_last.cpp": {
@@ -3057,7 +3057,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 216,
+      "lines": 205,
       "large_files": 0
     },
     "tests/compiler/test_anonymous_residual_stable_id_policy.cpp": {
@@ -3065,7 +3065,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3920,
+      "lines": 3907,
       "large_files": 1
     },
     "tests/compiler/test_aot_bridge_checkpoint_version_steal.cpp": {
@@ -3089,7 +3089,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 256,
+      "lines": 245,
       "large_files": 0
     },
     "tests/compiler/test_aot_incremental_reemit.cpp": {
@@ -3097,7 +3097,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3571,
+      "lines": 3564,
       "large_files": 1
     },
     "tests/compiler/test_aot_jit_joint_versioning.cpp": {
@@ -3105,7 +3105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 248,
+      "lines": 237,
       "large_files": 0
     },
     "tests/compiler/test_aot_jit_stamp_batch.cpp": {
@@ -3137,7 +3137,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2516,
+      "lines": 2500,
       "large_files": 1
     },
     "tests/compiler/test_aot_stats_null_metrics.cpp": {
@@ -3145,7 +3145,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 102,
+      "lines": 95,
       "large_files": 0
     },
     "tests/compiler/test_aot_version_triple.cpp": {
@@ -3169,7 +3169,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1234,
+      "lines": 1222,
       "large_files": 0
     },
     "tests/compiler/test_arithmetic_int64_safety.cpp": {
@@ -3185,7 +3185,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 302,
+      "lines": 291,
       "large_files": 0
     },
     "tests/compiler/test_ast_workspace_modules.cpp": {
@@ -3201,7 +3201,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 567,
+      "lines": 560,
       "large_files": 0
     },
     "tests/compiler/test_atomic_batch_move_noop.cpp": {
@@ -3209,7 +3209,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 200,
+      "lines": 189,
       "large_files": 0
     },
     "tests/compiler/test_atomic_batch_partial_failure.cpp": {
@@ -3217,7 +3217,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 160,
+      "lines": 149,
       "large_files": 0
     },
     "tests/compiler/test_atomic_batch_replace_pattern_sibling.cpp": {
@@ -3225,7 +3225,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 286,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_atomic_batch_rollback_fiber_task1.cpp": {
@@ -3241,7 +3241,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 178,
+      "lines": 167,
       "large_files": 0
     },
     "tests/compiler/test_atomic_batch_snapshot_stable_ref_ai_loops.cpp": {
@@ -3257,7 +3257,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 781,
+      "lines": 761,
       "large_files": 0
     },
     "tests/compiler/test_audit_mid_fallback_slo.cpp": {
@@ -3273,7 +3273,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1798,
+      "lines": 1783,
       "large_files": 1
     },
     "tests/compiler/test_audit_ring_publish.cpp": {
@@ -3281,7 +3281,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 111,
+      "lines": 101,
       "large_files": 0
     },
     "tests/compiler/test_audit_trail_lockfree.cpp": {
@@ -3289,7 +3289,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 188,
+      "lines": 177,
       "large_files": 0
     },
     "tests/compiler/test_audit_wal_force_multi_tenant.cpp": {
@@ -3305,7 +3305,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 143,
+      "lines": 132,
       "large_files": 0
     },
     "tests/compiler/test_aura_result_error_policy.cpp": {
@@ -3329,7 +3329,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 263,
+      "lines": 252,
       "large_files": 0
     },
     "tests/compiler/test_batch_dirty_discipline.cpp": {
@@ -3337,7 +3337,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1279,
+      "lines": 1268,
       "large_files": 0
     },
     "tests/compiler/test_bidirectional_annotation.cpp": {
@@ -3353,7 +3353,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1313,
+      "lines": 1302,
       "large_files": 0
     },
     "tests/compiler/test_blame_complete_commit_gate.cpp": {
@@ -3361,7 +3361,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 372,
+      "lines": 361,
       "large_files": 0
     },
     "tests/compiler/test_blame_occurrence_agent_ratios.cpp": {
@@ -3369,7 +3369,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 218,
+      "lines": 207,
       "large_files": 0
     },
     "tests/compiler/test_blame_soft_recover.cpp": {
@@ -3377,7 +3377,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 318,
+      "lines": 307,
       "large_files": 0
     },
     "tests/compiler/test_blame_tracking_typed_mutate.cpp": {
@@ -3385,7 +3385,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 243,
+      "lines": 236,
       "large_files": 0
     },
     "tests/compiler/test_boundary_solve_hard_gate.cpp": {
@@ -3393,7 +3393,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 272,
+      "lines": 261,
       "large_files": 0
     },
     "tests/compiler/test_bugfix.cpp": {
@@ -3673,7 +3673,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 189,
+      "lines": 178,
       "large_files": 0
     },
     "tests/compiler/test_cache_stamp_restamp_contract.cpp": {
@@ -3681,7 +3681,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 579,
+      "lines": 568,
       "large_files": 0
     },
     "tests/compiler/test_capability_high_risk_promote.cpp": {
@@ -3689,7 +3689,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 492,
+      "lines": 481,
       "large_files": 0
     },
     "tests/compiler/test_capability_macro_self_evo_reason_uniformity.cpp": {
@@ -3697,7 +3697,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 384,
+      "lines": 373,
       "large_files": 0
     },
     "tests/compiler/test_capacity_exhaustion_explicit_errors.cpp": {
@@ -3713,7 +3713,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 191,
+      "lines": 180,
       "large_files": 0
     },
     "tests/compiler/test_cascade_bfs_invalidate_after_guard.cpp": {
@@ -3721,7 +3721,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 191,
+      "lines": 180,
       "large_files": 0
     },
     "tests/compiler/test_cascade_decision_residual_atomic.cpp": {
@@ -3729,7 +3729,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1009,
+      "lines": 998,
       "large_files": 0
     },
     "tests/compiler/test_cascade_defuse_touch_null_define.cpp": {
@@ -3737,7 +3737,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 163,
+      "lines": 152,
       "large_files": 0
     },
     "tests/compiler/test_cascade_incremental_pass_suite.cpp": {
@@ -3745,7 +3745,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 221,
+      "lines": 210,
       "large_files": 0
     },
     "tests/compiler/test_cascade_multi_define_stale.cpp": {
@@ -3753,7 +3753,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 243,
+      "lines": 232,
       "large_files": 0
     },
     "tests/compiler/test_cascade_path2_define_index.cpp": {
@@ -3761,7 +3761,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 199,
+      "lines": 188,
       "large_files": 0
     },
     "tests/compiler/test_cascade_relower_silent_skip.cpp": {
@@ -3769,7 +3769,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1614,
+      "lines": 1599,
       "large_files": 1
     },
     "tests/compiler/test_cascade_skip_metrics.cpp": {
@@ -3777,7 +3777,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 364,
+      "lines": 353,
       "large_files": 0
     },
     "tests/compiler/test_castop_density_closed_loop.cpp": {
@@ -3785,7 +3785,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 246,
+      "lines": 235,
       "large_files": 0
     },
     "tests/compiler/test_castop_density_hard.cpp": {
@@ -3793,7 +3793,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 919,
+      "lines": 908,
       "large_files": 0
     },
     "tests/compiler/test_castop_typed_meta.cpp": {
@@ -3801,7 +3801,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 392,
+      "lines": 381,
       "large_files": 0
     },
     "tests/compiler/test_channel_rendezvous.cpp": {
@@ -3809,7 +3809,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1019,
+      "lines": 1007,
       "large_files": 0
     },
     "tests/compiler/test_chunk_io.cpp": {
@@ -3825,7 +3825,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 419,
+      "lines": 408,
       "large_files": 0
     },
     "tests/compiler/test_clone_walk_gensym_ceiling.cpp": {
@@ -3833,7 +3833,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 367,
+      "lines": 356,
       "large_files": 0
     },
     "tests/compiler/test_closedloop_stats_hash_cap.cpp": {
@@ -3841,7 +3841,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 103,
+      "lines": 96,
       "large_files": 0
     },
     "tests/compiler/test_closure_batch.cpp": {
@@ -3849,7 +3849,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 544,
+      "lines": 537,
       "large_files": 0
     },
     "tests/compiler/test_closure_bridge_lifetime.cpp": {
@@ -3857,7 +3857,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 539,
+      "lines": 532,
       "large_files": 0
     },
     "tests/compiler/test_closure_call_must_deopt_toctou.cpp": {
@@ -3865,7 +3865,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 601,
+      "lines": 590,
       "large_files": 0
     },
     "tests/compiler/test_closure_cow_gen_stamp.cpp": {
@@ -3873,7 +3873,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 284,
+      "lines": 273,
       "large_files": 0
     },
     "tests/compiler/test_closure_free.cpp": {
@@ -3889,7 +3889,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 323,
+      "lines": 316,
       "large_files": 0
     },
     "tests/compiler/test_coercion_ban_weak_ir.cpp": {
@@ -3897,7 +3897,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 390,
+      "lines": 379,
       "large_files": 0
     },
     "tests/compiler/test_coercion_dead_elim_castop_flow_zerooverhead.cpp": {
@@ -3913,7 +3913,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 318,
+      "lines": 307,
       "large_files": 0
     },
     "tests/compiler/test_coercion_evidence_loss_slo.cpp": {
@@ -3921,7 +3921,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 352,
+      "lines": 341,
       "large_files": 0
     },
     "tests/compiler/test_coercion_map_abort_rewind.cpp": {
@@ -3937,7 +3937,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 218,
+      "lines": 207,
       "large_files": 0
     },
     "tests/compiler/test_coercion_provenance_fast_strict.cpp": {
@@ -3945,7 +3945,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 272,
+      "lines": 261,
       "large_files": 0
     },
     "tests/compiler/test_coercion_provenance_miss_force_audit.cpp": {
@@ -3953,7 +3953,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 286,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_coercion_reject_production_defaults.cpp": {
@@ -3961,7 +3961,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 420,
+      "lines": 409,
       "large_files": 0
     },
     "tests/compiler/test_coercion_stamp_at_add.cpp": {
@@ -3969,7 +3969,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 547,
+      "lines": 536,
       "large_files": 0
     },
     "tests/compiler/test_coercion_unify_incomplete_skip.cpp": {
@@ -3977,7 +3977,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 245,
+      "lines": 234,
       "large_files": 0
     },
     "tests/compiler/test_command_line_cap_io_read.cpp": {
@@ -3985,7 +3985,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 656,
+      "lines": 645,
       "large_files": 0
     },
     "tests/compiler/test_commit_readiness_score.cpp": {
@@ -3993,7 +3993,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 632,
+      "lines": 621,
       "large_files": 0
     },
     "tests/compiler/test_compact_policy.cpp": {
@@ -4001,7 +4001,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 225,
+      "lines": 214,
       "large_files": 0
     },
     "tests/compiler/test_compile_primitive_guard.cpp": {
@@ -4009,7 +4009,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 268,
+      "lines": 261,
       "large_files": 0
     },
     "tests/compiler/test_compiler_closure_env_safety_post_invalidate.cpp": {
@@ -4033,7 +4033,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2173,
+      "lines": 2159,
       "large_files": 1
     },
     "tests/compiler/test_composite_auto_partial_from_cone.cpp": {
@@ -4041,7 +4041,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 553,
+      "lines": 542,
       "large_files": 0
     },
     "tests/compiler/test_composite_commit_cs_reuse.cpp": {
@@ -4049,7 +4049,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 484,
+      "lines": 473,
       "large_files": 0
     },
     "tests/compiler/test_composite_cs_signature_matrix.cpp": {
@@ -4057,7 +4057,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 286,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_composite_nested_txn_invariant_audit.cpp": {
@@ -4065,7 +4065,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 269,
+      "lines": 258,
       "large_files": 0
     },
     "tests/compiler/test_composite_txn_commit.cpp": {
@@ -4073,7 +4073,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 542,
+      "lines": 531,
       "large_files": 0
     },
     "tests/compiler/test_comprehensive_live_closure_expire.cpp": {
@@ -4081,7 +4081,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 257,
+      "lines": 246,
       "large_files": 0
     },
     "tests/compiler/test_concept_constraints.cpp": {
@@ -4097,7 +4097,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1197,
+      "lines": 1184,
       "large_files": 0
     },
     "tests/compiler/test_concurrent_clone_steal_abort_visibility.cpp": {
@@ -4105,7 +4105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 382,
+      "lines": 371,
       "large_files": 0
     },
     "tests/compiler/test_constraint_solver_surface_cross_delta.cpp": {
@@ -4113,7 +4113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 280,
+      "lines": 269,
       "large_files": 0
     },
     "tests/compiler/test_contracts.cpp": {
@@ -4129,7 +4129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 131,
+      "lines": 121,
       "large_files": 0
     },
     "tests/compiler/test_cpp26_contracts_hotpath_arena_soa_value_shape_pass.cpp": {
@@ -4145,7 +4145,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 305,
+      "lines": 294,
       "large_files": 0
     },
     "tests/compiler/test_cross_cow_soft_migrate.cpp": {
@@ -4153,7 +4153,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 479,
+      "lines": 468,
       "large_files": 0
     },
     "tests/compiler/test_current_source_roundtrip.cpp": {
@@ -4161,7 +4161,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2430,
+      "lines": 2418,
       "large_files": 1
     },
     "tests/compiler/test_dce_branch_block_id_overprotect.cpp": {
@@ -4169,7 +4169,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 177,
+      "lines": 166,
       "large_files": 0
     },
     "tests/compiler/test_dce_elided_deopt_meta.cpp": {
@@ -4177,7 +4177,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 251,
+      "lines": 240,
       "large_files": 0
     },
     "tests/compiler/test_dce_pass_variable_args.cpp": {
@@ -4185,7 +4185,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 180,
+      "lines": 169,
       "large_files": 0
     },
     "tests/compiler/test_dead_coercion_batch.cpp": {
@@ -4209,7 +4209,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2368,
+      "lines": 2357,
       "large_files": 1
     },
     "tests/compiler/test_dead_coercion_elision_narrow_batch.cpp": {
@@ -4217,7 +4217,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 418,
+      "lines": 411,
       "large_files": 0
     },
     "tests/compiler/test_dead_coercion_layered.cpp": {
@@ -4225,7 +4225,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1077,
+      "lines": 1053,
       "large_files": 0
     },
     "tests/compiler/test_dead_coercion_pipeline_wire.cpp": {
@@ -4233,7 +4233,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 240,
+      "lines": 229,
       "large_files": 0
     },
     "tests/compiler/test_delta_scope_unexplained.cpp": {
@@ -4249,7 +4249,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 235,
+      "lines": 224,
       "large_files": 0
     },
     "tests/compiler/test_densify_envframe_ok.cpp": {
@@ -4257,7 +4257,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 199,
+      "lines": 188,
       "large_files": 0
     },
     "tests/compiler/test_densify_last_call_axes.cpp": {
@@ -4265,7 +4265,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 231,
+      "lines": 220,
       "large_files": 0
     },
     "tests/compiler/test_densify_ownership_scan_fail_gate.cpp": {
@@ -4273,7 +4273,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1191,
+      "lines": 1180,
       "large_files": 0
     },
     "tests/compiler/test_densify_remap_pairing.cpp": {
@@ -4281,7 +4281,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 217,
+      "lines": 206,
       "large_files": 0
     },
     "tests/compiler/test_densify_root_closure_closed_loop.cpp": {
@@ -4289,7 +4289,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 227,
+      "lines": 216,
       "large_files": 0
     },
     "tests/compiler/test_dep_graph_hybrid_cascade.cpp": {
@@ -4297,7 +4297,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2064,
+      "lines": 2053,
       "large_files": 1
     },
     "tests/compiler/test_dep_graph_partial_relower_threshold.cpp": {
@@ -4305,7 +4305,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 217,
+      "lines": 206,
       "large_files": 0
     },
     "tests/compiler/test_dirty_aware_shape_linear_passes.cpp": {
@@ -4313,7 +4313,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 223,
+      "lines": 212,
       "large_files": 0
     },
     "tests/compiler/test_dirty_pipeline_counter_isolation.cpp": {
@@ -4321,7 +4321,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 179,
+      "lines": 168,
       "large_files": 0
     },
     "tests/compiler/test_dirty_propagation_cascade.cpp": {
@@ -4329,7 +4329,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 357,
+      "lines": 346,
       "large_files": 0
     },
     "tests/compiler/test_dirty_reason_verification_propagation.cpp": {
@@ -4345,7 +4345,7 @@
       "long_functions": 3,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 5990,
+      "lines": 5974,
       "large_files": 1
     },
     "tests/compiler/test_display_cache.cpp": {
@@ -4369,7 +4369,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 182,
+      "lines": 171,
       "large_files": 0
     },
     "tests/compiler/test_dual_path_desync_hard_fail.cpp": {
@@ -4377,7 +4377,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 307,
+      "lines": 296,
       "large_files": 0
     },
     "tests/compiler/test_edsl_concurrent_fiber_boundary_task1.cpp": {
@@ -4425,7 +4425,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 643,
+      "lines": 631,
       "large_files": 0
     },
     "tests/compiler/test_emit_object_deprecated.cpp": {
@@ -4433,7 +4433,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 137,
+      "lines": 126,
       "large_files": 0
     },
     "tests/compiler/test_emit_soa_source_marker_propagation.cpp": {
@@ -4441,7 +4441,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 177,
+      "lines": 166,
       "large_files": 0
     },
     "tests/compiler/test_enable_soa_dual_emit_no_reset.cpp": {
@@ -4449,7 +4449,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 173,
+      "lines": 162,
       "large_files": 0
     },
     "tests/compiler/test_engine_metrics_facade.cpp": {
@@ -4457,7 +4457,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1216,
+      "lines": 1205,
       "large_files": 0
     },
     "tests/compiler/test_env_batch.cpp": {
@@ -4465,7 +4465,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 723,
+      "lines": 716,
       "large_files": 0
     },
     "tests/compiler/test_env_export_gc_concurrent.cpp": {
@@ -4489,7 +4489,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 292,
+      "lines": 285,
       "large_files": 0
     },
     "tests/compiler/test_env_lookup_soa_shadow_reverse.cpp": {
@@ -4505,7 +4505,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 282,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_envframe_epoch_batch.cpp": {
@@ -4513,7 +4513,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2060,
+      "lines": 2046,
       "large_files": 1
     },
     "tests/compiler/test_envframe_ownership_steal_densify.cpp": {
@@ -4521,7 +4521,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 289,
+      "lines": 278,
       "large_files": 0
     },
     "tests/compiler/test_envframe_resolve_distinction.cpp": {
@@ -4529,7 +4529,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 192,
+      "lines": 185,
       "large_files": 0
     },
     "tests/compiler/test_envframe_truncate_epoch.cpp": {
@@ -4537,7 +4537,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1001,
+      "lines": 993,
       "large_files": 0
     },
     "tests/compiler/test_epoch_apply_batch.cpp": {
@@ -4553,7 +4553,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 324,
+      "lines": 313,
       "large_files": 0
     },
     "tests/compiler/test_epoch_invariant_soft_prod.cpp": {
@@ -4561,7 +4561,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 214,
+      "lines": 203,
       "large_files": 0
     },
     "tests/compiler/test_epoch_invariant_walk.cpp": {
@@ -4569,7 +4569,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 919,
+      "lines": 908,
       "large_files": 0
     },
     "tests/compiler/test_escape_gate_steal_densify_clear.cpp": {
@@ -4577,7 +4577,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 311,
+      "lines": 300,
       "large_files": 0
     },
     "tests/compiler/test_escape_move_elision_gate.cpp": {
@@ -4585,7 +4585,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2205,
+      "lines": 2194,
       "large_files": 1
     },
     "tests/compiler/test_eval_current_no_auto_fix.cpp": {
@@ -4593,7 +4593,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 613,
+      "lines": 602,
       "large_files": 0
     },
     "tests/compiler/test_eval_relower_hotpath.cpp": {
@@ -4601,7 +4601,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 284,
+      "lines": 273,
       "large_files": 0
     },
     "tests/compiler/test_evo_speculative.cpp": {
@@ -4617,7 +4617,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 745,
+      "lines": 734,
       "large_files": 0
     },
     "tests/compiler/test_exhausted_min_dirty_reemit.cpp": {
@@ -4625,7 +4625,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1462,
+      "lines": 1451,
       "large_files": 0
     },
     "tests/compiler/test_feedback_profile.cpp": {
@@ -4641,7 +4641,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 260,
+      "lines": 249,
       "large_files": 0
     },
     "tests/compiler/test_fiber_macro_hygiene_refresh.cpp": {
@@ -4665,7 +4665,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1397,
+      "lines": 1382,
       "large_files": 0
     },
     "tests/compiler/test_fiber_stw_sticky_concurrency.cpp": {
@@ -4697,7 +4697,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1001,
+      "lines": 990,
       "large_files": 0
     },
     "tests/compiler/test_frame_budget_cascade_isolation.cpp": {
@@ -4705,7 +4705,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 224,
+      "lines": 213,
       "large_files": 0
     },
     "tests/compiler/test_full_strategy_partial_recovery.cpp": {
@@ -4713,7 +4713,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 237,
+      "lines": 225,
       "large_files": 0
     },
     "tests/compiler/test_gc_budget_native.cpp": {
@@ -4753,7 +4753,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 281,
+      "lines": 270,
       "large_files": 0
     },
     "tests/compiler/test_gc_codec_inflight.cpp": {
@@ -4769,7 +4769,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 170,
+      "lines": 159,
       "large_files": 0
     },
     "tests/compiler/test_gc_heap_cells_clear.cpp": {
@@ -4777,7 +4777,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 275,
+      "lines": 264,
       "large_files": 0
     },
     "tests/compiler/test_gc_heap_registry.cpp": {
@@ -4817,7 +4817,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 219,
+      "lines": 208,
       "large_files": 0
     },
     "tests/compiler/test_gc_root_providers.cpp": {
@@ -4833,7 +4833,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 100,
+      "lines": 90,
       "large_files": 0
     },
     "tests/compiler/test_gc_slo_pacer.cpp": {
@@ -4873,7 +4873,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 237,
+      "lines": 226,
       "large_files": 0
     },
     "tests/compiler/test_grant_bound_mid_force.cpp": {
@@ -4881,7 +4881,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 248,
+      "lines": 238,
       "large_files": 0
     },
     "tests/compiler/test_grant_epoch_fiber_bind.cpp": {
@@ -4905,7 +4905,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 573,
+      "lines": 560,
       "large_files": 0
     },
     "tests/compiler/test_grant_epoch_retain_window.cpp": {
@@ -4913,7 +4913,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 346,
+      "lines": 335,
       "large_files": 0
     },
     "tests/compiler/test_grant_macro_self_evo_stamp.cpp": {
@@ -4921,7 +4921,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 291,
+      "lines": 280,
       "large_files": 0
     },
     "tests/compiler/test_guard_exit_occurrence_refresh.cpp": {
@@ -4929,7 +4929,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 264,
+      "lines": 253,
       "large_files": 0
     },
     "tests/compiler/test_handoff_stash.cpp": {
@@ -4953,7 +4953,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 300,
+      "lines": 290,
       "large_files": 0
     },
     "tests/compiler/test_hard_gate_full_strict.cpp": {
@@ -4961,7 +4961,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 351,
+      "lines": 340,
       "large_files": 0
     },
     "tests/compiler/test_hardware_resource_linear_ownership.cpp": {
@@ -4993,7 +4993,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 710,
+      "lines": 698,
       "large_files": 0
     },
     "tests/compiler/test_highperf_cpp26_gaps_arena_soa_value_shape_pass.cpp": {
@@ -5009,7 +5009,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 821,
+      "lines": 810,
       "large_files": 0
     },
     "tests/compiler/test_hot_contract_unify.cpp": {
@@ -5017,7 +5017,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 263,
+      "lines": 252,
       "large_files": 0
     },
     "tests/compiler/test_hot_pass_dirty_soa.cpp": {
@@ -5033,7 +5033,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 631,
+      "lines": 620,
       "large_files": 0
     },
     "tests/compiler/test_hot_pass_pure_wrap.cpp": {
@@ -5049,7 +5049,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 215,
+      "lines": 204,
       "large_files": 0
     },
     "tests/compiler/test_hot_update_cascade_dirty_reemit.cpp": {
@@ -5057,7 +5057,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1526,
+      "lines": 1514,
       "large_files": 1
     },
     "tests/compiler/test_hot_update_relower_success_coverage.cpp": {
@@ -5065,7 +5065,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 556,
+      "lines": 545,
       "large_files": 0
     },
     "tests/compiler/test_hotness_counters.cpp": {
@@ -5097,7 +5097,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 8934,
+      "lines": 8909,
       "large_files": 1
     },
     "tests/compiler/test_incremental_effectiveness_snapshot_fail.cpp": {
@@ -5105,7 +5105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 125,
+      "lines": 118,
       "large_files": 0
     },
     "tests/compiler/test_incremental_facade_dirty_names_snapshot.cpp": {
@@ -5113,7 +5113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 391,
+      "lines": 380,
       "large_files": 0
     },
     "tests/compiler/test_incremental_perblock_closure_bridge_safety.cpp": {
@@ -5129,7 +5129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 691,
+      "lines": 681,
       "large_files": 0
     },
     "tests/compiler/test_incremental_soundness_oracle.cpp": {
@@ -5137,7 +5137,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 653,
+      "lines": 641,
       "large_files": 0
     },
     "tests/compiler/test_incremental_type_batch.cpp": {
@@ -5161,7 +5161,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 218,
+      "lines": 211,
       "large_files": 0
     },
     "tests/compiler/test_instance_constraint_depth_cap.cpp": {
@@ -5169,7 +5169,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 666,
+      "lines": 655,
       "large_files": 0
     },
     "tests/compiler/test_instr_impact_minimal_dirty.cpp": {
@@ -5177,7 +5177,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 190,
+      "lines": 179,
       "large_files": 0
     },
     "tests/compiler/test_instr_level_impact_scope.cpp": {
@@ -5185,7 +5185,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 235,
+      "lines": 224,
       "large_files": 0
     },
     "tests/compiler/test_instr_level_relower_pass.cpp": {
@@ -5193,7 +5193,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 232,
+      "lines": 221,
       "large_files": 0
     },
     "tests/compiler/test_instruction_level_impact_partial.cpp": {
@@ -5201,7 +5201,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 351,
+      "lines": 339,
       "large_files": 0
     },
     "tests/compiler/test_invalidate_cascade_order.cpp": {
@@ -5225,7 +5225,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 115,
+      "lines": 108,
       "large_files": 0
     },
     "tests/compiler/test_ir.cpp": {
@@ -5241,7 +5241,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 140,
+      "lines": 129,
       "large_files": 0
     },
     "tests/compiler/test_ir_optimize_type_info_chain.cpp": {
@@ -5249,7 +5249,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 194,
+      "lines": 183,
       "large_files": 0
     },
     "tests/compiler/test_ir_runtime_require.cpp": {
@@ -5273,7 +5273,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 502,
+      "lines": 491,
       "large_files": 0
     },
     "tests/compiler/test_ir_typed_entry_proof_authority.cpp": {
@@ -5281,7 +5281,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 709,
+      "lines": 697,
       "large_files": 0
     },
     "tests/compiler/test_isolation_audit_mid.cpp": {
@@ -5289,7 +5289,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 376,
+      "lines": 365,
       "large_files": 0
     },
     "tests/compiler/test_isolation_stamp_resolve.cpp": {
@@ -5305,7 +5305,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2103,
+      "lines": 2058,
       "large_files": 1
     },
     "tests/compiler/test_jit_concurrent_compile.cpp": {
@@ -5329,7 +5329,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 222,
+      "lines": 215,
       "large_files": 0
     },
     "tests/compiler/test_jit_disk_cache.cpp": {
@@ -5353,7 +5353,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 204,
+      "lines": 193,
       "large_files": 0
     },
     "tests/compiler/test_jit_macro_deopt_hygiene.cpp": {
@@ -5361,7 +5361,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 722,
+      "lines": 711,
       "large_files": 0
     },
     "tests/compiler/test_jit_macro_introduced_preserve.cpp": {
@@ -5369,7 +5369,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 646,
+      "lines": 633,
       "large_files": 0
     },
     "tests/compiler/test_jit_metrics.cpp": {
@@ -5385,7 +5385,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 128,
+      "lines": 117,
       "large_files": 0
     },
     "tests/compiler/test_json_parse_object_grow.cpp": {
@@ -5393,7 +5393,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 187,
+      "lines": 176,
       "large_files": 0
     },
     "tests/compiler/test_layout_stamp.cpp": {
@@ -5401,7 +5401,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 386,
+      "lines": 374,
       "large_files": 0
     },
     "tests/compiler/test_layout_stamp_equality_8field.cpp": {
@@ -5409,7 +5409,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 205,
+      "lines": 194,
       "large_files": 0
     },
     "tests/compiler/test_let_poly_solve_delta.cpp": {
@@ -5425,7 +5425,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 448,
+      "lines": 437,
       "large_files": 0
     },
     "tests/compiler/test_linear_batch.cpp": {
@@ -5433,7 +5433,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 755,
+      "lines": 748,
       "large_files": 0
     },
     "tests/compiler/test_linear_boundary_consistency.cpp": {
@@ -5457,7 +5457,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1115,
+      "lines": 1070,
       "large_files": 0
     },
     "tests/compiler/test_linear_enforce_boundary_align.cpp": {
@@ -5465,7 +5465,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 282,
+      "lines": 271,
       "large_files": 0
     },
     "tests/compiler/test_linear_enforce_production_defaults.cpp": {
@@ -5473,7 +5473,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 367,
+      "lines": 356,
       "large_files": 0
     },
     "tests/compiler/test_linear_enforce_strict.cpp": {
@@ -5481,7 +5481,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 199,
+      "lines": 188,
       "large_files": 0
     },
     "tests/compiler/test_linear_enforce_strict_default.cpp": {
@@ -5489,7 +5489,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 244,
+      "lines": 233,
       "large_files": 0
     },
     "tests/compiler/test_linear_escape_commit_hardblock.cpp": {
@@ -5497,7 +5497,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 240,
+      "lines": 229,
       "large_files": 0
     },
     "tests/compiler/test_linear_fast_path_or_semantics.cpp": {
@@ -5513,7 +5513,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 295,
+      "lines": 284,
       "large_files": 0
     },
     "tests/compiler/test_linear_frame_sweep_budget.cpp": {
@@ -5521,7 +5521,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 149,
+      "lines": 138,
       "large_files": 0
     },
     "tests/compiler/test_linear_gc_window.cpp": {
@@ -5529,7 +5529,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 229,
+      "lines": 218,
       "large_files": 0
     },
     "tests/compiler/test_linear_live_closure_walk.cpp": {
@@ -5553,7 +5553,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 212,
+      "lines": 201,
       "large_files": 0
     },
     "tests/compiler/test_linear_ownership_occurrence_predicate_mutate.cpp": {
@@ -5577,7 +5577,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 172,
+      "lines": 161,
       "large_files": 0
     },
     "tests/compiler/test_linear_partial_revalidate.cpp": {
@@ -5585,7 +5585,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 302,
+      "lines": 291,
       "large_files": 0
     },
     "tests/compiler/test_linear_pin_moving_compact.cpp": {
@@ -5601,7 +5601,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 347,
+      "lines": 336,
       "large_files": 0
     },
     "tests/compiler/test_linear_state_stamp_apply.cpp": {
@@ -5609,7 +5609,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 144,
+      "lines": 133,
       "large_files": 0
     },
     "tests/compiler/test_linear_synth_boundary_authority.cpp": {
@@ -5617,7 +5617,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 232,
+      "lines": 221,
       "large_files": 0
     },
     "tests/compiler/test_linear_synth_violation.cpp": {
@@ -5625,7 +5625,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 193,
+      "lines": 182,
       "large_files": 0
     },
     "tests/compiler/test_linear_walk_active_closures.cpp": {
@@ -5633,7 +5633,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 247,
+      "lines": 240,
       "large_files": 0
     },
     "tests/compiler/test_list_end_of_list_void.cpp": {
@@ -5641,7 +5641,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 167,
+      "lines": 156,
       "large_files": 0
     },
     "tests/compiler/test_list_vector_soa_hotpath_ai_loops.cpp": {
@@ -5665,7 +5665,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 543,
+      "lines": 532,
       "large_files": 0
     },
     "tests/compiler/test_live_closure_stable_id_only.cpp": {
@@ -5673,7 +5673,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 259,
+      "lines": 248,
       "large_files": 0
     },
     "tests/compiler/test_load_cap_io_read.cpp": {
@@ -5681,7 +5681,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 420,
+      "lines": 408,
       "large_files": 0
     },
     "tests/compiler/test_lock_order_audit.cpp": {
@@ -5689,7 +5689,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 335,
+      "lines": 321,
       "large_files": 0
     },
     "tests/compiler/test_lock_order_closures_env.cpp": {
@@ -5705,7 +5705,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_longrunning_infra_primitives.cpp": {
@@ -5729,7 +5729,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 315,
+      "lines": 304,
       "large_files": 0
     },
     "tests/compiler/test_macro_cross_flat_hygiene.cpp": {
@@ -5737,7 +5737,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1197,
+      "lines": 1179,
       "large_files": 0
     },
     "tests/compiler/test_macro_fiber_hygiene.cpp": {
@@ -5745,7 +5745,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 878,
+      "lines": 847,
       "large_files": 0
     },
     "tests/compiler/test_macro_hygiene_closedloop_health.cpp": {
@@ -5761,7 +5761,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 238,
+      "lines": 225,
       "large_files": 0
     },
     "tests/compiler/test_macro_hygiene_fiber_panic_aot_soa_self_evo.cpp": {
@@ -5777,7 +5777,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3544,
+      "lines": 3531,
       "large_files": 1
     },
     "tests/compiler/test_macro_inner_expand_marker.cpp": {
@@ -5785,7 +5785,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 264,
+      "lines": 252,
       "large_files": 0
     },
     "tests/compiler/test_macro_reflect_batch.cpp": {
@@ -5801,7 +5801,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 385,
+      "lines": 373,
       "large_files": 0
     },
     "tests/compiler/test_macro_schema_dirty_propagate.cpp": {
@@ -5809,7 +5809,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 388,
+      "lines": 371,
       "large_files": 0
     },
     "tests/compiler/test_macro_self_evo_capability.cpp": {
@@ -5817,7 +5817,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 789,
+      "lines": 778,
       "large_files": 0
     },
     "tests/compiler/test_macro_self_evo_reexpand_chokepoint.cpp": {
@@ -5825,7 +5825,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 299,
+      "lines": 288,
       "large_files": 0
     },
     "tests/compiler/test_matcher_stable_captures.cpp": {
@@ -5841,7 +5841,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 258,
+      "lines": 247,
       "large_files": 0
     },
     "tests/compiler/test_memory_pressure_levels.cpp": {
@@ -5881,7 +5881,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1531,
+      "lines": 1516,
       "large_files": 1
     },
     "tests/compiler/test_module_loader_dead_heap_circular.cpp": {
@@ -5889,7 +5889,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 116,
+      "lines": 109,
       "large_files": 0
     },
     "tests/compiler/test_module_partition_map.cpp": {
@@ -5897,7 +5897,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_module_path_refuse.cpp": {
@@ -5905,7 +5905,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 309,
+      "lines": 298,
       "large_files": 0
     },
     "tests/compiler/test_module_prefix_dead_heap.cpp": {
@@ -5913,7 +5913,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 121,
+      "lines": 114,
       "large_files": 0
     },
     "tests/compiler/test_module_query_batch.cpp": {
@@ -5929,7 +5929,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 323,
+      "lines": 312,
       "large_files": 0
     },
     "tests/compiler/test_module_require_freevar.cpp": {
@@ -5937,7 +5937,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 747,
+      "lines": 736,
       "large_files": 0
     },
     "tests/compiler/test_move_node_hygiene.cpp": {
@@ -5945,7 +5945,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 465,
+      "lines": 453,
       "large_files": 0
     },
     "tests/compiler/test_move_node_partial_failure_no_dangling.cpp": {
@@ -5953,7 +5953,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 273,
+      "lines": 262,
       "large_files": 0
     },
     "tests/compiler/test_must_deopt_before_next_call.cpp": {
@@ -5961,7 +5961,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 468,
+      "lines": 457,
       "large_files": 0
     },
     "tests/compiler/test_mutate_batch.cpp": {
@@ -5969,7 +5969,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1927,
+      "lines": 1919,
       "large_files": 1
     },
     "tests/compiler/test_mutate_capability_force.cpp": {
@@ -6025,7 +6025,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1733,
+      "lines": 1722,
       "large_files": 1
     },
     "tests/compiler/test_mutation_aot_unit_batch.cpp": {
@@ -6065,7 +6065,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 686,
+      "lines": 675,
       "large_files": 0
     },
     "tests/compiler/test_mutation_contention.cpp": {
@@ -6081,7 +6081,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 857,
+      "lines": 846,
       "large_files": 0
     },
     "tests/compiler/test_mutation_guard_unit_batch.cpp": {
@@ -6089,7 +6089,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 5634,
+      "lines": 5487,
       "large_files": 1
     },
     "tests/compiler/test_mutation_hold_estimate.cpp": {
@@ -6105,7 +6105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 293,
+      "lines": 282,
       "large_files": 0
     },
     "tests/compiler/test_mutation_hold_live.cpp": {
@@ -6113,7 +6113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 335,
+      "lines": 324,
       "large_files": 0
     },
     "tests/compiler/test_mutation_hold_slo.cpp": {
@@ -6121,7 +6121,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 315,
+      "lines": 304,
       "large_files": 0
     },
     "tests/compiler/test_mutation_log_pressure.cpp": {
@@ -6129,7 +6129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 418,
+      "lines": 407,
       "large_files": 0
     },
     "tests/compiler/test_mutation_log_query_race.cpp": {
@@ -6145,7 +6145,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 359,
+      "lines": 348,
       "large_files": 0
     },
     "tests/compiler/test_mutation_occurrence_dirty_batch.cpp": {
@@ -6153,7 +6153,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1076,
+      "lines": 1042,
       "large_files": 0
     },
     "tests/compiler/test_mutation_provenance.cpp": {
@@ -6177,7 +6177,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 237,
+      "lines": 230,
       "large_files": 0
     },
     "tests/compiler/test_mutation_typed_audit_batch.cpp": {
@@ -6185,15 +6185,15 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1532,
-      "large_files": 1
+      "lines": 1489,
+      "large_files": 0
     },
     "tests/compiler/test_mutator_dispatch_stats_lock.cpp": {
       "magic_numbers": 2,
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 206,
       "large_files": 0
     },
     "tests/compiler/test_named_closure_stable_id_at_create.cpp": {
@@ -6201,7 +6201,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1809,
+      "lines": 1798,
       "large_files": 1
     },
     "tests/compiler/test_obs_metrics_smoke_batch.cpp": {
@@ -6209,7 +6209,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3417,
+      "lines": 3363,
       "large_files": 1
     },
     "tests/compiler/test_obs_schema_matrix.cpp": {
@@ -6241,7 +6241,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 104,
+      "lines": 97,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_abort_restore.cpp": {
@@ -6249,7 +6249,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 368,
+      "lines": 357,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_cache_key.cpp": {
@@ -6257,7 +6257,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 171,
+      "lines": 160,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_coercion_batch.cpp": {
@@ -6273,7 +6273,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_goal_epoch_table.cpp": {
@@ -6281,7 +6281,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 945,
+      "lines": 934,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_goal_persist_rehydrate.cpp": {
@@ -6289,7 +6289,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 4018,
+      "lines": 4007,
       "large_files": 1
     },
     "tests/compiler/test_occurrence_goal_vacuous_solve_prevent.cpp": {
@@ -6297,7 +6297,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 382,
+      "lines": 370,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_mutate_narrowing.cpp": {
@@ -6313,7 +6313,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 471,
+      "lines": 460,
       "large_files": 0
     },
     "tests/compiler/test_occurrence_typing_blame_post_mutate_recovery.cpp": {
@@ -6353,7 +6353,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 282,
+      "lines": 271,
       "large_files": 0
     },
     "tests/compiler/test_orch_scope_child.cpp": {
@@ -6361,7 +6361,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 174,
+      "lines": 163,
       "large_files": 0
     },
     "tests/compiler/test_outermost_exit_order.cpp": {
@@ -6369,7 +6369,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 285,
+      "lines": 274,
       "large_files": 0
     },
     "tests/compiler/test_outermost_persist_fail_closed.cpp": {
@@ -6377,7 +6377,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2651,
+      "lines": 2639,
       "large_files": 1
     },
     "tests/compiler/test_owner_scoped_hard_invalidate_slot_clear.cpp": {
@@ -6385,7 +6385,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 266,
+      "lines": 255,
       "large_files": 0
     },
     "tests/compiler/test_pack_pipeline_strict.cpp": {
@@ -6417,7 +6417,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 393,
+      "lines": 382,
       "large_files": 0
     },
     "tests/compiler/test_partial_cone_cap.cpp": {
@@ -6425,7 +6425,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 373,
+      "lines": 362,
       "large_files": 0
     },
     "tests/compiler/test_partial_cone_commit_gate.cpp": {
@@ -6433,7 +6433,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1953,
+      "lines": 1942,
       "large_files": 1
     },
     "tests/compiler/test_partial_cs_single_source.cpp": {
@@ -6441,7 +6441,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 387,
+      "lines": 376,
       "large_files": 0
     },
     "tests/compiler/test_partial_recompile_single_evict.cpp": {
@@ -6449,7 +6449,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 140,
+      "lines": 129,
       "large_files": 0
     },
     "tests/compiler/test_partial_relower_cascade.cpp": {
@@ -6457,7 +6457,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1201,
+      "lines": 1190,
       "large_files": 0
     },
     "tests/compiler/test_partial_relower_impact_production.cpp": {
@@ -6465,7 +6465,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 381,
+      "lines": 370,
       "large_files": 0
     },
     "tests/compiler/test_partial_relower_storm_gate.cpp": {
@@ -6473,7 +6473,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 713,
+      "lines": 702,
       "large_files": 0
     },
     "tests/compiler/test_pattern_structural_index_closed_loop.cpp": {
@@ -6489,7 +6489,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 573,
+      "lines": 562,
       "large_files": 0
     },
     "tests/compiler/test_peer_jit_name_soft_stale.cpp": {
@@ -6497,7 +6497,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 470,
+      "lines": 458,
       "large_files": 0
     },
     "tests/compiler/test_per_defuse_batch.cpp": {
@@ -6505,7 +6505,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 364,
+      "lines": 357,
       "large_files": 0
     },
     "tests/compiler/test_per_symbol_dirty_cycle_guard.cpp": {
@@ -6513,7 +6513,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 181,
+      "lines": 174,
       "large_files": 0
     },
     "tests/compiler/test_pereval_reemit_region_independence.cpp": {
@@ -6521,7 +6521,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 406,
+      "lines": 395,
       "large_files": 0
     },
     "tests/compiler/test_persistent_typechecker.cpp": {
@@ -6529,7 +6529,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 197,
+      "lines": 186,
       "large_files": 0
     },
     "tests/compiler/test_pin_lock_evo_log.cpp": {
@@ -6545,7 +6545,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2769,
+      "lines": 2755,
       "large_files": 1
     },
     "tests/compiler/test_post_compact_lifecycle.cpp": {
@@ -6553,7 +6553,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 271,
+      "lines": 260,
       "large_files": 0
     },
     "tests/compiler/test_post_densify_linear_type_revalidate.cpp": {
@@ -6561,7 +6561,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 269,
+      "lines": 258,
       "large_files": 0
     },
     "tests/compiler/test_post_mutate_push_cascade.cpp": {
@@ -6569,7 +6569,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 266,
+      "lines": 255,
       "large_files": 0
     },
     "tests/compiler/test_post_restore_macro_hygiene.cpp": {
@@ -6585,7 +6585,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 286,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_pre_scan_quote_boundary.cpp": {
@@ -6593,7 +6593,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 207,
+      "lines": 196,
       "large_files": 0
     },
     "tests/compiler/test_predicate_meet_join_lattice.cpp": {
@@ -6601,7 +6601,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_predicate_memo_boundary_selective.cpp": {
@@ -6609,7 +6609,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 299,
+      "lines": 288,
       "large_files": 0
     },
     "tests/compiler/test_prim_add_hidden.cpp": {
@@ -6625,7 +6625,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 826,
+      "lines": 814,
       "large_files": 0
     },
     "tests/compiler/test_primcall_str_intern.cpp": {
@@ -6633,7 +6633,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 396,
+      "lines": 384,
       "large_files": 0
     },
     "tests/compiler/test_primfn_arith_overlay.cpp": {
@@ -6777,7 +6777,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 140,
+      "lines": 133,
       "large_files": 0
     },
     "tests/compiler/test_provenance_blame_hygiene.cpp": {
@@ -6785,7 +6785,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 271,
+      "lines": 264,
       "large_files": 0
     },
     "tests/compiler/test_published_snapshot.cpp": {
@@ -6809,7 +6809,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 352,
+      "lines": 341,
       "large_files": 0
     },
     "tests/compiler/test_query_by_marker_provenance.cpp": {
@@ -6833,7 +6833,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 667,
+      "lines": 656,
       "large_files": 0
     },
     "tests/compiler/test_query_find_by_define.cpp": {
@@ -6849,7 +6849,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 259,
+      "lines": 248,
       "large_files": 0
     },
     "tests/compiler/test_query_index_composite.cpp": {
@@ -6857,7 +6857,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 991,
+      "lines": 990,
       "large_files": 0
     },
     "tests/compiler/test_query_namespace_audit.cpp": {
@@ -6881,7 +6881,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 783,
+      "lines": 772,
       "large_files": 0
     },
     "tests/compiler/test_query_pattern_hygiene_macrointroduced.cpp": {
@@ -6897,7 +6897,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 5186,
+      "lines": 5185,
       "large_files": 1
     },
     "tests/compiler/test_quota_edge_cases.cpp": {
@@ -6913,7 +6913,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 219,
+      "lines": 208,
       "large_files": 0
     },
     "tests/compiler/test_rebind_dual_version.cpp": {
@@ -6937,7 +6937,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 190,
+      "lines": 179,
       "large_files": 0
     },
     "tests/compiler/test_rebind_parse_failure_no_leak.cpp": {
@@ -6945,7 +6945,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 154,
+      "lines": 143,
       "large_files": 0
     },
     "tests/compiler/test_rebind_rollback_nodeid_validity.cpp": {
@@ -6953,7 +6953,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 219,
+      "lines": 208,
       "large_files": 0
     },
     "tests/compiler/test_rebind_same_body.cpp": {
@@ -6977,7 +6977,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 457,
+      "lines": 446,
       "large_files": 0
     },
     "tests/compiler/test_reemit_production_default_defer.cpp": {
@@ -6985,7 +6985,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 329,
+      "lines": 318,
       "large_files": 0
     },
     "tests/compiler/test_reemit_production_default_defer_v2.cpp": {
@@ -6993,7 +6993,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 544,
+      "lines": 533,
       "large_files": 0
     },
     "tests/compiler/test_reemit_production_provider_wired.cpp": {
@@ -7001,7 +7001,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 301,
+      "lines": 290,
       "large_files": 0
     },
     "tests/compiler/test_reflect_batch.cpp": {
@@ -7009,7 +7009,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 603,
+      "lines": 595,
       "large_files": 0
     },
     "tests/compiler/test_regex_redos_timeout.cpp": {
@@ -7017,7 +7017,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 261,
+      "lines": 250,
       "large_files": 0
     },
     "tests/compiler/test_region_heap_poison.cpp": {
@@ -7033,7 +7033,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 216,
+      "lines": 205,
       "large_files": 0
     },
     "tests/compiler/test_reload_recovery_query.cpp": {
@@ -7041,7 +7041,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1725,
+      "lines": 1713,
       "large_files": 1
     },
     "tests/compiler/test_relower_fallback_reason.cpp": {
@@ -7049,7 +7049,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 233,
+      "lines": 222,
       "large_files": 0
     },
     "tests/compiler/test_relower_strategy_cache_lock.cpp": {
@@ -7057,7 +7057,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 132,
+      "lines": 125,
       "large_files": 0
     },
     "tests/compiler/test_remount_force_deopt.cpp": {
@@ -7065,7 +7065,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1890,
+      "lines": 1875,
       "large_files": 1
     },
     "tests/compiler/test_replace_pattern_multi_match_nodeid_stability.cpp": {
@@ -7073,7 +7073,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 255,
+      "lines": 244,
       "large_files": 0
     },
     "tests/compiler/test_replace_pattern_no_match_no_leak.cpp": {
@@ -7081,7 +7081,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 168,
+      "lines": 157,
       "large_files": 0
     },
     "tests/compiler/test_replace_subtree_new_body_hygiene.cpp": {
@@ -7089,7 +7089,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 263,
+      "lines": 252,
       "large_files": 0
     },
     "tests/compiler/test_replace_value_audit_consistency.cpp": {
@@ -7097,7 +7097,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 196,
+      "lines": 185,
       "large_files": 0
     },
     "tests/compiler/test_require_effect_auto_isolation.cpp": {
@@ -7105,7 +7105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3620,
+      "lines": 3605,
       "large_files": 1
     },
     "tests/compiler/test_require_effect_live_mid.cpp": {
@@ -7113,7 +7113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1637,
+      "lines": 1625,
       "large_files": 1
     },
     "tests/compiler/test_residual_force_auto_heal.cpp": {
@@ -7129,7 +7129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 877,
+      "lines": 866,
       "large_files": 0
     },
     "tests/compiler/test_rest_param_hygiene.cpp": {
@@ -7137,7 +7137,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 449,
+      "lines": 438,
       "large_files": 0
     },
     "tests/compiler/test_rest_param_hygiene_eval_flat.cpp": {
@@ -7145,7 +7145,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 489,
+      "lines": 475,
       "large_files": 0
     },
     "tests/compiler/test_rest_param_hygiene_self_evo.cpp": {
@@ -7153,7 +7153,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 270,
+      "lines": 259,
       "large_files": 0
     },
     "tests/compiler/test_rest_param_nested_qq_hygiene.cpp": {
@@ -7161,7 +7161,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 412,
+      "lines": 397,
       "large_files": 0
     },
     "tests/compiler/test_restamp_budget_hard_gate.cpp": {
@@ -7185,7 +7185,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 228,
+      "lines": 217,
       "large_files": 0
     },
     "tests/compiler/test_rollback_by_marker.cpp": {
@@ -7201,7 +7201,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 469,
+      "lines": 458,
       "large_files": 0
     },
     "tests/compiler/test_run_one_epoch_default.cpp": {
@@ -7209,7 +7209,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 170,
+      "lines": 159,
       "large_files": 0
     },
     "tests/compiler/test_run_one_requires_expression_partial.cpp": {
@@ -7217,7 +7217,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 214,
+      "lines": 203,
       "large_files": 0
     },
     "tests/compiler/test_run_one_yield_hook_actual.cpp": {
@@ -7225,7 +7225,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 227,
+      "lines": 216,
       "large_files": 0
     },
     "tests/compiler/test_runtime_concurrent_full_cycle_chaos.cpp": {
@@ -7257,7 +7257,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 238,
+      "lines": 227,
       "large_files": 0
     },
     "tests/compiler/test_scan_skip_freed_closures.cpp": {
@@ -7273,7 +7273,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 294,
+      "lines": 283,
       "large_files": 0
     },
     "tests/compiler/test_security_audit_trail.cpp": {
@@ -7289,7 +7289,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1626,
+      "lines": 1611,
       "large_files": 1
     },
     "tests/compiler/test_security_audit_wal_force_restricted.cpp": {
@@ -7297,7 +7297,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 215,
+      "lines": 204,
       "large_files": 0
     },
     "tests/compiler/test_security_capability_batch.cpp": {
@@ -7313,7 +7313,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1528,
+      "lines": 1527,
       "large_files": 1
     },
     "tests/compiler/test_security_health.cpp": {
@@ -7321,7 +7321,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 286,
+      "lines": 275,
       "large_files": 0
     },
     "tests/compiler/test_security_posture_trail.cpp": {
@@ -7329,7 +7329,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 549,
+      "lines": 539,
       "large_files": 0
     },
     "tests/compiler/test_security_schedule_mutate_admit.cpp": {
@@ -7337,7 +7337,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 203,
+      "lines": 192,
       "large_files": 0
     },
     "tests/compiler/test_self_evo_stats.cpp": {
@@ -7345,7 +7345,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 177,
+      "lines": 170,
       "large_files": 0
     },
     "tests/compiler/test_self_evolution_loop_stats.cpp": {
@@ -7369,7 +7369,7 @@
       "long_functions": 0,
       "many_params": 1,
       "deep_nesting": 0,
-      "lines": 1587,
+      "lines": 1574,
       "large_files": 1
     },
     "tests/compiler/test_shape.cpp": {
@@ -7385,7 +7385,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 548,
+      "lines": 537,
       "large_files": 0
     },
     "tests/compiler/test_shape_high_mutation_storm.cpp": {
@@ -7393,7 +7393,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 217,
+      "lines": 206,
       "large_files": 0
     },
     "tests/compiler/test_shape_jit_pass_deopt_incremental_closedloop_ai_mutate.cpp": {
@@ -7425,7 +7425,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1054,
+      "lines": 1043,
       "large_files": 0
     },
     "tests/compiler/test_shape_profiler_stability_deopt_fiber_task4.cpp": {
@@ -7457,7 +7457,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 246,
+      "lines": 235,
       "large_files": 0
     },
     "tests/compiler/test_shape_storm_partial_relower.cpp": {
@@ -7465,7 +7465,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1179,
+      "lines": 1167,
       "large_files": 0
     },
     "tests/compiler/test_shapeprofiler_stability_deopt_jit_mutate.cpp": {
@@ -7481,7 +7481,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 343,
+      "lines": 332,
       "large_files": 0
     },
     "tests/compiler/test_side_effect_inherit.cpp": {
@@ -7489,7 +7489,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 229,
+      "lines": 218,
       "large_files": 0
     },
     "tests/compiler/test_slot_type_column.cpp": {
@@ -7505,7 +7505,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 220,
+      "lines": 209,
       "large_files": 0
     },
     "tests/compiler/test_soa_cascade_instr_dirty_sync.cpp": {
@@ -7513,7 +7513,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 223,
+      "lines": 212,
       "large_files": 0
     },
     "tests/compiler/test_soa_dirty_aware_pipeline.cpp": {
@@ -7521,7 +7521,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1180,
+      "lines": 1169,
       "large_files": 0
     },
     "tests/compiler/test_soa_generation_fence.cpp": {
@@ -7529,7 +7529,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 194,
+      "lines": 183,
       "large_files": 0
     },
     "tests/compiler/test_soa_partial_desync_gate.cpp": {
@@ -7537,7 +7537,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 248,
+      "lines": 237,
       "large_files": 0
     },
     "tests/compiler/test_soa_residual_production_smoke.cpp": {
@@ -7545,7 +7545,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 230,
+      "lines": 219,
       "large_files": 0
     },
     "tests/compiler/test_soa_single_entry_dirty_sync.cpp": {
@@ -7553,7 +7553,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_soa_view_enforcement.cpp": {
@@ -7577,7 +7577,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 4983,
+      "lines": 4971,
       "large_files": 1
     },
     "tests/compiler/test_source_to_ir_desync_recovery.cpp": {
@@ -7585,7 +7585,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 466,
+      "lines": 455,
       "large_files": 0
     },
     "tests/compiler/test_source_to_ir_map_consistency.cpp": {
@@ -7593,7 +7593,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 368,
+      "lines": 357,
       "large_files": 0
     },
     "tests/compiler/test_spec_jit.cpp": {
@@ -7609,7 +7609,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_specjit_pereval_storm_e2e.cpp": {
@@ -7617,7 +7617,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 338,
+      "lines": 327,
       "large_files": 0
     },
     "tests/compiler/test_stable_ref_batch.cpp": {
@@ -7633,7 +7633,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 376,
+      "lines": 369,
       "large_files": 0
     },
     "tests/compiler/test_stable_ref_cow_refresh_failclosed.cpp": {
@@ -7641,7 +7641,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 197,
+      "lines": 186,
       "large_files": 0
     },
     "tests/compiler/test_stable_ref_export_validate.cpp": {
@@ -7649,7 +7649,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 614,
+      "lines": 600,
       "large_files": 0
     },
     "tests/compiler/test_stable_ref_pin_lifecycle.cpp": {
@@ -7657,7 +7657,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 320,
+      "lines": 309,
       "large_files": 0
     },
     "tests/compiler/test_stable_ref_provenance_batch.cpp": {
@@ -7681,7 +7681,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 282,
+      "lines": 271,
       "large_files": 0
     },
     "tests/compiler/test_stale_closure_fallback.cpp": {
@@ -7697,7 +7697,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 230,
+      "lines": 219,
       "large_files": 0
     },
     "tests/compiler/test_stats_catalog_drift.cpp": {
@@ -7721,7 +7721,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 172,
+      "lines": 171,
       "large_files": 0
     },
     "tests/compiler/test_storm_isolation.cpp": {
@@ -7729,7 +7729,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 379,
+      "lines": 366,
       "large_files": 0
     },
     "tests/compiler/test_string_heap_corruption_guard.cpp": {
@@ -7737,7 +7737,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 166,
+      "lines": 155,
       "large_files": 0
     },
     "tests/compiler/test_subtype_constraint_meet.cpp": {
@@ -7745,7 +7745,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 288,
+      "lines": 277,
       "large_files": 0
     },
     "tests/compiler/test_super_bundle.cpp": {
@@ -7761,7 +7761,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 219,
+      "lines": 208,
       "large_files": 0
     },
     "tests/compiler/test_tco_arg_base_oob.cpp": {
@@ -7769,7 +7769,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 198,
+      "lines": 187,
       "large_files": 0
     },
     "tests/compiler/test_tco_dead_block_accumulation.cpp": {
@@ -7777,7 +7777,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 220,
+      "lines": 209,
       "large_files": 0
     },
     "tests/compiler/test_tco_jump_terminator_emitted.cpp": {
@@ -7785,7 +7785,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 179,
+      "lines": 168,
       "large_files": 0
     },
     "tests/compiler/test_tenant_scope_fiber_mandate.cpp": {
@@ -7793,7 +7793,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1205,
+      "lines": 1194,
       "large_files": 0
     },
     "tests/compiler/test_test_strategy.cpp": {
@@ -7841,7 +7841,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 276,
+      "lines": 265,
       "large_files": 0
     },
     "tests/compiler/test_tls_context_isolation.cpp": {
@@ -7857,7 +7857,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 403,
+      "lines": 392,
       "large_files": 0
     },
     "tests/compiler/test_truncate_commit_gate.cpp": {
@@ -7865,7 +7865,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 251,
+      "lines": 240,
       "large_files": 0
     },
     "tests/compiler/test_try_catch_bind.cpp": {
@@ -7873,7 +7873,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 174,
+      "lines": 163,
       "large_files": 0
     },
     "tests/compiler/test_tw_plain_park_reclaim.cpp": {
@@ -7889,7 +7889,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 517,
+      "lines": 506,
       "large_files": 0
     },
     "tests/compiler/test_type_dep_epoch_prune.cpp": {
@@ -7897,7 +7897,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 202,
+      "lines": 191,
       "large_files": 0
     },
     "tests/compiler/test_type_dep_partial_merge.cpp": {
@@ -7905,7 +7905,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 311,
+      "lines": 300,
       "large_files": 0
     },
     "tests/compiler/test_type_dirty_cone_dep_graph.cpp": {
@@ -7913,7 +7913,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 364,
+      "lines": 353,
       "large_files": 0
     },
     "tests/compiler/test_type_dirty_txn_order.cpp": {
@@ -7921,7 +7921,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 215,
+      "lines": 204,
       "large_files": 0
     },
     "tests/compiler/test_type_freshness_steal_densify.cpp": {
@@ -7929,7 +7929,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 241,
+      "lines": 230,
       "large_files": 0
     },
     "tests/compiler/test_type_linear_commit_health.cpp": {
@@ -7937,7 +7937,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3902,
+      "lines": 3888,
       "large_files": 1
     },
     "tests/compiler/test_type_linear_lightweight_abort_clear.cpp": {
@@ -7945,7 +7945,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 301,
+      "lines": 290,
       "large_files": 0
     },
     "tests/compiler/test_type_prop_invariant_correlation.cpp": {
@@ -7961,7 +7961,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 215,
+      "lines": 208,
       "large_files": 0
     },
     "tests/compiler/test_type_registry_checkpoint.cpp": {
@@ -7977,7 +7977,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 223,
+      "lines": 212,
       "large_files": 0
     },
     "tests/compiler/test_type_system_health_next_action.cpp": {
@@ -7985,7 +7985,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 202,
+      "lines": 191,
       "large_files": 0
     },
     "tests/compiler/test_type_timeout_repair.cpp": {
@@ -7993,7 +7993,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 400,
+      "lines": 389,
       "large_files": 0
     },
     "tests/compiler/test_typechecker_incremental_batch.cpp": {
@@ -8001,7 +8001,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 432,
+      "lines": 425,
       "large_files": 0
     },
     "tests/compiler/test_typed_audit_commit_readiness_live_policy.cpp": {
@@ -8009,7 +8009,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 413,
+      "lines": 402,
       "large_files": 0
     },
     "tests/compiler/test_typed_audit_commit_readiness_recover_acl.cpp": {
@@ -8017,7 +8017,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 336,
+      "lines": 325,
       "large_files": 0
     },
     "tests/compiler/test_typed_mutation_audit_decision.cpp": {
@@ -8025,7 +8025,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 549,
+      "lines": 538,
       "large_files": 0
     },
     "tests/compiler/test_typed_summary_full_gate.cpp": {
@@ -8033,7 +8033,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 213,
+      "lines": 202,
       "large_files": 0
     },
     "tests/compiler/test_typesystem_solve_delta_occurrence_priority_heavy_mutate.cpp": {
@@ -8057,7 +8057,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 186,
+      "lines": 175,
       "large_files": 0
     },
     "tests/compiler/test_unified_invalidation.cpp": {
@@ -8081,7 +8081,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1033,
+      "lines": 1022,
       "large_files": 0
     },
     "tests/compiler/test_value_encoding_v2_dispatch_contracts.cpp": {
@@ -8105,7 +8105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 325,
+      "lines": 314,
       "large_files": 0
     },
     "tests/compiler/test_walk_batch.cpp": {
@@ -8113,7 +8113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 393,
+      "lines": 386,
       "large_files": 0
     },
     "tests/compiler/test_while_define_oneshot.cpp": {
@@ -8121,7 +8121,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1018,
+      "lines": 1007,
       "large_files": 0
     },
     "tests/compiler/test_workload_adaptive_relower.cpp": {
@@ -8129,7 +8129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 292,
+      "lines": 281,
       "large_files": 0
     },
     "tests/compiler/test_workspace_delete_child.cpp": {
@@ -8137,7 +8137,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 160,
+      "lines": 153,
       "large_files": 0
     },
     "tests/compiler/test_workspace_delete_subtree.cpp": {
@@ -8145,7 +8145,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 291,
+      "lines": 280,
       "large_files": 0
     },
     "tests/compiler/test_workspace_dispatch.cpp": {
@@ -8161,7 +8161,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 313,
+      "lines": 302,
       "large_files": 0
     },
     "tests/compiler/test_workspace_mtx_contention.cpp": {
@@ -8169,7 +8169,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 417,
+      "lines": 406,
       "large_files": 0
     },
     "tests/compiler/test_workspace_region_concurrency.cpp": {
@@ -8177,7 +8177,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 928,
+      "lines": 917,
       "large_files": 0
     },
     "tests/compiler/test_workspace_rollback_latest.cpp": {
@@ -8185,7 +8185,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 146,
+      "lines": 135,
       "large_files": 0
     },
     "tests/compiler/test_workspace_rollback_to.cpp": {
@@ -8193,7 +8193,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 165,
+      "lines": 154,
       "large_files": 0
     },
     "tests/compiler/test_workspace_swap_guard.cpp": {
@@ -8201,7 +8201,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 115,
+      "lines": 108,
       "large_files": 0
     },
     "tests/compiler/test_workspace_switch.cpp": {
@@ -8209,7 +8209,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 457,
+      "lines": 446,
       "large_files": 0
     },
     "tests/compiler/test_workspace_sync_from.cpp": {
@@ -8217,7 +8217,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 142,
+      "lines": 131,
       "large_files": 0
     },
     "tests/compiler/test_write_string_escape.cpp": {
@@ -8225,7 +8225,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 564,
+      "lines": 553,
       "large_files": 0
     },
     "tests/core/test_add_node_builder_contract.cpp": {
@@ -8233,7 +8233,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 156,
+      "lines": 145,
       "large_files": 0
     },
     "tests/core/test_address_bits_scratch.cpp": {
@@ -8249,7 +8249,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 315,
+      "lines": 308,
       "large_files": 0
     },
     "tests/core/test_arena_auto_compact_fiber_defag_shape_dirty_closedloop.cpp": {
@@ -8265,7 +8265,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 415,
+      "lines": 408,
       "large_files": 0
     },
     "tests/core/test_arena_batch.cpp": {
@@ -8273,7 +8273,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1178,
+      "lines": 1169,
       "large_files": 0
     },
     "tests/core/test_arena_compact_hook_stats.cpp": {
@@ -8281,7 +8281,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 143,
+      "lines": 132,
       "large_files": 0
     },
     "tests/core/test_arena_compact_notify_lifecycle.cpp": {
@@ -8289,7 +8289,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 215,
+      "lines": 204,
       "large_files": 0
     },
     "tests/core/test_arena_concurrent_mutex.cpp": {
@@ -8305,7 +8305,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 447,
+      "lines": 437,
       "large_files": 0
     },
     "tests/core/test_arena_dtor_clears_hooks.cpp": {
@@ -8313,7 +8313,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 177,
+      "lines": 166,
       "large_files": 0
     },
     "tests/core/test_arena_lifecycle.cpp": {
@@ -8329,7 +8329,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1363,
+      "lines": 1351,
       "large_files": 0
     },
     "tests/core/test_ast_concurrency.cpp": {
@@ -8345,7 +8345,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 121,
+      "lines": 114,
       "large_files": 0
     },
     "tests/core/test_audit_replay_join.cpp": {
@@ -8353,7 +8353,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2922,
+      "lines": 2906,
       "large_files": 1
     },
     "tests/core/test_aura_core_embed.cpp": {
@@ -8425,7 +8425,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 724,
+      "lines": 708,
       "large_files": 0
     },
     "tests/core/test_capability_single_use_consume.cpp": {
@@ -8433,7 +8433,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 5057,
+      "lines": 5042,
       "large_files": 1
     },
     "tests/core/test_cell_heap_capacity.cpp": {
@@ -8457,7 +8457,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 229,
+      "lines": 218,
       "large_files": 0
     },
     "tests/core/test_compact_nodes_provenance_schema_remap.cpp": {
@@ -8465,7 +8465,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 265,
+      "lines": 255,
       "large_files": 0
     },
     "tests/core/test_coverage_holes_workspace_lock.cpp": {
@@ -8473,7 +8473,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 109,
+      "lines": 102,
       "large_files": 0
     },
     "tests/core/test_cow_column.cpp": {
@@ -8513,7 +8513,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 137,
+      "lines": 126,
       "large_files": 0
     },
     "tests/core/test_dep_graph_concurrent.cpp": {
@@ -8529,7 +8529,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 445,
+      "lines": 434,
       "large_files": 0
     },
     "tests/core/test_envframe_truncate_guard_dual_epoch.cpp": {
@@ -8537,7 +8537,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 249,
+      "lines": 242,
       "large_files": 0
     },
     "tests/core/test_fixup_deltas.cpp": {
@@ -8545,7 +8545,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 175,
+      "lines": 164,
       "large_files": 0
     },
     "tests/core/test_flatast_add_node_lock.cpp": {
@@ -8569,7 +8569,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 620,
+      "lines": 609,
       "large_files": 0
     },
     "tests/core/test_force_compact_hard_mutex.cpp": {
@@ -8577,7 +8577,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 221,
+      "lines": 210,
       "large_files": 0
     },
     "tests/core/test_gc_defer_arm_fetch_or.cpp": {
@@ -8593,7 +8593,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 269,
+      "lines": 258,
       "large_files": 0
     },
     "tests/core/test_gc_defer_overflow_policy_atomic.cpp": {
@@ -8609,7 +8609,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 225,
+      "lines": 214,
       "large_files": 0
     },
     "tests/core/test_gc_evaluator_integration.cpp": {
@@ -8625,7 +8625,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 451,
+      "lines": 440,
       "large_files": 0
     },
     "tests/core/test_general_object_pin_adopt.cpp": {
@@ -8633,7 +8633,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 229,
+      "lines": 218,
       "large_files": 0
     },
     "tests/core/test_general_object_pin_coverage_gate.cpp": {
@@ -8641,7 +8641,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 854,
+      "lines": 843,
       "large_files": 0
     },
     "tests/core/test_get_nodeview_snapshot.cpp": {
@@ -8649,7 +8649,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 303,
+      "lines": 292,
       "large_files": 0
     },
     "tests/core/test_grant_effect_wildcard_write_fence.cpp": {
@@ -8665,7 +8665,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 162,
+      "lines": 155,
       "large_files": 0
     },
     "tests/core/test_has_on_compact_hook_lock.cpp": {
@@ -8673,7 +8673,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 243,
+      "lines": 232,
       "large_files": 0
     },
     "tests/core/test_highperf_full_hotpath_matrix.cpp": {
@@ -8689,7 +8689,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 206,
+      "lines": 195,
       "large_files": 0
     },
     "tests/core/test_hotpath_matrix_batch.cpp": {
@@ -8713,7 +8713,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 414,
+      "lines": 403,
       "large_files": 0
     },
     "tests/core/test_last_validated_generation_atomic.cpp": {
@@ -8721,7 +8721,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 144,
+      "lines": 133,
       "large_files": 0
     },
     "tests/core/test_lock_hierarchy.cpp": {
@@ -8745,7 +8745,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 209,
+      "lines": 198,
       "large_files": 0
     },
     "tests/core/test_marker_metadata_lock.cpp": {
@@ -8753,7 +8753,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 193,
+      "lines": 186,
       "large_files": 0
     },
     "tests/core/test_module_boundary.cpp": {
@@ -8769,7 +8769,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1064,
+      "lines": 1051,
       "large_files": 0
     },
     "tests/core/test_moving_densify_fail_closed.cpp": {
@@ -8777,7 +8777,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 9897,
+      "lines": 9878,
       "large_files": 1
     },
     "tests/core/test_mutation_wire.cpp": {
@@ -8817,7 +8817,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 124,
+      "lines": 117,
       "large_files": 0
     },
     "tests/core/test_panic_checkpoint_batch.cpp": {
@@ -8825,7 +8825,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 383,
+      "lines": 374,
       "large_files": 0
     },
     "tests/core/test_param_annot_mutation_contract.cpp": {
@@ -8833,7 +8833,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 121,
+      "lines": 110,
       "large_files": 0
     },
     "tests/core/test_param_begin_count_publish.cpp": {
@@ -8841,7 +8841,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 105,
+      "lines": 94,
       "large_files": 0
     },
     "tests/core/test_param_data_mutation_contract.cpp": {
@@ -8849,7 +8849,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 114,
+      "lines": 103,
       "large_files": 0
     },
     "tests/core/test_pcv_exclusive_with_set.cpp": {
@@ -8857,7 +8857,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1062,
+      "lines": 1051,
       "large_files": 0
     },
     "tests/core/test_pcv_tls_default_on.cpp": {
@@ -8865,7 +8865,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 222,
+      "lines": 211,
       "large_files": 0
     },
     "tests/core/test_pcv_tls_scratch.cpp": {
@@ -8881,7 +8881,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 319,
+      "lines": 308,
       "large_files": 0
     },
     "tests/core/test_persist_basic.cpp": {
@@ -8897,7 +8897,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 122,
+      "lines": 115,
       "large_files": 0
     },
     "tests/core/test_primitive_resource_quota_stats.cpp": {
@@ -8913,7 +8913,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 130,
+      "lines": 119,
       "large_files": 0
     },
     "tests/core/test_raw_pointer_safety.cpp": {
@@ -8921,7 +8921,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 595,
+      "lines": 588,
       "large_files": 0
     },
     "tests/core/test_region_dense_atomic.cpp": {
@@ -8929,7 +8929,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 245,
+      "lines": 234,
       "large_files": 0
     },
     "tests/core/test_region_heap_alloc.cpp": {
@@ -8969,7 +8969,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 786,
+      "lines": 775,
       "large_files": 0
     },
     "tests/core/test_restore_children_structural_lock.cpp": {
@@ -8977,7 +8977,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 289,
+      "lines": 278,
       "large_files": 0
     },
     "tests/core/test_restricted_unset_principal.cpp": {
@@ -8985,7 +8985,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 204,
+      "lines": 193,
       "large_files": 0
     },
     "tests/core/test_root_epoch_gc_safety_post_invalidate.cpp": {
@@ -9017,7 +9017,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 157,
+      "lines": 150,
       "large_files": 0
     },
     "tests/core/test_soa_batch.cpp": {
@@ -9025,7 +9025,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 922,
+      "lines": 915,
       "large_files": 0
     },
     "tests/core/test_soa_column_atomic.cpp": {
@@ -9033,7 +9033,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 270,
+      "lines": 259,
       "large_files": 0
     },
     "tests/core/test_stable_ref_tenant_capture.cpp": {
@@ -9049,7 +9049,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 256,
+      "lines": 245,
       "large_files": 0
     },
     "tests/core/test_stale_ref_string_heap.cpp": {
@@ -9113,7 +9113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 140,
+      "lines": 129,
       "large_files": 0
     },
     "tests/core/test_summary_flags_guard.cpp": {
@@ -9137,7 +9137,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 211,
+      "lines": 200,
       "large_files": 0
     },
     "tests/core/test_tag_arity_key_hash.cpp": {
@@ -9153,7 +9153,7 @@
       "long_functions": 2,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 10183,
+      "lines": 10168,
       "large_files": 1
     },
     "tests/core/test_try_lock_workspace_lock_order.cpp": {
@@ -9161,7 +9161,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 127,
+      "lines": 120,
       "large_files": 0
     },
     "tests/core/test_type_cache_stats_snapshot.cpp": {
@@ -9169,7 +9169,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 140,
+      "lines": 133,
       "large_files": 0
     },
     "tests/core/test_validate_node_no_abort.cpp": {
@@ -9177,7 +9177,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 185,
+      "lines": 174,
       "large_files": 0
     },
     "tests/core/test_verification_dirty_bits_lock.cpp": {
@@ -9185,7 +9185,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 219,
+      "lines": 208,
       "large_files": 0
     },
     "tests/core/test_workspace_isolation_wire.cpp": {
@@ -9209,7 +9209,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1120,
+      "lines": 1109,
       "large_files": 0
     },
     "tests/orch/test_agent_ask.cpp": {
@@ -9217,7 +9217,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 780,
+      "lines": 769,
       "large_files": 0
     },
     "tests/orch/test_agent_ask_typed_corr.cpp": {
@@ -9225,7 +9225,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1486,
+      "lines": 1475,
       "large_files": 0
     },
     "tests/orch/test_agent_failure_policy.cpp": {
@@ -9233,7 +9233,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 1729,
+      "lines": 1717,
       "large_files": 1
     },
     "tests/orch/test_agent_max_no_yield.cpp": {
@@ -9241,7 +9241,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 470,
+      "lines": 459,
       "large_files": 0
     },
     "tests/orch/test_agent_name_table_isolation.cpp": {
@@ -9249,7 +9249,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1398,
+      "lines": 1387,
       "large_files": 0
     },
     "tests/orch/test_agent_scope.cpp": {
@@ -9257,7 +9257,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2334,
+      "lines": 2322,
       "large_files": 1
     },
     "tests/orch/test_agent_scope_hierarchy.cpp": {
@@ -9265,7 +9265,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 667,
+      "lines": 656,
       "large_files": 0
     },
     "tests/orch/test_bare_bp_resolve.cpp": {
@@ -9281,7 +9281,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3325,
+      "lines": 3313,
       "large_files": 1
     },
     "tests/orch/test_fiber_native_keepalive.cpp": {
@@ -9289,7 +9289,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 598,
+      "lines": 587,
       "large_files": 0
     },
     "tests/orch/test_join_drain_reclaim.cpp": {
@@ -9297,7 +9297,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 11576,
+      "lines": 11547,
       "large_files": 1
     },
     "tests/orch/test_mailbox_bp_admit.cpp": {
@@ -9305,7 +9305,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2146,
+      "lines": 2134,
       "large_files": 1
     },
     "tests/orch/test_mailbox_bp_admit_default.cpp": {
@@ -9313,7 +9313,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 181,
+      "lines": 171,
       "large_files": 0
     },
     "tests/orch/test_orch_admission_decay.cpp": {
@@ -9337,7 +9337,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1740,
+      "lines": 1729,
       "large_files": 1
     },
     "tests/orch/test_orch_scope.cpp": {
@@ -9345,7 +9345,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1250,
+      "lines": 1239,
       "large_files": 0
     },
     "tests/orch/test_parallel_intend_pure.cpp": {
@@ -9353,7 +9353,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 254,
+      "lines": 243,
       "large_files": 0
     },
     "tests/orch/test_parallel_intend_pure_contract.cpp": {
@@ -9361,7 +9361,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2126,
+      "lines": 2115,
       "large_files": 1
     },
     "tests/orch/test_per_scope_bp_admit.cpp": {
@@ -9369,7 +9369,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 928,
+      "lines": 916,
       "large_files": 0
     },
     "tests/orch/test_scope_join_tree_visibility.cpp": {
@@ -9377,7 +9377,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 591,
+      "lines": 580,
       "large_files": 0
     },
     "tests/orch/test_security_schedule_gate.cpp": {
@@ -9385,7 +9385,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1826,
+      "lines": 1814,
       "large_files": 1
     },
     "tests/reflect/bench_reflect.cpp": {
@@ -9441,7 +9441,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 175,
+      "lines": 163,
       "large_files": 0
     },
     "tests/reflect/test_ir_cache_v2.cpp": {
@@ -9513,7 +9513,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 242,
+      "lines": 229,
       "large_files": 0
     },
     "tests/reflect/test_reflect_hygiene_unit_batch.cpp": {
@@ -9521,7 +9521,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 731,
+      "lines": 702,
       "large_files": 0
     },
     "tests/reflect/test_reflect_macro_hygiene_batch.cpp": {
@@ -9537,7 +9537,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1482,
+      "lines": 1467,
       "large_files": 0
     },
     "tests/rt/test_aura_rt.c": {
@@ -9553,7 +9553,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 353,
+      "lines": 342,
       "large_files": 0
     },
     "tests/runtime_test_harness.c": {
@@ -9569,7 +9569,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 638,
+      "lines": 627,
       "large_files": 0
     },
     "tests/serve/test_atomic_mark_bitvector.cpp": {
@@ -9577,7 +9577,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 208,
+      "lines": 197,
       "large_files": 0
     },
     "tests/serve/test_boundary_yield_steal_metrics.cpp": {
@@ -9585,7 +9585,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 245,
+      "lines": 234,
       "large_files": 0
     },
     "tests/serve/test_chaos_mutate_steal_gc_mailbox.cpp": {
@@ -9593,7 +9593,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2661,
+      "lines": 2650,
       "large_files": 1
     },
     "tests/serve/test_chaos_steal_mutation_gc.cpp": {
@@ -9609,7 +9609,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 4889,
+      "lines": 4886,
       "large_files": 1
     },
     "tests/serve/test_depth_safe_mutation_boundary_steal.cpp": {
@@ -9617,7 +9617,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 277,
+      "lines": 266,
       "large_files": 0
     },
     "tests/serve/test_fiber_concurrent_unit_batch.cpp": {
@@ -9625,7 +9625,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2720,
+      "lines": 2666,
       "large_files": 1
     },
     "tests/serve/test_fiber_guard_hardening.cpp": {
@@ -9649,7 +9649,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 249,
+      "lines": 238,
       "large_files": 0
     },
     "tests/serve/test_fiber_mutation_steal_safety.cpp": {
@@ -9665,7 +9665,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2583,
+      "lines": 2560,
       "large_files": 1
     },
     "tests/serve/test_fiber_orch_parallel_quota_batch.cpp": {
@@ -9673,7 +9673,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 2707,
+      "lines": 2692,
       "large_files": 1
     },
     "tests/serve/test_fiber_reclaim_orphan_release.cpp": {
@@ -9681,7 +9681,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 473,
+      "lines": 462,
       "large_files": 0
     },
     "tests/serve/test_fiber_reclaim_safety.cpp": {
@@ -9713,7 +9713,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 986,
+      "lines": 927,
       "large_files": 0
     },
     "tests/serve/test_fiber_synthesize_batch.cpp": {
@@ -9721,7 +9721,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 881,
+      "lines": 841,
       "large_files": 0
     },
     "tests/serve/test_gc_batch.cpp": {
@@ -9729,7 +9729,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 701,
+      "lines": 694,
       "large_files": 0
     },
     "tests/serve/test_gc_compact_batch.cpp": {
@@ -9737,7 +9737,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 3024,
+      "lines": 3013,
       "large_files": 1
     },
     "tests/serve/test_gc_compact_sweep_batch.cpp": {
@@ -9745,7 +9745,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 936,
+      "lines": 926,
       "large_files": 0
     },
     "tests/serve/test_gc_mark_size_inject.cpp": {
@@ -9753,7 +9753,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 233,
+      "lines": 226,
       "large_files": 0
     },
     "tests/serve/test_guard_panic_reflect_fiber_resume_task6.cpp": {
@@ -9761,7 +9761,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 320,
+      "lines": 309,
       "large_files": 0
     },
     "tests/serve/test_hold_budget_synthetic_yield_injection.cpp": {
@@ -9769,7 +9769,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 2924,
+      "lines": 2911,
       "large_files": 1
     },
     "tests/serve/test_inner_steal_starvation.cpp": {
@@ -9785,7 +9785,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 298,
+      "lines": 287,
       "large_files": 0
     },
     "tests/serve/test_join_drain_timeout.cpp": {
@@ -9793,7 +9793,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 379,
+      "lines": 368,
       "large_files": 0
     },
     "tests/serve/test_mailbox_fiber_batch.cpp": {
@@ -9809,7 +9809,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 235,
+      "lines": 224,
       "large_files": 0
     },
     "tests/serve/test_mailbox_hold_starvation_hard.cpp": {
@@ -9817,7 +9817,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 5086,
+      "lines": 5075,
       "large_files": 1
     },
     "tests/serve/test_mailbox_recv_mutation_boundary.cpp": {
@@ -9825,7 +9825,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2591,
+      "lines": 2580,
       "large_files": 1
     },
     "tests/serve/test_mailbox_tenant_principal.cpp": {
@@ -9833,7 +9833,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 212,
+      "lines": 201,
       "large_files": 0
     },
     "tests/serve/test_mutate_mailbox_starvation_throttle.cpp": {
@@ -9849,7 +9849,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 237,
+      "lines": 230,
       "large_files": 0
     },
     "tests/serve/test_mutation_guard_try_acquire.cpp": {
@@ -9873,7 +9873,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 1,
-      "lines": 791,
+      "lines": 780,
       "large_files": 0
     },
     "tests/serve/test_offload_pool.cpp": {
@@ -9889,7 +9889,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 601,
+      "lines": 590,
       "large_files": 0
     },
     "tests/serve/test_orch_soft_boundary_unified.cpp": {
@@ -9897,7 +9897,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 562,
+      "lines": 551,
       "large_files": 0
     },
     "tests/serve/test_orchestration_steal_boost.cpp": {
@@ -9961,7 +9961,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 782,
+      "lines": 771,
       "large_files": 0
     },
     "tests/serve/test_resume_session_revoke.cpp": {
@@ -9969,7 +9969,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 496,
+      "lines": 485,
       "large_files": 0
     },
     "tests/serve/test_runtime_mutation_boundary_steal_safety.cpp": {
@@ -10001,7 +10001,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1177,
+      "lines": 1167,
       "large_files": 0
     },
     "tests/serve/test_scheduler_gc_safepoint_mutation_coordination.cpp": {
@@ -10041,7 +10041,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 521,
+      "lines": 510,
       "large_files": 0
     },
     "tests/serve/test_stable_ref_provenance_fiber_cow.cpp": {
@@ -10057,7 +10057,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1658,
+      "lines": 1645,
       "large_files": 1
     },
     "tests/serve/test_steal_complete_restamp_txn.cpp": {
@@ -10065,7 +10065,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 2509,
+      "lines": 2498,
       "large_files": 1
     },
     "tests/serve/test_steal_complete_strong_entry.cpp": {
@@ -10073,7 +10073,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1116,
+      "lines": 1105,
       "large_files": 0
     },
     "tests/serve/test_steal_densify_linear_type_hard_and.cpp": {
@@ -10081,7 +10081,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1301,
+      "lines": 1289,
       "large_files": 0
     },
     "tests/serve/test_steal_layout_stamp.cpp": {
@@ -10089,7 +10089,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 219,
+      "lines": 208,
       "large_files": 0
     },
     "tests/serve/test_steal_safety_production_residual_zero.cpp": {
@@ -10097,7 +10097,7 @@
       "long_functions": 1,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 1017,
+      "lines": 1006,
       "large_files": 0
     },
     "tests/serve/test_steal_safety_ticket.cpp": {
@@ -10105,7 +10105,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 437,
+      "lines": 426,
       "large_files": 0
     },
     "tests/serve/test_steal_snapshot_hard_invariant.cpp": {
@@ -10113,7 +10113,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 277,
+      "lines": 266,
       "large_files": 0
     },
     "tests/serve/test_steal_snapshot_soft_production_lock.cpp": {
@@ -10121,7 +10121,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 173,
+      "lines": 162,
       "large_files": 0
     },
     "tests/serve/test_yield_while_mutation_held.cpp": {
@@ -10129,7 +10129,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 289,
+      "lines": 278,
       "large_files": 0
     },
     "tests/stdlib/test_datetime.cpp": {
@@ -10137,7 +10137,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 223,
+      "lines": 216,
       "large_files": 0
     },
     "tests/stdlib/test_spec_runtime.cpp": {
@@ -10169,7 +10169,7 @@
       "long_functions": 0,
       "many_params": 0,
       "deep_nesting": 0,
-      "lines": 600,
+      "lines": 745,
       "large_files": 0
     }
   }

@@ -40,17 +40,6 @@ using aura::compiler::types::is_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::string merr_kind(CompilerService& cs, const EvalValue& v) {
     if (!is_pair(v))
         return {};
@@ -338,7 +327,6 @@ int run_test_move_node_hygiene() {
               "3061 AC5: no docs/design/");
         CHECK(read_file("tests/compiler/test_issue_3061.cpp").empty(), "3061 AC5: no invent test");
     }
-
 
     // ── Issue #3815: gate MacroIntroduced new_parent spine ──
     {

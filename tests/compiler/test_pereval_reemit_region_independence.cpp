@@ -43,17 +43,6 @@ extern "C" void aura_hot_update_set_reemit_boundary_policy(int policy);
 extern "C" void aura_hot_update_reset_reemit_boundary_handshake_for_test(void);
 extern "C" void aura_hot_update_reset_deopt_storm_state_for_test(void);
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // #2606 schema / filter-wired keys are registered in the query-tail
 // handler (query_tail.cpp), not primitives_query.cpp — concatenate both
 // so q.find matches wherever the insert_kv actually lives.

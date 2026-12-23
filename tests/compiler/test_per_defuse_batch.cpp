@@ -40,13 +40,6 @@ using aura::compiler::types::is_error;
 using aura::compiler::types::is_hash;
 using aura::compiler::types::is_int;
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 // ── Block 1: Issue #411 fu1 follow-up #1 (10 ACs) ──
 // Original: tests/test_per_defuse_index.cpp
 // Uses local CHECK/CHECK_EQ macros — converted to test_harness CHECK().

@@ -51,20 +51,6 @@ using aura::test::g_passed;
 // Local helper: read a text file into a string (used by source-cite ACs).
 // Prefer AURA_SOURCE_DIR (set by CMake) so source-cites work when the
 // binary is launched from build/.
-std::string read_file(const char* path) {
-    std::ifstream in;
-#ifdef AURA_SOURCE_DIR
-    const std::string rooted = std::string(AURA_SOURCE_DIR) + "/" + path;
-    in.open(rooted);
-    if (!in)
-        in.open(path);
-#else
-    in.open(path);
-#endif
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
 
 std::int64_t href_prov(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(

@@ -102,17 +102,6 @@ using aura::core::security_event::reset_security_event_ring_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:capability-effect-stats\") \"{}\")", key));
@@ -128,7 +117,6 @@ void reset_all() {
 }
 
 } // namespace
-
 
 // ── Issue #3596: agent:/synthesize:/strategy: infer demands Mutate|MSE —
 // dispatch-side MSE gate parity with effect_for_cap_name (#2489/#2583
@@ -2010,7 +1998,6 @@ static void ac4298_inrange_pair_vector_tenant() {
     aura::core::provenance::set_multi_tenant_env_active(false);
     set_mode(SandboxMode::Off);
 }
-
 
 // Issue #4891: the tree-walker closure owner stamp is written only on the
 // face that reads it, and leaves with the closure (explicit free here; the GC
@@ -5582,7 +5569,6 @@ int run_test_dispatch_required_effects() {
         std::remove(soft_secret.c_str());
     }
 
-
     // ── Issue #3798: PrimCall ownerless production fail-closed (#3720 residual) ──
     {
         std::println("\n--- #3798 AC1: PrimCall production fail-closed arm next to HashSet ---");
@@ -5906,7 +5892,6 @@ int run_test_dispatch_required_effects() {
         CHECK(true, "3834 AC4: no new query key (reuse production_defaults gate)");
     }
 
-
     // ── Issue #4037: author-fingerprint identity write gate ──
     ac4037_meta_contract();
     ac4037_1_deny_no_grant();
@@ -5976,7 +5961,6 @@ int run_test_dispatch_required_effects() {
     ac4519_source_cite();
     ac4519_f64set_second_section_bounds();
     ac4519_checkpoint_heap_lock();
-
 
     std::println("\n=== #2152/#3524 dispatch required_effects: {} passed, {} failed ===", g_passed,
                  g_failed);

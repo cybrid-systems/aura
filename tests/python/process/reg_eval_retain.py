@@ -203,7 +203,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
         assert start is not None
         return start, deltas
 
-    def test_4859_lambda_eval_rss_is_flat(self) -> None:
+    def test_lambda_eval_rss_is_flat(self) -> None:
         """(eval '(lambda ...)) must not grow VmRSS once the closure is gone."""
         start, deltas = self._probe_deltas(_LAMBDA_EVAL_BODY)
         # Pre-fix: every post-warmup batch grew by the same amount (the
@@ -222,7 +222,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
             f"still retained.",
         )
 
-    def test_4859_big_lambda_eval_rss_is_flat(self) -> None:
+    def test_big_lambda_eval_rss_is_flat(self) -> None:
         """A bigger eval'd program must not be retained per eval either."""
         start, deltas = self._probe_deltas(_BIG_LAMBDA_EVAL_BODY)
         growth = sum(deltas[1:])
@@ -252,7 +252,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
             f"{deltas}) — the growth looks linear.",
         )
 
-    def test_4859_eval_closure_still_works(self) -> None:
+    def test_eval_closure_still_works(self) -> None:
         """A closure built by eval keeps working after eval returns."""
         proc = _run(
             """
@@ -273,7 +273,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
         self.assertIn("nested 10", out)
         self.assertIn("capture 15", out)
 
-    def test_4859_eval_closure_survives_gc(self) -> None:
+    def test_eval_closure_survives_gc(self) -> None:
         """The program stays alive while its closure does — even after a gc."""
         proc = _run(
             """
@@ -289,7 +289,7 @@ class TestIssue4859EvalProgramOwnership(unittest.TestCase):
         self.assertIn("after-gc 42", proc.stdout)
         self.assertIn("after-gc2 2", proc.stdout)
 
-    def test_4859_eval_macro_still_expands(self) -> None:
+    def test_eval_macro_still_expands(self) -> None:
         """A macro registered by eval keeps its program alive and expands."""
         proc = _run(
             """

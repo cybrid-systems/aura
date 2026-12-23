@@ -45,17 +45,6 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void ac1_concurrent_set_no_lost_update() {
     std::println("\n--- AC1: concurrent set same/adjacent bits — no lost update ---");
     CHECK(MarkBitVector::is_atomic_storage(), "atomic storage");

@@ -67,7 +67,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
     """#4855: an agent-facing type error names the op, the argument and the
     failing form; hash-ref does not swallow a missing key."""
 
-    def test_4855_caught_message_names_operation_and_argument(self) -> None:
+    def test_caught_message_names_operation_and_argument(self) -> None:
         proc = _run(
             '(display (try (+ 1 "two") (catch (e) (format "~a" e)))) (newline)\n',
             "--load",
@@ -76,7 +76,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
         self.assertIn("in +, argument 2", proc.stdout, proc.stderr)
         self.assertIn("got String", proc.stdout, proc.stderr)
 
-    def test_4855_uncaught_error_is_reported_once_at_the_inner_form(self) -> None:
+    def test_uncaught_error_is_reported_once_at_the_inner_form(self) -> None:
         proc = _run(
             '(define (add-cost total item)\n  (+ total item))\n(add-cost 1 "two")\n',
             "--load",
@@ -96,7 +96,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
         self.assertIn("(+ total item)", proc.stderr)
         self.assertIn("in +, argument 2", proc.stderr)
 
-    def test_4855_issue_repro_hash_ref_raises_on_missing_key(self) -> None:
+    def test_repro_hash_ref_raises_on_missing_key(self) -> None:
         proc = _run(ISSUE_REPRO, "--load")
         # The caught type error names the operation and the argument.
         self.assertIn("in +, argument 2", proc.stdout, proc.stderr)
@@ -106,7 +106,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
         self.assertIn("modle", proc.stderr)
         self.assertNotIn("not found)", proc.stdout)
 
-    def test_4855_hash_ref_default_still_returns_the_default(self) -> None:
+    def test_hash_ref_default_still_returns_the_default(self) -> None:
         proc = _run(
             '(define cfg (hash "model" "glm"))\n'
             '(display (hash-ref cfg "modle" "fallback")) (newline)\n'
@@ -118,7 +118,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
         self.assertIn("glm", proc.stdout)
         self.assertNotIn("hash-ref", proc.stderr)
 
-    def test_4855_hash_ref_missing_key_is_catchable(self) -> None:
+    def test_hash_ref_missing_key_is_catchable(self) -> None:
         proc = _run(
             '(define cfg (hash "model" "glm"))\n'
             '(display (try (hash-ref cfg "modle") (catch (e) (format "~a" e)))) (newline)\n',
@@ -128,7 +128,7 @@ class TestIssue4855DiagnosticQuality(unittest.TestCase):
         self.assertIn("hash-ref: key", proc.stdout, proc.stderr)
         self.assertIn("modle", proc.stdout, proc.stderr)
 
-    def test_4855_ir_executor_comparison_names_the_operation(self) -> None:
+    def test_ir_executor_comparison_names_the_operation(self) -> None:
         # The IR executor (--ir) is the other face that must name the op.
         proc = subprocess.run(
             [str(AURA_BIN), "--ir", '(define (cmp a b) (< a b)) (cmp 1 "two")'],

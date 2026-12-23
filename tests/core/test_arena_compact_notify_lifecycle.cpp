@@ -32,17 +32,6 @@ using aura::test::g_failed;
 using aura::test::g_passed;
 namespace gh = aura::gc_hooks;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 } // namespace
 
 int run_test_arena_compact_notify_lifecycle() {

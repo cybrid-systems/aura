@@ -337,17 +337,6 @@ static void ac_null_workspace() {
     CHECK(snap && is_int(*snap) && as_int(*snap) == -1, "AC14: snapshot without workspace → -1");
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── Issue #2966: observable snapshot fail (never silent -1) ──
 // Contract: snapshot requires set-code/mutate workspace; define-only denseness
 // path fails with -1 **and** queryable reason (:no-workspace).
@@ -1840,7 +1829,6 @@ static void ac4589_merge_child_define_wins() {
     CHECK(ws.find("Issue #4589") != std::string::npos, "4589: merge cites the override");
     CHECK(ws.find("\"rejected\"") != std::string::npos, "4589: a failed apply does not say merged");
 }
-
 
 // Issue #4779: trial / merge cycles made later root rebinds linearly slower.
 // refresh_define_env_publication re-bound the define name on every committed

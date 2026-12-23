@@ -115,19 +115,19 @@ class TestBlockedPatterns(unittest.TestCase):
         self.assertGreaterEqual(self.m.INTERIM_HARD_CEILING, 480)
 
     # ── Issue #1965 / #1967–#1970 / #2629 domain status + commercial budgets ──
-    def test_tui_domain_removed_2626(self):
+    def test_tui_domain_removed(self):
         # Issue #2626: commercial UI surface deleted (no budget / status).
         self.assertNotIn("tui:", self.m.DOMAIN_STATUS)
         self.assertNotIn("tui:", self.m.COMMERCIAL_DOMAIN_BUDGETS)
         self.assertNotEqual(self.m.domain_status("tui:present"), "deferred")
 
-    def test_eda_domain_retired_2629(self):
+    def test_eda_domain_retired(self):
         # Issue #2629: eda:* public pack retired — no DOMAIN_STATUS / budget.
         self.assertNotIn("eda:", self.m.DOMAIN_STATUS)
         self.assertNotIn("eda:", self.m.COMMERCIAL_DOMAIN_BUDGETS)
         self.assertNotIn("eda:", self.m.DOMAIN_PREFIXES)
 
-    def test_auto_evolve_domain_removed_2627(self):
+    def test_auto_evolve_domain_removed(self):
         self.assertNotIn("auto-evolve-", self.m.DOMAIN_STATUS)
         self.assertNotIn("auto-evolve-", self.m.COMMERCIAL_DOMAIN_BUDGETS)
 
@@ -140,12 +140,12 @@ class TestBlockedPatterns(unittest.TestCase):
             self.m.COMMERCIAL_DOMAIN_BUDGETS["git-"], 42
         )  # #4154 wave +1 (full-gate scan 41/37/39/39/44; pre-existing at 32b07d891, control-verified); #4153 wave +1 (full-gate scan 40/36/38/38/43); 2026-09-17 wave +1 (the #3854-#3856 ships; was 22; 2026-09-16 wave +1 per CI run 35071333280); #3867 wave +1 (the closures shard conversion); #3946-#3957 wave +1 (full-gate scan); #4101-#4104 concurrent wave +2 (full-gate scan)
 
-    def test_terminal_domain_removed_2626(self):
+    def test_terminal_domain_removed(self):
         # Issue #2626: terminal:* commercial surface deleted.
         self.assertNotIn("terminal:", self.m.DOMAIN_STATUS)
         self.assertNotIn("terminal:", self.m.COMMERCIAL_DOMAIN_BUDGETS)
 
-    def test_seva_domain_removed_2627(self):
+    def test_seva_domain_removed(self):
         self.assertNotIn("seva:", self.m.DOMAIN_STATUS)
         self.assertNotIn("seva:", self.m.COMMERCIAL_DOMAIN_BUDGETS)
 
@@ -224,7 +224,7 @@ class TestBlockedPatterns(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn(f"has {budget + 1} primitives, budget is {budget}", captured)
 
-    def test_eda_no_longer_budgeted_2629(self):
+    def test_eda_no_longer_budgeted(self):
         self.assertNotIn("eda:", self.m.COMMERCIAL_DOMAIN_BUDGETS)
 
     def test_auto_evolve_removed_not_budgeted(self):

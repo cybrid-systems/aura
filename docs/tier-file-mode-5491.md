@@ -51,7 +51,7 @@ Fresh process, min of three, OrbStack Linux aarch64:
   integration, not a source-binding problem.
 - The set-code workspace path is the IR per-binding tier (#5747/#5749),
   not this TW hook.
-- `test_tier_jit_file_mode_5491` runs the probe as a real file, checks
+- `test_tier_jit_file_mode` runs the probe as a real file, checks
   the tier trace and the tier-off/tier-on equality.
 
 ## Follow-up: no entry for closures that can never run native (#5760)

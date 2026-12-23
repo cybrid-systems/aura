@@ -52,7 +52,7 @@ def _run(
 
 
 class TestIssueBatch4847To4858(unittest.TestCase):
-    def test_4847_agent_join_exits_clean(self) -> None:
+    def test_agent_join_exits_clean(self) -> None:
         # Issue #4847 was 10/10 SIGSEGV at exit with the default pipeline
         # face and clean under force-soa. Five runs per face pin both sides
         # of the regression (ten process exits total) and keep a single
@@ -75,7 +75,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
                     self.assertNotIn("SIGSEGV", proc.stderr)
                     self.assertNotIn("double free", proc.stderr)
 
-    def test_4852_overlay_set_unbound_names_binding(self) -> None:
+    def test_overlay_set_unbound_names_binding(self) -> None:
         proc = _run(
             """
 (mutate :overlay-begin)
@@ -93,7 +93,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
         self.assertIn("fiber:overlay-define", proc.stdout)
         self.assertNotIn(" + name + ", proc.stdout)
 
-    def test_4850_agent_join_keeps_raised_symbol(self) -> None:
+    def test_agent_join_keeps_raised_symbol(self) -> None:
         proc = _run(
             """
 (orch:spawn-agent "s" (lambda () (raise 'rate-limited)))
@@ -107,7 +107,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
         self.assertIn("rate-limited", proc.stdout)
         self.assertNotIn("runtime error", proc.stdout)
 
-    def test_4849_overlay_pending_writes_are_gc_roots(self) -> None:
+    def test_overlay_pending_writes_are_gc_roots(self) -> None:
         proc = _run(
             """
 (define (range n) (let loop ((i (- n 1)) (acc (list))) (if (< i 0) acc (loop (- i 1) (cons i acc)))))
@@ -130,7 +130,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
         self.assertIn("set! pending, own view: " + want, proc.stdout)
         self.assertIn("set! pending+churn committed: " + want, proc.stdout)
 
-    def test_4858_restart_policy_replays_failed_scope_child(self) -> None:
+    def test_restart_policy_replays_failed_scope_child(self) -> None:
         proc = _run(
             """
 (define attempts (hash))
@@ -150,7 +150,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
         # third attempt succeeded. No silent no-op: the counter is visible.
         self.assertIn("(3 2 2 0)", proc.stdout)
 
-    def test_4851_unknown_join_fail_policy_is_an_error(self) -> None:
+    def test_unknown_join_fail_policy_is_an_error(self) -> None:
         proc = _run(
             """
 (orch:scope-spawn "t" (lambda () 1))
@@ -164,7 +164,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
         self.assertIn("unknown :on-join-fail", proc.stderr)
         self.assertIn("cancel / restart-n / throttle / report-only", proc.stderr)
 
-    def test_4851_cancel_acts_on_the_first_body_failure(self) -> None:
+    def test_cancel_acts_on_the_first_body_failure(self) -> None:
         import time
 
         started = time.monotonic()
@@ -201,7 +201,7 @@ class TestIssueBatch4847To4858(unittest.TestCase):
         self.assertRegex(proc.stdout, r"\((partial|error) 1 [34]\)")
         self.assertLess(elapsed, 5.5, proc.stdout)
 
-    def test_4851_scope_bodies_start_in_spawn_order(self) -> None:
+    def test_scope_bodies_start_in_spawn_order(self) -> None:
         # Issue #4851: scope bodies are dispatched on the worker's FIFO
         # start-order queue, so they BEGIN in spawn order (the LIFO deque
         # started the last-spawned body first, which hid a failing first

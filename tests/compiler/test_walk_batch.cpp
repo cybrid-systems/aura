@@ -96,13 +96,6 @@ static std::pair<ClosureId, EnvId> make_linear_capture_closure(CompilerService& 
     return std::pair{cid, eid};
 }
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 // ── Issue #1606 — walk_active_closures + linear live scan ──
 static void run_walk_visits() {
     std::println("\n--- AC1 (#1606): walk_active_closures visits registered ---");

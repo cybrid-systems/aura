@@ -20,7 +20,6 @@ import aura.compiler.value;
 import aura.compiler.pass_manager;
 import aura.core;
 
-
 // ─── from test_allow_macro_inline_per_eval.cpp →
 // aura_edsl_run_allow_macro_inline::run_allow_macro_inline ───
 namespace aura_edsl_run_allow_macro_inline {
@@ -35,7 +34,6 @@ namespace aura_edsl_run_allow_macro_inline {
 //   AC3: two CompilerServices toggle independently
 //   AC4: InlinePass hygiene is instance (not static member)
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -43,13 +41,6 @@ namespace {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -158,7 +149,6 @@ namespace aura_edsl_run_protected_metadata {
 //   AC2: hygiene:protected? returns bool on valid/invalid args
 //   AC3: set-marker + protected? under sequential use stays consistent
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -168,13 +158,6 @@ namespace {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
 } // namespace
 
@@ -252,7 +235,6 @@ namespace aura_edsl_run_workspace_marker_macro {
 //   AC2: walk=2, snapshot=0 → macro-markers reports 2
 //   AC3: walk=0, snapshot=3 → macro-markers reports 3 (snapshot floor)
 //   AC4: query:pattern-hygiene-stats still returns a hash
-
 
 namespace {
 
@@ -352,7 +334,6 @@ namespace aura_edsl_run_subtree_counter {
 //   AC2: sequential bump then stats:get bump-count advances
 //   AC3: concurrent C++ shared_lock readers + EDSL bump no hang
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -361,13 +342,6 @@ namespace {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
 } // namespace
 
@@ -530,7 +504,6 @@ int run_subtree_counter() {
 namespace aura_edsl_run_tag_arity_index_perf {
 // test_tag_arity_index_perf.cpp — Issue #1371:
 // tag_arity_index_ unordered_map + delta update path.
-
 
 using aura::ast::FlatAST;
 using aura::ast::NodeId;

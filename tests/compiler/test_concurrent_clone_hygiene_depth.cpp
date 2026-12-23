@@ -74,17 +74,6 @@ extern "C" void aura_test_reset_macro_hygiene_last_limit_reason_full(void) noexc
 using NameMap = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                    std::equal_to<>>;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 } // namespace
 
 int run_test_concurrent_clone_hygiene_depth() {
@@ -777,7 +766,6 @@ int run_test_concurrent_clone_hygiene_depth() {
               "3756 AC4: no docs/design");
     }
 
-
     // Issue #3787: sticky process-global 8/9/10 must not false-deny later expands.
     std::println("\n=== Issue #3787: sticky last_limit 8/9/10 vs deny_all ===");
     {
@@ -1032,7 +1020,6 @@ int run_test_concurrent_clone_hygiene_depth() {
         reset_capability_effects_for_test();
         aura_test_reset_macro_clone_same_flat_reject_for_test();
     }
-
 
     // Issue #4034: sticky 1/2/3/6/7 must not permanently poison production expands.
     std::println("\n=== Issue #4034: clear production last_limit 1/2/3/6/7 after success ===");

@@ -49,16 +49,6 @@ namespace {
 // Local read_file helper — test_harness.hpp does not expose a file
 // reader; other tests in this directory (e.g. test_macro_self_evo_capability.cpp)
 // define their own.
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 using aura::compiler::CompilerService;
 using aura::compiler::security::kCapCompileStats;

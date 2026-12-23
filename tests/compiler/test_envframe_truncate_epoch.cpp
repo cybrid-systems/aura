@@ -65,13 +65,6 @@ static std::int64_t href_int(CompilerService& cs, const char* expr) {
     return as_int(*r);
 }
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 static void drain_live_env_frame_refs(CompilerService& cs) {
     auto& ev = cs.evaluator();
     for (auto* p : ev.live_env_frame_refs())
@@ -216,7 +209,6 @@ void ac6_noop() {
     CHECK(cs.metrics().bridge_epoch_bump_on_truncate_total.load(std::memory_order_relaxed) == t0,
           "no truncate metric bump");
 }
-
 
 // Issue #2251 AC1-AC5: RegionExclusive env_gen fence for EnvFrame
 // dual-path / shared parent walks.

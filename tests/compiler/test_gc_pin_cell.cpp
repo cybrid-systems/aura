@@ -34,17 +34,6 @@ using aura::compiler::types::make_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: a pinned cell is a root of the full tree-walk mark even though no Env
 // or fiber segment names it.
 static void ac1_pin_survives_reclaim() {

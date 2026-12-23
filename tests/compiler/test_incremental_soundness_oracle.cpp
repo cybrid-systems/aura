@@ -81,17 +81,6 @@ using aura::ir::IROpcode;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key) {
     auto r = cs.eval(std::format("(hash-ref (engine:metrics \"{}\") \"{}\")", q, key));
     if (!r || !is_int(*r))
@@ -236,7 +225,6 @@ static void ac5_docs_and_wiring() {
     CHECK(href(cs, "query:incremental-soundness-stats", "enable-compile-flag") == 1,
           "compile flag doc");
 }
-
 
 // Issue #2245 AC6: prod sample rate honored. Set sample_bp=10000
 // (always sample), run partial via service, verify prod_runs_total

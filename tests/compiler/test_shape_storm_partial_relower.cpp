@@ -80,17 +80,6 @@ extern "C" int64_t aura_closure_call(int64_t closure_id, int64_t* args, int64_t 
 extern "C" int aura_closure_get_must_deopt(int64_t closure_id);
 extern "C" std::int64_t aura_jit_fn_ptr_for_test(std::int64_t func_id);
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key) {
     auto r = cs.eval(std::format("(hash-ref (engine:metrics \"{}\") \"{}\")", q, key));
     if (!r || !is_int(*r))
@@ -668,7 +657,6 @@ static void ac4091_shape_flip_dirty_cone() {
         CHECK(cs.eval("(f 1)").has_value(), "#4091 AC3: flipped define still evaluable");
     }
 }
-
 
 // ── Issue #4108: stable sync → side index + entry result-block columns ──
 //   Production trigger: record_eval_result_shape records the executed

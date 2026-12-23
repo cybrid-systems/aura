@@ -79,13 +79,6 @@ using aura::ir::IROpcode;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 static std::string read_first(std::initializer_list<const char*> paths) {
     for (const char* p : paths) {
         auto s = read_file(p);

@@ -111,17 +111,6 @@ struct SchedRunner {
     }
 };
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC4: source cite + linter still passes (gate-level; documented here) ──
 static void ac4_linter_and_source() {
     std::println("\n--- AC4: linter stays green + source cites ---");
@@ -2282,7 +2271,6 @@ static void ac4301_bp_scope_id_isolation() {
     for (const char* id : {"4301:t1", "4301:t2", "4301:ro1", "4301:ro2", "4301:x1", "4301:y1"})
         (void)aura::orch::erase_scope_bp_gauge(id);
 }
-
 
 int run_test_agent_scope() {
     // Issue #3586: the Scheduler(2) ACs below run unarmed by design — take

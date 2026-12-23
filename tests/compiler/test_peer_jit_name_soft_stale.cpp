@@ -47,17 +47,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Light-link detection (#2687 AC5 pattern): under light link the bridge
 // side-table is a weak stub (mark/is_soft_stale/clear no-op; live reads 0),
 // and aura_aot_state_map_size stays ≤1, so behavioral asserts cannot hold.
@@ -402,7 +391,6 @@ static void ac3351_4_linter_no_invent() {
 }
 
 } // namespace
-
 
 // ── Issue #3784: empty-name / anonymous peer leave-native ──
 static void ac3784_1_empty_name_consults_func_id_soft_stale() {

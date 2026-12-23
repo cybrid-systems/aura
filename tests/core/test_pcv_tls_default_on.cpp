@@ -46,17 +46,6 @@ using aura::test::g_passed;
 
 using PCV = PersistentChildVector<NodeId>;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 PCV make_n(std::size_t n) {
     std::vector<NodeId> v(n);
     std::iota(v.begin(), v.end(), 0u);

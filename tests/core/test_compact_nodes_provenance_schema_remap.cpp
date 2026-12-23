@@ -39,16 +39,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto* p : {path, "../src/core/ast.ixx", "src/core/ast.ixx"}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: compact_nodes rebuilds provenance_ + schema_cache_ in the same
 // live-order pass as marker_. Source-cite on the 4 edits (column decls,
 // reserves, live loop push, final assignment).

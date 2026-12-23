@@ -53,17 +53,6 @@ PCV make_n(std::size_t n) {
     return PCV(v.begin(), v.end());
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 } // namespace
 
 static void ac3233_1_stale_span_next_set_child_exclusive();

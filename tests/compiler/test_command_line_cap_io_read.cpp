@@ -140,17 +140,6 @@ static void disarm_multi_tenant_env() {
     aura::core::provenance::set_multi_tenant_env_active(false);
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: deny without io-read under sandbox ──
 static void reset_eval_face() {
     aura::compiler::reset_tree_walker_fallback_policy_for_test();

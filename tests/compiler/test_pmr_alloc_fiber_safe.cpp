@@ -71,17 +71,6 @@ using aura::compiler::types::make_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: concurrent push_string_heap (bypasses eval_mutex_) ──
 static void ac1_concurrent_push_string() {
     std::println("\n--- #2651 AC1: concurrent push_string_heap large strings ---");
@@ -1596,7 +1585,6 @@ static void ac4611_prim_call_arg_rooting() {
           "4611 AC6: the pinned buffer publishes each evaluated argument");
 }
 
-
 // ── Issue #4714: per-fiber string nursery + promotion on publish ──
 // The arena mints with no lock (unbound LockedStringHeap, per the #4543
 // mint contract), promotion deep-copies a batch into the shared heap
@@ -2047,7 +2035,6 @@ static void ac4714r2_production_mint_no_lock() {
     const auto locks_before = ev.string_heap_lock_count() - locks_before_total;
     const auto before_n = static_cast<std::uint64_t>(before_mints.load());
 
-
     // AFTER: the production door inside a fiber context. Each thread pins
     // the fiber id exactly as serve/fiber.cpp exposes it through
     // g_current_fiber / aura_fiber_current_id.
@@ -2377,7 +2364,6 @@ static void ac_float_pool_reclaim() {
     CHECK(rt.find("g_float_free_list") != std::string::npos,
           "float AC3: the runtime pool owns the free list");
 }
-
 
 // Issue #6112: worker StringTlab MPSC remote return under concurrent
 // fiber-slab claim/publish, and unified WorkerTlabContext handles.

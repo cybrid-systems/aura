@@ -107,17 +107,6 @@ extern "C" void aura_test_reset_macro_hygiene_last_limit_reason_full(void) noexc
 using NameMap = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                    std::equal_to<>>;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void reset_all() {
     reset_capability_effects_for_test();
     reset_hygiene_runtime_caps_for_test();
@@ -1231,7 +1220,6 @@ static void ac3608_6_source_and_linter() {
 }
 
 } // namespace
-
 
 // ── Issue #3684: inner-expand deny helper covers 8/9/10; splice refused ──
 static void ac3684_deny_codes() {

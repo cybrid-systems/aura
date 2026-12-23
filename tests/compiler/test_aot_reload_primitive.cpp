@@ -49,21 +49,8 @@ extern "C" void aura_test_note_fn(std::int64_t p) {
 #include <thread>
 #include <vector>
 
-
 // C-linkage decls from aura_jit_bridge.h (Issue #2232 / #2275 hot-update).
 // aura_set/get live + expected cow_gen are declared in aura_jit_bridge.h.
-
-
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 import std;
 import aura.compiler.service;
@@ -135,7 +122,6 @@ std::string build_test_so_with_env(std::uint64_t version, std::uint64_t env_vers
         return {};
     return sopath;
 }
-
 
 // Issue #2012: .so that registers a staged func_id via aura_register_fn_tracked.
 // Uses dlsym(RTLD_DEFAULT) so the .so has no undefined symbols at dlopen
@@ -1006,7 +992,6 @@ static void ac3978_soft_single_unchanged() {
     CHECK(!aura_reload_aot_module("/tmp/__aura_3978_soft_missing__.so", 0),
           "3978 AC4: Soft 2-arg missing still fails (no owner gate)");
 }
-
 
 // Issue #4245: owner-scoped multi-eval reload skips peer slot clobber + epoch bump.
 static void ac4245_owner_scoped_reload_cite() {

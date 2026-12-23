@@ -34,17 +34,6 @@ using aura::test::g_passed;
 
 namespace {
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 std::string aura_binary() {
     if (const char* e = std::getenv("AURA_BIN")) {
         if (::access(e, X_OK) == 0)

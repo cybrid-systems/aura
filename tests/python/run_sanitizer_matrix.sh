@@ -39,7 +39,7 @@
 # CI integration: this script is the recommended
 # entry point for the "sanitizer matrix" CI job.
 # It supersedes run_issue_180_tsan.sh +
-# run_issue_218_tsan.sh (which remain for backward
+# run_reflect_tsan.sh (which remain for backward
 # compat but are slated for deprecation once
 # downstream CI migrates).
 

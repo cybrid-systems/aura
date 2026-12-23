@@ -151,7 +151,7 @@ RACE_PROGRAM = textwrap.dedent(
     """
 )
 
-# The shape of test_fiber_hash_key_survives_rebind_4709: four bodies, each
+# The shape of test_fiber_hash_key_survives_rebind: four bodies, each
 # re-binding its own policy and re-evaluating while the others do the same.
 STORM_PROGRAM = textwrap.dedent(
     """\

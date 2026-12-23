@@ -110,7 +110,6 @@ static std::string expand_parts(const std::string& full, const std::string& win,
     return win + extra;
 }
 
-
 namespace {
 
 using aura::compiler::CompilerService;
@@ -143,17 +142,6 @@ extern "C" void aura_test_reset_macro_hygiene_last_limit_reason_for_test(void) n
 // full-reset alias below is a fresh symbol the stub does not shadow.
 extern "C" int aura_hygiene_expand_deny_blocks_eval() noexcept;
 extern "C" void aura_test_reset_macro_hygiene_last_limit_reason_full(void) noexcept;
-
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
@@ -5041,7 +5029,6 @@ static void ac3652_5_set_allow_flag_gate() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-
 // ── Issue #3786: *allow-macro-inline* requires MacroSelfEvo under Restricted ──
 static void ac3786_1_allow_macro_inline_denied() {
     std::println("\n--- #3786 AC1: (*allow-macro-inline* #t) denied without MacroSelfEvo ---");
@@ -5811,7 +5798,6 @@ static void ac3640_packed_gate_spine() {
     ev.disarm_production_audit_defaults_for_test();
     aura::core::provenance::set_multi_tenant_env_active(false);
 
-
     // AC3: wrap != caller and v2 tenant == caller → the packed mutate is
     // the caller's own; the gate must not misread wrap as a foreign
     // tenant (availability face of the same double-track bug).
@@ -5852,7 +5838,6 @@ static void ac3640_packed_gate_spine() {
               own3),
           "3640 AC3: same-tenant packed ref → allow (wrap not misread as foreign)");
     ev3.disarm_production_audit_defaults_for_test();
-
 
     // AC4: Soft keeps the historical v1 (id . gen) packed input — no
     // #3395 bare-int reject, no isolation deny.
@@ -5993,7 +5978,6 @@ static void ac3650_4_soft_rollback_unchanged() {
           "3650 AC4: Soft set-marker clear unchanged");
 }
 
-
 // ── Issue #3683: MacroIntroduced deny kind unified (hygiene-protected) ──
 static void ac3683_deny_kind_unified() {
     std::println("\n--- #3683: deny kind unified across reject_structural / lockless / batch ---");
@@ -6031,7 +6015,6 @@ static void ac3683_deny_kind_unified() {
     CHECK(obs.find("query:macro-hygiene-provenance-stats") != std::string::npos,
           "3683 AC5: provenance-stats key unchanged");
 }
-
 
 // ── Issue #3684: eval_flat / inner expand refuse half-expanded trees ──
 static void ac3684_inner_expand_refuse() {
@@ -6235,7 +6218,6 @@ static void ac3752_5_source_and_no_artifacts() {
     CHECK(read_file("docs/design/3752-propagate-marker-mse.md").empty(),
           "3752 AC5: no docs/design/");
 }
-
 
 // ── Issue #3858: restore-hygiene-checkpoint demote face requires MSE ──
 // #3344 marked restore HYGIENE_EXEMPT, but restoring the checkpointed
@@ -7208,7 +7190,6 @@ static void ac4127_4_soft_paths_unchanged() {
     }
     aura::compiler::typed_audit::apply_dev_audit_defaults();
 }
-
 
 // ── Issue #4248: remaining lockless allow arms latch + propagate ──
 static void ac4248_source_cite_remaining_arms() {

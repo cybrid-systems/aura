@@ -96,17 +96,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: positive id ──
 static void ac1_positive_id() {
     std::println("\n--- #2656 AC1: fiber:spawn positive id ---");
@@ -1037,7 +1026,6 @@ static void ac28_cow_overlay_private_cell_gc_root() {
           "AC28: the overlay body reads its own captured cell after heap churn");
 }
 
-
 // ── #4717: the evaluator split cite ─────────────────────────────────
 // P4 splits the shared body state: the thread-backend body no longer takes
 // the CLI body/commit lock (the lock shrinks to the CLI main's commit
@@ -1297,7 +1285,6 @@ static void ac23_parallel_eval_no_deadlock() {
     CHECK(rc == 0, "AC23: 200 parallel-eval waves finish (no 0-CPU deadlock)");
     ::unlink(prog.c_str());
 }
-
 
 // ── AC24: #4745 — a pure closure called through an inner lambda in parallel
 // fiber bodies never returns a non-boolean ──────────────────────────────

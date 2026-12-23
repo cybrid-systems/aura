@@ -72,7 +72,7 @@ class TestForceSoaCells4865(unittest.TestCase):
         self.assertIn("(direct 1 1)", p.stdout)
         self.assertIn("(apply 1 2)", p.stdout)
 
-    def test_4842_scope_in_agent(self) -> None:
+    def test_scope_in_agent(self) -> None:
         src = """
 (define out (channel:create 8))
 (orch:spawn-agent "par" (lambda ()
@@ -105,7 +105,7 @@ class TestForceSoaCells4865(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stdout.strip().splitlines(), ["(fiber-sep 1 11)", "(chan-sep 2 x)"])
 
-    def test_direct_run_4842_scope_in_agent(self) -> None:
+    def test_direct_run_scope_in_agent(self) -> None:
         src = """
 (define out (channel:create 8))
 (orch:spawn-agent "par" (lambda ()
@@ -122,7 +122,7 @@ class TestForceSoaCells4865(unittest.TestCase):
         self.assertIn("(outer-status ok)", p.stdout)
         self.assertNotIn("status timeout", p.stdout)
 
-    def test_direct_run_toplevel_while_stays_on_ir_4892(self) -> None:
+    def test_direct_run_toplevel_while_stays_on_ir(self) -> None:
         # Issue #4892: the form-by-form direct-run face ran every top-level
         # form under the permissive policy, and a lone `(while ...)` root hit
         # the registered-prim-root walker shortcut, so the loop ran in the
@@ -145,7 +145,7 @@ class TestForceSoaCells4865(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stdout.strip().splitlines(), ["(n 970 i 10 walker-takes 0)"])
 
-    def test_direct_run_walker_bound_value_visible_to_ir_4892(self) -> None:
+    def test_direct_run_walker_bound_value_visible_to_ir(self) -> None:
         # Issue #4892: a value define bound through the walker (fiber:join)
         # must be visible to a later Begin-wrapped IR form.
         src = """
@@ -161,7 +161,7 @@ class TestForceSoaCells4865(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stdout.strip().splitlines(), ["(jr 1 c 11 k 3 15)"])
 
-    def test_direct_run_wrapped_form_diag_column_4892(self) -> None:
+    def test_direct_run_wrapped_form_diag_column(self) -> None:
         # Issue #4892: the Begin wrap must not shift the reported column.
         # Issue #4875: the line is the real line in the file (3), not the
         # line inside the split form (1).

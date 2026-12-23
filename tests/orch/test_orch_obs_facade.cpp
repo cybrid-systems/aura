@@ -83,17 +83,6 @@ using aura::test::g_passed;
 
 extern "C" void aura_query_hash_set_force_cap(std::uint64_t);
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::string body_of_part(const std::string& full, const std::string& name) {
     const std::string marker = "RegSplitParts::" + name + "(";
     for (auto dp = full.find(marker); dp != std::string::npos; dp = full.find(marker, dp + 1)) {

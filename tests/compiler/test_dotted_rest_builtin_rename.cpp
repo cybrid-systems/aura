@@ -40,17 +40,6 @@ using aura::test::g_passed;
 using NameMap = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                    std::equal_to<>>;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Find first Lambda with dotted rest in flat; return (lam_id, rest_param_name).
 static bool find_dotted_lambda(const FlatAST& flat, const StringPool& pool, NodeId& out_lam,
                                std::string& out_rest) {

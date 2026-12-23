@@ -55,13 +55,6 @@ static std::int64_t href(CompilerService& cs, std::string_view q, std::string_vi
     return as_int(*r);
 }
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 static void clear_pressure_signals() {
     (void)aura::core::arena_policy::consume_mutation_pressure();
     (void)aura::core::arena_policy::consume_jit_deopt_pressure();

@@ -66,18 +66,7 @@ void reset_all() {
     clear_env("AURA_MULTI_TENANT");
     clear_env("AURA_GRANT_EPOCH_RETAIN");
 }
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 } // namespace
-
 
 int run_test_mse_session_live_grants() {
     std::println("=== Issue #3774: MSE production session rows arm live_session_grants ===");
@@ -504,7 +493,6 @@ int run_test_grant_epoch_retain_restricted() {
         }
     }
 
-
     // ── AC7 (#3721): production MSE policy row is session-bound + single-use ──
     {
         std::println("\n--- AC7 (#3721): MSE row session-bound (same lifetime as high-risk) ---");
@@ -552,7 +540,6 @@ int run_test_grant_epoch_retain_restricted() {
         CHECK(!g_capability_registry().grant_macro_self_evo(9, {}, zero_mid, 0),
               "3721: production mid=0 refuse before any write");
     }
-
 
     // Issue #5289 lives in run_test_soft_session_retain (batch member).
     // The full #2529 body stays available for a standalone binary; the

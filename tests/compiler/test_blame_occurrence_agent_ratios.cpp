@@ -37,17 +37,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // #2030 ratio keys live in the lifecycle / type-stats query handlers
 // (query_lifecycle.cpp + query_type_stats.cpp), and the agent-facing
 // surfaces are named in observability.cpp — concatenate all four so

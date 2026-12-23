@@ -40,17 +40,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // make_merr → pair (kind-string . (msg-string . ...)). Extract kind.
 static std::string merr_kind(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
     if (!aura::compiler::types::is_pair(v))

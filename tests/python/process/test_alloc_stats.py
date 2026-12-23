@@ -241,7 +241,7 @@ CASES = (
     (
         6079,
         "request arena release/reuse and promotion survive incremental GC",
-        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_request_arena_inc_gc_promote_and_reuse_6079",
+        "alloc_stats.Issue5740TlabAndParallelMarkTests.test_request_arena_inc_gc_promote_and_reuse",
     ),
     (
         5920,
@@ -351,7 +351,7 @@ CASES = (
     (
         6095,
         "GlobalAllocGuard literal intern bypasses arena-owned fiber slab & arena-off no-hang",
-        "alloc_stats.Issue6095RequestArenaStringLiteralTests.test_fiber_slab_literal_intern_and_arena_off_6095",
+        "alloc_stats.Issue6095RequestArenaStringLiteralTests.test_fiber_slab_literal_intern_and_arena_off",
     ),
 )
 

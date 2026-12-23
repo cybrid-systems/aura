@@ -12,7 +12,6 @@ import std;
 import aura.compiler.service;
 import aura.compiler.value;
 
-
 // ─── from test_synthesize_json_parse.cpp →
 // aura_fiber_run_synthesize_json::run_synthesize_json ───
 namespace aura_fiber_run_synthesize_json {
@@ -35,7 +34,6 @@ namespace aura_fiber_run_synthesize_json {
 // from std::string/std::string literal/const char* and parse_keyword
 // only reads kw.size() + substr() + compare — all string_view ops.
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -44,13 +42,6 @@ namespace {
     using aura::compiler::types::is_void;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string heap_str(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
         if (!is_string(v))
@@ -258,19 +249,11 @@ namespace aura_fiber_run_synthesize_prng {
 //   AC3: cites Issue #1716
 //   AC4: synthesize:optimize primitive still registered (callable)
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     // Live code only: strip // line comments before scanning for banned APIs.
     std::string strip_line_comments(std::string_view win) {
@@ -360,19 +343,11 @@ namespace aura_fiber_run_try_probe {
 //   AC3: no unbounded push_back(call_src) without slot reuse in fitness
 //   AC4: synthesize:optimize still registered
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string strip_line_comments(std::string_view win) {
         std::string code;
@@ -469,7 +444,6 @@ namespace aura_fiber_run_find_after_parens {
 //   AC3: evolve-strategy with nested top-errors + numeric rates still evolves
 //   AC4: plain numeric analytics still parse (success-rate / avg-attempts)
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -477,13 +451,6 @@ namespace {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     // Body of add("evolve-strategy" ... until next top-level add(
     std::string evolve_window(const std::string& src) {
@@ -599,13 +566,6 @@ namespace {
     using aura::compiler::types::is_string;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     std::string strip_line_comments(std::string_view win) {
         std::string code;

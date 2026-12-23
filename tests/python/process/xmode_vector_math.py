@@ -228,7 +228,7 @@ class VecHot(unittest.TestCase):
                     p = run_aura(["-e", f'(require "std/vector-math" all:) (display {expr})'], work)
                     self.assertIn("integer overflow", p.stdout + p.stderr)
 
-    def test_cosine_512_is_fast(self) -> None:
+    def test_cosine_is_fast(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             work = Path(td)
             (work / "bench.aura").write_text(BENCH)

@@ -73,17 +73,6 @@ using aura::compiler::Evaluator;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: Source-cite — the new flag + untracked_kept_count live on
 // LiveCompactResult so callers can read them after live_compact(Moving).
 // AC4 (additive schema) is satisfied structurally: result.untracked_kept_count
@@ -3085,7 +3074,6 @@ static void ac3857_5_source_cite_no_invent() {
           "AC5: no test_issue_3857.cpp per #81967");
 }
 
-
 // ── Issue #3308: post-Moving temporary/known canary × steal×compact race ──
 // densify success path must stamp LCP BEFORE post_moving_live_canaries_.clear(),
 // and steal_complete must re-consult the LCP atomics and refuse/soft-degrade
@@ -3278,7 +3266,6 @@ static void ac3356_5_source_and_linter() {
     CHECK(read_file("tests/issues/test_issue_3356.cpp").empty(),
           "3356 AC5: no tests/issues/test_issue_3356.cpp");
 }
-
 
 // ── Issue #3443: FFI/JIT live ptrs outside opaque_heap_ slots ──
 // Residual of #3022/#3057/#3055/#3210/#3368: EXEMPT is observe-only.
@@ -5486,7 +5473,6 @@ static void ac4144_3_source_cite_and_wiring() {
           "4144 AC3: linter on the root check allowlist");
 }
 
-
 // ── Issue #4145: Soft value-only auto-wire unreachable under required ──
 // (dual-track allocate residual of #3156/#3306). note_intermediate_create_
 // auto_wire_ was the last value-only seam: a direct/future caller reaching
@@ -5620,7 +5606,6 @@ static void ac4145_4_single_residual_site_and_wiring() {
           "4145 AC4: linter on the root check allowlist");
 }
 
-
 // ── Issue #3783: alloc-path auto-arm Moving publishes densify health ──
 static void ac3783_1_auto_arm_publishes_before_soft_fallback() {
     const auto arena = read_file("src/core/arena.ixx");
@@ -5664,7 +5649,6 @@ static void ac3783_3_soft_off_and_no_invent() {
     CHECK(arena.find("test_issue_3783.cpp") == std::string::npos,
           "ac3783_3: no invented issue test path");
 }
-
 
 static void ac3647_1_closure_body_slots_registered() {
     std::println("\n--- #3647 AC1: closure body slots enter known-root inventory ---");
@@ -5881,7 +5865,6 @@ static void ac3647_5_soak_windows_and_wiring() {
     CHECK(t.find(issue_artifact) == std::string::npos, "3647 AC5: no tests/issues file");
 }
 
-
 // Issue #3848: densify-stale refuse must not disarm on g_last_objects_moved==0
 // while last_object_remap_ still holds densify-old tombstones. Extends this
 // fail-closed suite (source-cite + remap persistence) per #81967; apply
@@ -5962,7 +5945,6 @@ static void ac3848_3_wiring_no_invent() {
         (void)forbid;
     }
 }
-
 
 // Issue #3849: happy-path apply_closure must consult densify hard-refuse
 // before eval_flat. Extends fail_closed (source-cite + wiring) per #81967;
@@ -6055,7 +6037,6 @@ static void ac4006_2_wiring_no_invent() {
     CHECK(read_file("tests/core/test_issue_4006.cpp").empty(), "4006 AC2: no core invent");
     CHECK(read_file("docs/design/4006-densify-seq-skip.md").empty(), "4006 AC2: no docs/design");
 }
-
 
 // Issue #3850: Moving densify entry OR-gates live PanicCheckpoint probe
 // (align compact_sweep). Soft leftover observe-only; production steal

@@ -25,7 +25,7 @@ class ObsConsolidation1963(unittest.TestCase):
             f"orphan numbered splits remain (should be deleted post-#1963): {leftovers}",
         )
 
-    def test_consolidated_headers_cite_1963(self) -> None:
+    def test_consolidated_headers_cite(self) -> None:
         eval_txt = (COMPILER / "evaluator_primitives_obs_eval.cpp").read_text(encoding="utf-8", errors="replace")[:500]
         jit_txt = (COMPILER / "evaluator_primitives_obs_jit.cpp").read_text(encoding="utf-8", errors="replace")[:500]
         self.assertIn("Consolidated", eval_txt)
@@ -70,8 +70,8 @@ CASES = (
     ),
     (
         1963,
-        "test_consolidated_headers_cite_1963",
-        "ObsConsolidation1963.test_consolidated_headers_cite_1963",
+        "test_consolidated_headers_cite",
+        "ObsConsolidation1963.test_consolidated_headers_cite",
     ),
     (
         1963,

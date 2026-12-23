@@ -40,17 +40,6 @@ namespace {
 using aura::compiler::CompilerService;
 using aura::core::densify_consistency::DensifyConsistencyReport;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: RootRemap fail → pin_contract_held false → Phase 5 suppressed ──
 static void ac1_root_remap_fail_suppresses_pin_contract() {
     std::println("\n--- AC1: RootRemap fail total > 0 → pin_contract_held false ---");

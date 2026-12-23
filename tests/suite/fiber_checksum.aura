@@ -1,5 +1,5 @@
 ; #5066: parallel fibers still compute the modulo loop correctly.
-; Scaling numbers are printed by tests/python/bench_fiber_scale_5066.py.
+; Scaling numbers are printed by tests/python/bench_fiber_scale.py.
 ; This file is the correctness regression. A wrong fast path fails the sum.
 (require "std/test" all:)
 (test-file "fiber_checksum.aura")

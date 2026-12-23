@@ -113,17 +113,6 @@ static aura::ast::NodeId find_first_tag(aura::ast::FlatAST& flat, aura::ast::Nod
     return NULL_NODE;
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static bool contains(const std::string& hay, const char* needle) {
     return hay.find(needle) != std::string::npos;
 }
@@ -1640,7 +1629,6 @@ static void ac4685_empty_workspace_stays_success() {
     apply_dev_audit_defaults();
     reset_for_test();
 }
-
 
 int run_test_outermost_persist_fail_closed() {
     std::println("=== Issue #3376: outermost persist fail-closed (no half-green) ===");

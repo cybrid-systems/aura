@@ -35,17 +35,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Every live non-root node with a parent_ must appear in that parent's children.
 static bool parent_reverse_edges_ok(const aura::ast::FlatAST& flat) {
     for (NodeId id = 0; id < flat.size(); ++id) {

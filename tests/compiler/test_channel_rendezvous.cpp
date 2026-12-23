@@ -81,17 +81,6 @@ using aura::compiler::types::make_void;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::optional<PrimFn> lookup_prim(Evaluator& ev, std::string_view name) {
     return ev.primitives().lookup(name);
 }
@@ -353,7 +342,6 @@ static void ac7_coverage_manifest() {
     CHECK(manifest.find("AC6") != std::string::npos, "AC7: manifest covers AC6");
     CHECK(manifest.find("AC7") != std::string::npos, "AC7: manifest covers AC7");
 }
-
 
 // ── Issue #4744: immediate (number / bool / void / float) payloads ──
 // A non-string payload used to be rejected with a primitive error VALUE, which

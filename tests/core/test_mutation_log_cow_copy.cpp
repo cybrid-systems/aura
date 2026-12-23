@@ -27,17 +27,6 @@ using aura::ast::NULL_NODE;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static MutationRecord make_rec(std::uint64_t id, std::uint32_t node) {
     MutationRecord r{};
     r.mutation_id = id;

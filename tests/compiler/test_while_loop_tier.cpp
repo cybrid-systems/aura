@@ -44,13 +44,6 @@ std::filesystem::path find_aura_bin(char* argv0) {
     return {};
 }
 
-std::string read_file(const std::filesystem::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
 struct RunResult {
     int rc = -1;
     std::string out;

@@ -107,17 +107,6 @@ std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static bool contains(std::string_view hay, std::string_view needle) {
     return hay.find(needle) != std::string_view::npos;
 }
@@ -5961,7 +5950,6 @@ int main() {
               "3772 AC5: no test_issue_3772.cpp per #81934");
     }
 
-
     // ── Issue #3797: sticky cross_grants after TenantAdmin revoke ──
     // grant_cross_tenant is TA-fenced at mint, but check_boundary_ex used to
     // consult cross_grants alone; revoke_cross_tenant was dead; TA revoke did
@@ -6296,7 +6284,6 @@ int main() {
         }
     }
 
-
     // ── Issue #3801: IsolationDeny mid joins TypedMid (no phantom 1) ──
     {
         std::println(
@@ -6580,7 +6567,6 @@ int main() {
               "3837 AC3: no bare epoch?:1 phantom mid in capability_model");
     }
 
-
     // ── Issue #3808: obs join oracle — IsolationDeny ↔ security-audit / evo ──
     // #3801 already fixed record_audit mid = TypedMid-then-epoch. This block
     // locks AC4: under Guard TypedMid≠epoch the IsolationDeny SE is joinable
@@ -6702,7 +6688,6 @@ int main() {
             invent.open("../tests/core/test_issue_3808.cpp");
         CHECK(!invent.good(), "3808: no tests/core/test_issue_3808.cpp (forbidden per #81967)");
     }
-
 
     // ── Issue #3802: EXEMPT_2ARG write-file/sys-* tenant host-path isolation ──
     {

@@ -89,17 +89,6 @@ std::int64_t href(CompilerService& cs, std::string_view q, std::string_view key)
     return as_int(*r);
 }
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 struct MovingFlagGuard {
     int prev = -1;
     explicit MovingFlagGuard(int enable) {
@@ -108,7 +97,6 @@ struct MovingFlagGuard {
     }
     ~MovingFlagGuard() { set_moving_compact_enabled(prev); }
 };
-
 
 // Issue #2256 AC1-AC5: production-default Moving compaction +
 // LifetimePin hard contract + pointer-remap contracts.
@@ -397,7 +385,6 @@ void ac2375_all_shards_on_arena_zero() {
         CHECK(pin.find("kPinRegistryShardCount") != std::string::npos, "AC3: shard count");
     }
 }
-
 
 // Issue #4020: remap_misses counts orphan remaps (no pin for old_ptr),
 // not every nonmatch pin during the registry walk. Moving gate remains

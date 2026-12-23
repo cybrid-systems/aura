@@ -60,17 +60,6 @@ struct SchedRunner {
     }
 };
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static AgentSpec hold_body(std::atomic<bool>& hold) {
     return AgentSpec{.name = "hold", .body = [&] {
                          while (hold.load(std::memory_order_relaxed)) {

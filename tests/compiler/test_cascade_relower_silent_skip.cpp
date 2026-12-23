@@ -69,7 +69,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-
 // #4681: with AURA_CALL_SLOTS=1 callers load the callee through its top_env
 // cell (TopCellLoad) instead of embedding a copy of the callee IR.
 static bool call_slots_on() {
@@ -83,17 +82,6 @@ static bool bundle_has_slot_load(const aura::compiler::CompilerService::IRCacheE
                 if (ins.opcode == aura::ir::IROpcode::TopCellLoad)
                     return true;
     return false;
-}
-
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
 }
 
 static CompilerMetrics* metrics_of(CompilerService& cs) {
@@ -1598,7 +1586,6 @@ int run_test_cascade_relower_silent_skip() {
               "4653 AC3: the same-shape edit is not served from the stale IR");
         apply_dev_audit_defaults();
     }
-
 
     std::println("\n=== #2813/#3484 cascade relower silent skip: {} passed, {} failed ===",
                  g_passed, g_failed);

@@ -55,16 +55,6 @@ static std::string repo_file(std::string_view rel) {
 #endif
 }
 
-static std::string read_file(const std::string& path) {
-    std::ifstream f(path);
-    std::string content;
-    if (f.good()) {
-        content.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    }
-    f.close();
-    return content;
-}
-
 // Returns the sorted list of all stdlib module names (without
 // the .aura extension) — both top-level files (list.aura,
 // stats.aura) and vertical modules (list/algorithm.aura).

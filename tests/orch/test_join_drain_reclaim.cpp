@@ -106,16 +106,6 @@ std::int64_t href(CompilerService& cs, std::string_view key) {
 
 // Local helper: read a text file into a string (used by source-cite ACs).
 // Try path, ../path, ../../path so suites work from build/ or repo root.
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 void reset_between_acs() {
     // No global reset helper exists for OrchModuleStats (deltas only).
@@ -2003,7 +1993,6 @@ static void ac3463_4_no_new_query_key_and_no_invent() {
           "3463 AC4: build.py wires linter");
 }
 
-
 // Issue #3776: production Scope retires Done-path husks (compact / live
 // size) so long-run soak does not accumulate O(n) ghosts while name-table
 // already erases (#3598). Soft/Off stay append-only (#3497 AC2/AC3).
@@ -2307,7 +2296,6 @@ static void ac3598_name_table_retire_clean() {
 }
 
 } // namespace
-
 
 // ── Issue #3595: bounded production reclaimed-cleanup retry on the join
 // surface. maybe_auto_wait_reclaimed_production loops ensure_reclaimed_cleanup
@@ -2900,7 +2888,6 @@ static void ac3644_4_not_stuck_no_recycle_deny_and_wait_intact() {
     apply_dev_audit_defaults();
 }
 
-
 // Issue #3805: abandon/force-recycle clears pending then same-name put
 // must retire the map key (not move-assign over a live fiber). Directory
 // / scope-resolve must not present the abandoned ghost as a live target.
@@ -3359,7 +3346,6 @@ static void ac3841_5_soft_and_source_cite() {
     CHECK(prim.find("query:quota-recycle-must-wait") == std::string::npos,
           "3841 AC5: no new query key");
 }
-
 
 // Issue #3842: AgentScope::sweep_reclaimed_pending — Scope-owned vector
 // hosts drain Reclaimed-pending without remembering ensure per handle.
@@ -4316,7 +4302,6 @@ static void ac3924_aura_scope_sweep_prim() {
     CHECK(read_file("docs/design/3924-scope-sweep.md").empty(), "3924: no docs/design");
     CHECK(read_file("tests/orch/test_issue_3924.cpp").empty(), "3924: no test_issue_3924");
 }
-
 
 static void ac3644_5_source_cite_and_no_invent() {
     std::println("\n--- #3644 AC5: source-cite + linter + no invent / no new query key ---");
@@ -5287,7 +5272,6 @@ static void ac4139_4_source_cite_linter_no_invent() {
           "4139 AC4: no process-global AgentRegistry");
 }
 
-
 // Issue #4299: production live-abandon (force-recycle live arm) must hand
 // the still-live Reclaimed body to the orphan reaper and transfer the
 // agents_active one-shot onto the Fiber before the handle is dropped.
@@ -5561,7 +5545,6 @@ static void ac4299_4_soft_zero_and_source_cite() {
           "4299 AC4: no docs/design/4299-*");
 }
 
-
 // Issue #4326: ~AgentHandle on a live Reclaimed body is the third
 // live-abandon writer. A scope-member dtor / drain_for_cleanup that skips
 // abandon_reclaimed and maybe_force_recycle_reclaimed_slot must still
@@ -5626,7 +5609,6 @@ static void ac4326_1_dtor_live_reclaimed_transfers_oneshot() {
           "4326 AC1: one-shot consumed exactly once");
     apply_dev_audit_defaults();
 }
-
 
 // ── Issue #4658: production adopt puts a bare spawn on the Scope plane ──
 // A bare spawn_agent_with_mailbox handle has no sweep owner (release is
@@ -6001,7 +5983,6 @@ static void ac4923_3_source_sched_death_no_proxy_deref() {
     CHECK(true, "4923 AC3: scope teardown over a dead proxy row is deref-free");
 }
 
-
 // ── Issue #4659: drain_ms=0 joins get a floor auto-wait budget ──────────
 // reclaimed_retry_budget_ms(0) was 0 → the join_agents shared residual
 // pass (#3631) broke out at its first deadline check without polling, so
@@ -6244,7 +6225,6 @@ static void ac4659_6_source_cite() {
     CHECK(read_file("docs/design/4659-drain-zero-floor.md").empty(),
           "4659 AC6: no docs/design/4659-* per #1655");
 }
-
 
 int run_test_join_drain_reclaim() {
     std::println("=== Issue #2227: hard reclaim path for join drain residual fibers ===");
@@ -6775,7 +6755,6 @@ int run_test_join_drain_reclaim() {
         // on every Reclaimed (matches #2009 invariant).
         CHECK(true, "AC6: soft path — counter bumps, no deny (matches #2009)");
     }
-
 
     // ── Issue #2743: Aura language surface for JoinStatus::Reclaimed ──
     {
@@ -8194,7 +8173,6 @@ int run_test_join_drain_reclaim() {
             }
         }
     }
-
 
     // ── #3089: cross-Evaluator handoff — C++ API tests. Exports an AgentHandle
     // via aura::orch::agent_export_handoff into a portable HandoffToken,
@@ -9760,7 +9738,6 @@ int run_test_join_drain_reclaim() {
         else
             ::aura::config::test_unsetenv("AURA_SANDBOX");
     }
-
 
     // ── Issue #4017: spawn :tenant-id must match caller principal ──
     // Soft/Off: no new force. Production Restricted+MT: non-TA caller A
@@ -11525,7 +11502,6 @@ int run_test_join_drain_reclaim() {
         CHECK(read_file("docs/design/4004-handoff-source-live.md").empty(),
               "4004 AC5: no docs/design/4004-*");
     }
-
 
     std::println("\n=== Issue #4299: live-abandon hands still-live body to the orphan reaper ===");
     ac4299_1_name_table_live_abandon_notes_orphan();

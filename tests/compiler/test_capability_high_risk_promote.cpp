@@ -71,17 +71,6 @@ using aura::core::capability::snapshot_capability_effect_stats;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void reset_all() {
     reset_capability_effects_for_test();
     if (current_mutation_epoch() == 0)

@@ -33,16 +33,16 @@ CASES = (
     (5969, "named let native loop", "TierJitFileShapes.test_named_let_loop"),
     (5969, "sibling fibers still tier", "TierJitFileShapes.test_sibling_fibers_tier"),
     (5969, "rebind retires native body", "TierJitFileShapes.test_rebind_retires"),
-    (5988, "ineligible reason named", "TierJitFileShapes.test_ineligible_reasons_named_5988"),
+    (5988, "ineligible reason named", "TierJitFileShapes.test_ineligible_reasons_named"),
     (
         6181,
         "nonlocal set!/ordinary calls/JSON/atomic primitives tier natively",
-        "TierJitFileShapes.test_service_tier_eligibility_6181",
+        "TierJitFileShapes.test_service_tier_eligibility",
     ),
     (
         6181,
         "module handler closure through table call tiers natively",
-        "TierJitFileShapes.test_module_handler_closure_tiers_6181",
+        "TierJitFileShapes.test_module_handler_closure_tiers",
     ),
 )
 
@@ -218,7 +218,7 @@ class TierJitFileShapes(unittest.TestCase):
         self.assertIn("102", out, text[-1600:])
         self.assertNotIn("42", out, text[-1600:])
 
-    def test_ineligible_reasons_named_5988(self) -> None:
+    def test_ineligible_reasons_named(self) -> None:
         rc, out, err = run_probe(INELIGIBLE_PROBE, {"AURA_TIER_JIT_HOT": "1"})
         text = out + err
         self.assertEqual(rc, 0, text[-1600:])
@@ -242,7 +242,7 @@ class TierJitFileShapes(unittest.TestCase):
         for needle in ("pump!", "one-step!", "state-msg", "live-kernel-step", "send-new-chunks"):
             self.assertIn(needle, doc)
 
-    def test_service_tier_eligibility_6181(self) -> None:
+    def test_service_tier_eligibility(self) -> None:
         rc, out, err = run_probe(SERVICE_TIER_PROBE)
         text = out + err
         self.assertEqual(rc, 0, text[-2000:])
@@ -253,7 +253,7 @@ class TierJitFileShapes(unittest.TestCase):
         self.assertEqual(rc_off, 0, (out_off or "")[-1200:])
         self.assertEqual(out_off, out)
 
-    def test_module_handler_closure_tiers_6181(self) -> None:
+    def test_module_handler_closure_tiers(self) -> None:
         rc, out, err = run_probe(
             MODULE_HANDLER_PROBE,
             extra_files={"mod2.aura": MODULE_HANDLER_SOURCE},

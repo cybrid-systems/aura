@@ -30,17 +30,6 @@ using aura::compiler::types::is_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Issue #2573 AC1: N iterations of ConstString "tick" must not add ~N strings.
 static void ac1_loop_heap_growth_bounded() {
     std::println("\n--- #2573 AC1: ConstString loop heap growth O(1) ---");

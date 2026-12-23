@@ -159,7 +159,7 @@ def main() -> int:
         "AC5: C++ door jit_osr_tail registered in the runner",
     )
     must(
-        "test_jit_osr_tail_4600" in pyt and "test_jit_osr_tail_4600," in pyt,
+        "test_jit_osr_tail" in pyt and "test_jit_osr_tail," in pyt,
         "AC5: python net jit_osr_tail registered in the runner list",
     )
     must(

@@ -26,7 +26,7 @@
       "ac": "AC3",
       "path": "tests/python/test_regression.py",
       "contains": [
-        "test_fiber_cancel_4708",
+        "test_fiber_cancel",
         "Issue #4708"
       ]
     }

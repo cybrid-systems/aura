@@ -66,17 +66,6 @@ using aura::orch::WorkflowFailurePolicy;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 } // namespace
 
 // Issue #2852: forward decl so run_test_failure_policy_bridge() can call
@@ -3187,7 +3176,6 @@ static void ac4444_run_added_tests() {
     ac4444_pending_child_stays_until_idle();
     ac4444_source_cite();
 }
-
 
 // ── Issue #4723: default :watch-scope must run the batch and report it ──
 //

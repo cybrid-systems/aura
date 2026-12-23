@@ -141,17 +141,6 @@ static void run_matrix(CompilerService& cs) {
 
 // ── Issue #2765: Guard success-path reflect validate closed-loop ──
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 [[nodiscard]] static bool source_has_key(const std::string& hay, std::string_view key) {
     std::string n;
     n.reserve(hay.size());

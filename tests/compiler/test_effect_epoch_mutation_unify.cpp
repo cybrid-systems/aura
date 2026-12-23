@@ -72,17 +72,6 @@ using aura::core::security_event::reset_security_event_ring_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:capability-effect-stats\") \"{}\")", key));
@@ -513,7 +502,6 @@ static void ac3335_6_source_and_linter() {
 }
 
 } // namespace
-
 
 // ── #3594: IsolationDeny at epoch=0 keeps mid=0 (+ live fiber, #3011);
 //          MacroSelfEvo check at epoch=0 fenced (no phantom mid=1) ──

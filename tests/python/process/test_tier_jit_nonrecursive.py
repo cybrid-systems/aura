@@ -38,7 +38,7 @@ CASES = (
     (
         6070,
         "Op::Primitive + Op::Call and error fallback under GC pressure",
-        "TierJitNonRecursive.test_primitive_call_and_error_fallback_6070",
+        "TierJitNonRecursive.test_primitive_call_and_error_fallback",
     ),
 )
 
@@ -273,7 +273,7 @@ class TierJitNonRecursive(unittest.TestCase):
             self.assertEqual(off.returncode, 0, (off.stdout or "") + (off.stderr or ""))
             self.assertEqual(off.stdout, proc.stdout)
 
-    def test_primitive_call_and_error_fallback_6070(self) -> None:
+    def test_primitive_call_and_error_fallback(self) -> None:
         # Issue #6070: Op::Primitive + Op::Call (hash?/number?/hash-ref 3-arg)
         # must compile natively and stay GC-safe with exact interpreter parity.
         with tempfile.TemporaryDirectory() as workdir:

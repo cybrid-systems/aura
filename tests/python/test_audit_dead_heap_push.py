@@ -57,7 +57,7 @@ class TestDeadHeapPushAudit(unittest.TestCase):
         kinds = [h[2] for h in hits]
         self.assertIn("unused-index", kinds, hits)
 
-    def test_mint_used_clean_4543(self):
+    def test_mint_used_clean(self):
         hits = self._scan_src(
             """
             void f(Evaluator& ev) {
@@ -68,7 +68,7 @@ class TestDeadHeapPushAudit(unittest.TestCase):
         )
         self.assertEqual(hits, [], hits)
 
-    def test_mint_unused_dead_4543(self):
+    def test_mint_unused_dead(self):
         hits = self._scan_src(
             """
             void f(Evaluator& ev) {

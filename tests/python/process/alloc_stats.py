@@ -2459,7 +2459,7 @@ class Issue5740TlabAndParallelMarkTests(unittest.TestCase):
         self.assertEqual(m_off["TOTAL"], 72000, m_off)
         self.assertEqual(m_off["PKTS"], 0, m_off)
 
-    def test_request_arena_inc_gc_promote_and_reuse_6079(self) -> None:
+    def test_request_arena_inc_gc_promote_and_reuse(self) -> None:
         """Issue #6079: RequestArena release/reuse & promotion during incremental GC."""
         prog = r"""
 (define keep (make-vector 200 '()))
@@ -3141,7 +3141,7 @@ class Issue6095RequestArenaStringLiteralTests(unittest.TestCase):
         finally:
             os.unlink(src_path)
 
-    def test_fiber_slab_literal_intern_and_arena_off_6095(self) -> None:
+    def test_fiber_slab_literal_intern_and_arena_off(self) -> None:
         prog = """
 (define (check-literal first-run)
   (let ((i 0) (acc ""))

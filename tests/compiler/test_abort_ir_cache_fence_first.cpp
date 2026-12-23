@@ -75,17 +75,6 @@ using aura::compiler::kUnknownCalleeConeBlocks;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1 + AC2: All abort sites in evaluator_mutation_boundary.cpp have
 // fence BEFORE topology AND force_dirty AFTER topology. Sites are the
 // calls to `workspace_flat_->abort_restore_dual_topology(...)` in
@@ -645,7 +634,6 @@ static void ac3760_1_abort_empty_map_peel_tracks_g() {
     apply_dev_audit_defaults();
 }
 
-
 // ── Issue #3821: synth-hard-fail abort must pair begin with force-dirty ──
 static void ac3821_1_synth_hard_fail_pairs_force_dirty() {
     std::println("\n--- #3821 AC1: synth-hard-fail pairs begin → restore → force_dirty ---");
@@ -748,7 +736,6 @@ static void ac3821_4_soak_no_permanent_latch() {
     CHECK(!cs.public_abort_force_in_progress(),
           "3821 soak: no permanent in_progress latch after N paired denies");
 }
-
 
 // ── Issue #3852: production abort IR fence also invalidates AOT ──
 static void ac3852_1_production_abort_probe_rejects_until_reemit() {

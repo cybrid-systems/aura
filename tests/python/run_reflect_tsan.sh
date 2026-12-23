@@ -1,5 +1,5 @@
 #!/bin/bash
-# run_issue_218_tsan.sh — Run reflection tests under TSan/ASan
+# run_reflect_tsan.sh — Run reflection tests under TSan/ASan
 # (Issue #218 Cycle 5).
 #
 # Rebuilds test_nodeview_roundtrip (1000+ serialize/deserialize stress)
@@ -8,9 +8,9 @@
 # causes a non-zero exit.
 #
 # Usage:
-#   tests/run_issue_218_tsan.sh thread   # TSan
-#   tests/run_issue_218_tsan.sh address  # ASan
-#   tests/run_issue_218_tsan.sh both     # both (slower)
+#   tests/run_reflect_tsan.sh thread   # TSan
+#   tests/run_reflect_tsan.sh address  # ASan
+#   tests/run_reflect_tsan.sh both     # both (slower)
 
 set -euo pipefail
 

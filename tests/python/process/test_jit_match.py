@@ -17,12 +17,12 @@ PARTS = (
     "jit_let",
     "jit_compound",
     "jit_static_specialization",
-    "jit_prim_value_5685",
-    "jit_replay_5686",
+    "jit_prim_value",
+    "jit_replay",
     "jit_variadic_rest",
-    "jit_native_list_5687",
-    "jit_std_inline_5687",
-    "jit_foldl_5724",
+    "jit_native_list",
+    "jit_std_inline",
+    "jit_foldl",
 )
 CASES = (
     (
@@ -103,22 +103,22 @@ CASES = (
     (
         5685,
         "test_jit_does_not_replay_earlier_forms",
-        "jit_prim_value_5685.TestIssue5685PrimValueNoReplay.test_jit_does_not_replay_earlier_forms",
+        "jit_prim_value.TestIssue5685PrimValueNoReplay.test_jit_does_not_replay_earlier_forms",
     ),
     (
         5686,
         "test_refused_primitive_value_runs_ir_once",
-        "jit_replay_5686.TestIssue5686NoReplayAfterLeaveNative.test_refused_primitive_value_runs_ir_once",
+        "jit_replay.TestIssue5686NoReplayAfterLeaveNative.test_refused_primitive_value_runs_ir_once",
     ),
     (
         5717,
         "test_ffi_proc_value_vector_closure_and_no_replay",
-        "jit_replay_5686.TestIssue5686NoReplayAfterLeaveNative.test_ffi_proc_value_vector_closure_and_no_replay",
+        "jit_replay.TestIssue5686NoReplayAfterLeaveNative.test_ffi_proc_value_vector_closure_and_no_replay",
     ),
     (
         5717,
         "test_ffi_hot_loop_jit_stays_native",
-        "jit_replay_5686.TestIssue5686NoReplayAfterLeaveNative.test_ffi_hot_loop_jit_stays_native",
+        "jit_replay.TestIssue5686NoReplayAfterLeaveNative.test_ffi_hot_loop_jit_stays_native",
     ),
     (
         2578,
@@ -128,27 +128,27 @@ CASES = (
     (
         5687,
         "test_jit_matches_interpreter",
-        "jit_native_list_5687.TestJitListPrimitives.test_jit_matches_interpreter",
+        "jit_native_list.TestJitListPrimitives.test_jit_matches_interpreter",
     ),
     (
         5687,
         "test_std_sort_compiles_and_matches",
-        "jit_std_inline_5687.TestJitStdInlining.test_std_sort_compiles_and_matches",
+        "jit_std_inline.TestJitStdInlining.test_std_sort_compiles_and_matches",
     ),
     (
         5687,
         "test_std_sort_is_native",
-        "jit_std_inline_5687.TestJitStdInlining.test_std_sort_is_native",
+        "jit_std_inline.TestJitStdInlining.test_std_sort_is_native",
     ),
     (
         5724,
         "test_foldl_matches_interpreter",
-        "jit_foldl_5724.TestJitNativeFoldl.test_foldl_matches_interpreter",
+        "jit_foldl.TestJitNativeFoldl.test_foldl_matches_interpreter",
     ),
     (
         5724,
         "test_foldl_is_not_refused",
-        "jit_foldl_5724.TestJitNativeFoldl.test_foldl_is_not_refused",
+        "jit_foldl.TestJitNativeFoldl.test_foldl_is_not_refused",
     ),
 )
 

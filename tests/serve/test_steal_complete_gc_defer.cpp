@@ -74,17 +74,6 @@ using aura::serve::metrics::adaptive_steal_stats;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:gc-defer-reason-stats\") \"{}\")", key));
@@ -989,7 +978,6 @@ static void ac3765_4_eventfd_no_mb_tag() {
     CHECK(read_file("docs/design/3765-steal-disposition.md").empty(), "3765: no docs/design/");
 }
 
-
 // ── Issue #3824: foreign steal must not release live MutationHold ──
 static void ac3824_foreign_steal_preserves_b_hold() {
     std::println("\n--- #3824 AC1: B holds Guard; steal/force_clear A keeps hold ---");
@@ -1136,7 +1124,6 @@ static void ac3824_soft_leftover_unchanged() {
     CHECK(read_file("docs/design/3824-mutation-hold-foreign-clear.md").empty(),
           "3824: no docs/design/");
 }
-
 
 // ── Issue #3850: steal defer-first × Moving densify CP probe ───────────
 // Soft leftover (defer cleared, CP kept) is observe-only — Moving still

@@ -59,7 +59,7 @@ def _run(
 
 
 class TestIssueBatch4838To4846(unittest.TestCase):
-    def test_4838_fiber_inline_lambda_keeps_payload(self) -> None:
+    def test_fiber_inline_lambda_keeps_payload(self) -> None:
         proc = _run(
             """
 (display (list 'fiber-inline (fiber:join (fiber:spawn (lambda () (try (car 5) (catch (e) e))))))) (newline)
@@ -74,7 +74,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
         self.assertIn("(fiber-inline-error boom)", proc.stdout)
         self.assertNotIn("type error:", proc.stdout)
 
-    def test_4839_second_join_returns_same_value(self) -> None:
+    def test_second_join_returns_same_value(self) -> None:
         proc = _run(
             """
 (define f (fiber:spawn (lambda () 7)))
@@ -88,7 +88,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
         self.assertIn("(first 7)", proc.stdout)
         self.assertIn("(second 7)", proc.stdout)
 
-    def test_4840_cancel_parked_recv_then_join(self) -> None:
+    def test_cancel_parked_recv_then_join(self) -> None:
         proc = _run(
             """
 (define ch (channel:create 4))
@@ -104,7 +104,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
         self.assertIn("(cancel #t)", proc.stdout)
         self.assertIn("fiber-cancelled", proc.stdout)
 
-    def test_4845_overlay_misuse_is_not_silent(self) -> None:
+    def test_overlay_misuse_is_not_silent(self) -> None:
         proc = _run(
             """
 (display (list 'set-no-tx (try (mutate :overlay-set! "k" 5) (catch (e) (list 'err e))))) (newline)
@@ -118,7 +118,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
         self.assertIn("(commit-no-tx #f)", proc.stdout)
         self.assertIn("(rollback-no-tx #f)", proc.stdout)
 
-    def test_4846_defmacro_works_under_default_policy(self) -> None:
+    def test_defmacro_works_under_default_policy(self) -> None:
         proc = _run(
             """
 (defmacro (sw a b) (list (quote list) b a))
@@ -129,7 +129,7 @@ class TestIssueBatch4838To4846(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), "(2 1)")
 
-    def test_4844_bench_fiber_default_policy_and_exit_code(self) -> None:
+    def test_bench_fiber_default_policy_and_exit_code(self) -> None:
         ok = _run(
             """
 (define f (fiber:spawn (lambda () 42)))
@@ -155,7 +155,7 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
         for line in expected:
             self.assertIn(line, proc.stdout)
 
-    def test_4848_let_and_lambda_args(self) -> None:
+    def test_let_and_lambda_args(self) -> None:
         self._assert_program(
             """
 (display (let ((a 1) (b 2)) (+ a b))) (newline)
@@ -165,7 +165,7 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
             ["3", "(2 4 6)"],
         )
 
-    def test_4848_set_do_try_and_internal_define(self) -> None:
+    def test_set_do_try_and_internal_define(self) -> None:
         self._assert_program(
             """
 (define x 0) (set! x 5) (display x) (newline)
@@ -176,7 +176,7 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
             ["5", "3", "x", "8"],
         )
 
-    def test_4848_fiber_lambda_under_load(self) -> None:
+    def test_fiber_lambda_under_load(self) -> None:
         self._assert_program(
             """
 (display (fiber:join (fiber:spawn (lambda () 5)))) (newline)
@@ -185,7 +185,7 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
             ["5"],
         )
 
-    def test_4848_operator_override_still_wins(self) -> None:
+    def test_operator_override_still_wins(self) -> None:
         proc = _run("(display (let ((a 1)) a)) (newline)", "--load")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         env = dict(os.environ)
@@ -207,7 +207,7 @@ class TestIssue4848DefaultPipelineForms(unittest.TestCase):
 class TestIssue4855TypeErrorNamesOperation(unittest.TestCase):
     """#4855: a type error names the operation and the failing argument."""
 
-    def test_4855_arith_error_names_op_and_argument(self) -> None:
+    def test_arith_error_names_op_and_argument(self) -> None:
         proc = _run(
             """
 (define (add-cost total item)
@@ -225,7 +225,7 @@ class TestIssue4855TypeErrorNamesOperation(unittest.TestCase):
 class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
     """#5997 / #5998: overlay commit and atomic:update! publish through store_cell_value."""
 
-    def test_5997_overlay_commit_promotes_request_arena_and_tracks_nil(self) -> None:
+    def test_overlay_commit_promotes_request_arena_and_tracks_nil(self) -> None:
         source = r"""
 (set-code "(define x 0)\n(define s \"\")\n(define v (vector))\n(define items (list 1 2))\n#t")
 (eval-current)
@@ -251,7 +251,7 @@ class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
                 self.assertIn(expected, proc.stdout, proc.stdout)
                 self.assertIn(expected_post, proc.stdout, proc.stdout)
 
-    def test_5998_atomic_update_promotes_request_arena_and_tracks_nil(self) -> None:
+    def test_atomic_update_promotes_request_arena_and_tracks_nil(self) -> None:
         source = r"""
 (set-code "(define x 0)\n(define s \"\")\n(define v (vector))\n(define items (list 1 2))\n#t")
 (eval-current)
@@ -278,7 +278,7 @@ class TestIssue5997And5998RequestArenaCellPublish(unittest.TestCase):
 class TestIssue6085RequestArenaEscapeAndLifecycle(unittest.TestCase):
     """#6085 (G1): RequestArena escape promotion across interpreter/IR/JIT, async fibers, and exception balance."""
 
-    def test_6085_escape_sites_interpreter_ir_jit(self) -> None:
+    def test_escape_sites_interpreter_ir_jit(self) -> None:
         source = r"""
 (define g-val #f)
 (define g-fn #f)
@@ -347,7 +347,7 @@ class TestIssue6085RequestArenaEscapeAndLifecycle(unittest.TestCase):
         self.assertIn("g-pair (p-car p-cdr)", proc.stdout, proc.stdout)
         self.assertIn("balanced #t entered-pos #t verify-zero #t", proc.stdout, proc.stdout)
 
-    def test_6085_async_fiber_channel_and_ws_push_pattern(self) -> None:
+    def test_async_fiber_channel_and_ws_push_pattern(self) -> None:
         source = r"""
 (define ws-ch (channel:create 16))
 (define kb-log (vector #f #f #f #f))
@@ -405,7 +405,7 @@ class TestIssue6085RequestArenaEscapeAndLifecycle(unittest.TestCase):
         self.assertIn("kb3 (req-3 kb-body-3)", proc.stdout, proc.stdout)
         self.assertIn("balanced #t verify-zero #t", proc.stdout, proc.stdout)
 
-    def test_6085_keepalive_exception_and_arena_balance(self) -> None:
+    def test_keepalive_exception_and_arena_balance(self) -> None:
         source = r"""
 (define results '())
 (let loop ((i 0))

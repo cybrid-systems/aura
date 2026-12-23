@@ -99,18 +99,6 @@ void reset_all() {
     aura::core::security_event_wal::reset_security_event_wal_for_test();
 }
 
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream f(p);
-        if (f) {
-            std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            return s;
-        }
-    }
-    return {};
-}
-
 // ── AC1: TypedMid first in stamp order ─────────────────────────
 static void ac1_typedmid_first_stamp_order() {
     std::println("\n--- #3143 AC1: TypedMid first in stamp order ---");
@@ -1080,7 +1068,6 @@ static void ac16_mid0_refuse_fold() {
           "3738 AC4: Soft no WAL scan (durable-hit=0)");
     CHECK(read_file("tests/core/test_issue_3738.cpp").empty(), "3738 AC4: no test_issue_3738.cpp");
 }
-
 
 // ── #3780: pre-persist structural WAL miss fail-closed ──
 static void ac17_pre_persist_wal_miss_fail_closed() {

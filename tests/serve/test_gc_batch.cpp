@@ -69,13 +69,6 @@ using aura::compiler::NULL_ENV_ID;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 // ── Issue #1667 — PanicCheckpoint GC defer dtor exception-safety ──
 static void run_arm_release_roundtrip() {
     std::println("\n--- AC1 (#1667): arm/release roundtrip ---");

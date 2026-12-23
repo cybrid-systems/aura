@@ -37,16 +37,6 @@ void reset_all() {
     reset_capability_effects_for_test();
     set_mode(SandboxMode::Off);
 }
-std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 } // namespace
 
 int run_test_grant_bound_mid_force() {

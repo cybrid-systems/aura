@@ -1,7 +1,7 @@
 """#5066: print the CLI fiber scaling curve. Not a pass/fail gate.
 
 Usage (from the repo root, aura already built):
-  AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 python3 tests/python/bench_fiber_scale_5066.py
+  AURA_SANDBOX=off AURA_PIPELINE_STRICT=0 python3 tests/python/bench_fiber_scale.py
 """
 
 from __future__ import annotations

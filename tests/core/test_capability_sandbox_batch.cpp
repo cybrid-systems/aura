@@ -261,7 +261,6 @@ int main() {
     return g_failed == 0 ? 0 : 1;
 }
 
-
 // === AC5-AC8 from test_sandbox_capability_enforce.cpp (#1876) ===
 
 // @reason: Issue #1876 — runtime SandboxMode + CapabilityGrant enforcement
@@ -315,13 +314,6 @@ using aura::core::sandbox::SandboxMode;
 using aura::core::sandbox::set_mode;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
 
 std::string read_first(std::initializer_list<const char*> paths) {
     for (const char* p : paths) {
@@ -493,7 +485,6 @@ int main() {
     return g_failed ? 1 : 0;
 }
 
-
 // === AC9-AC13 from test_atomic_batch_tenant.cpp (#1878) ===
 
 // @reason: Issue #1878 — atomic-batch strong atomicity + multi-tenant
@@ -543,13 +534,6 @@ using aura::core::workspace_isolation::g_workspace_isolation;
 using aura::core::workspace_isolation::reset_tenant_isolation_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
 
 std::string read_first(std::initializer_list<const char*> paths) {
     for (const char* p : paths) {

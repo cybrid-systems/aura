@@ -54,17 +54,6 @@ static std::int64_t href(CompilerService& cs, std::string_view q, std::string_vi
     return as_int(*r);
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static int run_coverage_script(bool strict) {
     // CTest / binary runs from build/; script lives at repo-root/scripts/.
     const char* flags = strict ? " --strict --quiet" : " --quiet";

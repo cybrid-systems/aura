@@ -192,17 +192,6 @@ static ClosureId make_stale_unimpacted_lambda(CompilerService& cs) {
     return r && is_closure(*r) ? as_closure_id(*r) : 0;
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static bool eval_int_eq(CompilerService& cs, std::string_view e, std::int64_t n) {
     auto r = cs.eval(e);
     return r && is_int(*r) && as_int(*r) == n;
@@ -796,7 +785,6 @@ static void ac12_wiring_and_family() {
     CHECK(t.find(issue_artifact) == std::string::npos, "3648 AC5: no tests/issues file");
 }
 
-
 // Issue #3848: Moving densify leaves remap tombstones; a later zero-move
 // publish (vacuous / LCP-blocked / pin soft-gate) must NOT disarm refuse.
 static void ac16_zero_move_publish_still_refuse() {
@@ -849,7 +837,6 @@ static void ac16_zero_move_publish_still_refuse() {
           "3848: reuses closure_stale_returns");
     (void)p1;
 }
-
 
 // Issue #3849: bridge-epoch-green happy path must consult densify hard-refuse
 // before eval_flat (same helper as MustDeopt). MustDeopt / safe_fallback /

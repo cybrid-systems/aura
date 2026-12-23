@@ -25,7 +25,6 @@ import aura.compiler.service;
 import aura.compiler.value;
 import aura.core.ast;
 
-
 // ─── from test_dirty_short_circuit_api.cpp →
 // aura_mut_run_dirty_short_circuit::run_dirty_short_circuit ───
 namespace aura_mut_run_dirty_short_circuit {
@@ -35,7 +34,6 @@ namespace aura_mut_run_dirty_short_circuit {
 //   dirty_nodes_in_range(NodeId, NodeId) — count dirty in range
 // Both are foundation for downstream per-subtree short-circuit in
 // query/lower/eval hot paths.
-
 
 namespace aura_detail_b {
 
@@ -89,7 +87,6 @@ int run_dirty_short_circuit() {
 } // namespace aura_mut_run_dirty_short_circuit
 // ─── end test_dirty_short_circuit_api.cpp ───
 
-
 // ─── from test_narrowing_dirty_query.cpp →
 // aura_mut_run_narrowing_dirty::run_narrowing_dirty ───
 namespace aura_mut_run_narrowing_dirty {
@@ -103,7 +100,6 @@ namespace aura_mut_run_narrowing_dirty {
 //   AC3: mark then peek → #t without clearing
 //   AC4: concurrent mark while peeking cannot be undone by peek
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -112,17 +108,6 @@ namespace {
     using aura::compiler::types::is_error;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
 } // namespace
 
@@ -219,7 +204,6 @@ namespace aura_mut_run_occ_dirty_cycle {
 //   AC2: self-loop IfExpr: terminates, marks once
 //   AC3: acyclic If tree: marks all IfExprs
 //   AC4: wall time < 1s for cycle cases
-
 
 namespace {
 
@@ -328,7 +312,6 @@ int run_occ_dirty_cycle() {
 } // namespace aura_mut_run_occ_dirty_cycle
 // ─── end test_occurrence_dirty_cycle_guard.cpp ───
 
-
 // ─── from test_occurrence_narrow_blame_stale_invalidation_post_mutate.cpp →
 // aura_mut_run_occ_narrow_stale::run_occ_narrow_stale ───
 namespace aura_mut_run_occ_narrow_stale {
@@ -341,7 +324,6 @@ namespace aura_mut_run_occ_narrow_stale {
 // AC4: query:provenance-of includes :stale field
 // AC5: re-narrow clears stale + eval semantics preserved
 // AC6: match/if matrix — no wrong narrow after cond mutate
-
 
 namespace aura_detail_az {
 
@@ -477,7 +459,6 @@ int run_occ_narrow_stale() {
 } // namespace aura_mut_run_occ_narrow_stale
 // ─── end test_occurrence_narrow_blame_stale_invalidation_post_mutate.cpp ───
 
-
 // ─── from test_bidirectional_check_occurrence_narrow_post_mutate.cpp →
 // aura_mut_run_bidir_occ_narrow::run_bidir_occ_narrow ───
 namespace aura_mut_run_bidir_occ_narrow {
@@ -491,7 +472,6 @@ namespace aura_mut_run_bidir_occ_narrow {
 // AC4: stale narrow in check-mode prevented + blame stats monotonic
 // AC5: post-mutate incremental_infer + typecheck keeps eval correct
 // AC6: bidirectional_mode opt-out still typechecks after mutate
-
 
 namespace aura_detail_av {
 
@@ -663,7 +643,6 @@ namespace aura_mut_run_tc_inc_occ_dirty {
 // function creating/destroying a service leaves a dangling
 // g_query_evaluator and can segfault on the next case.
 
-
 namespace aura_detail_ar {
 
     using aura::compiler::CompilerService;
@@ -798,7 +777,6 @@ namespace aura_mut_run_verify_dirty {
 //   AC3: snapshot stable under concurrent fetch_add stress
 //   AC4: query:seva-audit-log remains callable (#2627: seva:* wrappers removed)
 
-
 namespace {
 
     using aura::ast::FlatAST;
@@ -808,17 +786,6 @@ namespace {
     using aura::compiler::types::is_void;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     std::string read_first(std::initializer_list<const char*> paths) {
         for (const char* p : paths) {
@@ -937,7 +904,6 @@ namespace aura_mut_run_generation_epoch {
 // AC6: query regression (epoch-stats, stable-ref-stats)
 //
 // Uses one CompilerService for the integration matrix.
-
 
 namespace aura_detail_n {
 

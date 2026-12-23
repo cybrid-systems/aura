@@ -24,7 +24,7 @@ Contract:
       .irs.clear() is exempt: irs.size() drops, and the accessor's
       size-mismatch check rebuilds the table before the next lookup.
   AC6 runtime evidence: tests/python/test_regression.py
-      test_rebind_cascade_linear_4615 is registered in the runner (correctness
+      test_rebind_cascade_linear is registered in the runner (correctness
       of redefinition + cascade, plus a scaling guard).
 
 Exit 0 = all rows satisfied.
@@ -146,8 +146,8 @@ def main() -> int:
 
     # AC6 runtime evidence registered in the regression net
     reg = _read("tests/python/test_regression.py")
-    must("def test_rebind_cascade_linear_4615()", "AC6", reg)
-    must("test_rebind_cascade_linear_4615,", "AC6", reg)
+    must("def test_rebind_cascade_linear()", "AC6", reg)
+    must("test_rebind_cascade_linear,", "AC6", reg)
     must("mutate:rebind", "AC6", reg)
 
     if fails:

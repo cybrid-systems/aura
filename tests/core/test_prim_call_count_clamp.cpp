@@ -41,13 +41,6 @@ static int64_t test_dispatcher(int64_t /*slot*/, int64_t* args, int32_t argc) {
     return 42;
 }
 
-std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 } // namespace
 
 int main() {

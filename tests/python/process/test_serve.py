@@ -111,33 +111,33 @@ CASES = (
     ),
     (
         4856,
-        "test_4856_agent_body_failure_is_not_ok",
-        "serve_load_parity.TestIssue4856DualModeConsistency.test_4856_agent_body_failure_is_not_ok",
+        "test_agent_body_failure_is_not_ok",
+        "serve_load_parity.TestIssue4856DualModeConsistency.test_agent_body_failure_is_not_ok",
     ),
     (
         4856,
-        "test_4856_scope_join_all_status_matches",
-        "serve_load_parity.TestIssue4856DualModeConsistency.test_4856_scope_join_all_status_matches",
+        "test_scope_join_all_status_matches",
+        "serve_load_parity.TestIssue4856DualModeConsistency.test_scope_join_all_status_matches",
     ),
     (
         4856,
-        "test_4856_nested_scope_in_agent_body_matches",
-        "serve_load_parity.TestIssue4856DualModeConsistency.test_4856_nested_scope_in_agent_body_matches",
+        "test_nested_scope_in_agent_body_matches",
+        "serve_load_parity.TestIssue4856DualModeConsistency.test_nested_scope_in_agent_body_matches",
     ),
     (
         4856,
-        "test_4856_successful_agent_matches",
-        "serve_load_parity.TestIssue4856DualModeConsistency.test_4856_successful_agent_matches",
+        "test_successful_agent_matches",
+        "serve_load_parity.TestIssue4856DualModeConsistency.test_successful_agent_matches",
     ),
     (
         4856,
-        "test_4856_uncaught_error_keeps_location_and_snippet",
-        "serve_load_parity.TestIssue4856DualModeConsistency.test_4856_uncaught_error_keeps_location_and_snippet",
+        "test_uncaught_error_keeps_location_and_snippet",
+        "serve_load_parity.TestIssue4856DualModeConsistency.test_uncaught_error_keeps_location_and_snippet",
     ),
     (
         4856,
-        "test_4856_bench_failure_keeps_the_eval_error_marker",
-        "serve_load_parity.TestIssue4856DualModeConsistency.test_4856_bench_failure_keeps_the_eval_error_marker",
+        "test_bench_failure_keeps_the_eval_error_marker",
+        "serve_load_parity.TestIssue4856DualModeConsistency.test_bench_failure_keeps_the_eval_error_marker",
     ),
 )
 

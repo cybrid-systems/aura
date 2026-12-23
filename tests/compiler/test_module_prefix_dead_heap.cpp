@@ -27,13 +27,6 @@ using aura::compiler::types::is_bool;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
-}
-
 static bool write_file(const std::string& path, const std::string& body) {
     std::ofstream out(path);
     if (!out)

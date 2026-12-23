@@ -99,17 +99,6 @@ static std::string mutate_face(CompilerService& cs, const aura::compiler::types:
     return "other";
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void reset_all() {
     reset_capability_effects_for_test();
     reset_security_event_ring_for_test();
@@ -2356,7 +2345,6 @@ static void ac3630_5_source_cite_and_no_invent() {
     CHECK(slurp("tests/compiler/test_issue_3630.cpp").empty(), "3630: no test_issue file");
 }
 
-
 static void ac3993_source_cite();
 
 // ── Issue #3640: add_mutate gate single spine (wrap_epoch != tenant) ────
@@ -2408,7 +2396,6 @@ static void ac3993_source_cite() {
               read_file("tests/compiler/test_issue_3993.cpp").empty(),
           "3993: no test_issue_3993.cpp");
 }
-
 
 // ── Issue #3773: require_effect_on_ref must refuse stale gen/COW under
 // Restricted/Strict before any effect is recorded (resolve_stamped Stage 2

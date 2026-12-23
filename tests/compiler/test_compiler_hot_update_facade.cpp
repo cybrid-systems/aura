@@ -80,17 +80,6 @@ using aura::compiler::types::make_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::uint64_t read_prevented() noexcept {
     return HotUpdateRegistry::g_dual_track_bypass_prevented_total.load(std::memory_order_relaxed);
 }
@@ -984,7 +973,6 @@ static void ac3474_production_called_by_cone() {
     CHECK(read_file("tests/issues/test_issue_3474.cpp").empty(), "3474 AC5: no tests/issues");
 }
 
-
 // ── Issue #3823: Production mark unions node-dep dependents (#3761 decode)
 static void ac3823_production_node_dep_mark_union() {
     std::println("\n--- #3823: Production mark-time node-dep body-dirty union ---");
@@ -1026,7 +1014,6 @@ static void ac3823_production_node_dep_mark_union() {
     CHECK(read_file("tests/compiler/test_issue_3823.cpp").empty(), "3823: no invent");
     CHECK(read_file("docs/design/3823-node-dep-mark-union.md").empty(), "3823: no docs/design");
 }
-
 
 } // namespace
 

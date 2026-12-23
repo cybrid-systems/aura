@@ -39,17 +39,6 @@ using aura::test::g_passed;
 namespace mdh = aura::core::moving_densify_health;
 using aura::ast::ASTArena; // Issue #2775: prep API direct test surface
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:arena-moving-densify-health\") \"{}\")",
@@ -911,7 +900,6 @@ static void ac3633_health_probe_and_publish() {
               health.find("moving_incomplete_remap") != std::string::npos,
           "3633: health publish face consumes the reconciliation flags");
 }
-
 
 // Issue #4019: Soft live_compact gen / remapped_pins must not be read as
 // Moving window_would_allow_mutate green. Additive query key

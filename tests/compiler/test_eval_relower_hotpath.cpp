@@ -191,17 +191,6 @@ static void ac6_lineage() {
     CHECK(href(cs, "relower-define-blocks-wired") == 1, "wired");
 }
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void ac3892_1_cold_miss_bumps() {
     std::println("\n--- #3892 AC1: first lookup (never cached) bumps cold-miss ---");
     CompilerService cs;

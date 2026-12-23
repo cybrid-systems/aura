@@ -62,17 +62,6 @@ using aura::test::g_passed;
 
 namespace fs = std::filesystem;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static fs::path fresh_wal_dir(const std::string& tag) {
     const auto base =
         fs::temp_directory_path() / (std::string("aura-sec-fold-2388-") + tag + "-XXXXXX");

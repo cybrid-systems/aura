@@ -49,17 +49,6 @@ using aura::test::g_passed;
 using NameMap = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                    std::equal_to<>>;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // (quasiquote (unquote-splicing (lambda (a . rest) rest)))
 static NodeId build_qq_unsplice_dotted(FlatAST& src, StringPool& sp) {
     auto a = sp.intern("a");

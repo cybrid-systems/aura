@@ -59,17 +59,6 @@ struct AuditStateGuard {
 
 } // namespace
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── Issue #3625: Production RenderFastExit is metrics-only — never an audit skip ──
 static void ac3625_1_production_render_still_audits() {
     std::println("\n--- #3625 AC1: production + render hotpath → invariant audit still runs ---");

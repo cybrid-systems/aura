@@ -186,7 +186,7 @@ class TestIssue4854OrchRss(unittest.TestCase):
         assert start is not None
         return start, samples
 
-    def test_4854_growth_is_bounded(self) -> None:
+    def test_growth_is_bounded(self) -> None:
         for name, (body, size, limit_kb) in _PROBES.items():
             with self.subTest(source=name):
                 start, deltas = self._growth(_render(body, size))
@@ -210,7 +210,7 @@ class TestIssue4854OrchRss(unittest.TestCase):
                     f"were flat (deltas {deltas}) — growth looks linear",
                 )
 
-    def test_4854_live_channel_survives_gc(self) -> None:
+    def test_live_channel_survives_gc(self) -> None:
         """A tagged id held by a live env/vector is not settled."""
         proc = _run_probe(
             """
@@ -232,7 +232,7 @@ class TestIssue4854OrchRss(unittest.TestCase):
         self.assertIn("env (41 1)", proc.stdout)
         self.assertIn("vec ok", proc.stdout)
 
-    def test_4854_channel_close_recycles_slot(self) -> None:
+    def test_channel_close_recycles_slot(self) -> None:
         proc = _run_probe(
             """
 (define a (channel:create 2))
@@ -328,7 +328,7 @@ class TestIssue4854OrchResultHashSlots(unittest.TestCase):
         assert start is not None and end is not None
         return start[0], end[0], end[1] - start[1]
 
-    def test_4854_orch_result_hash_slots_stay_flat(self) -> None:
+    def test_orch_result_hash_slots_stay_flat(self) -> None:
         rss0, rss1, slot_growth = self._probe()
         self.assertLess(
             slot_growth,
@@ -357,7 +357,7 @@ class TestIssue4854ServeFiberRetireGuard(unittest.TestCase):
     (set_retire_done_fibers_disabled); this keeps the repro green.
     """
 
-    def test_4854_serve_async_yield_reclaim_no_crash(self) -> None:
+    def test_serve_async_yield_reclaim_no_crash(self) -> None:
         import json
         import select
         import time
@@ -422,28 +422,28 @@ PARTS = ()
 CASES = (
     (
         4854,
-        "test_4854_growth_is_bounded",
-        "TestIssue4854OrchRss.test_4854_growth_is_bounded",
+        "test_growth_is_bounded",
+        "TestIssue4854OrchRss.test_growth_is_bounded",
     ),
     (
         4854,
-        "test_4854_live_channel_survives_gc",
-        "TestIssue4854OrchRss.test_4854_live_channel_survives_gc",
+        "test_live_channel_survives_gc",
+        "TestIssue4854OrchRss.test_live_channel_survives_gc",
     ),
     (
         4854,
-        "test_4854_channel_close_recycles_slot",
-        "TestIssue4854OrchRss.test_4854_channel_close_recycles_slot",
+        "test_channel_close_recycles_slot",
+        "TestIssue4854OrchRss.test_channel_close_recycles_slot",
     ),
     (
         4854,
-        "test_4854_orch_result_hash_slots_stay_flat",
-        "TestIssue4854OrchResultHashSlots.test_4854_orch_result_hash_slots_stay_flat",
+        "test_orch_result_hash_slots_stay_flat",
+        "TestIssue4854OrchResultHashSlots.test_orch_result_hash_slots_stay_flat",
     ),
     (
         4854,
-        "test_4854_serve_async_yield_reclaim_no_crash",
-        "TestIssue4854ServeFiberRetireGuard.test_4854_serve_async_yield_reclaim_no_crash",
+        "test_serve_async_yield_reclaim_no_crash",
+        "TestIssue4854ServeFiberRetireGuard.test_serve_async_yield_reclaim_no_crash",
     ),
     (
         4854,

@@ -82,17 +82,6 @@ static void ac3730_set_sandbox_off() {
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void bump_bp_recent(std::uint64_t n) {
     for (std::uint64_t i = 0; i < n; ++i) {
         note_mailbox_bp_recent_event();

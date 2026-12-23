@@ -57,7 +57,7 @@ def run_face(case: str, args: tuple[str, ...]) -> subprocess.CompletedProcess[st
 
 
 class TypeMatrix(unittest.TestCase):
-    def test_5933_typed_boundaries(self) -> None:
+    def test_typed_boundaries(self) -> None:
         """Issue #5933: typed slots / explicit casts never invent a value."""
         for case in ERROR_CASES:
             seen = []
@@ -71,7 +71,7 @@ class TypeMatrix(unittest.TestCase):
             self.assertEqual(seen[0], seen[1], f"{case}: plain/ir stdout differ: {seen}")
             self.assertEqual(seen[0], seen[2], f"{case}: plain/jit stdout differ: {seen}")
 
-    def test_5933_legal_casts_agree(self) -> None:
+    def test_legal_casts_agree(self) -> None:
         """Issue #5933: legal casts produce one result on every face."""
         expected = "12\n1\n1.5\n2.0\n3\n"
         for face, args in EXEC_FACES:
@@ -80,7 +80,7 @@ class TypeMatrix(unittest.TestCase):
             self.assertEqual(done.returncode, 0, f"cast_legal {face}: {blob}")
             self.assertEqual(done.stdout, expected, f"cast_legal {face}: {blob}")
 
-    def test_5934_match_fallthrough(self) -> None:
+    def test_match_fallthrough(self) -> None:
         """Issue #5934: no silent last arm; else is the ADT fallback."""
         for case in ("match_nonexhaustive_adt.aura", "match_list_fallthrough.aura"):
             for face, args in EXEC_FACES:
@@ -99,7 +99,7 @@ class TypeMatrix(unittest.TestCase):
             self.assertEqual(legal.returncode, 0, f"legal {face}: {legal_blob}")
             self.assertEqual(legal.stdout, "other other\n4 9", f"legal {face}: {legal_blob}")
 
-    def test_5935_runtime_ownership(self) -> None:
+    def test_runtime_ownership(self) -> None:
         """Issue #5935: every face rejects the same ownership violations."""
         cases = (
             "ownership_use_after_move.aura",
@@ -127,7 +127,7 @@ class TypeMatrix(unittest.TestCase):
             self.assertEqual(caught.returncode, 0, f"ownership_catchable {face}: {caught_blob}")
             self.assertEqual(caught.stdout, "caught", f"ownership_catchable {face}: {caught_blob}")
 
-    def test_5936_ninety_three_cases_four_faces(self) -> None:
+    def test_ninety_three_cases_four_faces(self) -> None:
         """Issue #5936: >=93 cases on plain/typecheck/ir/jit.
 
         Executing faces must agree on (success?, stdout). The static face
@@ -185,7 +185,7 @@ class TypeMatrix(unittest.TestCase):
                 self.assertNotIn("unbound variable: Int", tc_blob, f"{name} typecheck: {tc_blob}")
                 self.assertNotIn("unbound variable: check", tc_blob, f"{name} typecheck: {tc_blob}")
 
-    def test_5937_top_level_poly_and_forward(self) -> None:
+    def test_top_level_poly_and_forward(self) -> None:
         """Issue #5937: generalize syntactic defines; pre-bind recursion."""
         good = (
             "poly_ident.aura",
@@ -243,7 +243,7 @@ class TypeMatrix(unittest.TestCase):
         self.assertEqual(mono.returncode, 1, mono.stdout + mono.stderr)
         self.assertIn("type error", mono.stdout + mono.stderr)
 
-    def test_5938_adt_ctor_arity_and_match(self) -> None:
+    def test_adt_ctor_arity_and_match(self) -> None:
         """Issue #5938: n-ary constructors and Variant field extraction."""
 
         def typecheck(name: str) -> subprocess.CompletedProcess[str]:
@@ -291,7 +291,7 @@ class TypeMatrix(unittest.TestCase):
                 self.assertEqual(done.stdout, want, f"{name} {face}: {blob}")
                 self.assertNotIn("? -> ?", blob, f"{name} {face}: {blob}")
 
-    def test_5939_builtins_and_containers(self) -> None:
+    def test_builtins_and_containers(self) -> None:
         """Issue #5939: raise is known; element types reach refs and setters."""
 
         def typecheck(name: str) -> subprocess.CompletedProcess[str]:
@@ -356,7 +356,7 @@ class TypeMatrix(unittest.TestCase):
         self.assertEqual(missing, {"check-success", "diagnose"}, done.stdout + done.stderr)
         self.assertNotIn("raise", missing)
 
-    def test_5940_diagnostics_and_exit_code(self) -> None:
+    def test_diagnostics_and_exit_code(self) -> None:
         """Issue #5940: JIT keeps expected/got; no solver names; exit code."""
         import re
 
@@ -414,7 +414,7 @@ class TypeMatrix(unittest.TestCase):
         self.assertEqual(tc.returncode, 1, tc.stdout + tc.stderr)
         self.assertIn("unbound variable: undefined-thing", tc.stdout + tc.stderr)
 
-    def test_5941_compound_annotations_and_cast_registry(self) -> None:
+    def test_compound_annotations_and_cast_registry(self) -> None:
         """Issue #5941: type expressions, signatures, and known cast names."""
         import tempfile
 
@@ -478,7 +478,7 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("(List T)", "(-> A B R)", "(Hash K V)", "declare-type"):
             self.assertIn(needle, doc)
 
-    def test_5942_runtime_boundary_contracts(self) -> None:
+    def test_runtime_boundary_contracts(self) -> None:
         """Issue #5942: strict boundaries blame; legal calls stay unchanged."""
         strict_env = _env()
         strict_env["AURA_GRADUAL_PERMISSIVENESS"] = "strict"
@@ -528,7 +528,7 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("Gradual boundary contracts", "string-length", "--strict-types"):
             self.assertIn(needle, doc)
 
-    def test_5943_strict_execution_and_permissiveness(self) -> None:
+    def test_strict_execution_and_permissiveness(self) -> None:
         """Issue #5943: --strict-types gate, prod policy, permissiveness knob."""
         import tempfile
 
@@ -612,7 +612,7 @@ class TypeMatrix(unittest.TestCase):
         ):
             self.assertIn(needle, doc)
 
-    def test_5944_same_file_redefinition_rechecks_dependents(self) -> None:
+    def test_same_file_redefinition_rechecks_dependents(self) -> None:
         """Issue #5944: redefine/set! changing a global type rechecks callers."""
 
         def typecheck(path: Path, args: tuple[str, ...] = ("--typecheck",)):
@@ -646,7 +646,7 @@ class TypeMatrix(unittest.TestCase):
 
         # Existing mutate:rebind gate code path is untouched by this change.
 
-    def test_5945_cross_module_signatures(self) -> None:
+    def test_cross_module_signatures(self) -> None:
         """Issue #5945: full .aura-type signatures and cross-module propagation."""
         import os
         import tempfile
@@ -770,7 +770,7 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("aura-type-format 2", "Cross-module signatures"):
             self.assertIn(needle, doc)
 
-    def test_5946_ownership_control_flow(self) -> None:
+    def test_ownership_control_flow(self) -> None:
         """Issue #5946: loop/closure/interprocedural/leak/set! ownership checks."""
 
         def typecheck(name: str) -> subprocess.CompletedProcess[str]:
@@ -827,7 +827,7 @@ class TypeMatrix(unittest.TestCase):
         for needle in ("Ownership (Linear) control flow", "leaked-linear", "moved value cannot"):
             self.assertIn(needle, doc)
 
-    def test_5947_linear_drop_syntax_and_fiber_design(self) -> None:
+    def test_linear_drop_syntax_and_fiber_design(self) -> None:
         """Issue #5947: linear-drop release, m4 cleanup, fiber ownership design."""
 
         def typecheck(name: str) -> subprocess.CompletedProcess[str]:
@@ -892,7 +892,7 @@ class TypeMatrix(unittest.TestCase):
         doc = (ROOT / "docs" / "diagnostics.md").read_text(encoding="utf-8")
         self.assertIn("(linear-drop x)", doc)
 
-    def test_6061_linear_no_cross_call_leak(self) -> None:
+    def test_linear_no_cross_call_leak(self) -> None:
         """Issue #6061: local Linear state never leaks across calls/loops/recursion."""
         import tempfile
 
@@ -1023,7 +1023,7 @@ class TypeMatrix(unittest.TestCase):
                     self.assertNotEqual(done.returncode, 0, f"{name} {face}: {blob}")
                     self.assertIn("type error", blob, f"{name} {face}: {blob}")
 
-    def test_6062_linear_set_closure_param(self) -> None:
+    def test_linear_set_closure_param(self) -> None:
         """Issue #6062: set! Linear, closure captures, and params enforce ownership."""
         import tempfile
 

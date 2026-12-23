@@ -85,7 +85,7 @@ class TestIssue4856DualModeConsistency(unittest.TestCase):
             self.assertIn(expected, load.stdout)
             self.assertIn(expected, bench.stdout)
 
-    def test_4856_agent_body_failure_is_not_ok(self) -> None:
+    def test_agent_body_failure_is_not_ok(self) -> None:
         # The minimal repro of the issue: a raising body and an erroring body
         # must both join as an error, never as ok / reclaimed / invalid.
         self._assert_same(
@@ -100,7 +100,7 @@ class TestIssue4856DualModeConsistency(unittest.TestCase):
             expect_stdout=["(a #f error my-symbol)", "(e #f error plain message)"],
         )
 
-    def test_4856_scope_join_all_status_matches(self) -> None:
+    def test_scope_join_all_status_matches(self) -> None:
         # A failing scope body: the join-all aggregate is "partial" with one
         # error in both faces (the bench used to report "invalid" with 0
         # errors because no body ever ran).
@@ -114,7 +114,7 @@ class TestIssue4856DualModeConsistency(unittest.TestCase):
             expect_stdout=["(#f partial 1 0)"],
         )
 
-    def test_4856_nested_scope_in_agent_body_matches(self) -> None:
+    def test_nested_scope_in_agent_body_matches(self) -> None:
         # A scope spawned from inside an agent body (#4842): both faces agree.
         self._assert_same(
             """
@@ -129,7 +129,7 @@ class TestIssue4856DualModeConsistency(unittest.TestCase):
             expect_stdout=["(#t ok -)", "(#f partial 1)"],
         )
 
-    def test_4856_successful_agent_matches(self) -> None:
+    def test_successful_agent_matches(self) -> None:
         # The happy path must stay identical too.
         self._assert_same(
             """
@@ -140,7 +140,7 @@ class TestIssue4856DualModeConsistency(unittest.TestCase):
             expect_stdout=["(#t ok)"],
         )
 
-    def test_4856_uncaught_error_keeps_location_and_snippet(self) -> None:
+    def test_uncaught_error_keeps_location_and_snippet(self) -> None:
         # An uncaught type error keeps its source location (row:col) and the
         # source snippet in BOTH faces.
         source = """
@@ -168,7 +168,7 @@ class TestIssue4856DualModeConsistency(unittest.TestCase):
         # The failing operand is named (#4855) in both faces.
         self.assertIn("in +, argument 2", load_diag)
 
-    def test_4856_bench_failure_keeps_the_eval_error_marker(self) -> None:
+    def test_bench_failure_keeps_the_eval_error_marker(self) -> None:
         # The bench keeps its "eval error" marker (#4844: an eval failure must
         # not exit 0) and now also carries the located diagnostic.
         bench = _run("(car 5)\n", "--serve-async-bench")

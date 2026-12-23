@@ -44,17 +44,6 @@ using aura::compiler::lock_order::reset_tls_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: Global rank table + forbidden inversions ──
 static void ac2316_rank_table() {
     std::println("\n--- #2316 AC1: rank table + forbidden inversions ---");
@@ -182,7 +171,6 @@ static void ac2316_inversion_source_cite() {
     force_audit_mode_for_test(1); // restore off
 }
 
-
 // ── #3554 AC1: Evaluator ctor self-upgrade (embedder skip-init path).
 // Source-cite: production_defaults_expected() must gate the ctor's
 // lock_order mode + hold-budget reject upgrade, with zero-extra when
@@ -273,7 +261,6 @@ static void ac3613_canary_holder_send_no_inversion() {
           "3613: old in-lock gates replaced at both sites");
 }
 
-
 // ── #3861: expected-vs-typed-latch consistency (source-cite) ──
 static void ac3861_1_expected_typed_latch_consistency() {
     std::println("\n--- #3861: expected() ⇒ typed latch self-upgrade ---");
@@ -305,7 +292,6 @@ static void ac3861_1_expected_typed_latch_consistency() {
     CHECK(read_file("docs/design/3861-typed-latch-consistency.md").empty(),
           "3861: no docs/design/3861-* per #1655");
 }
-
 
 } // namespace
 

@@ -53,17 +53,6 @@ using aura::diag::DiagnosticCollector;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:type-incremental-fidelity-stats\") \"{}\")", key));
@@ -3810,7 +3799,6 @@ static void ac3253_6_source_and_linter() {
     CHECK(read_file("docs/design/3253-repair-solved-residual.md").empty(),
           "3253 AC6: no docs/design");
 }
-
 
 // ── Issue #3307: budget-allow must hard-latch pending residual face ──
 // (anti SOLVED-with-dirty mid-window after #3190/#3031/#2994)

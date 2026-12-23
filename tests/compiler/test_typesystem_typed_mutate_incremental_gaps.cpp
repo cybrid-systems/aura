@@ -120,17 +120,6 @@ static void run_matrix(CompilerService& cs) {
     CHECK(lot && is_hash(*lot), "linear-ownership-typed-mutate-stats regression");
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void ac3655_non_rebind_persist_sdo() {
     std::println("\n--- #3655: non-rebind persist SDO ---");
     const auto dtor = read_file("src/compiler/evaluator_mutation_boundary.cpp");

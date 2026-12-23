@@ -94,17 +94,6 @@ using aura::orch::SecurityScheduleInput;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:security-schedule-gate\") \"{}\")", key));
@@ -1809,7 +1798,6 @@ int run_test_security_schedule_gate() {
         g_capability_deny_storm_threshold().store(prev_thr, std::memory_order_relaxed);
         reset_capability_deny_storm_window_for_test();
     }
-
 
     reset_orch_security_schedule_counters_for_test();
     aura::core::wal_slo::reset_wal_append_fail_slo_for_test();

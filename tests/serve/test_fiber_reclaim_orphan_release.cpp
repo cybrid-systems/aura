@@ -40,17 +40,6 @@ using aura::serve::FiberState;
 using aura::serve::JoinResult;
 using aura::serve::JoinStatus;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Minimal Fiber body: tight loop that yields after N steps. Used for AC2
 // (yielding body reclaim path). AC1 tests use mark_reclaimed() directly
 // without running a body — the orphan_root_releases_ table is independent

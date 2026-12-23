@@ -49,17 +49,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto* p : {path, "../src/compiler/evaluator_primitives_security.cpp",
-                          "src/compiler/evaluator_primitives_security.cpp"}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Issue #3152 AC4: the source-cite check must not depend on clang-format's
 // line breaks or on an explicit /*overflowed=*/ argument comment. Require
 // the call and the overflow flag, but allow whitespace/comments between.

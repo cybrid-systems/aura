@@ -59,17 +59,6 @@ using aura::compiler::types::is_string;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Issue #5280: a production type-gate refusal must roll the workspace back.
 // The refused binding keeps its old body, and the next rebind of a different
 // name commits. The call after that rebind must not report a stale node id.
@@ -390,7 +379,7 @@ static void rebind_density_streak_history() {
 // stay stable across growth, and concurrent intern/resolve agree.
 // Issue #4569: assumption registry pieces the JIT cache predicate uses
 // (exec_jit itself is LLVM-only and covered by test_regression.py
-// test_jit_assumption_invalidation_4569 through `aura --jit-session`).
+// test_jit_assumption_invalidation through `aura --jit-session`).
 static void jit_assumptions() {
     namespace ja = aura::compiler::jit_assume;
     auto& dv = ja::DefineVersions::instance();
@@ -433,7 +422,7 @@ static void jit_assumptions() {
 // Issue #4600 §4/§5/§7: prologue assumption-word gate, direct defuse-word
 // loads on car/cdr guards, and the deopt-storm policy pieces the exec_jit
 // compile probe consumes (end-to-end `aura --jit-session` behavior is
-// covered by test_regression.py test_jit_prologue_word_and_storm_4600).
+// covered by test_regression.py test_jit_prologue_word_and_storm).
 extern "C" void aura_jit_set_defuse_word(const std::atomic<std::uint64_t>* w);
 extern "C" std::uintptr_t aura_jit_defuse_word_slot_addr(void);
 static void jit_word_and_storm() {

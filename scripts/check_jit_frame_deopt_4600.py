@@ -62,7 +62,7 @@ ACs:
        jit_frame_deopt (stub ABI, unhosted degrade, storm
        attribution, host roundtrip) registered in
        run_test_mutate_type_gate; tests/python/test_regression.py
-       test_jit_soundness_4567 runs jitf1/jitf2 forced-deopt-at-
+       test_jit_soundness runs jitf1/jitf2 forced-deopt-at-
        every-guard modes byte-identical against ir/eval/jit (the §2
        acceptance). No tests/**/test_issue_4600*.cpp, no
        docs/design/4600-* (per #1655).

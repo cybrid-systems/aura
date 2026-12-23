@@ -1,4 +1,4 @@
-; Issue #4634 - the `walk-5000` program of test_jit_l2_4571 was reported taking
+; Issue #4634 - the `walk-5000` program of test_jit_l2 was reported taking
 ; >150 s in eval/ir non-JIT mode, with the reclaim-trigger window family
 ; (#4459 / #4474 / #4525) named as the suspect (per-allocation cost that
 ; scales with the live heap). Measured on main 60c530f31:

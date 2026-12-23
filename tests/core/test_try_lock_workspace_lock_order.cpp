@@ -31,13 +31,6 @@ using aura::compiler::lock_order::Level;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 } // namespace
 
 int main() {

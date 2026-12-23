@@ -54,7 +54,7 @@ ACs:
   AC9  main.cpp: --jit-session ;;storm NAME [N] directive.
   AC10 Runtime doors: tests/compiler/test_mutate_type_gate.cpp
        jit_word_and_storm registered in run_test_mutate_type_gate;
-       tests/python/test_regression.py test_jit_prologue_word_and_storm_4600
+       tests/python/test_regression.py test_jit_prologue_word_and_storm
        registered in the tf list. No tests/**/test_issue_4600.cpp, no
        docs/design/4600-* (per #1655).
   AC11 Wiring: build.py registers this linter and
@@ -262,7 +262,7 @@ def main() -> int:
         "AC10: cpp unit door defined + registered",
     )
     must(
-        "def test_jit_prologue_word_and_storm_4600():" in pyt and "test_jit_prologue_word_and_storm_4600," in pyt,
+        "def test_jit_prologue_word_and_storm():" in pyt and "test_jit_prologue_word_and_storm," in pyt,
         "AC10: python regression door defined + registered",
     )
     must(

@@ -98,17 +98,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:type-linear-commit-health\") \"{}\")", key));
@@ -3400,7 +3389,6 @@ static void ac4153_6_source_cite_invalidate_shape() {
           "4153: no docs/design");
 }
 
-
 // ── Issue #4650: a latched remount-last-zero strip must not be retired by
 // an explicit-outcome stamp (steal-complete / densify Phase-5) ──
 static void ac4650_1_latched_stamp_cannot_regreen() {
@@ -3586,7 +3574,6 @@ static void ac4650_5_source_cite() {
 }
 
 } // namespace
-
 
 // Issue #6093: a stale #2984 compact-root mismatch latch must stay fail-closed
 // against direct explicit-outcome stamps, but retire once a fresh outermost

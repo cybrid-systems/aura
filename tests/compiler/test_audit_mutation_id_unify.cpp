@@ -70,17 +70,6 @@ using aura::core::workspace_isolation::g_workspace_isolation;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void reset_all() {
     reset_capability_effects_for_test();
     reset_security_event_ring_for_test();
@@ -805,7 +794,6 @@ static void ac3367_source_cite_and_no_invent() {
     }
 }
 
-
 static void ac3778_occurrence_persist_mid_joins_ssot() {
     std::println("\n--- #3778 AC1: occurrence persist mid joins SSOT ---");
     const auto mb = read_file("src/compiler/evaluator_mutation_boundary.cpp");
@@ -1001,7 +989,6 @@ static std::string brace_block_after(const std::string& text, std::size_t from) 
     return {};
 }
 
-
 static void ac3843_3_source_cite_wiring_no_invent() {
     std::println("\n--- #3843 AC3: source-cite + linter/manifest/grandfather + no invent ---");
     const auto sec = read_file("src/compiler/evaluator_security.cpp");
@@ -1054,7 +1041,6 @@ static void ac3843_3_source_cite_wiring_no_invent() {
         }
     }
 }
-
 
 // Issue #3844: check_and_record_effect / make_grant_provenance invent
 // prov.epoch = me ?: 1 when Mutation epoch is 0. Under production_defaults
@@ -1227,7 +1213,6 @@ static void ac3844_3_source_cite_wiring_no_invent() {
         }
     }
 }
-
 
 // Issue #3845: promote_sampled_force_join_mid still invented mid via
 // next_audit_mutation_id() when mid==0. Align with pin #3367 — hard

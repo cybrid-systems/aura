@@ -70,17 +70,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // #5246: build.py is the CLI core; command bodies live in tools/build/*.py.
 // Read the union so source pins survive the module split (and keep matching
 // when another group moves). ctest starts in the build tree, so the module

@@ -30,7 +30,7 @@ CASES = (
     (
         5819,
         "alternating app/package callbacks recurse to depth 500",
-        "PackageLimits.test_alternating_callbacks_depth_500",
+        "PackageLimits.test_alternating_callbacks_depth",
     ),
     (
         5819,
@@ -149,7 +149,7 @@ class PackageLimits(unittest.TestCase):
         self.assertNotIn("package-table-full", text)
         self.assertNotIn("too many packages", text)
 
-    def test_alternating_callbacks_depth_500(self) -> None:
+    def test_alternating_callbacks_depth(self) -> None:
         project = self.root / "deep"
         write_project(
             project, RECURSE + "(display (again 500))\n(newline)\n", {"walker": (package_toml("walker"), WALKER)}

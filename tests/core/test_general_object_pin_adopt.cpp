@@ -63,17 +63,6 @@ struct MovingFlagGuard {
     ~MovingFlagGuard() { set_moving_compact_enabled(prev); }
 };
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, const char* key) {
     // Production surface is query:arena-live-compact-stats (#2004 / #2298).
     auto r = cs.eval(

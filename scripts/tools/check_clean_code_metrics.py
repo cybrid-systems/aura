@@ -591,13 +591,15 @@ def compare_baseline(old: dict, new: dict) -> list[str]:
             for key in sorted(set(old_scope) | set(new_scope)):
                 pairs.append(((scope, key), old_scope.get(key, {}), new_scope.get(key, {})))
         for label, ov, nv in pairs:
+            # `lines` is informational context (helper/header growth is not a
+            # quality regression); the monotonic ratchet covers the five
+            # rule metrics only.
             for metric in (
                 "magic_numbers",
                 "long_functions",
                 "many_params",
                 "deep_nesting",
                 "large_files",
-                "lines",
             ):
                 o = int(ov.get(metric, 0)) if isinstance(ov, dict) else 0
                 n = int(nv.get(metric, 0)) if isinstance(nv, dict) else 0

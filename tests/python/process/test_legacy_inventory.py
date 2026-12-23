@@ -18,7 +18,7 @@ class Inventory1957(unittest.TestCase):
         self.assertTrue(SCRIPT.is_file(), "inventory script")
         self.assertTrue(INVENTORY.is_file(), "inventory markdown")
 
-    def test_inventory_cites_1957_and_themes(self) -> None:
+    def test_inventory_cites_and_themes(self) -> None:
         text = INVENTORY.read_text(encoding="utf-8")
         self.assertIn("1957", text)
         for theme in (
@@ -68,8 +68,8 @@ CASES = (
     ),
     (
         1957,
-        "test_inventory_cites_1957_and_themes",
-        "Inventory1957.test_inventory_cites_1957_and_themes",
+        "test_inventory_cites_and_themes",
+        "Inventory1957.test_inventory_cites_and_themes",
     ),
     (
         1957,

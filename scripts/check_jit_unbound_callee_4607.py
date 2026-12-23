@@ -149,7 +149,7 @@ def main() -> int:
     must("define.empty()" in tst, "AC4: the no-false-positive control (top-level define)")
 
     # ── AC5: the behavioural rows ──────────────────────────────────
-    must("test_jit_unbound_callee_4607" in py, "AC5: the behavioural test exists")
+    must("test_jit_unbound_callee" in py, "AC5: the behavioural test exists")
     must("unbound-callee-tail-4607" in py, "AC5: tail-position row")
     must("unbound-callee-non-tail-4607" in py, "AC5: non-tail-position row")
     must("unbound-callee-higher-order-4607" in py, "AC5: higher-order-position row")

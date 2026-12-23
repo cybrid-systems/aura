@@ -950,15 +950,6 @@ static void run_gap_buffer_child_data() {
     }
 }
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        in.open(std::string("../") + path);
-    if (!in)
-        return {};
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
 // Issue #3173: public arena: ≤ 4 (compact / compact-with-policy /
 // request-defrag / set-auto-compact-threshold). Algorithm variants sunk.
 static void run_surface() {

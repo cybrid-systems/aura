@@ -36,17 +36,6 @@ using aura::ast::SymId;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Lightweight self-consistency of a NodeView under production shapes.
 [[nodiscard]] bool view_self_consistent(const FlatAST& flat, NodeId id) {
     auto v = flat.get(id);

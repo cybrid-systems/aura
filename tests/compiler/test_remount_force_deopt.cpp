@@ -55,17 +55,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, const char* key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:aot-incremental-reemit-stats\") \"{}\")", key));
@@ -684,7 +673,6 @@ static void ac4029_3_source_cite_no_invent() {
     CHECK(read_file("docs/design/4029-storm-budget-skip-strip.md").empty(),
           "4029 AC3: no docs/design");
 }
-
 
 // ── Issue #3789: remount last==0 Quiet ≠ green for Agents ──
 static void ac3789_1_snapshot_deny_not_quiet_as_ok() {
@@ -1328,7 +1316,6 @@ static void ac3612_4_source_and_linter() {
           "3612 AC4: no docs/design");
 }
 
-
 // ── Issue #3785: sync covered remount honors residual storm gate ──
 static void ac3785_1_sync_remount_storm_gate() {
     std::println("\n--- #3785 AC1: sync covered remount storm/throttle gate ---");
@@ -1366,7 +1353,6 @@ static void ac3785_3_shape_only_decoupled() {
     CHECK(rt.find("storm >= 2") != std::string::npos, "ac3785_3: Shape-only not gated");
     CHECK(rt.find("test_issue_3785.cpp") == std::string::npos, "ac3785_3: no invent");
 }
-
 
 // ── Issue #3812: Soft Global × critical bypass remount gate ──
 static void ac3812_1_registry_storm_conjunct() {
@@ -1459,7 +1445,6 @@ static void ac3812_4_soak_no_amplify() {
 }
 
 } // namespace
-
 
 // Issue #4417: remount-fail MustDeopt is not one-shot once the fresh keys
 // already match. Owner-scoped multi-eval leaves C-bridge / defuse / table

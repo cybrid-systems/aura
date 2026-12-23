@@ -25,7 +25,6 @@ import aura.core.error;
 import aura.core.ast;
 import aura.core.ast_mutation_pipeline; // FlatAST decomp step 2: MutationVisitor
 
-
 // ─── from test_guard_dtor_invariant_noexcept.cpp →
 // aura_mut_run_guard_dtor::run_guard_dtor ───
 namespace aura_mut_run_guard_dtor {
@@ -40,24 +39,12 @@ namespace aura_mut_run_guard_dtor {
 //   AC3: hygiene + arena probes are noexcept in declaration
 //   AC4: Guard happy path leaves depth at 0 and does not throw
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     // Wave3a: Guard body lives in evaluator_mutation_boundary.cpp; interface in evaluator.ixx.
     std::string read_guard_sources() {
@@ -82,7 +69,6 @@ namespace {
         }
         return out;
     }
-
 
     std::string dtor_window(const std::string& src) {
         // Wave3a: prefer out-of-line dtor body (~Evaluator::MutationBoundaryGuard::...)
@@ -187,7 +173,6 @@ namespace aura_mut_run_guard_enter_ts {
 //   AC3: outermost Guard still bumps hold counters
 //   AC4: nested Guard does not double-count holds
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -195,17 +180,6 @@ namespace {
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     // Wave3a: Guard body lives in evaluator_mutation_boundary.cpp; interface in evaluator.ixx.
     std::string read_guard_sources() {
@@ -230,7 +204,6 @@ namespace {
         }
         return out;
     }
-
 
     std::string dtor_window(const std::string& src) {
         // Wave3a: prefer out-of-line dtor body (~Evaluator::MutationBoundaryGuard::...)
@@ -335,7 +308,6 @@ namespace aura_mut_run_guard_hold_max {
 //   AC3: sequential holds — max is non-decreasing and ≥ last sample path
 //   AC4: concurrent outermost Guards — final max ≥ max of per-thread samples
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -343,17 +315,6 @@ namespace {
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     // Wave3a: Guard body lives in evaluator_mutation_boundary.cpp; interface in evaluator.ixx.
     std::string read_guard_sources() {
@@ -378,7 +339,6 @@ namespace {
         }
         return out;
     }
-
 
     std::string dtor_window(const std::string& src) {
         // Wave3a: prefer out-of-line dtor body (~Evaluator::MutationBoundaryGuard::...)
@@ -507,7 +467,6 @@ namespace aura_mut_run_guard_move {
 //   AC3: after move, target is_outermost; source is inert-empty
 //   AC4: after move+dtor, hold counters still bump (enter_ts transferred)
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -515,17 +474,6 @@ namespace {
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     // Wave3a: Guard body lives in evaluator_mutation_boundary.cpp; interface in evaluator.ixx.
     std::string read_guard_sources() {
@@ -550,7 +498,6 @@ namespace {
         }
         return out;
     }
-
 
 } // namespace
 
@@ -639,17 +586,6 @@ namespace {
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
 } // namespace
 
@@ -761,7 +697,6 @@ namespace aura_mut_run_clear_instr_dirty {
 //   AC2: without sandbox, clear returns bool (no hang)
 //   AC3: nested under outer Guard still completes
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -770,17 +705,6 @@ namespace {
     using aura::compiler::types::is_error;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
 } // namespace
 
@@ -882,7 +806,6 @@ namespace aura_mut_run_hw_bitvec_guard {
 //   AC2: register returns 1; width/signed? readable after
 //   AC3: nested under outer Guard still completes
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -892,17 +815,6 @@ namespace {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
 } // namespace
 
@@ -998,7 +910,6 @@ namespace aura_mut_run_subtree_bump {
 //   AC2: bump on a real Define returns 0/1 without hang
 //   AC3: nested under outer Guard still completes (outermost lock)
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -1008,17 +919,6 @@ namespace {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
 } // namespace
 
@@ -1120,7 +1020,6 @@ namespace aura_mut_run_mbp_macro {
 // not re-exported to importers; behavioral ACs exercise the same fixed
 // expansion pattern used by the production macro (#1745 Option B).
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -1143,17 +1042,6 @@ namespace {
         }                                                                                          \
         (void)_aura_mbp_ok;                                                                        \
     } while (0)
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     std::string macro_window(const std::string& src) {
         auto pos = src.find("#define AURA_MUTATION_BOUNDARY_PROTECT");
@@ -1254,7 +1142,6 @@ namespace aura_mut_run_guard_typed_error {
 //   AC4: resource_quota_rejects_total bumps on each reject
 //   AC5: 1000-iter stress alternating pass/reject
 //   AC6: legacy ctor still works (backward compat)
-
 
 namespace aura_mutation_guard_typed_detail {
 
@@ -1437,24 +1324,12 @@ namespace aura_mut_run_depth_slot {
 //   AC3: concurrent Evaluators have independent depth slots
 //   AC4: nested MutationBoundaryGuard still LIFO on one Evaluator
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::compiler::Evaluator;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::ifstream in(std::string(prefix) + path);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
 } // namespace
 
@@ -2296,7 +2171,6 @@ int run_walk_active_closures_smoke() {
 }
 } // namespace aura_mut_run_wave38_b
 
-
 // Wave 39 (#1957): mutation_dirty — #301 layout + #280 narrowing + #333 serialize_soa
 namespace aura_mut_run_wave39_c {
 using aura::test::g_failed;
@@ -2358,7 +2232,6 @@ int run_serialize_soa_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave39_d
-
 
 // Wave 40 (#1957): mutation_dirty — #269 wire v2 + #344 dirty-reason + #328 self-evo
 namespace aura_mut_run_wave40_c {
@@ -2427,7 +2300,6 @@ int run_self_evo_mutation_loop_smoke() {
 }
 } // namespace aura_mut_run_wave40_d
 
-
 // Wave 41 (#1957): mutation_dirty — #327 relower-strategy + #346 mutation-log + #349 blame
 namespace aura_mut_run_wave41_b {
 using aura::compiler::CompilerService;
@@ -2487,7 +2359,6 @@ int run_last_mutation_blame_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave41_d
-
 
 // Wave 42 (#1957): mutation_dirty — #348 occ dirty + #367 provenance + #368 wrap_epoch + #370
 // SafePCV
@@ -2571,7 +2442,6 @@ int run_safe_pcv_span_stats_smoke() {
 }
 } // namespace aura_mut_run_wave42_d
 
-
 // Wave 43 (#1957): mutation_dirty — #329/#391 stable-ref + #371 index + #372 find-define
 namespace aura_mut_run_wave43_a {
 using aura::compiler::CompilerService;
@@ -2646,7 +2516,6 @@ int run_find_define_by_name_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave43_c
-
 
 // Wave 44 (#1957): mutation_dirty — dirty/reserve + subtree + rollback + impact stats
 namespace aura_mut_run_wave44_e {
@@ -2801,7 +2670,6 @@ int run_atomic_batch_stats_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave44_d
-
 
 // Wave 45 (#1957): mutation_dirty — atomic-batch / dirty / error / rollback smokes
 namespace aura_mut_run_wave45_j {
@@ -3005,7 +2873,6 @@ int run_sv_interface_ir_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave45_g
-
 
 // Wave 46 (#1957): mutation_dirty — remaining unbundled smokes
 namespace aura_mut_run_wave46_m {
@@ -3303,7 +3170,6 @@ int run_generation_stress_soft_smoke() {
 }
 } // namespace aura_mut_run_wave46_l
 
-
 // Wave 47 (#1957): mutation_dirty — final unbundled SV/EDA + concepts smokes
 namespace aura_mut_run_wave47 {
 using aura::ast::NodeTag;
@@ -3459,7 +3325,6 @@ int run_concepts_phase_smoke() {
 }
 } // namespace aura_mut_run_wave47_501c
 
-
 // Wave 48 (#1957): mutation_dirty — first profiled-bundle fold wave
 namespace aura_mut_run_wave48_h {
 using aura::compiler::CompilerService;
@@ -3584,7 +3449,6 @@ int run_workspace_stable_ref_smoke() {
 }
 } // namespace aura_mut_run_wave48_e
 
-
 // Wave 49 (#1957): mutation_dirty — profiled bundle member smokes
 namespace aura_mut_run_wave49 {
 using aura::ast::FlatAST;
@@ -3668,7 +3532,6 @@ int run_pattern_guard_smoke() {
 }
 } // namespace aura_mut_run_wave49_a
 
-
 // Wave 50 (#1957): mutation_dirty — profiled bundle member smokes
 namespace aura_mut_run_wave50_d {
 using aura::compiler::CompilerService;
@@ -3730,7 +3593,6 @@ int run_bridge_invalidation_smoke() {
 }
 } // namespace aura_mut_run_wave50_a
 
-
 // Wave 51 (#1957): mutation_dirty — profiled bundle member smokes
 namespace aura_mut_run_wave51_c {
 using aura::compiler::CompilerService;
@@ -3791,7 +3653,6 @@ int run_mutate_primitives_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave51
-
 
 // Wave 52 (#1957): mutation_dirty — profiled bundle member smokes
 namespace aura_mut_run_wave52_a {
@@ -3886,7 +3747,6 @@ int run_fiber_boundary_violation_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave52_f
-
 
 // Wave 53 (#1957): mutation_dirty — profiled bundle member smokes
 namespace aura_mut_run_wave53_d {
@@ -3999,7 +3859,6 @@ int run_incremental_typecheck_smoke() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave53
-
 
 // Wave 54 (#1957): mutation_dirty — profiled smokes
 namespace aura_mut_run_wave54_e {
@@ -4123,7 +3982,6 @@ int run_smoke_ag() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave54
-
 
 // Wave 55 (#1957): mutation_dirty
 namespace aura_mut_run_wave55_f {
@@ -4264,7 +4122,6 @@ int run_smoke_w() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave55_b
-
 
 // Wave 56 (#1957): mutation_dirty
 namespace aura_mut_run_wave56_n {
@@ -4446,7 +4303,6 @@ int run_smoke_ax() {
     return g_failed ? 1 : 0;
 }
 } // namespace aura_mut_run_wave56_j
-
 
 // Wave 57 (#1957): mutation_dirty — remaining special-case soft smokes
 namespace aura_mut_run_wave57_a {
@@ -4648,9 +4504,7 @@ int run_smoke_aa() {
 }
 } // namespace aura_mut_run_wave58_h
 
-
 int main() {
-
 
     std::println("\n######## run_guard_dtor ########");
     if (int rc = aura_mut_run_guard_dtor::run_guard_dtor(); rc != 0) {
@@ -5581,7 +5435,6 @@ int main() {
     std::println("\n######## wave57_182 ########");
     if (int rc = aura_mut_run_wave57::run_smoke_af(); rc != 0)
         return rc;
-
 
     ::aura::test::g_failed = 0;
     ::aura::test::g_passed = 0;

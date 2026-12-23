@@ -51,17 +51,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, const char* key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:aot-incremental-reemit-stats\") \"{}\")", key));
@@ -3130,7 +3119,6 @@ static void ac3976_define_active_still_heals() {
     ac3607_restore(save);
 }
 
-
 // ── Issue #4025: quiet remount nudge after heal clears define-active ──
 static void ac4025_nudge_after_heal_clear() {
     std::println("\n--- #4025 AC2: quiet residual tick remounts leftovers after nudge ---");
@@ -3237,7 +3225,6 @@ static void ac4025_source_and_soft_wholesale() {
     CHECK(read_file("docs/design/4025-quiet-remount-nudge.md").empty(),
           "4025 AC: no docs/design invent");
 }
-
 
 // Issue #4307: residual tick and covered-named walk pass the live linear
 // fingerprint. Matching non-zero does not MustDeopt when env/defuse match.

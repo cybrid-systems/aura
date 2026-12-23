@@ -16,7 +16,6 @@ import std;
 import aura.compiler.service;
 import aura.compiler.value;
 
-
 // ─── from test_auto_evolve_tick_no_dbg.cpp →
 // aura_fiber_run_auto_evolve_tick::run_auto_evolve_tick ───
 namespace aura_fiber_run_auto_evolve_tick {
@@ -29,7 +28,6 @@ namespace aura_fiber_run_auto_evolve_tick {
 //   AC2: agent:tick when not running returns 0/#f
 //   AC3: cites Issue #1712 removal comment
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -37,13 +35,6 @@ namespace {
     using aura::compiler::types::is_bool;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
 } // namespace
 
@@ -123,7 +114,6 @@ namespace aura_fiber_run_evolve_analytics {
 //   AC3: malformed success-rate bumps metric; evolve still returns
 //   AC4: well-formed analytics does not bump metric; heuristics apply
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -135,13 +125,6 @@ namespace {
 
     static CompilerMetrics* metrics_of(CompilerService& cs) {
         return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
-    }
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     }
 
 } // namespace
@@ -246,7 +229,6 @@ namespace aura_fiber_run_evolve_name_collision {
 //   AC3: colliding base name yields base-2 (finite rename)
 //   AC4: exhausting all base/base-N slots returns void + bumps metric
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -259,13 +241,6 @@ namespace {
 
     static CompilerMetrics* metrics_of(CompilerService& cs) {
         return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
-    }
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     }
 
     std::string heap_str(CompilerService& cs, const aura::compiler::types::EvalValue& v) {
@@ -418,19 +393,11 @@ namespace aura_fiber_run_strategies_mtx {
 //        strategy-inspect / register-strategy! / evolve-strategy hold lock
 //   AC3: concurrent define-strategy + strategy-field do not crash
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     // Extract body of add("name" ... until next top-level add(
     std::string prim_window(const std::string& src, const char* name) {
@@ -549,19 +516,11 @@ namespace aura_fiber_run_strategy_intend_mutex {
 //   AC4: concurrent set-strategy + active reads do not crash
 //   AC5: concurrent intend-history reads while intend runs do not crash
 
-
 namespace {
 
     using aura::compiler::CompilerService;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
 } // namespace
 
@@ -678,7 +637,6 @@ namespace aura_fiber_run_strategy_set_errors {
 //   AC3: valid strategy still returns int; active unchanged by bad set
 //   AC4: source uses make_merr (not make_void) on invalid paths
 
-
 namespace {
 
     using aura::compiler::CompilerService;
@@ -690,13 +648,6 @@ namespace {
     using aura::compiler::types::is_void;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
 
     // make_merr is (kind . (msg . 0)); car of result is kind string.
     bool car_is_string(CompilerService& cs, std::string_view expr, std::string_view expect) {
@@ -808,7 +759,6 @@ namespace aura_fiber_run_top_errors_stoi {
 //   AC3: malformed top-errors count bumps metric; evolve returns
 //   AC4: valid unbound-variable:3 (≥2) still appends sys-prompt hint
 
-
 namespace {
 
     using aura::compiler::CompilerMetrics;
@@ -820,13 +770,6 @@ namespace {
 
     static CompilerMetrics* metrics_of(CompilerService& cs) {
         return static_cast<CompilerMetrics*>(cs.evaluator().compiler_metrics());
-    }
-
-    std::string read_file(const char* path) {
-        std::ifstream in(path);
-        if (!in)
-            return {};
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     }
 
     std::string heap_str(CompilerService& cs, const aura::compiler::types::EvalValue& v) {

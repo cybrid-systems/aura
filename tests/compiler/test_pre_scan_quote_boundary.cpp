@@ -35,17 +35,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto* p :
-         {path, "../src/compiler/macro_expansion.cpp", "src/compiler/macro_expansion.cpp"}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: pre_scan returns without descending into NodeTag::Quote children
 // (data boundary). Source-cite on the early-return.
 static void ac1_pre_scan_quote_boundary() {

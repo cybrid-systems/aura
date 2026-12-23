@@ -37,17 +37,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t trail_href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:typed-mutation-audit-trail\") \"{}\")", key));
@@ -216,7 +205,6 @@ static void ac7_service_smoke() {
     CHECK(trail_href(cs, "partial-recovery-wired") == 1, "wired after mutate");
     CHECK(load_u64(g_typed_mutation_audit_counters.invariant_audits) >= 0, "audits observed");
 }
-
 
 } // namespace
 

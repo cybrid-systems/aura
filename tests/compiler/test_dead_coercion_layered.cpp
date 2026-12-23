@@ -181,10 +181,6 @@ namespace detail_i {
         return r && aura::compiler::types::is_hash(*r);
     }
 
-    static std::string read_file(const char* path) {
-        return ::aura::test::aura_read_repo_file(path);
-    }
-
     static void run_density() {
         std::println("\n=== Issue #2287: CastOp density budget + Agent hint ===");
 
@@ -309,10 +305,6 @@ namespace detail_l {
 
 using aura::compiler::CompilerService;
 
-static std::string read_file(const char* path) {
-    return ::aura::test::aura_read_repo_file(path);
-}
-
 static std::int64_t query_field(CompilerService& cs, const char* field) {
     auto r = cs.eval(std::string("(hash-ref (engine:metrics \"query:dead-coercion-layered-stats\") "
                                  "\"") +
@@ -434,10 +426,6 @@ void run_evidence_chain() {
 namespace detail_m {
 
 using aura::compiler::CompilerService;
-
-static std::string read_file(const char* path) {
-    return ::aura::test::aura_read_repo_file(path);
-}
 
 static void ac2674_ast_elided_with_evidence_counter_present() {
     std::println("\n--- AC1 #2674: ast-elided-with-evidence counter + elision bump ---");
@@ -586,10 +574,6 @@ void run_layered_coherence() {
 namespace detail_n {
 
 using aura::compiler::CompilerService;
-
-static std::string read_file(const char* path) {
-    return ::aura::test::aura_read_repo_file(path);
-}
 
 // AC1: Production/Full + inject diverge → (a) force-Full arm fires
 // (default); (b) env arm opt-in via AURA_LAYERED_COERCION_DIVERGE_HARD=1.
@@ -773,10 +757,6 @@ using aura::compiler::layered_evidence_diverge_hard_reject_pending;
 using aura::compiler::reset_layered_evidence_diverge_force_consumed_total_for_test;
 using aura::compiler::reset_layered_evidence_diverge_hard_reject_consumed_total_for_test;
 
-static std::string read_file(const char* path) {
-    return ::aura::test::aura_read_repo_file(path);
-}
-
 static void ac2912_1_consume_force_full() {
     std::println("\n--- AC1 #2912: consume force-Full pending → Full arm fires ---");
     // Runtime: arm pending (as production boundary would), then consume.
@@ -940,10 +920,6 @@ using aura::compiler::layered_evidence_diverge_force_full_pending;
 using aura::compiler::note_layered_evidence_diverge_force_full_sample;
 using aura::compiler::reset_layered_evidence_diverge_force_consumed_total_for_test;
 using aura::compiler::reset_layered_evidence_diverge_force_full_sample_total_for_test;
-
-static std::string read_file(const char* path) {
-    return ::aura::test::aura_read_repo_file(path);
-}
 
 static void ac2979_1_phase5_consume_sample() {
     std::println("\n--- AC1 #2979: Phase-5 consume + Full sample ---");

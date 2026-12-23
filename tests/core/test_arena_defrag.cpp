@@ -197,16 +197,6 @@ bool test_ac4_request_defrag_returns_bool() {
     return true;
 }
 
-static std::string read_file(const char* path) {
-    for (const char* prefix : {"", "../", "../../"}) {
-        std::ifstream in(std::string(prefix) + path);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void ac3269_1_unique_after_tls_skip() {
     std::println("\n--- #3269 AC1: compact/defrag unique workspace after TLS skip ---");
     const auto mem = read_file("src/compiler/evaluator_primitives_memory.cpp");

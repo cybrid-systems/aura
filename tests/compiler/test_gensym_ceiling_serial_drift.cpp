@@ -38,17 +38,6 @@ using aura::test::g_passed;
 using NameMap = std::unordered_map<std::string, std::string, aura::core::TransparentStringHash,
                                    std::equal_to<>>;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // True if gensym looks like __name_N with N == expected_serial.
 static bool ends_with_serial(std::string_view gensym, std::uint64_t expected) {
     auto us = gensym.rfind('_');

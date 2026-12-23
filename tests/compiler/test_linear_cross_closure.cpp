@@ -49,17 +49,6 @@ using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
         "(hash-ref (engine:metrics \"query:linear-ownership-typed-mutate-stats\") \"{}\")", key));
@@ -233,7 +222,6 @@ static void ac5_cone_cap() {
           "AC5: cap trunc counter wired");
 }
 
-
 void run_all() {
     ac1_discover_hard_soft();
     ac2_zero_and_existing();
@@ -265,17 +253,6 @@ using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
@@ -514,7 +491,6 @@ static void ac5_schema_source() {
           "AC5: hard path still hard_enabled");
 }
 
-
 void run_all() {
     ac1_default_depth1();
     ac2_depth2_discover_hard();
@@ -546,17 +522,6 @@ using aura::compiler::types::as_int;
 using aura::compiler::types::is_int;
 using aura::test::g_failed;
 using aura::test::g_passed;
-
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
 
 static std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r = cs.eval(std::format(
@@ -901,7 +866,6 @@ static void ac7_inventory() {
     CHECK(aud.find("AURA_LINEAR_CROSS_CLOSURE_DEPTH") != std::string::npos, "AC7: DEPTH in audit");
 }
 
-
 void run_all() {
     ac1_one_level_soft_prod();
     ac2_nested_depth2_prod();
@@ -915,7 +879,6 @@ void run_all() {
 }
 
 } // namespace legacy_case_x
-
 
 // ── Issue #2675: linear-enforce-effective single pure API
 // (effective_linear_enforce in core/provenance_tracker.hh) — decision
@@ -940,13 +903,6 @@ namespace legacy_case_y {
 
 using aura::core::provenance::effective_linear_enforce;
 using aura::core::provenance::LinearEnforceEffective;
-
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
 
 static void ac2675_production_defaults_strict() {
     std::println("\n--- #2675 AC1: production_defaults → effective Strict ---");
@@ -1097,7 +1053,6 @@ void run_all() {
 }
 
 } // namespace legacy_case_y
-
 
 int main() {
     std::println("=== linear cross-closure suite (#2563 + #2612 + #2623 + #2675) ===");

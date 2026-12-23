@@ -40,17 +40,6 @@ extern "C" std::uint64_t aura_aot_func_table_epoch(void);
 extern "C" std::uint64_t aura_get_closure_bridge_epoch(std::int64_t closure_id);
 extern "C" void aura_free_closure(std::int64_t closure_id);
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::int64_t href(CompilerService& cs, const char* key) {
     auto r = cs.eval(
         std::format("(hash-ref (engine:metrics \"query:epoch-apply-hotpath-stats\") \"{}\")", key));

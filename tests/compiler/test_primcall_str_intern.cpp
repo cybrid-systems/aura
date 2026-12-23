@@ -40,17 +40,6 @@ extern "C" const FlatHashTable* aura_hash_get_flat_table(std::int64_t hash_val);
 extern "C" void aura_test_reset_hash_key_eq_calls() noexcept;
 extern "C" std::uint64_t aura_test_hash_key_eq_calls() noexcept;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: fixed-arg string-append loop should not grow eval heap by ~N×2.
 static void ac1_loop_heap_growth() {
     std::println("\n--- #2577 AC1: fixed-arg PrimCall heap growth ---");
@@ -127,7 +116,6 @@ static void ac4_source_gate() {
     CHECK(!read_file("scripts/coverage/manifests/2577.json").empty(),
           "AC4: gate cmd (manifest SSOT)");
 }
-
 
 // ── AC5 (#3703): quote LiteralString interns by sym; Call/Begin lock scope ──
 static void ac3703_quote_intern_lock() {

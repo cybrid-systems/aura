@@ -50,17 +50,6 @@ static std::uint64_t load_u64(std::atomic<std::uint64_t>& a) {
     return a.load(std::memory_order_relaxed);
 }
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Minimal DirtyAware + Pass for run_one integration.
 struct CascadeProbePass {
     int runs = 0;

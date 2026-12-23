@@ -62,7 +62,7 @@
       "path": "tests/python/test_regression.py",
       "contains": [
         "Issue #4706",
-        "test_serve_async_two_fiber_yield_reclaim_4706",
+        "test_serve_async_two_fiber_yield_reclaim",
         "--worker-threads=2"
       ]
     }

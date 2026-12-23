@@ -309,7 +309,7 @@ def main() -> int:
     except SyntaxError as exc:
         tree = ast.Module(body=[], type_ignores=[])
         must(False, f"AC4: tests/python/test_regression.py parses ({exc})")
-    sound = _func(tree, "test_jit_soundness_4567")
+    sound = _func(tree, "test_jit_soundness")
     must(sound is not None, "AC4: the jit-soundness corpus function is present")
     if sound is not None:
         rows = _corpus_rows(sound)
@@ -340,7 +340,7 @@ def main() -> int:
                 got_program, got_expect = rows[name]
                 must(got_program == program, f"AC4: corpus row {name} carries the issue program")
                 must(got_expect == expect, f"AC4: corpus row {name} expects {expect}")
-    scalar = _func(tree, "test_jit_scalar_pairs_4573")
+    scalar = _func(tree, "test_jit_scalar_pairs")
     must(scalar is not None, "AC4: the scalar-pairs corpus function is present")
     if scalar is not None:
         srows = _tuple_rows(scalar)
@@ -356,7 +356,7 @@ def main() -> int:
             not _compares_against(scalar, "name", "set-car-escape"),
             "AC4: the set-car-escape row is no longer excluded from the parity check",
         )
-    tier = _func(tree, "test_jit_tier_differential_4574")
+    tier = _func(tree, "test_jit_tier_differential")
     must(tier is not None, "AC4: the tier-differential corpus function is present")
     if tier is not None:
         templates = _dict_entries(tier, "templates")

@@ -31,7 +31,6 @@ import aura.compiler.service;
 import aura.compiler.value;
 import aura.core.ast;
 
-
 // ─── from test_aot_hot_update_incremental.cpp →
 // aura_jit_run_aot_hot_update_inc::run_aot_hot_update_inc ───
 namespace aura_jit_run_aot_hot_update_inc {
@@ -62,7 +61,6 @@ namespace aura_jit_run_aot_hot_update_inc {
 // (existing AOT hot-update test pattern), tests/test_issue_1638.cpp
 // (9 ACs, source-driven).
 
-
 namespace aura_detail_c {
 
     using aura::compiler::CompilerService;
@@ -70,17 +68,6 @@ namespace aura_detail_c {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const std::string& path) {
-        for (const auto& p : {path, std::string("../") + path, std::string("../../") + path}) {
-            std::ifstream in(p);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     bool contains(const std::string& s, std::string_view needle) noexcept {
         return s.find(needle) != std::string::npos;
@@ -269,7 +256,6 @@ namespace aura_jit_run_aot_hotupdate_versioning {
 // production-readiness surface. The follow-up adds a
 // LLVM-invoking test that compiles a tiny module to /tmp
 // and reloads it for full end-to-end coverage.
-
 
 // C-linkage shims from aura_jit_bridge.cpp
 extern "C" {
@@ -495,7 +481,6 @@ int run_aot_hotupdate_versioning() {
     return aura_test_detail_h::run_tests();
 }
 
-
 } // namespace aura_jit_run_aot_hotupdate_versioning
 // ─── end test_aot_hotupdate_versioning.cpp ───
 
@@ -503,7 +488,6 @@ int run_aot_hotupdate_versioning() {
 // aura_jit_run_hot_update_stdlib::run_hot_update_stdlib ───
 namespace aura_jit_run_hot_update_stdlib {
 // test_hot_update_stdlib.cpp — Issue #1370: lib/std/hot-update stdlib
-
 
 using aura::compiler::CompilerService;
 using aura::compiler::types::as_bool;
@@ -522,18 +506,6 @@ namespace {
                 return true;
         }
         return false;
-    }
-
-    std::string read_file(const char* path) {
-        for (const char* prefix : {"", "../", "../../"}) {
-            std::string full = std::string(prefix) + path;
-            std::ifstream f(full);
-            if (!f)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(f)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
     }
 
     bool eval_bool(CompilerService& cs, const char* expr) {
@@ -718,7 +690,6 @@ namespace aura_jit_run_incremental_aot_closure {
 //   AC6: aot_closure_bridge_refresh_total grows by the re-emit count
 //        per call (paired with JIT-side jit_hotswap_live_closure_
 //        refreshed_total for cross-side observability).
-
 
 namespace {
 
@@ -1381,7 +1352,6 @@ namespace aura_jit_run_orch_steal_boundary {
 // (7 ACs, source-driven), tests/test_soa_dual_path_consistency.cpp
 // (9 ACs, source-driven).
 
-
 namespace aura_detail_d {
 
     using aura::compiler::CompilerService;
@@ -1389,17 +1359,6 @@ namespace aura_detail_d {
     using aura::compiler::types::is_int;
     using aura::test::g_failed;
     using aura::test::g_passed;
-
-    std::string read_file(const std::string& path) {
-        for (const auto& p : {path, std::string("../") + path, std::string("../../") + path}) {
-            std::ifstream in(p);
-            if (!in)
-                continue;
-            return std::string((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-        }
-        return {};
-    }
 
     bool contains(const std::string& s, std::string_view needle) noexcept {
         return s.find(needle) != std::string::npos;

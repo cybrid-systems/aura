@@ -64,17 +64,6 @@ struct Ac3456Tracked {
     ~Ac3456Tracked() noexcept { --live; }
 };
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Find the first matching open `{` of a top-level ASTArena member function
 // whose declaration starts at `sig_pos`. Returns position of `{`, or
 // std::string::npos if not found within `search_limit` bytes.

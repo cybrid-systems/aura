@@ -67,17 +67,6 @@ using aura::core::security_event::reset_security_event_ring_for_test;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static void reset_all() {
     reset_capability_effects_for_test();
     reset_security_event_ring_for_test();
@@ -758,7 +747,6 @@ static void ac3594_4_dual_refuse_join_mid0() {
     ::aura::config::test_setenv("AURA_SANDBOX", "off", 1);
     aura::core::sandbox::set_mode(aura::core::sandbox::SandboxMode::Off);
 }
-
 
 // ── #4241: read-style require_effect resolves via peek (no refuse SE) ──
 static void ac4241_1_probe_zero_side_effect() {

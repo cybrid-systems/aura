@@ -53,17 +53,6 @@ namespace {
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Issue #5033: the mutate registration bodies now delegate to peeled
 // RegSplitParts helpers, so a slice that stops at the add_mutate lambda brace
 // misses the statements the #3480 pins look for. body_of_part() returns one
@@ -2047,7 +2036,6 @@ int run_test_hold_budget_safepoint_this_fiber() {
     return failed == 0 ? 0 : 1;
 }
 
-
 // Issue #3825: safepoint fail-closed must force-release (unlock) not
 // mark_failed-only — held==false + forced_unlock_total before Guard end.
 //   AC1: check_gc_safepoint after cancel → forced_unlock_total bumps;
@@ -2264,7 +2252,6 @@ int run_test_hold_budget_host_native_poll() {
     std::println("\n=== #4032 host/native poll expand: {} passed, {} failed ===", passed, failed);
     return failed == 0 ? 0 : 1;
 }
-
 
 // Issue #4257: production outermost mutate wrapper arms #3254 synthetic
 // yield BEFORE fn(a) so mid-body cooperative edges unlock via #3222;

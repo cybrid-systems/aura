@@ -120,37 +120,6 @@ struct FiberBudgetGuard {
     FiberBudgetGuard& operator=(const FiberBudgetGuard&) = delete;
 };
 
-static std::string read_file(const char* path) {
-    // Try the requested path first (cwd-relative), then `../<path>` for
-    // tests that run from build/ (caller-cwd is the source root vs the
-    // build dir). Only after both fail do we fall through to a fallback
-    // list of files commonly used by other ACs — this avoids the
-    // pre-#2243 trap where read_file("src/compiler/evaluator_primitives_obs_eval.cpp")
-    // would silently return macro_expansion.cpp content because the
-    // fallback list had macro_expansion.cpp paths before the primitive
-    // paths and the source-root primitive resolution failed from build/.
-    for (const auto* p : {path, std::string("..").append("/").append(path).c_str()}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    for (const auto* p :
-         {"src/compiler/macro_expansion.cpp", "../src/compiler/macro_expansion.cpp",
-          "src/compiler/macro_expansion.ixx", "../src/compiler/macro_expansion.ixx",
-          "src/compiler/observability_metrics.h", "../src/compiler/observability_metrics.h",
-          "src/compiler/evaluator_primitives_obs_eval.cpp",
-          "../src/compiler/evaluator_primitives_obs_eval.cpp", "src/core/capability_model.hh",
-          "../src/core/capability_model.hh", "tests/compiler/test_macro_fiber_hygiene.cpp",
-          "../tests/compiler/test_macro_fiber_hygiene.cpp"}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // AC1: source gate — file cites #2097, has struct + helper + counter defs.
 static void ac1_source() {
     std::println("\n--- AC1: source cites #2097 + struct + counter defs ---");

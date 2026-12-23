@@ -59,17 +59,6 @@ using aura::compiler::types::as_int;
 using aura::compiler::types::is_bool;
 using aura::compiler::types::is_int;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 static std::string commit_window(const std::string& src) {
     auto pos = src.find("void commit_panic_checkpoint()");
     if (pos == std::string::npos)
@@ -1569,7 +1558,6 @@ static void run_capture_frames_reclaimed() {
         const auto loop_id = ev.alloc_env_frame_from_env(recursive, cap_id);
         CHECK(loop_id != NULL_ENV_ID, "4787: loop capture frame allocated");
 
-
         Closure c_loop;
         c_loop.env_id = loop_id;
         c_loop.pool = &pool;
@@ -1581,7 +1569,6 @@ static void run_capture_frames_reclaimed() {
               "4787: a named-let free variable resolves through the capture chain");
         (void)cid_loop;
     };
-
 
     const std::size_t base = ev.env_frames_size();
     constexpr int kCalls = 512;

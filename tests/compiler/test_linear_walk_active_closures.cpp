@@ -58,13 +58,6 @@ static std::int64_t href(CompilerService& cs, std::string_view key) {
     return as_int(*r);
 }
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 static std::string read_first(std::initializer_list<const char*> paths) {
     for (const char* p : paths) {
         auto s = read_file(p);

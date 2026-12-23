@@ -70,17 +70,6 @@ static void ac3727_set_prod(bool on) {
     aura::compiler::typed_audit::note_production_defaults_active(on);
 }
 
-static std::string read_file(const char* path) {
-    const std::string rel(path);
-    for (const auto& p : {rel, std::string("../") + rel, std::string("../../") + rel}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // Build a minimal AgentHandle for storage-layer testing (no actual fiber).
 // Issue #3598: reserved_memory_bytes = 64 keeps the slot NON-clean so find
 // resolves it — these tests exercise storage-layer resolution/isolation,

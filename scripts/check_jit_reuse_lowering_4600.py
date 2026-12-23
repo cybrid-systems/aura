@@ -49,7 +49,7 @@ ACs:
        jit_name_same_ir gate evicts a stale AuraJIT name entry before
        jit_.compile when the IR fingerprint changed.
   AC5  Runtime doors: tests/python/test_regression.py
-       test_jit_reuse_lowering_4600 (identical re-run skips lowering and
+       test_jit_reuse_lowering (identical re-run skips lowering and
        stays byte-identical; rebind / changed text / kill switch miss)
        registered in the subprocess list; test_jit_invalidation_walltime_
        4600 asserts lowering_skips and no longer indexes comp[i+1] over
@@ -167,8 +167,8 @@ def main() -> int:
     must("bool jit_name_same_ir = false;" in sv, "AC4: jit_name_same_ir declared per function")
 
     # ── AC5: doors ────────────────────────────────────────────────
-    must("def test_jit_reuse_lowering_4600():" in pyt, "AC5: test_jit_reuse_lowering_4600 present")
-    must("    test_jit_reuse_lowering_4600,\n" in pyt, "AC5: reuse-lowering test registered in the subprocess list")
+    must("def test_jit_reuse_lowering():" in pyt, "AC5: test_jit_reuse_lowering present")
+    must("    test_jit_reuse_lowering,\n" in pyt, "AC5: reuse-lowering test registered in the subprocess list")
     must("assert skips == [0, 1, 2]" in pyt, "AC5: identical re-run asserts lowering_skips [0,1,2]")
     must("AURA_JIT_REUSE_LOWERING" in pyt, "AC5: python door exercises the kill switch")
     must("assert skips_rb == [0, 0, 1]" in pyt, "AC5: rebound define misses the memo exactly once")

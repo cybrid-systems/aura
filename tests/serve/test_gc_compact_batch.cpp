@@ -91,13 +91,6 @@ static std::int64_t auto_compact_threshold_pct(CompilerService& cs) {
     return static_cast<std::int64_t>(cs.evaluator().arena_group().compact_threshold() * 100.0);
 }
 
-static std::string read_file(const char* path) {
-    std::ifstream in(path);
-    if (!in)
-        return {};
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
 static std::int64_t href(CompilerService& cs, const char* q, const char* key) {
     // Observability queries surface via engine:metrics, not bare (query:…).
     auto r = cs.eval(std::format("(hash-ref (engine:metrics \"{}\") \"{}\")", q, key));
@@ -659,7 +652,6 @@ static void run_arena_compaction_double_arena() {
         }
     }
 }
-
 
 // ── Issue #300 — Live-object defragmentation observability foundation ──
 // Folded from tests/issues/test_issue_300.cpp via #1957.
@@ -2410,7 +2402,6 @@ static void run_compact_env_frames_materialize_cooperation() {
     }
 }
 
-
 // ═══════════════════════════════════════════════════════════════
 // Wave 18 (#1957): arena_compaction theme — #1469 #1518 #1519 #1543
 // ═══════════════════════════════════════════════════════════════
@@ -2818,7 +2809,6 @@ static void run_linear_gc_root_registration_audit() {
     }
 }
 
-
 // ═══════════════════════════════════════════════════════════════
 // Wave 19 (#1957): remaining unbundled arena_compaction — #1526 #1534 #1655
 // ═══════════════════════════════════════════════════════════════
@@ -2905,7 +2895,6 @@ static void run_closure_epoch_stale_helper() {
         CHECK(r2 && is_int(*r2) && as_int(*r2) == 42, "(h 41)==42 post-compact");
     }
 }
-
 
 // Wave 58 (#1957): orphan range → arena_compaction soft smokes
 // (#1382 #1385 #1386 #1467 from issues/*_batch)

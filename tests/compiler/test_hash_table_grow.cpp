@@ -46,17 +46,6 @@ using aura::compiler::types::is_void;
 using aura::test::g_failed;
 using aura::test::g_passed;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 // ── AC1: (hash …) with 16 pairs ──
 static void ac1_hash_literal_16() {
     std::println("\n--- #2654 AC1: (hash) 16 k/v pairs ---");
@@ -582,7 +571,6 @@ static void ac3916_display_occupancy() {
     CHECK(after.has_value() && is_int(*after) && as_int(*after) == 8,
           "3916 AC: length 8 after closed-loop");
 }
-
 
 static void ac6065_sharded_hash_and_env_tlab() {
     std::println("\n--- #6065: sharded hash tables + EnvFrame TLAB concurrency ---");

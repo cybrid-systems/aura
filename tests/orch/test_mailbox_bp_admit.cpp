@@ -97,17 +97,6 @@ using aura::serve::mf_mailbox::MailPriority;
 using aura::serve::mf_mailbox::MultiFiberMailbox;
 using aura::serve::mf_mailbox::PushStatus;
 
-static std::string read_file(const char* path) {
-    for (const auto& p :
-         {std::string(path), std::string("../") + path, std::string("../../") + path}) {
-        std::ifstream in(p);
-        if (!in)
-            continue;
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    }
-    return {};
-}
-
 std::int64_t href(CompilerService& cs, std::string_view key) {
     auto r =
         cs.eval(std::format("(hash-ref (engine:metrics \"query:orch-module-stats\") \"{}\")", key));
@@ -122,7 +111,6 @@ void reset_counter_window() {
 }
 
 } // namespace
-
 
 // ── Issue #3775: per-scope mailbox starvation throttle ─────────────────
 // Dedicated runner (angel / ci can invoke without the full #2228 suite).
